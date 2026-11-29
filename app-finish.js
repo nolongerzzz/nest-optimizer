@@ -124,6 +124,305 @@ function rawRimTrimFolds2(ring, wind, scale) {
   throw e;
 }
 
+// ---------- a wall that leans off square to the face ----------
+// The rim round was built for walls square to the face: every ring point is
+// its loop point moved in across the face and straight down the axis. On a
+// wall that leans - a tube cut off at 45 degrees, a wedge - straight down
+// the axis is not down the wall, and the band's foot stood up to R sin(lean)
+// off the wall, a lip proud of the piece.
+//
+// rawLoopWallLean reads, for each edge of a face loop, the direction that
+// runs DOWN the wall square to the edge: off the wall triangles that sit on
+// that edge (their third vertex, less its part along the edge). Null when
+// every wall is square to the face to 1e-6 - the old construction stands,
+// bit for bit.
+function rawLoopWallLean(fc, axisIdx, keepMin, poly2d, other) {
+  const n = poly2d.length;
+  const into = keepMin ? 1 : -1;
+  const acc = poly2d.map(() => [0, 0, 0]);
+  const near = poly2d.map(() => Infinity);
+  // the wall facets that meet at each loop point (a mesh vertex on the cap)
+  const ptKey = (x, y) => Math.round(x * 1e4) + '|' + Math.round(y * 1e4);
+  const ptAt = new Map();
+  poly2d.forEach((p, i) => ptAt.set(ptKey(p[0], p[1]), i));
+  const facets = poly2d.map(() => []);
+  for (const t of fc.wallTriIdx) {
+    const V = [fc.vert(t, 0), fc.vert(t, 1), fc.vert(t, 2)];
+    for (let k = 0; k < 3; k++) {
+      const A = V[k], B = V[(k + 1) % 3], C = V[(k + 2) % 3];
+      if (!fc.isOnCap(A) || !fc.isOnCap(B) || fc.isOnCap(C)) continue;
+      const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+      const el = Math.hypot(e[0], e[1], e[2]);
+      if (!(el > 1e-9)) continue;
+      e[0] /= el; e[1] /= el; e[2] /= el;
+      const c = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const ce = c[0] * e[0] + c[1] * e[1] + c[2] * e[2];
+      const w = [c[0] - ce * e[0], c[1] - ce * e[1], c[2] - ce * e[2]];
+      const wl = Math.hypot(w[0], w[1], w[2]);
+      if (!(wl > 1e-9) || w[axisIdx] * into <= 0) continue;
+      // the loop edge this wall edge lies on: nearest to its midpoint
+      const mx = (A[other[0]] + B[other[0]]) / 2, my = (A[other[1]] + B[other[1]]) / 2;
+      let best = -1, bestD = Infinity;
+      for (let j = 0; j < n; j++) {
+        const a = poly2d[j], b = poly2d[(j + 1) % n];
+        const ex = b[0] - a[0], ey = b[1] - a[1], len2 = ex * ex + ey * ey;
+        let u = len2 > 1e-18 ? ((mx - a[0]) * ex + (my - a[1]) * ey) / len2 : 0;
+        u = Math.max(0, Math.min(1, u));
+        const d = Math.hypot(mx - (a[0] + ex * u), my - (a[1] + ey * u));
+        if (d < bestD) { bestD = d; best = j; }
+      }
+      if (best < 0 || bestD > 0.1) continue;
+      for (let q = 0; q < 3; q++) acc[best][q] += w[q] / wl * el;
+      near[best] = Math.min(near[best], bestD);
+      // this facet's normal, against each loop point it touches
+      const nf = [e[1] * w[2] - e[2] * w[1], e[2] * w[0] - e[0] * w[2], e[0] * w[1] - e[1] * w[0]];
+      const nfl = Math.hypot(nf[0], nf[1], nf[2]);
+      for (const V0 of [A, B]) {
+        const k = ptKey(V0[other[0]], V0[other[1]]);
+        const at = ptAt.get(k);
+        if (at != null) facets[at].push([nf[0] / nfl, nf[1] / nfl, nf[2] / nfl]);
+      }
+    }
+  }
+  let leans = false;
+  const dirs = acc.map((a) => {
+    const l = Math.hypot(a[0], a[1], a[2]);
+    const w = [0, 0, 0];
+    if (l > 1e-12) { w[0] = a[0] / l; w[1] = a[1] / l; w[2] = a[2] / l; }
+    else w[axisIdx] = into;                 // no wall read on this edge: square
+    if (Math.abs(w[axisIdx] * into - 1) > 1e-6) leans = true;
+    return w;
+  });
+  return leans ? { dirs: dirs, into: into, facets: facets } : null;
+}
+
+// The rim round's rows on a leaning wall. At each loop point the face runs in
+// along u (the inward bisector, as the square-wall round uses) and the wall
+// runs down along w (the mean of the wall directions of the point's two
+// edges), at an angle a between them. Round is the arc of radius R tangent to
+// both, touching each a setback R / tan(a/2) from the edge (R at 90 degrees,
+// more where the wall leans in over the face, less where it leans out). Bevel
+// is a flat band R along each. The part across the face is mitred exactly as
+// the square-wall round mitres it (vertexOffset); the part down the wall runs
+// along w. Fitted per POINT, not per edge: a cut outline is unevenly spaced
+// (a 0.2 mm edge between 1.5 mm ones), and offsets that differ edge to edge
+// slide a mitre far along a short edge between two nearly straight ones,
+// turning it backwards.
+// Returns ringAt(i, s) -> { flat: [u, v], depth } in the rim builder's terms.
+function rawCross3(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+function rawEdgeDir3(a, b, from3) {
+  const e = from3([b[0] - a[0], b[1] - a[1]], 0), l = Math.hypot(e[0], e[1], e[2]) || 1e-9;
+  return [e[0] / l, e[1] / l, e[2] / l];
+}
+
+// Collapse the ring edges that run backwards against their loop edge, in
+// place: both ends of each go to the crossing of the ring edges either side
+// (their midpoint where those are parallel), and their depths to the mean.
+// Repeated until none is left; collapsed points coincide and the rebuild
+// drops the zero-area triangles that leaves.
+function rawRimUnkink2(flat, depths, poly) {
+  const n = flat.length;
+  const back = (i) => {
+    const i1 = (i + 1) % n;
+    const ex = poly[i1][0] - poly[i][0], ey = poly[i1][1] - poly[i][1];
+    const fx = flat[i1][0] - flat[i][0], fy = flat[i1][1] - flat[i][1];
+    return ex * fx + ey * fy < -1e-12;
+  };
+  for (let guard = 0; guard < 4 * n; guard++) {
+    let i = -1;
+    for (let k = 0; k < n; k++) if (back(k)) { i = k; break; }
+    if (i < 0) return;
+    const i0 = (i - 1 + n) % n, i1 = (i + 1) % n, i2 = (i + 2) % n;
+    const P = flat[i0], Q = flat[i], U = flat[i1], V = flat[i2];
+    const dx = Q[0] - P[0], dy = Q[1] - P[1], gx = V[0] - U[0], gy = V[1] - U[1];
+    const den = dx * gy - dy * gx;
+    let X;
+    if (Math.abs(den) > 1e-12) {
+      const t = ((U[0] - P[0]) * gy - (U[1] - P[1]) * gx) / den;
+      X = [P[0] + dx * t, P[1] + dy * t];
+      // a crossing far off the kink is a near-parallel pair: keep it local
+      const span = Math.hypot(V[0] - P[0], V[1] - P[1]) + 1e-9;
+      if (Math.hypot(X[0] - (Q[0] + U[0]) / 2, X[1] - (Q[1] + U[1]) / 2) > span) X = null;
+    }
+    if (!X) X = [(Q[0] + U[0]) / 2, (Q[1] + U[1]) / 2];
+    const d = (depths[i] + depths[i1]) / 2;
+    flat[i] = X.slice(); flat[i1] = X.slice();
+    depths[i] = d; depths[i1] = d;
+  }
+}
+
+// Each point of a band's first row moved to the nearest point of the face's
+// wall triangles, in place. Only toward the wall, never above the face.
+function rawFootOnWall(row, fc, capPlane, axisIdx, intoBody) {
+  const tris = fc.wallTriIdx.map(t => [fc.vert(t, 0), fc.vert(t, 1), fc.vert(t, 2)]);
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const closest = (p, a, b, c) => {
+    // Ericson, Real-Time Collision Detection 5.1.5
+    const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
+    const d1 = dot(ab, ap), d2 = dot(ac, ap);
+    if (d1 <= 0 && d2 <= 0) return a;
+    const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) return b;
+    const vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return [a[0] + ab[0] * v, a[1] + ab[1] * v, a[2] + ab[2] * v]; }
+    const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+    if (d6 >= 0 && d5 <= d6) return c;
+    const vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return [a[0] + ac[0] * w, a[1] + ac[1] * w, a[2] + ac[2] * w]; }
+    const va = d3 * d6 - d5 * d4;
+    if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+      const w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+      return [b[0] + (c[0] - b[0]) * w, b[1] + (c[1] - b[1]) * w, b[2] + (c[2] - b[2]) * w];
+    }
+    const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+    return [a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w];
+  };
+  for (let i = 0; i < row.length; i++) {
+    const p = row[i];
+    let best = null, bd = Infinity;
+    for (const T of tris) {
+      const q = closest(p, T[0], T[1], T[2]);
+      const d = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2 + (q[2] - p[2]) ** 2;
+      if (d < bd) { bd = d; best = q; }
+    }
+    // a foot that would rise above the face, or jump far, stays where it was
+    if (best && Math.sqrt(bd) < 0.25 && (best[axisIdx] - capPlane) * intoBody > 1e-9) row[i] = best;
+  }
+}
+
+function rawLeanRing(lean, poly2d, inwardNormal2, from3, capPlane, axisIdx, R, chamfer, PHI, STEPS) {
+  const n = poly2d.length;
+  const into = lean.into;
+  const MIN_A = 20 * Math.PI / 180;
+  const P = [];
+  const down = [0, 0, 0]; down[axisIdx] = into;
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1e-9; return [a[0] / l, a[1] / l, a[2] / l]; };
+  // Down the wall from each point. Where two facets meet there, the line they
+  // share (on a faceted tube, the tube's own line) - the only way down that
+  // stays in both - unless it runs nearly flat to the face (a corner where
+  // the face meets a wall and an end face at once). A point inside one facet
+  // has no such line: a Cut crosses every facet of a tube twice, at its edge
+  // and at its diagonal, so half the points are of this kind. Square to the
+  // edge inside the facet is a different way down at each of them (45 degrees
+  // off the tube's line on a 45 degree cut), the foot slid sideways by R, and
+  // the wall between two such feet folded over: ribs down the bore. Such a
+  // point takes its way down from the creased points either side, laid into
+  // its own facet. Only a loop with no crease anywhere - a prism's flat walls
+  // - goes square to its edges.
+  const W = [], crease = [], plane = [];
+  for (let i = 0; i < n; i++) {
+    const curr = poly2d[i], next = poly2d[(i + 1) % n];
+    const wa = lean.dirs[(i - 1 + n) % n], wb = lean.dirs[i];
+    const ea = rawEdgeDir3(poly2d[(i - 1 + n) % n], curr, from3), eb = rawEdgeDir3(curr, next, from3);
+    let na = unit3(rawCross3(ea, wa)), nb = unit3(rawCross3(eb, wb));
+    const fs = lean.facets ? lean.facets[i] : null;
+    if (fs && fs.length >= 2) {
+      let bi = 0, bj = 1, bc = -1;
+      for (let a2 = 0; a2 < fs.length; a2++) for (let b2 = a2 + 1; b2 < fs.length; b2++) {
+        const c = rawCross3(fs[a2], fs[b2]), cl = Math.hypot(c[0], c[1], c[2]);
+        if (cl > bc) { bc = cl; bi = a2; bj = b2; }
+      }
+      if (bc > 1e-3) { na = fs[bi]; nb = fs[bj]; }
+      else { na = fs[0]; nb = fs[0]; }
+    }
+    let w = rawCross3(na, nb);
+    const wl = Math.hypot(w[0], w[1], w[2]);
+    const wd = Math.abs(dot3([wa[0] + wb[0], wa[1] + wb[1], wa[2] + wb[2]], down)) / 2;
+    const rd = wl > 1e-3 ? Math.abs(dot3(w, down)) / wl : 0;
+    if (wl > 1e-3 && rd >= 0.5 * wd) {
+      if (dot3(w, down) < 0) w = [-w[0], -w[1], -w[2]];
+      W.push(unit3(w)); crease.push(true);
+    } else {
+      W.push(unit3([wa[0] + wb[0], wa[1] + wb[1], wa[2] + wb[2]])); crease.push(false);
+    }
+    plane.push(na);
+  }
+  if (crease.some(c => c)) {
+    const seg = [];
+    for (let i = 0; i < n; i++) { const a2 = poly2d[i], b2 = poly2d[(i + 1) % n]; seg.push(Math.hypot(b2[0] - a2[0], b2[1] - a2[1])); }
+    for (let i = 0; i < n; i++) {
+      if (crease[i]) continue;
+      let j = i, dj = 0, k = i, dk = 0;
+      do { dj += seg[(j - 1 + n) % n]; j = (j - 1 + n) % n; } while (!crease[j] && j !== i);
+      do { dk += seg[k]; k = (k + 1) % n; } while (!crease[k] && k !== i);
+      const t = dj / (dj + dk || 1);
+      let w = [W[j][0] * (1 - t) + W[k][0] * t, W[j][1] * (1 - t) + W[k][1] * t, W[j][2] * (1 - t) + W[k][2] * t];
+      // into this point's own facet
+      const pn = plane[i], wn = dot3(w, pn);
+      w = [w[0] - wn * pn[0], w[1] - wn * pn[1], w[2] - wn * pn[2]];
+      if (Math.hypot(w[0], w[1], w[2]) > 1e-6 && dot3(w, down) > 0) W[i] = unit3(w);
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const prev = poly2d[(i - 1 + n) % n], curr = poly2d[i], next = poly2d[(i + 1) % n];
+    const n1 = inwardNormal2(prev, curr), n2 = inwardNormal2(curr, next);
+    let bx = n1[0] + n2[0], by = n1[1] + n2[1];
+    const bl = Math.hypot(bx, by) || 1e-9; bx /= bl; by /= bl;
+    const cosHalf = Math.max(bx * n1[0] + by * n1[1], 0.3);
+    const w = W[i];
+    const u = from3([bx, by], 0);
+    const cosA = u[0] * w[0] + u[1] * w[1] + u[2] * w[2];
+    const alpha = Math.max(MIN_A, Math.min(Math.PI - MIN_A, Math.acos(Math.max(-1, Math.min(1, cosA)))));
+    const setback = chamfer ? R : R / Math.tan(alpha / 2);
+    // w split into its part across the face (2D, in the rim's own u/v) and
+    // its depth into the body
+    const wFlat = [], other = [0, 1, 2].filter(a2 => a2 !== axisIdx);
+    wFlat.push(w[other[0]], w[other[1]]);
+    P.push({ m: [bx / cosHalf, by / cosHalf], wFlat, wDepth: w[axisIdx] * into, alpha, setback });
+  }
+  // The setback may change along the loop by at most half its run (taking the
+  // smaller wherever it would change faster), and the radius there is the one
+  // that setback fits. Where two walls leaning very differently meet at a
+  // corner - a cut face running off a tube's end - the setback jumps from
+  // R tan(22.5) to R / tan(22.5) in one step, and the mitre between them folds
+  // the ring backwards: teeth round the rim. Limited, the round tapers into
+  // the corner instead.
+  {
+    const SLOPE = 0.5;
+    const seg = [];
+    for (let i = 0; i < n; i++) {
+      const a = poly2d[i], b = poly2d[(i + 1) % n];
+      seg.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
+    }
+    const sb = P.map(p => p.setback);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < 2 * n; k++) {
+        const i = k % n, j = (i + 1) % n;
+        sb[j] = Math.min(sb[j], sb[i] + SLOPE * seg[i]);
+      }
+      for (let k = 2 * n; k > 0; k--) {
+        const j = k % n, i = (j - 1 + n) % n;
+        sb[i] = Math.min(sb[i], sb[j] + SLOPE * seg[i]);
+      }
+    }
+    for (let i = 0; i < n; i++) {
+      if (sb[i] < P[i].setback) {
+        // the radius this setback fits, for Round; Bevel's legs are the setback
+        P[i].R = chamfer ? sb[i] : sb[i] * Math.tan(P[i].alpha / 2);
+        P[i].setback = sb[i];
+      } else P[i].R = R;
+    }
+  }
+  return (i, s) => {
+    const p = P[i], sb = p.setback;
+    let x, y;
+    if (chamfer) { const t = s / STEPS; x = sb * t; y = sb * (1 - t); }
+    else {
+      const f = PHI[s] / (Math.PI / 2);
+      const om = Math.PI - p.alpha, so = Math.sin(om), c = p.R / Math.sin(p.alpha);
+      const A = Math.sin((1 - f) * om) / so, B = Math.sin(f * om) / so;
+      x = c - A * c + B * (sb - c);
+      y = c + A * (sb - c) - B * c;
+    }
+    const L = poly2d[i];
+    return { flat: [L[0] + x * p.m[0] + y * p.wFlat[0], L[1] + x * p.m[1] + y * p.wFlat[1]], depth: y * p.wDepth };
+  };
+}
+
 function rawPerimeterFilletInPlace(rawTris, axisIdx, keepMin, requestedR, opts) {
   opts = opts || {};
   // A face that will not take R is refused with the R it will take
@@ -153,7 +452,7 @@ function rawPerimeterFilletBuild(rawTris, axisIdx, keepMin, requestedR, opts) {
   const from3 = (uv, along) => { const p=[0,0,0]; p[other[0]]=uv[0]; p[other[1]]=uv[1]; p[axisIdx]=along; return p; };
 
   const loops = [];
-  let peakR = Infinity, loopPts = 0, holes = 0, bends = 0;
+  let peakR = Infinity, loopPts = 0, holes = 0, bends = 0, leans = 0;
   for (const F of fc.loops) {
     if (F.pts.length < 3) throw new Error('cap boundary too small to fillet');
     const poly2d = raw2DWeldLoop(F.pts.map(flat2), 0.08);
@@ -195,16 +494,36 @@ function rawPerimeterFilletBuild(rawTris, axisIdx, keepMin, requestedR, opts) {
       const cosHalf = Math.max(bx*n1[0]+by*n1[1], 0.3);
       return [curr[0]+bx*(radius/cosHalf), curr[1]+by*(radius/cosHalf)];
     };
+    // A wall that leans off square to the face - a tube cut at 45 degrees -
+    // gets the round fitted to the angle it really makes with the face
+    // (rawLeanRing). Walls square to the face keep the code below, unchanged.
+    const lean = rawLoopWallLean(fc, axisIdx, keepMin, poly2d, other);
+    const leanRing = lean ? rawLeanRing(lean, poly2d, inwardNormal2, from3, capPlane, axisIdx,
+                                        requestedR, chamfer, PHI, STEPS) : null;
     const ringAt = (s) => {
       const phi = PHI[s];
       const t = chamfer ? s / STEPS : Math.sin(phi);
       const flat = [], depths = [];
       for (let i = 0; i < n; i++) {
+        if (leanRing) {
+          const d = leanRing(i, s);
+          flat.push(d.flat);
+          depths.push(d.depth);
+          continue;
+        }
         const R = Rs[i];
         const inset = chamfer ? R * t : R * (1 - Math.cos(phi));
         depths.push(chamfer ? R * (1 - t) : R * (1 - Math.sin(phi)));
         flat.push(vertexOffset(i, inset));
       }
+      // A leaning wall's setback changes along the loop - R tan(22.5) where a
+      // wall leans out, R / tan(22.5) where one leans in - and a mitre between
+      // two of them can land past a short edge beside it: that ring edge runs
+      // backwards without the ring crossing itself, so the fold trim below
+      // never sees it (it showed as teeth round a Cut face's rim). The true
+      // inset there is where the ring edges either side of the backwards one
+      // meet: both its ends go to that point (rawRimUnkink2).
+      if (leanRing && s > 0) rawRimUnkink2(flat, depths, poly2d);
       // Where the outline bends tighter than the inset, the offset folds back
       // over itself (a swallowtail). The fold is cut off at the point where it
       // crosses, which is what an inset by that distance really is: a round
@@ -214,18 +533,56 @@ function rawPerimeterFilletBuild(rawTris, axisIdx, keepMin, requestedR, opts) {
         const folds = rawRimTrimFolds2(flat, area2 >= 0 ? 1 : -1, requestedR);
         if (s === STEPS) bends += folds;
       }
+      // Points the collapse and the trim brought within a weld cell of each
+      // other become one exact point, so the band's sliver between them is
+      // dropped as the zero-area triangle it is, not welded into an edge
+      // used three times.
+      if (leanRing) {
+        for (let i = 1; i <= n; i++) {
+          const a = flat[(i - 1) % n], j = i % n, b = flat[j];
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 2e-4 && Math.abs(depths[j] - depths[(i - 1) % n]) < 2e-4) {
+            flat[j] = a.slice(); depths[j] = depths[(i - 1) % n];
+          }
+        }
+      }
       return flat.map((uv, i) => from3(uv, capPlane + intoBody * depths[i]));
     };
     const rings = [];
     for (let s = 0; s <= STEPS; s++) rings.push(ringAt(s));
-    loops.push({ pts: F.pts, poly: poly2d, Rs: Rs, rings: rings, hole: F.hole });
+    // On a leaning wall the band's foot is put ON the wall: the nearest point
+    // of the piece's own wall triangles. Read off the facets either side of a
+    // point, the way down can run past a facet's side, and on a faceted tube
+    // the facet's plane past its side is outside the piece (0.08 mm proud at
+    // R 1.5 on a Cut tube end).
+    if (leanRing) rawFootOnWall(rings[0], fc, capPlane, axisIdx, intoBody);
+    const Lp = { pts: F.pts, poly: poly2d, Rs: Rs, rings: rings, hole: F.hole };
+    // The wall's top edge goes down the wall to the band's first row, not
+    // straight down the axis (rawCapRebuildFromRings' drop).
+    if (leanRing) { Lp.lean = true; leans++; }
+    loops.push(Lp);
     loopPts += n;
     if (F.hole) holes++;
   }
 
   // Lid, wall and band for every loop at once - the one rebuild both
   // cap-plane engines share (rawCapRebuildFromRings, app-cut.js).
-  const out = rawCapRebuildFromRings(fc, axisIdx, keepMin, loops, requestedR);
+  // The cap's own triangles trimmed back to the rings first; where that
+  // cannot be followed (a Cut's slit annulus: the trim refuses, or leaves
+  // the slit's two sides split differently and the lid open), the lid is
+  // laid fresh inside the rings instead (rawFreshLid2, app-cut.js).
+  let out = null, freshLid = false;
+  try {
+    out = rawCapRebuildFromRings(fc, axisIdx, keepMin, loops, requestedR);
+    const s0 = nsoSealScore(rawTris), s1 = nsoSealScore(out);
+    if (s1.open > s0.open || s1.nm > s0.nm) out = null;
+  } catch (e) {
+    if (!e || !/lid did not trim/.test(e.message || '')) throw e;
+    out = null;
+  }
+  if (!out) {
+    out = rawCapRebuildFromRings(fc, axisIdx, keepMin, loops, requestedR, { freshLid: true });
+    freshLid = true;
+  }
 
   if (out.length < 9) throw new Error('perimeter fillet produced no geometry');
   rawPerimeterFilletInPlace.lastBuild = {
@@ -234,6 +591,8 @@ function rawPerimeterFilletBuild(rawTris, axisIdx, keepMin, requestedR, opts) {
     loops: loops.length,
     holes: holes,
     bends: bends,
+    leans: leans,
+    freshLid: freshLid,
     rows: STEPS,
     radius: peakR,
     requested: requestedR
@@ -1753,6 +2112,20 @@ function softenSelectedFace(rawTris, axisIdx, keepMinFace, R, mode, pickPlane) {
   }
   if (mode === 'chamfer' && typeof rawChamferCut === 'function') {
     return rawChamferCut(rawTris, axisIdx, plane, keepMin, R);
+  }
+  // Walls that lean off square to the face (a slanted cut): the Corners
+  // engines are built for square walls. Corners+edges is the edge rounded all
+  // the way round, as on a curved rim; Corners has nothing it can put a ball
+  // on and says so.
+  if ((mode === 'cornersedges' || mode === 'corners') && rawCapWallsLean(rawTris, axisIdx, keepMin)) {
+    if (mode === 'corners') {
+      throw new Error('Corners needs walls square to the face, and this face\'s walls lean - ' +
+                      'Round or Corners+edges rounds its whole rim');
+    }
+    const out = rawPerimeterFilletInPlace(rawTris, axisIdx, keepMin, R, { profile: 'round' });
+    rawVertexBallCorners.lastBuild = Object.assign({}, rawPerimeterFilletInPlace.lastBuild,
+                                                   { rimRound: true, why: 'the walls lean off square to the face' });
+    return out;
   }
   if (mode === 'cornersedges') {
     // Corners+edges: the setback bake. Four vertex blends, four edge bands,
@@ -4470,7 +4843,7 @@ function applySoftenOnFace(face) {
   // A painted-out face is not baked, whatever mode is selected. Refused here,
   // before the run is touched, so the piece and the paint both stay put.
   if (typeof nsoMaskIsExcludedPick === 'function' &&
-      nsoMaskIsExcludedPick(m, rawAxisIdx, keepMinFace, pick.rawPlane, pick.recessed)) {
+      nsoMaskIsExcludedPick(m, rawAxisIdx, keepMinFace, pick.rawPlane, pick.recessed, pick.rawNormal)) {
     if (typeof removeFaceHelper === 'function') removeFaceHelper();
     setStatus('That face is painted out - include it first, or pick another face', true);
     return;
@@ -4480,7 +4853,8 @@ function applySoftenOnFace(face) {
     R: R,
     mode: getEdgeTreat(),
     fullWrap: getFullWrap(),
-    newJobs: [{ axisIdx: rawAxisIdx, keepMin: keepMinFace, plane: pick.rawPlane, recessed: !!pick.recessed }]
+    newJobs: [{ axisIdx: rawAxisIdx, keepMin: keepMinFace, plane: pick.rawPlane, recessed: !!pick.recessed,
+                normal: pick.rawNormal || null }]
   }, commitSoften);
 }
 
@@ -4507,6 +4881,96 @@ function applySoftenOnFace(face) {
    kernel and calls it later, or says why not through setStatus and never
    calls it (state.nsoWrapBusy is the flag that tells those two apart) - or
    { ok: false, reason } with the same words setStatus was just given. */
+// Two Soften picks name the same face: the same axis and side, or - for a
+// slanted face - the same outward normal.
+function softenSameFace(a, b) {
+  if (a.normal || b.normal) {
+    if (!a.normal || !b.normal) return false;
+    return a.normal[0] * b.normal[0] + a.normal[1] * b.normal[1] + a.normal[2] * b.normal[2] > 0.9999;
+  }
+  return a.axisIdx === b.axisIdx && a.keepMin === b.keepMin;
+}
+
+// Soften on a flat face that is square to no axis - a tube cut off at 45
+// degrees. The per-face engines work on the outer plane of a raw axis, so the
+// piece is turned until the face's outward normal is +Z, the face is softened
+// there as the top face, and the piece is turned back. Every vertex the engine
+// did not move is put back on its own original coordinates, bit for bit, so
+// the rest of the piece - its axis faces above all - is not left with the
+// rotation's rounding on it. The walls round a cut like this lean off square
+// to the face; the rim round fits each to the angle it really makes
+// (rawLeanRing).
+function softenObliqueFace(rawTris, normal, plane, R, mode) {
+  const nl = Math.hypot(normal[0], normal[1], normal[2]);
+  if (!(nl > 0)) throw new Error('the clicked face has no direction');
+  const nz = [normal[0] / nl, normal[1] / nl, normal[2] / nl];
+  const h = Math.abs(nz[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  let e1 = [h[1] * nz[2] - h[2] * nz[1], h[2] * nz[0] - h[0] * nz[2], h[0] * nz[1] - h[1] * nz[0]];
+  const l1 = Math.hypot(e1[0], e1[1], e1[2]);
+  e1 = [e1[0] / l1, e1[1] / l1, e1[2] / l1];
+  const e2 = [nz[1] * e1[2] - nz[2] * e1[1], nz[2] * e1[0] - nz[0] * e1[2], nz[0] * e1[1] - nz[1] * e1[0]];
+  const F = [e1, e2, nz];
+  const rot = new Float64Array(rawTris.length);
+  const back = new Map();
+  // keyed at float32: the engines hand back float32 soup, so an untouched
+  // vertex comes back as the float32 of its turned position
+  const fr = Math.fround;
+  const key = (x, y, z) => fr(x) + ',' + fr(y) + ',' + fr(z);
+  for (let i = 0; i + 2 < rawTris.length; i += 3) {
+    const x = rawTris[i], y = rawTris[i + 1], z = rawTris[i + 2];
+    for (let r = 0; r < 3; r++) rot[i + r] = F[r][0] * x + F[r][1] * y + F[r][2] * z;
+    back.set(key(rot[i], rot[i + 1], rot[i + 2]), [x, y, z]);
+  }
+  const top = rawExtremeOf(rot, 2, false);
+  if (!isFinite(top) || Math.abs(top - plane) > FACE_PICK_TOL) {
+    throw new Error('the clicked face is not the outermost on its slant');
+  }
+  const out = softenSelectedFace(rot, 2, false, R, mode, top);
+  const res = new Float32Array(out.length);
+  for (let i = 0; i + 2 < out.length; i += 3) {
+    const was = back.get(key(out[i], out[i + 1], out[i + 2]));
+    if (was) { res[i] = was[0]; res[i + 1] = was[1]; res[i + 2] = was[2]; continue; }
+    for (let c = 0; c < 3; c++) res[i + c] = F[0][c] * out[i] + F[1][c] * out[i + 1] + F[2][c] * out[i + 2];
+  }
+  // A point the engine made on top of one it kept (a band foot landing on an
+  // untouched corner) comes back a rounding apart from it: put back exactly
+  // and turned back respectively. The triangle between the two is a sliver
+  // the weld (1e-4) makes a doubled edge of. It has no area to keep, and
+  // dropping it takes both uses of that edge with it.
+  const q = 1e4, vk = (k) => Math.round(res[k] * q) + '|' + Math.round(res[k + 1] * q) + '|' + Math.round(res[k + 2] * q);
+  const keep = [];
+  for (let t = 0; t + 8 < res.length; t += 9) {
+    const a = vk(t), b = vk(t + 3), c = vk(t + 6);
+    if (a === b || b === c || c === a) continue;
+    for (let k = 0; k < 9; k++) keep.push(res[t + k]);
+  }
+  return keep.length === res.length ? res : new Float32Array(keep);
+}
+
+// Does any wall meet this face off square? The Corners engines put their
+// balls and bands for walls square to the face; on a leaning wall they would
+// stand off it.
+function rawCapWallsLean(rawTris, axisIdx, keepMin) {
+  const fc = rawCapFaceContext(rawTris, axisIdx, keepMin);
+  const into = keepMin ? 1 : -1;
+  for (const t of fc.wallTriIdx) {
+    const V = [fc.vert(t, 0), fc.vert(t, 1), fc.vert(t, 2)];
+    for (let k = 0; k < 3; k++) {
+      const A = V[k], B = V[(k + 1) % 3], C = V[(k + 2) % 3];
+      if (!fc.isOnCap(A) || !fc.isOnCap(B) || fc.isOnCap(C)) continue;
+      const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]];
+      const el = Math.hypot(e[0], e[1], e[2]);
+      if (!(el > 1e-9)) continue;
+      const c = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      const ce = (c[0] * e[0] + c[1] * e[1] + c[2] * e[2]) / (el * el);
+      const w = [c[0] - ce * e[0], c[1] - ce * e[1], c[2] - ce * e[2]];
+      const wl = Math.hypot(w[0], w[1], w[2]);
+      if (wl > 1e-9 && Math.abs(w[axisIdx] * into / wl - 1) > 1e-4) return true;
+    }
+  }
+  return false;
+}
+
 function softenCompute(m, o, commit) {
   commit = commit || commitSoften;
   const R = o.R, mode = o.mode, fullWrap = !!o.fullWrap;
@@ -4539,8 +5003,9 @@ function softenCompute(m, o, commit) {
   const firstOfRun = !run.result;
   // Naming the same face again re-bakes that face at the new R and mode
   // rather than treating it twice.
-  const jobs = run.jobs.filter(j => !newJobs.some(n => n.axisIdx === j.axisIdx && n.keepMin === j.keepMin));
-  newJobs.forEach(n => jobs.push({ axisIdx: n.axisIdx, keepMin: n.keepMin, plane: n.plane, R: R, mode: mode }));
+  const jobs = run.jobs.filter(j => !newJobs.some(n => softenSameFace(n, j)));
+  newJobs.forEach(n => jobs.push({ axisIdx: n.axisIdx, keepMin: n.keepMin, plane: n.plane, R: R, mode: mode,
+                                   normal: n.normal || null }));
 
   const sealScore = nsoSealScore;
   // ---- whole-solid wrap ----
@@ -4664,8 +5129,9 @@ function softenCompute(m, o, commit) {
     for (const j of order) {
       try {
         if (typeof nsoMaskIsExcludedPick === 'function' &&
-            nsoMaskIsExcludedPick(m, j.axisIdx, j.keepMin, j.plane)) { j.dead = true; continue; }
-        working = softenSelectedFace(working, j.axisIdx, j.keepMin, j.R, j.mode, j.plane);
+            nsoMaskIsExcludedPick(m, j.axisIdx, j.keepMin, j.plane, false, j.normal)) { j.dead = true; continue; }
+        working = j.normal ? softenObliqueFace(working, j.normal, j.plane, j.R, j.mode)
+                           : softenSelectedFace(working, j.axisIdx, j.keepMin, j.R, j.mode, j.plane);
         j.build = lastBuildFor(j.mode);
       } catch (err) {
         // "Every corner is already rounded" is a no-op, not a failure - but
@@ -4720,7 +5186,8 @@ function softenCompute(m, o, commit) {
   if (nothingToAdd) {
     text = 'Soften ok - nothing to add on this face (' + nothingToAdd + ')' + faces;
   } else if (mode === 'cornersedges' && ball && ball.rimRound) {
-    text = 'corners+edges: this rim bends in curves, so all of it is rounded - R ' + ball.radius.toFixed(2) +
+    text = 'corners+edges: ' + (ball.leans ? 'this face\'s walls lean' : 'this rim bends in curves') +
+           ', so all of it is rounded - R ' + ball.radius.toFixed(2) +
            ' on ' + ball.loopPts + ' loop pts' + rimBends(ball) + faces;
   } else if (mode === 'cornersedges' && ball && ball.vertices != null) {
     text = 'corners+edges setback R ' + ball.radius.toFixed(2) + clamp(ball) +
@@ -6120,6 +6587,17 @@ function storeFacePick(hit) {
     return null;
   }
   if (!face.flat) {
+    // A flat face square to no axis - a slanted cut - is Soften's to take:
+    // softenObliqueFace turns the piece so it faces +Z. Cap and the rest keep
+    // their axis faces.
+    const softening = state.softenArmed || !!(window.nsoSoftenLive && window.nsoSoftenLive.on());
+    const slant = softening ? storeObliquePick(model, mesh, hit) : null;
+    if (slant) return slant;
+    if (softening && slant === null && state.nsoObliqueWhy) {
+      setStatus(state.nsoObliqueWhy, true);
+      state.nsoObliqueWhy = null;
+      return null;
+    }
     setStatus('Click a flat face - that spot is on a curve', true);
     return null;
   }
@@ -6201,6 +6679,88 @@ function storeFacePick(hit) {
   return pick;
 }
 
+// A Soften pick on a flat face that is square to no axis. The face is named
+// by its outward normal in the piece's raw space and its plane along that
+// normal (n . p = plane); it must be the outermost plane that way, the one
+// softenObliqueFace turns to the top. The normal is the raw patch's own,
+// area weighted over every raw triangle on that plane facing that way - not
+// the one triangle under the cursor. Null, with state.nsoObliqueWhy set when
+// there is a reason to give, when the spot is not such a face.
+function storeObliquePick(model, mesh, hit) {
+  state.nsoObliqueWhy = null;
+  const nLocal = hit.face.normal.clone().normalize();
+  // display -> raw is a fixed swap of axes (rawAxisFromDisplay): x is x,
+  // display y is raw z, display z is raw -y
+  let n = [nLocal.x, -nLocal.z, nLocal.y];
+  const T = model.rawTris;
+  const patch = (nn) => {
+    let best = -Infinity;
+    for (let i = 0; i + 2 < T.length; i += 3) {
+      const d = nn[0] * T[i] + nn[1] * T[i + 1] + nn[2] * T[i + 2];
+      if (d > best) best = d;
+    }
+    const acc = [0, 0, 0];
+    let area = 0;
+    for (let t = 0; t + 8 < T.length; t += 9) {
+      const ux = T[t+3]-T[t], uy = T[t+4]-T[t+1], uz = T[t+5]-T[t+2];
+      const vx = T[t+6]-T[t], vy = T[t+7]-T[t+1], vz = T[t+8]-T[t+2];
+      const cx = uy*vz-uz*vy, cy = uz*vx-ux*vz, cz = ux*vy-uy*vx;
+      const L = Math.hypot(cx, cy, cz);
+      if (!(L > 1e-12) || (cx*nn[0] + cy*nn[1] + cz*nn[2]) / L < 0.9995) continue;
+      let on = true;
+      for (let v = 0; v < 3 && on; v++) {
+        const d = nn[0] * T[t + v*3] + nn[1] * T[t + v*3 + 1] + nn[2] * T[t + v*3 + 2];
+        if (Math.abs(d - best) > FACE_PICK_TOL) on = false;
+      }
+      if (!on) continue;
+      acc[0] += cx; acc[1] += cy; acc[2] += cz; area += L / 2;
+    }
+    return { best, acc, area };
+  };
+  let P = patch(n);
+  if (!(P.area > 0)) {
+    state.nsoObliqueWhy = 'Click an outer face - that slanted face is not the outside of the piece that way';
+    return null;
+  }
+  const al = Math.hypot(P.acc[0], P.acc[1], P.acc[2]);
+  n = [P.acc[0] / al, P.acc[1] / al, P.acc[2] / al];
+  P = patch(n);
+  // the click must be on that outer plane, not a parallel face further in
+  mesh.updateMatrixWorld();
+  const pLocal = mesh.worldToLocal(hit.point.clone());
+  const pos = mesh.geometry.attributes.position;
+  let dispBest = -Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const d = nLocal.x * pos.getX(i) + nLocal.y * pos.getY(i) + nLocal.z * pos.getZ(i);
+    if (d > dispBest) dispBest = d;
+  }
+  const dispHit = nLocal.x * pLocal.x + nLocal.y * pLocal.y + nLocal.z * pLocal.z;
+  if (Math.abs(dispHit - dispBest) > Math.max(FACE_PICK_TOL, 0.05)) {
+    state.nsoObliqueWhy = 'Click an outer face - that one is recessed ' + Math.abs(dispBest - dispHit).toFixed(2) +
+                          'mm behind the outside';
+    return null;
+  }
+  const nWorld = nLocal.clone().transformDirection(mesh.matrixWorld).normalize();
+  const pWorld = hit.point.clone();
+  const planeW = nWorld.dot(pWorld);
+  const worldTris = facePatchWorldTris(mesh, nWorld, planeW);
+  const pick = {
+    modelId: model.id,
+    oblique: true,
+    worldPoint: pWorld, worldNormal: nWorld, worldPlane: planeW,
+    localPoint: pLocal, localNormal: nLocal,
+    // the face in raw space: no axis, its normal and plane
+    rawAxisIdx: -1, rawKeepMin: false,
+    rawNormal: n, rawPlane: P.best,
+    recessed: false,
+    point: pWorld.clone(),
+    worldTris: worldTris
+  };
+  state.facePick = pick;
+  showPlanarHighlight(mesh, pick);
+  return pick;
+}
+
 // Read the stored pick for a model, re-validated against that model's live
 // raw soup. Returns null if there is no pick, it belongs to another piece,
 // or the piece has moved on under it — callers treat null as "click a
@@ -6209,6 +6769,17 @@ function getFacePick(model) {
   const pick = state.facePick;
   if (!pick || !model || pick.modelId !== model.id) return null;
   if (!model.rawTris || model.rawAxis !== 'zup') return null;
+  if (pick.oblique) {
+    const T = model.rawTris, n = pick.rawNormal;
+    let best = -Infinity;
+    for (let i = 0; i + 2 < T.length; i += 3) {
+      const d = n[0] * T[i] + n[1] * T[i + 1] + n[2] * T[i + 2];
+      if (d > best) best = d;
+    }
+    if (!isFinite(best) || Math.abs(best - pick.rawPlane) > FACE_PICK_TOL) return null;
+    pick.rawPlane = best;
+    return pick;
+  }
   // A recessed pick names a plane inside the piece, so the outer plane is not
   // what it should be re-validated against. It is only ever a "go" for the
   // whole-solid wrap, which reads the skip list and not this plane, so the

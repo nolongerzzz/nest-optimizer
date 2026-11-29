@@ -14,6 +14,8 @@ The Slice card now has a filament and the numbers a filament is tuned by.
 | **bed** | the plate type's bed temperature, both layers | the filament's own |
 | **max flow** | `filament_max_volumetric_speed`, mm^3/s: every speed is held under it | the filament's own |
 | **temp step** / **every** | change the nozzle temperature by this much at every band of height | 0: off |
+| **cool wait** | a minimum layer time, s, kept by waiting off the part when slowing down cannot reach it ("CR-TPU prints straight up") | the filament's own (CR-TPU 8; else off) |
+| **cool pillar** | with a cool wait: a 6 mm pillar beside the part, printed first on each layer, the wait spent over it | the filament's own (CR-TPU on; else off) |
 
 Picking a filament fills the four number rows with that filament's values; they stay editable.
 `Profile values` puts everything back to the printer profile, the filament included. An untouched
@@ -334,11 +336,90 @@ proven to need on a printer goes into its entry (`keys`, `printerKeys`, `cooling
 
 | | A1 mini | P1S |
 |---|---|---|
-| Profile (PLA) | the template, printed often | the template, printed often; the owner's projects set Top Z 0.33 too |
-| CR-TPU 95A | 215 / 235 C, bed 30, slicer rules (temperature tower, string test, roofs) | the owner's preset: 220 C, bed 30, fan 40 - 65 % |
-| ELEGOO PETG | the owner's preset 245 C, 10 mm^3/s; **supports: Top Z 0.33** (Supporttest, 2026-11-23) | Generic PETG 255 C, 12 mm^3/s (desk hanger); supports: Top Z 0.33 |
+| Profile (PLA) - the owner's PLA is Bambu PLA Basic on both | the template (Generic PLA, 12 mm^3/s: to become PLA Basic after the mini's service, then its own flow bars) | Bambu PLA Basic, **30 mm^3/s** (the flow bars, 2026-11-26: walls held to 36, a faint line where 28 stepped to 30; Bambu's 21) |
+| CR-TPU 95A | 215 / 235 C, bed 30, slicer rules (temperature tower, string test, roofs); **supports: Top Z 0.2** (the shelves, 2026-11-25) | the owner's preset: 220 C, bed 30, fan 40 - 65 % |
+| ELEGOO PETG | the owner's preset 245 C, 10 mm^3/s; **supports: Top Z 0.33** (Supporttest, 2026-11-23) | Generic PETG 255 C, **16 mm^3/s** (the flow bars, 2026-11-26: long walls clean to 32, corners rough from 11.9 mm - the 18 band - so 16, two under; Generic's 12 before); supports: Top Z 0.33 |
 
-Still open: supports for PLA and CR-TPU against a print each, and the PETG Supporttest printed from NSO's own slice.
+**NSO's baseline support gap is 0.33 mm** (`nsoBaseline` in `app-print.js`, written into each printer's template as it is fetched, so
+every filament and the card start there; a template or project with its own number keeps it, and it stays over the fine quality presets'
+own 0.06 - 0.18). The owner's PLA test on the P1S (2026-11-24: 0.2, 0.26, 0.28, 0.30, 0.33): 0.33 is the least that **released** - every
+smaller gap left little tree tips welded on; at 0.33 easy on obliques, fair on slopes, pliers in tight spots. With PETG's Supporttest
+(below) it is the baseline for both. For CR-TPU 0.33 is too close (the owner: TPU will not let go there) and the Supporttest
+too hard a first test: `models/tpu-support-ladder` is four flat shelves at 0.4, 0.6, 0.8 and 1.0, one gap each (a support object's own
+`supportGapMm`), sliced in CR-TPU on the A1 mini - its print sets CR-TPU's own gap. Printed 2026-11-25: all four peeled off about equally, no loose strands.
+NSO had rounded each gap up to whole part layers (0.21 - 0.40 all print 0.4 at 0.2 mm layers), so the 0.4 shelf is the 0.33 baseline as NSO
+prints it - CR-TPU releases there. **Exact top gap** (support rows, `supExactGap`) now prints a gap to the dot: the support's own layers end
+the gap under the part. Then: 0.36 - 0.39 exact peeled off equally too; **0.2 (one layer of air) peeled off and
+left the smoothest underside**, a little sticky at the edges; four interfaces at 0.2 (the default, closed crosswise, closed one way, closed
+concentric) with a 20 s interface wait could not be told apart. **CR-TPU's own support gap is 0.2** (`tune`: `supTopZ`), the default
+interface, no wait. Then exact gaps under it (2026-11-26: 0.05, 0.1, 0.15, 0.2): 0.15 still peeled, 0.1 and 0.05
+did not, and 0.15's underside could not be told from 0.2's - **0.2 stays**, a margin over where peeling stops.
+
+Still open: supports for CR-TPU against a print, and the PETG Supporttest printed from NSO's own slice.
+
+### CR-TPU prints straight up, and waits for a thin layer to set (2026-11-25)
+
+The owner's capsule (a tall stem narrowing to 1.5 mm necks, CR-TPU on the A1 mini) wound into a knot at the same height twice. The G-code
+climbed every layer; the part did not: each neck layer printed in about 2 s even at the 10 mm/s floor (the filament asks for 8 s), so the
+tip was still soft when the nozzle came back, bent under it and gathered the plastic into coils. Every layer also wiped across the neck and
+spiralled up and back over it.
+
+- **No wipe, no z hop**: CR-TPU's `keys` carry `filament_wipe = 0` and `filament_z_hop = 0`. The retraction stays (0.4 mm, one pull).
+  The Z hop row puts a lift back for a job that wants one.
+- **Cool wait** (the card's row under Printer and filament, `coolWait`, s; CR-TPU's `tune`: 8): a layer that still prints faster than this
+  once slowed to `slow_down_min_speed` is followed by a wait off the part - retracted, 1 mm up, 10 mm off the layer's outline in X, a
+  `G4 P` for what the layer lacks, the fan still on - and the next layer's own travel brings the nozzle back down. No filament is spent
+  (a sacrificial pillar beside the part would spend some; this is the owner's "smallest amount"). The print's time counts the waits;
+  the readout says how many layers waited and for how long. 0 turns it off; empty is the filament's.
+
+On the capsule rebuilt from Studio's G-code, the necks print in about 1 s and wait about 6 s; the 10 mm body about 4 s and waits about 4 s.
+
+- **Cool pillar** (the card's select under Printer and filament, `coolPillar`; CR-TPU's `tune`: on). The owner, the same day: coming back
+  from a wait - or from the wiper - brings a glob back with it, and a pillar gives more control. With a cool wait, the app slices the plate
+  once, finds the last layer that would print faster than the wait at `slow_down_min_speed` (its length over that speed), and slices again
+  with a **6 mm square pillar 12 mm to the right of the parts** (else the left; none when the bed has no room) up to that height
+  (`coolPillarFor` in `app-print.js`). The planner (`opts.coolPillarObj`) prints the pillar first on each layer, waits what is still
+  lacking hovering 1 mm over the pillar's first point, comes down onto it - the ooze goes into the pillar - and then goes to the part
+  clean. The pillar is no piece of the owner's: it is left out of the result's labels and objects, and the readout's time includes it.
+  On the rebuilt capsule: about 2.5 g of pillar (the part is 1.8 g), the waits down from about 40 min to about 3 min, the same 1 h 26 min.
+  "Off" keeps the wait 10 mm off the part.
+- **Brace every** (the card's row, `braceEvery`, mm; any filament, off by default). The owner's capsule got further with pauses alone,
+  then the nozzle dragged the cooled 1.5 mm tip round in circles: past a height, cooling is not the problem, stiffness is. The pillar
+  becomes a printed steady rest: **8 mm square, 4 mm off the part**, as tall as the part's last link, and every `braceEvery` mm a
+  **1 x 0.6 mm link** (three layers) from its face to where the first slice's outer wall crosses the pillar's line, 0.4 mm into that wall.
+  The column and its links are one stack of prisms (a link's layers a T), so no two shells overlap. Clip the links off afterwards.
+- **Pause at** (the card's row, `pauseAt`, mm): before the first layer at or over each height the nozzle retracts, lifts 5 mm, parks
+  (the A1 mini's purge spot; elsewhere the plate's back-left corner) and `M400 U1` pauses the printer. For the steady chuck
+  (`models/steady-chuck`): a printable three-jaw steady rest, dropped over the stem by hand at a pause.
+- **A flow test needs straight sides.** On a ring the printer never reaches the speeds the bands ask: a 40 mm ring in 160 segments turns
+  2.25 deg at each joint, and Bambu's 9 mm/s jerk holds a joint like that to about 229 mm/s (9 / the turn in radians) - PLA's rings sounded
+  the same from bottom to top, PETG's sped up only through its first bands. `models/flow-test` now has bars: three 110 x 14 mm hollow bars,
+  whose long sides reach the asked speed (10000 mm/s^2 gets to 487 mm/s in 12 mm).
+- **The corners decide.** A bar's long side shows where the hotend stops melting; its corners show where the nozzle's pressure stops
+  keeping up with the braking. PLA Basic held both to 36. ELEGOO PETG held its long walls to 32 but its corners only to about 18. A part is
+  mostly corners and curves: the max flow is where the corners still hold, less a little. Better pressure advance (Bambu's flow dynamics
+  calibration) may raise PETG's corners - a test for later.
+- **Flow test** (the card's row, `flowTest`: start, step, every mm): a max-volumetric tower from any model. From the second layer every
+  line of a band prints at exactly that flow of filament through the hotend (the bead times the flow ratio), whatever the feature's speed
+  or the filament's max flow, with no slowing for layer time (`opts.flowTest` in the planner). Each band is marked in the file and the
+  readout. `models/flow-test`: a 50 mm tube with a band table.
+- **No cool wait after a layer of supports alone** (2026-11-26): with independent support layer height a support's own layers fall
+  between the part's, and each is tiny - the owner's supp_test in CR-TPU stopped 1 - 2 s off the plate on 15 of them under its trees.
+  The cool wait now follows only a layer with some of the part in it.
+- **A support ring with no wipe** (2026-11-26): the owner's CR-TPU trees (supp_test, A1 mini) split straight up their seams - one-wall rings,
+  every seam over the last, each stopping 0.06 mm short (the seam gap) with no wipe forward to seal it, the very split the wipe had cured on
+  the P1S's PLA trunks. The slicer now starts every support ring further round each layer (`supportSeamStagger`), and with no wipe the planner
+  runs a support ring 0.3 mm past its own start (`SUPPORT_RING_OVERLAP_MM`); `npm run support:exact-gap` checks it. Filaments that wipe are unchanged.
+- With no z hop, the timelapse hook's way back is now always a travel of its own: a top run's glide after the hook had gone at the hook's
+  F18000 (found on the pillar's top).
+
+### Next: bridges instead of supports (the owner, 2026-11-25, for a session of its own)
+
+The owner watched the P1S lay a 54 mm PLA bridge flat with no support; NSO's Max bridge length starts at 0 (every bridge supported). To weigh,
+once each filament's max flow is known (it bears on bridge and support speeds): (1) a per printer x filament bridge length, behind a
+"Bridge instead of support" checkbox; (2) posts every ~40 mm under a longer span instead of a full support; (3) better bridges (speed, flow,
+fan, bridge temperature) to push the length up; (4) a steeper support threshold where overhangs hold. First a test plate: bridges 20 - 80 mm
+and an overhang fan 35 - 60 deg, no supports, PLA on the P1S, then PETG and CR-TPU.
 
 ### PETG's support gap (`tune`: `supTopZ` 0.33)
 
