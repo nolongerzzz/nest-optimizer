@@ -31,6 +31,9 @@
     13. SCAN and SPRAY MANY: a plate with a screw hole, slits and a sealed
         sliver - every gap found, the slivers told from the hole, filled in one
         spray to one shell; amount, refusal, cancel
+    14. FLOAT across a hole through a hex boss hanging behind a plate's skin
+        (the coax wall plate): the hole filled, nothing of the open back beside
+        the boss
 */
 'use strict';
 const path = require('path');
@@ -333,6 +336,26 @@ function bounds(s) {
   let stale = false;
   const rc = await GUN.sprayMany({ rawTris: slivers, skipList: [] }, thin, { wasm: W, cancelled: () => (stale = true) });
   check('cancelled part way: nothing changed, said so', !rc.ok && rc.mesh === slivers && rc.kind === 'stale' && stale && /stopped/.test(rc.reason), rc.reason);
+
+  console.log('\n== 14. FLOAT across a hole through a boss behind a plate\'s skin: the hole, nothing behind ==');
+  /* The coax wall plate: a 1.5 mm skin over an open back, a hex boss hanging
+     from the skin, the hole through both. The straight edge's hull ran from the
+     boss's foot to the skin's ends and held wedges of the open back beside the
+     boss: Float filled them too (176 mm³ of steps outside a 318 mm³ hole). Only
+     air that reaches the edge is floated now. */
+  for (const [tag, z0] of [['the boss down to the plate', 0], ['the boss 0.5 mm short of the plate', 0.5]]) {
+    const shell = box(60, 40, 5, 0, 0, 2.5).subtract(box(56, 36, 3.5, 0, 0, 1.75))
+      .add(Manifold.cylinder(3.5 - z0, 7, 7, 6).rotate([0, 0, 15]).translate([0, 0, z0]));
+    const plug = Manifold.cylinder(5 - z0, 4.75, 4.75, 48).translate([0, 0, z0]);
+    const pc = soupOf(shell.subtract(Manifold.cylinder(20, 4.75, 4.75, 48).translate([0, 0, -5])));
+    const filledV = shell.add(plug).volume(), holeV = filledV - vol(pc);
+    for (const [a, b] of [[[-9, 0, 5], [9, 0, 5]], [[0, -9, 5], [0, 9, 5]], [[-6, -2, 5], [6, 2, 5]]]) {
+      const r = await fl(pc, a, [0, 0, 1], b, [0, 0, 1]);
+      check('Float across the coax hole, ' + tag + ', points ' + JSON.stringify(a) + ' ' + JSON.stringify(b) + ': the hole and nothing else',
+            r.ok && r.changed && rel(r.addedVolume, holeV) < 1e-4 && rel(vol(r.mesh), filledV) < 1e-6 && FOAM.census(r.mesh).closed,
+            r.ok && r.addedVolume.toFixed(3) + ' vs the hole ' + holeV.toFixed(3));
+    }
+  }
 
   console.log('\npassed ' + pass + ' check(s), ' + fail + ' failure(s)');
   if (fail) { FAILED.forEach(n => console.log('  FAILED: ' + n)); process.exit(1); }

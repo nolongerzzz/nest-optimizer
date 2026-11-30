@@ -2,7 +2,7 @@
 
 `nso_foam_gun.js` (the engine), `app-foam.js` (the GUN section), `index.html`
 (`#btn-foam-gun`, `#foam-gun-panel`) in the **Fill & fix** card.
-Tests: `tools/nso_foam_gun_test.js` (in `npm run foam:test`, 123 gates) and
+Tests: `tools/nso_foam_gun_test.js` (in `npm run foam:test`, 129 gates) and
 `tools/nso_foam_drive_check.js` sections 16-18 (in `npm run foam:drive`).
 
 ## 1. What it is
@@ -180,6 +180,11 @@ faces, a shallow notch, a pit in a face. It only fills; it never cuts.
   on the flat face round it then take the rest. On a wall in a narrow band between two ledges (a
   slatwall's back wall between its bevel and its hook), click along the band: across it, the points
   land on the ledges and the edge floats the band itself, the whole length of the piece.
+- **Only the air the edge spans**: of the open air inside that hull, only the parts that reach the
+  straight edge are the dip. The hull can close over air behind the surface - a hex boss hanging
+  from the back of a wall plate's skin, the hull running from the boss's foot to the skin either
+  side - and those wedges of the open back are not under the edge. Floating them is what put steps
+  beside the coax plate's boss (176 mm³ outside a 318 mm³ hole), and the steps are what left slivers.
 - **Along the dip**: slab by slab from the points' own, out while the dip goes on.
 - **Not a dip**: a dip less than 0.002 mm deep on average along the edge is an even face's float
   noise - "nothing to float", nothing drawn, nothing set.
@@ -201,7 +206,8 @@ Refusals, in words, nothing changed: the two points too close together; nothing 
 surface between them already straight or proud); not one closed solid; non-solid; paint.
 
 Float across a hole in a face (a round hole, a hex boss's recess) fills it whole: the slab
-ends (§2, walls that slant across the slabs) take the staircase out - gate 12.
+ends (§2, walls that slant across the slabs) take the staircase out - gate 12. Across a hole
+through a boss behind a plate's skin it fills the hole and nothing of the open back - gate 14.
 
 | gate (tools/nso_foam_gun_test.js, 11-12) | result |
 |---|---|
@@ -211,6 +217,7 @@ ends (§2, walls that slant across the slabs) take the staircase out - gate 12.
 | two points on a flat wall / on top of each other | refused |
 | fixtures/welded_step.stl's seam (fronts 0.054 mm apart) | 1.93 mm³ against shapely's 1.95, 0.14 s |
 | a countersunk hole in a wall, in a band between two ledges, standing on end | points along the band: 163.4 of 163.8 mm³ in one go; on the bevel: 150.1, the same points again nothing, then the flat face round it: 163.5 |
+| the coax plate's hole: a 9.5 mm hole through a 1.5 mm skin and a hex boss behind it, the boss to the plate or 0.5 mm short, three pairs of points | 353.40 / 318.06 mm³ = the hole, exactly, nothing behind (before: 494.40, 176 mm³ of steps beside the boss) |
 | a round hole (48 sides) / a hex hole turned 15° through a 5 mm plate, floated across its face | 250.6103 / 467.6537 mm³ = the hole, exactly; one shell, genus 0, no sliver in any section (before: genus 38 / 52 and a sealed sliver) |
 
 ## 7. GAPS - every gap glowing, picked by taps, filled by one hold

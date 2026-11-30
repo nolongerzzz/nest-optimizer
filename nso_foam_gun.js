@@ -1230,9 +1230,19 @@
       M.delete();
       var Ox = exteriorAir(S), O = Ox.intersect(Wst);
       Ox.delete();
+      /* Only the air the straight edge spans: the parts of it that reach the
+         edge. The hull also closes over air behind the surface - a boss
+         hanging from the back of a plate's skin, the hull from the boss's foot
+         to the skin's far end, holds wedges of the open back - which the edge
+         never touches; floating fills none of it (the coax wall plate's hole
+         was filled with 176 mm³ of steps beside its boss). */
       var d0 = H.intersect(O), dps = d0.decompose(), keep = [];
       d0.delete(); O.delete();
-      for (q = 0; q < dps.length; q++) { if (dps[q].area() > MIN_AREA) keep.push(dps[q]); else dps[q].delete(); }
+      for (q = 0; q < dps.length; q++) {
+        var ok2 = dps[q].area() > MIN_AREA;
+        if (ok2) { var xe = dps[q].intersect(touch); ok2 = xe.area() > MIN_AREA * 1e-3; xe.delete(); }
+        if (ok2) keep.push(dps[q]); else dps[q].delete();
+      }
       if (!keep.length) { H.delete(); return null; }
       var dip = unionAll(W, keep);
       for (q = 0; q < keep.length; q++) keep[q].delete();

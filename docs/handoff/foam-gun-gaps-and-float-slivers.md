@@ -9,6 +9,11 @@ hole and along the hex boss, each a separate click-and-hold for the GUN. Two cha
   heights), the wedge past the pocket's last slab is filled (`beyond`), a run of same-shape slabs
   holds all their outlines (not the first one's), and sealed voids under 0.001 mm³ are dropped
   after the weld (`dropSpecks`). Float across a round or a turned hex hole now fills exactly the hole.
+- **Float fills only the air the edge spans.** The straight edge's hull, across a hole through a
+  hex boss hanging behind a plate's skin, ran from the boss's foot to the skin and held wedges of
+  the open back; Float filled them as steps beside the boss (176 mm³ outside a 318 mm³ hole on a
+  model of the coax plate) - the source of the slivers. Only dip parts that reach the edge are
+  kept now (`dipAt`); gate 14.
 - **GAPS.** `scan` finds every gap (holes in each slab's section and pockets behind a 0.2 mm mouth,
   chained across slabs) with a seed, centre, volume, width, thin flag (< 1 mm) and outline;
   `sprayMany` fills a list of them in one union and one Undo. Both run in slices and stop when stale.
@@ -23,7 +28,7 @@ hole and along the hex boss, each a separate click-and-hold for the GUN. Two cha
   gunHover / gunTick / gunPrepare / gunCancel hooks; `nsoFoamGun.gaps / rescan / pick /
   pickAllSlivers / clearPicks / fillPicked / dotAt`), `index.html` (the GUN panel's three buttons
   and `#foam-gun-gaps`), `styles.css`.
-- **Checks.** `foam:test` (gun test 95 -> 123 after the merge with the countersink Float fix: gates 12 Float across holes, 13 scan / sprayMany),
+- **Checks.** `foam:test` (gun test 95 -> 129 after the merge with the countersink Float fix: gates 12 Float across holes, 13 scan / sprayMany, 14 Float across the coax hole),
   `foam:drive` 110 (section 18: real taps, a real hold, a hold on a sealed void's dot). The owner's coax plate:
   157 slivers filled in one hold, one shell, `mesh_validate.py --gate` PASS.
 - **Not done.** No box-select of dots; scan and bulk fill take seconds on hundreds of slabs (sliced,
