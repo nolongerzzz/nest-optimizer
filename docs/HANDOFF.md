@@ -123,6 +123,7 @@ merging its list by hand. The list below is generated.
 - [Print card - a Studio project slices with its own settings (2026-11-19)](handoff/print-card-studio-project-settings.md)
 - [The Print card: the Supports card became the one card for printer, slice and supports (2026-11-14)](handoff/print-card.md)
 - [Print planner: NSO writes Bambu's dialect (print-planner-1, #277)](handoff/print-planner-1.md)
+- [Send to printer on the Print card, and two settings from the audit (print-send-and-settings)](handoff/print-send-and-settings.md)
 - [Slice card: the plate sliced for its printer (print-slice-main-plate)](handoff/print-slice-main-plate.md)
 - [Punch - engine (2026-10-20)](handoff/punch-engine.md)
 - [Punch - a fine mesh: 10,000 holes, Stagger, Trim at edge, Fill face (2026-11-08)](handoff/punch-fine-mesh.md)

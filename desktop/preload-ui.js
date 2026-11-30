@@ -9,7 +9,7 @@ contextBridge.exposeInMainWorld('nso', {
   printers: { list: call('printers:list'), probe: call('printers:probe'), save: call('printers:save'), remove: call('printers:remove') },
   link: {
     connect: call('link:connect'), disconnect: call('link:disconnect'), status: call('link:status'),
-    command: call('link:command'), judge: call('link:judge'), pickFile: call('link:pick-file'), send: call('link:send'), pending: call('link:pending')
+    command: call('link:command'), judge: call('link:judge'), raw: call('link:raw'), pickFile: call('link:pick-file'), send: call('link:send'), pending: call('link:pending')
   },
   on: (channel, fn) => {
     if (['link:status', 'link:sent', 'link:progress', 'link:pending'].indexOf(channel) < 0) return;

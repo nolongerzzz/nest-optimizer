@@ -23,13 +23,14 @@ There is one now. The card kept its file and its ids (`sup-*`, `slice-set-*`), s
 | **Slice** | `#btn-sup-all`: the one button that makes the plate's slice (section 2) |
 | **Preview** | `#btn-sup-slice`: opens that slice in G-scope |
 | **Export** | `#btn-slice-export`: saves it as `.gcode.3mf` |
+| **Send to printer** | `#btn-slice-send`, under Save as: **desktop app only** (hidden on the web). Hands the fresh slice's file to the app, which picks the printer, asks before anything moves, uploads and starts it ([DESKTOP.md](DESKTOP.md)) |
 | Printer and filament | nozzle, temperatures, max flow, flow ratio, retraction length and speed, z-hop, temperature steps |
 | Quality | layer height, **line width** (Studio's nine: Default, Initial layer, Initial layer infill, Outer wall, Inner wall, Top surface, Sparse infill, Internal solid infill, Support - 0 is the Default), wall generator (Classic / Arachne, and Arachne's six levers when it is picked - [SLICER.md "Arachne"](SLICER.md#arachne-wallgenerator-arachne-2026-11-16)), bridge speed, bridge flow, bridge temp |
 | Strength | walls (0: none, the infill to the outline), infill density and pattern; Studio's surface rows in its order: **top surface pattern** and **density**, top shell layers and thickness, **top paint penetration layers**, **bottom surface pattern** and **density**, bottom shell layers and thickness, **bottom paint penetration layers**, **internal solid infill pattern** (0 layers: no shell - the thickness adds layers only to 1 or more) |
 | Supports (section) | Auto / Assisted / Custom, Paint, Supports Blocker, Angle, Type, Size, May rest on the part, Exclude small overhangs, Interface angle, Tree settings, Advanced (Bambu's 17 rows), Tree planner |
 | Adhesion | Brim, Raft layers, Raft contact - outside the part the tick greys, so a raft is set with or without supports |
 
-Slice, Preview and Export are the only buttons. Gone: Generate, None, Remove, the Slice section's own Slice button, the second support angle,
+Slice, Preview and Export are the only buttons on the web; the desktop app adds Send to printer. Gone: Generate, None, Remove, the Slice section's own Slice button, the second support angle,
 the interface-rule row, "Platform under flat faces" (the owner does not use it), and G-scope's settings box.
 
 ## 2. Slice
@@ -65,6 +66,12 @@ the flow tree Auto uses (docs/SUPPORT-FLOW.md), so every mode gets the same bran
 
 ## 5. Starting values, per plate, saved settings
 
+- **The profile's own filament cools as its printer's template says** (`profileCooling`, 2026-11-29): Generic PLA on the A1 mini slows a
+  layer under 8 s; Bambu PLA Basic on the P1S runs the fan at 100 % all print and slows only under 4 s, as Studio's own P1S slice does.
+  Before this both printers took NSO's one default (60-80 %, 6 s), which is Bambu PLA Basic @BBL A1M's. A filament picked on the card
+  (TPU, PETG) keeps its own cooling, unchanged.
+- **The first layer's fill** is laid at the first layer's width (0.50) when the profile has no `initial_layer_infill_line_width`
+  (the A1 mini's template, from Studio 02.08), as Studio's own slice of it lays it; it was 0.42.
 - **Every row starts at the printer profile's value** (`settingsFromConfig`): for the A1 mini that is top Z 0.2, first layer 90 %, max bridge
   length 0 (every bridge supported), angle 30. A slice with no settings at all (a test; G-scope looking at a loose STL) is given the same.
 - The numbers NSO used before are the built-in saved setting **NSO classic** (top Z 0.18, first layer solid, bridges to 5 mm). It sets only

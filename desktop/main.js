@@ -142,7 +142,70 @@ async function goBack() {
   app.relaunch(); app.exit(0);
 }
 
+// ---------------------------------------------------------------- send from the Print card
+const MAX_SEND_BYTES = 400 * 1024 * 1024;
+const lastSendOpts = new Map();      // printer id -> the AMS answer given last time
+
+/** Wait (briefly) for a link that has just connected to know what its printer is doing. */
+async function knownState(link, ms) {
+  const t = Date.now();
+  while (Date.now() - t < (ms || 4000)) { if (link.status().gcodeState) return link.status(); await new Promise((r) => setTimeout(r, 100)); }
+  return link.status();
+}
+
+/**
+ * The Print card's Send to printer. The page gives a name and bytes; everything else is decided here, and
+ * nothing starts without the owner's click in a dialog this process draws. -> { ok, message, cancelled? }
+ */
+async function sendFromSite(name, bytes) {
+  name = path.basename(String(name || ''));
+  if (!/\.gcode\.3mf$/i.test(name)) return { ok: false, message: 'Only a sliced file (.gcode.3mf) can be sent to a printer.' };
+  if (!bytes || !bytes.byteLength) return { ok: false, message: 'The sliced file is empty.' };
+  if (bytes.byteLength > MAX_SEND_BYTES) return { ok: false, message: 'That file is too large to send.' };
+  const printers = store.list();
+  if (!printers.length) { openPrinters(); return { ok: false, message: 'No printer has been added yet. The Printers window is open: add one, then press Send to printer again.' }; }
+  let p = printers[0];
+  if (printers.length > 1) {
+    const pick = dialog.showMessageBoxSync(mainWin, { type: 'question', buttons: printers.map((x) => x.name).concat(['Cancel']), cancelId: printers.length, defaultId: 0, message: 'Send "' + name + '" to which printer?' });
+    if (pick >= printers.length) return { ok: false, cancelled: true, message: 'Not sent.' };
+    p = printers[pick];
+  }
+  if (!p.pins || !p.pins.ftp) return { ok: false, message: p.name + ' did not answer on its file-transfer port when it was added. Open Printers, Edit it and Check the printer again.' };
+  let link;
+  try { link = linkFor(p.id); if (link.state !== 'online') await link.connect(); }
+  catch (e) { if (e.code === 'NO_CODE') openPrinters(); return { ok: false, message: 'Could not connect to ' + p.name + ': ' + e.message }; }
+  const st = await knownState(link);
+  if (link.locked) return { ok: false, message: 'The service lock is on for ' + p.name + '. Take it off in Printers before sending a print.' };
+  if (st.jobActive !== false) return { ok: false, message: st.gcodeState ? p.name + ' is busy (' + st.gcodeState + '). Stop or finish that job first.' : p.name + ' has not reported what it is doing yet. Try again in a moment.' };
+  if (st.sdcard === false) return { ok: false, message: p.name + ' has no SD card in it, so a file cannot be sent.' };
+  const ask = await dialog.showMessageBox(mainWin, {
+    type: 'question', buttons: ['Send and start printing', 'Cancel'], defaultId: 1, cancelId: 1,
+    message: 'Start "' + name + '" on ' + p.name + '?',
+    detail: 'The printer will heat and move as soon as the file arrives. Check that the bed is clear and that the plate was sliced for this printer, nozzle and filament.\n\nBed levelling and vibration calibration run first.',
+    checkboxLabel: 'Feed from the AMS (slot 1). Leave unticked for the external spool.', checkboxChecked: !!lastSendOpts.get(p.id)
+  });
+  if (ask.response !== 0) return { ok: false, cancelled: true, message: 'Not sent.' };
+  lastSendOpts.set(p.id, ask.checkboxChecked);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nso-send-'));
+  const file = path.join(dir, name);
+  try {
+    fs.writeFileSync(file, Buffer.from(bytes.buffer || bytes, bytes.byteOffset || 0, bytes.byteLength));
+    const onProgress = (a, b) => { if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('site:send-progress', a, b); toUi('link:progress', p.id, a, b); };
+    const r = await link.sendAndPrint(file, name, { useAms: ask.checkboxChecked, bedLevelling: true, vibrationCali: true, flowCali: false, timelapse: false }, onProgress);
+    if (r.ack && r.ack.result === 'fail') return { ok: false, message: 'Uploaded to ' + p.name + ' as ' + r.name + ', but it refused to start' + (r.ack.reason ? ': ' + r.ack.reason : '.') };
+    return { ok: true, message: r.ack ? 'Started ' + r.name + ' on ' + p.name + '.' : 'Sent ' + r.name + ' to ' + p.name + ' and asked it to start. It has not confirmed: watch its screen.' };
+  } catch (e) {
+    return { ok: false, message: 'Not sent to ' + p.name + ': ' + ((e && e.message) || e) };
+  } finally {
+    fs.rm(dir, { recursive: true, force: true }, () => {});
+  }
+}
+
 function wireIpc() {
+  ipcMain.handle('site:send', async (e, name, bytes) => {
+    if (!mainWin || e.sender !== mainWin.webContents) return { ok: false, message: 'Not allowed from this window.' };
+    try { return await sendFromSite(name, bytes); } catch (err) { return { ok: false, message: 'Not sent: ' + ((err && err.message) || err) }; }
+  });
   ipcMain.on('site:open-printers', (e) => { if (mainWin && e.sender === mainWin.webContents) openPrinters(); });
   ipcMain.on('site:check-updates', (e) => { if (mainWin && e.sender === mainWin.webContents) checkForUpdates(true); });
 
@@ -162,6 +225,7 @@ function wireIpc() {
   handle('link:connect', async (id) => { const l = linkFor(id); if (l.state !== 'online') await l.connect(); return l.status(); });
   handle('link:disconnect', (id) => { dropLink(id); return true; });
   handle('link:status', (id) => (links.has(id) ? links.get(id).status() : { link: 'offline' }));
+  handle('link:raw', (id) => (links.has(id) ? links.get(id).report : {}));
   handle('link:judge', (id, text) => linkFor(id).judgeGcode(text));
   handle('link:command', async (id, name, arg) => {
     const l = linkFor(id);

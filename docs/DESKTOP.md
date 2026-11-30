@@ -1,7 +1,7 @@
 # The desktop app: the same site in its own window, with the printer link
 
 `desktop/` (Electron). Mac first, then Linux. The web version is unchanged and stays the live preview.
-Checks: `cd desktop && npm test` (115, no display needed) and `npm run smoke` (22, the real app against a mock printer).
+Checks: `cd desktop && npm test` (115, no display needed) and `npm run smoke` (30, the real app against a mock printer).
 
 ## Why
 
@@ -85,8 +85,12 @@ owner's test (2026-10-23) showed both can be switched on and off during a paused
   HMS codes as the wiki names them.
 - **Commands:** pause, resume, stop, clear the error, G-code lines, and `project_file` to start a file.
 - **Files:** FTPS (implicit TLS, port 990) to the SD card. A name is made safe first.
-- **Send from the site:** when the page exports a `.gcode.3mf`, the app asks *Send to a printer / Save to
-  disk*. No change to the page was needed: the shell catches the download.
+- **Send to printer, on the Print card:** in the desktop app the card has a **Send to printer** button under Save as (it is hidden on
+  the web). The page hands the app the fresh slice's name and bytes and nothing else. The app picks the printer (it asks when there
+  are several), connects if it has to, refuses a busy or locked printer, and then asks *Start "<file>" on <printer>?* with **Cancel**
+  as the default and one tick, *Feed from the AMS (slot 1)*. Bed levelling and vibration calibration are on, flow calibration and
+  timelapse off; the Printers window has every option. The card's readout shows the upload and the printer's answer.
+- **Export from the site** of a `.gcode.3mf` still asks *Send to a printer / Save to disk* (the shell catches the download).
 
 ### The certificate pin
 
@@ -129,6 +133,10 @@ Each rule is a print the owner lost on 2026-11-18.
 
 Tests 1 to 3 below are therefore done for the A1 mini; 4 to 6 are open, and the P1S has not been tried.
 
+Known gap: while heating, the Nozzle tile showed no target though the touchscreen did. The A1 mini reports it under a field this
+window does not read yet. **Copy the raw report** (Printers, beside Refresh status) puts everything the printer has reported on the
+clipboard, with the printer's own field names, so the right field can be read off instead of guessed.
+
 ## TO VERIFY on the owner's printers
 
 Everything about the protocol is from community documentation (OpenBambuAPI) and has only been run
@@ -148,7 +156,7 @@ against the mock in `desktop/test/`. In this order, each on a scrap print:
 
 ## Not built yet
 
-- A Send button on the Print card itself (today: Export, then the app asks), and the printer's state on it.
+- The printer's state (online, printing, percent) on the Print card itself.
 - The phone dashboard (the shell serving a status page over Tailscale).
 - Park at the service position and creep to the lock (needs test 4 first); the lock checklist screen.
 - The Node slicing pool for multi-core slices; reading and writing presets as files.

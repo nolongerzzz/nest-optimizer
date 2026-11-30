@@ -100,7 +100,7 @@
       var c = b.getAttribute('data-cmd');
       b.disabled = !on || (c === 'pause' && s.gcodeState !== 'RUNNING') || (c === 'resume' && (!s.paused || locked)) || (c === 'stop' && !s.jobActive) || (c === 'homeXY' && locked);
     });
-    ['btn-lock', 'btn-nozzle', 'btn-nozzle-off'].forEach(function (id) { $(id).disabled = !on; });
+    ['btn-lock', 'btn-nozzle', 'btn-nozzle-off', 'btn-raw'].forEach(function (id) { $(id).disabled = !on; });
     var canSend = on && !!S.file && s.sdcard !== false && !!p.pins.ftp;
     $('btn-upload').disabled = !canSend; $('btn-print').disabled = !canSend || !!s.jobActive || locked;
     text('file-name', S.file ? S.file.name + ' (' + (S.file.size / 1048576).toFixed(1) + ' MB)' : 'No file chosen.');
@@ -187,6 +187,11 @@
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-cmd]'), function (b) { b.addEventListener('click', function () { cmd(b.getAttribute('data-cmd')); }); });
   $('btn-lock').addEventListener('click', function () { var want = !st().locked; cmd('lock', want).then(function () { return reload(); }); });
+  $('btn-raw').addEventListener('click', function () {
+    clearErr();
+    window.nso.link.raw(S.sel).then(un).then(function (r) { return navigator.clipboard.writeText(JSON.stringify(r, null, 2)); })
+      .then(function () { text('d-err', ''); $('btn-raw').textContent = 'Copied'; setTimeout(function () { $('btn-raw').textContent = 'Copy the raw report'; }, 1500); }).catch(fail);
+  });
   $('btn-nozzle').addEventListener('click', function () { cmd('setNozzle', Number($('t-nozzle').value)); });
   $('btn-nozzle-off').addEventListener('click', function () { cmd('setNozzle', 0); });
   $('gcode').addEventListener('input', judge);
