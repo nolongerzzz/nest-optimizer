@@ -22,7 +22,13 @@ module.exports = async function ({ app, mainWin, openPrinters, store }) {
     await wait(4000);
     const site = await mainWin.webContents.executeJavaScript('({ d: !!(window.nsoDesktop && window.nsoDesktop.desktop), keys: Object.keys(window.nsoDesktop || {}), slicer: typeof window.NSO_Slicer, print: typeof window.NSO_Print, three: typeof window.THREE, title: document.title, req: typeof window.require, proc: typeof window.process })');
     ok(site.d, 'the site sees the desktop shell');
-    ok(site.keys.sort().join() === 'checkForUpdates,desktop,openPrinters', 'the site is given three things only', site.keys.join());
+    ok(site.keys.sort().join() === 'checkForUpdates,desktop,onSendProgress,openPrinters,sendToPrinter', 'the site is given five things only', site.keys.join());
+    const sendBtn = await mainWin.webContents.executeJavaScript('(function(){var b=document.getElementById("btn-slice-send");return b?{hidden:b.hidden,disabled:b.disabled,text:b.textContent}:null})()');
+    ok(sendBtn && sendBtn.hidden === false && sendBtn.disabled === true && sendBtn.text === 'Send to printer', 'the Print card shows Send to printer in the desktop app (off until there is a slice)', JSON.stringify(sendBtn));
+    const noPrinter = await mainWin.webContents.executeJavaScript('window.nsoDesktop.sendToPrinter("a.gcode.3mf", new Uint8Array([1,2,3]))');
+    ok(noPrinter.ok === false && /No printer has been added/.test(noPrinter.message), 'Send with no printer added says so', JSON.stringify(noPrinter));
+    const notSliced = await mainWin.webContents.executeJavaScript('window.nsoDesktop.sendToPrinter("plate.3mf", new Uint8Array([1,2,3]))');
+    ok(notSliced.ok === false && /Only a sliced file/.test(notSliced.message), 'only a sliced file is taken');
     ok(site.slicer === 'object' && site.print === 'object', 'the site\'s own scripts loaded', JSON.stringify(site));
     ok(site.req === 'undefined' && site.proc === 'undefined', 'no Node in the page');
     ok(errors.length === 0, 'no console errors on load', errors.slice(0, 3).join(' | '));
@@ -63,6 +69,21 @@ module.exports = async function ({ app, mainWin, openPrinters, store }) {
     await js('document.getElementById("btn-connect").click()');
     ok(await until('document.getElementById("d-link").textContent === "online"'), 'Connect goes online');
     ok(await until('document.getElementById("s-state").textContent === "IDLE" && document.getElementById("s-nozzle").textContent.indexOf("24.5") === 0'), 'status shows', await js('document.getElementById("s-state").textContent + " " + document.getElementById("s-nozzle").textContent'));
+    // Send to printer from the page: the app asks (the dialog is answered here), uploads, starts.
+    const { dialog } = require('electron');
+    const realBox = dialog.showMessageBox; let asked = null;
+    dialog.showMessageBox = async (win, o) => { asked = o; return { response: 0, checkboxChecked: false }; };
+    const sent = await mainWin.webContents.executeJavaScript('(function(){var n=0;window.nsoDesktop.onSendProgress(function(){n++});return window.nsoDesktop.sendToPrinter("Smoke plate - A1 mini.gcode.3mf", new Uint8Array(200000).fill(9)).then(function(r){r.progress=n;return r})})()');
+    dialog.showMessageBox = realBox;
+    ok(sent.ok === true && /Started Smoke_plate_-_A1_mini\.gcode\.3mf on A1 mini \(mock\)/.test(sent.message), 'Send to printer from the page starts the print', JSON.stringify(sent));
+    ok(asked && /Start "Smoke plate - A1 mini\.gcode\.3mf" on A1 mini \(mock\)\?/.test(asked.message) && asked.buttons[0] === 'Send and start printing' && asked.defaultId === 1, 'the app asked first, Cancel the default', asked && asked.message);
+    const up = path.join(m.sd, 'Smoke_plate_-_A1_mini.gcode.3mf');
+    ok(fs.existsSync(up) && fs.statSync(up).size === 200000 && sent.progress > 0, 'the file is on the SD card, and the page heard the progress');
+    const pf = m.seen.requests.filter((r) => r.print && r.print.command === 'project_file').pop();
+    ok(pf && pf.print.use_ams === false && pf.print.bed_levelling === true && pf.print.url === 'file:///sdcard/Smoke_plate_-_A1_mini.gcode.3mf', 'project_file as the Printers window sends it');
+    const busy = await mainWin.webContents.executeJavaScript('window.nsoDesktop.sendToPrinter("b.gcode.3mf", new Uint8Array([1,2,3]))');
+    ok(busy.ok === false && /is busy/.test(busy.message), 'a second send to a busy printer is refused before any dialog', JSON.stringify(busy));
+
     m.set('gcode_state', 'RUNNING'); m.set('mc_percent', 42); m.set('layer_num', 61); m.set('total_layer_num', 146); m.set('mc_remaining_time', 18); m.set('nozzle_temper', 219.6); m.set('nozzle_target_temper', 220); m.set('bed_temper', 64.8); m.set('bed_target_temper', 65); m.set('subtask_name', 'Clip_test_-_A1_mini');
     ok(await until('document.getElementById("s-pct").textContent === "42%"'), 'live deltas reach the window');
     await js('document.querySelector("[data-cmd=pause]").click()');

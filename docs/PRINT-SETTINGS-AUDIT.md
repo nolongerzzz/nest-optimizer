@@ -1,5 +1,10 @@
 # NSO vs Bambu Studio: printer / filament / process settings audit
 
+**Since this audit (2026-11-29, print-send-and-settings):** item 1 of "Bring over next" is done (the profile's own PLA takes its
+printer's template cooling: section 4 rows 1 to 3), and item 4 (the A1 mini's first-layer fill at 0.50: section 4 row 5). Item 7
+(the A1 mini's first-layer speeds) is NOT done: it needs a project saved by the owner's current Studio, since a template is never
+edited by hand.
+
 Read-only audit of `/home/claude/nest-optimizer` (2026-11-28). Nothing in the repo was changed.
 
 **How it was checked.** Code read: `nso-print-planner.js` (`settingsFrom` l.151, `engineOptions` l.286, `featureSpeed` l.367, `planTravels` l.717, `coolLayer` l.765, `fanFor` l.787, layer loop l.2590-2880), `app-print.js` (`PROFILES` l.82, `EXTRA_ROWS` l.173, `FILAMENTS` l.246, `configOverlay` l.574, `plannerExtras` l.793), `nso_slicer.js` (`defaultsFor` l.253), `nso-cooling-profiles.js`, both `frozen.json`.
