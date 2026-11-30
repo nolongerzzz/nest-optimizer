@@ -5,12 +5,19 @@ os.makedirs(OUT, exist_ok=True)
 M, CS = m3.Manifold, m3.CrossSection
 SEG = 96
 C = 0.3                     # sliding clearance
-R_OUT = 30                  # head radius
+R_OUT = 32                  # head radius
 BORE = 9.0                  # head bore radius (stem passes through when the jaws are open)
 BASE_H, FLOOR = 6.0, 2.0    # base ring height, floor under the jaw channels
-JAW_W, JAW_H, JAW_L = 6.0, 3.6, 16.0
+JAW_W, JAW_H, JAW_L = 6.0, 3.6, 18.0
 TIP_OPEN, TIP_CLOSED = 9.5, 0.6   # jaw tip radius, open / closed
-PIN_OFF, PIN_D = 12.0, 3.4        # pin centre from the tip, pin diameter
+PIN_OFF, PIN_D = 14.0, 3.4        # pin centre from the tip, pin diameter
+# THE RING HELD DOWN (the owner's first print, 2026-11-28: the cam ring only sat on the pins, lifted off as it turned, and drove nothing).
+# A hub on the base rises through the ring's bore and centres it; a press-fit washer on the hub's step holds the ring down, 0.3 mm over it.
+HUB_R = 10.5                      # hub outer radius (its bore is the head's, BORE)
+HUB_STEP_R = 10.0                 # above the ring the hub steps in to this, for the washer
+RING_BORE = HUB_R + C             # the cam ring's bore turns on the hub
+WASH_R, WASH_T = 14.5, 1.5        # the washer: outer radius, thickness
+PRESS = 0.06                      # the washer's hole this much under the hub's step (a press fit; a drop of CA glue holds it for good)
 CAM_H = 3.0
 SWEEP = math.radians(110)         # cam ring turn, open -> closed
 SOCK_R, HEX = 24.0, 6.0           # leg sockets: radius, hex across flats
@@ -27,6 +34,9 @@ def rot(mf, deg): return mf.rotate([0, 0, deg])
 # ---- base ring: three radial channels at 90, 210, 330 deg, leg sockets between them, a rim mark at 90
 ANG = [90, 210, 330]
 base = cyl(R_OUT, BASE_H) - cyl(BORE, BASE_H + 2, -1)
+RING_TOP = BASE_H + CAM_H                        # the cam ring's top
+HUB_TOP = RING_TOP + C + WASH_T                  # the hub's top: the washer flush with it
+hub = (cyl(HUB_R, RING_TOP + C - BASE_H, BASE_H) + cyl(HUB_STEP_R, HUB_TOP - (RING_TOP + C), RING_TOP + C)) - cyl(BORE, HUB_TOP + 2, -1)
 for a in ANG:
     ch = box(0, R_OUT - 3.8, -(JAW_W + 2 * C) / 2, (JAW_W + 2 * C) / 2, FLOOR, BASE_H + 1)
     base = base - rot(ch, a)
@@ -36,6 +46,8 @@ for a in ANG:
 # grip flats for holding the base while turning the ring
 for a in ANG:
     base = base - rot(box(R_OUT - 1.2, R_OUT + 1, -6, 6, -1, BASE_H + 1), a + 60)
+
+base = base + hub
 
 # ---- a jaw (built along +x, tip at x=0), lying in its channel; pin on top
 def jaw():
@@ -47,7 +59,7 @@ def jaw():
 
 # ---- cam ring: three spiral slots, the pin's radius going from open to closed over SWEEP
 def cam_ring():
-    ring = cyl(R_OUT, CAM_H) - cyl(BORE, CAM_H + 2, -1)
+    ring = cyl(R_OUT, CAM_H) - cyl(RING_BORE, CAM_H + 2, -1)
     r_open, r_closed = TIP_OPEN + PIN_OFF, TIP_CLOSED + PIN_OFF
     w = (PIN_D + 2 * C + 0.2) / 2
     for k in range(3):
@@ -74,6 +86,7 @@ def cam_ring():
 
 # ---- a leg: hex post, flat-lying print, its top into the head's socket; a foot disc with a hex socket
 def leg(L): return hexprism(HEX, L)
+def washer(): return cyl(WASH_R, WASH_T) - cyl(HUB_STEP_R - PRESS, WASH_T + 2, -1)
 def foot(): return cyl(9, 1.6) + (hexprism(HEX + 4, 4, 1.6) - hexprism(HEX + 2 * C, 6, 1.0))
 
 def save(mf, name):
@@ -87,12 +100,13 @@ parts['base'] = base
 parts['jaw'] = jaw()
 parts['cam'] = cam_ring()
 parts['foot'] = foot()
+parts['washer'] = washer()
 LEGS = [15, 25, 35, 45, 55, 65, 75, 85, 95]
 for L in LEGS: parts['leg%d' % L] = leg(L)
 for k, v in parts.items():
     assert v.status() == m3.Error.NoError, k
     print(k, 'volume %.0f mm3' % v.volume(), 'genus', v.genus())
-save(parts['base'], 'chuck_base.stl'); save(parts['jaw'], 'chuck_jaw_x3.stl'); save(parts['cam'], 'chuck_cam_ring.stl'); save(parts['foot'], 'chuck_foot_x3.stl')
+save(parts['base'], 'chuck_base.stl'); save(parts['jaw'], 'chuck_jaw_x3.stl'); save(parts['cam'], 'chuck_cam_ring.stl'); save(parts['foot'], 'chuck_foot_x3.stl'); save(parts['washer'], 'chuck_washer.stl')
 for L in LEGS: save(rot(parts['leg%d' % L].rotate([0, 90, 0]), 0).translate([0, 0, HEX / 2]), 'chuck_leg_%dmm_x3.stl' % L)
 
 # ---- the assembled head (for the pictures and an interference check), at a jaw position t (0 open, 1 closed)
@@ -101,6 +115,7 @@ def assembled(t):
     asm = [base]
     for a in ANG: asm.append(rot(parts['jaw'].translate([tip, 0, FLOOR + 0.05]), a))
     asm.append(rot(parts['cam'].translate([0, 0, BASE_H + 0.05]), math.degrees(SWEEP * t)))
+    asm.append(parts['washer'].translate([0, 0, RING_TOP + C]))
     return asm
 for t in (0, 0.5, 1):
     a = assembled(t)

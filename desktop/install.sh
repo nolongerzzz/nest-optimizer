@@ -36,7 +36,12 @@ else
 fi
 
 say "Installing the app's parts (first time: a minute or two, needs internet)"
-npm install --no-audit --no-fund
+# npm ci installs exactly what the lock file names and never rewrites it. If this npm cannot,
+# npm install does, and the lock file (a generated file) is put back so the app can still update itself.
+if ! npm ci --no-audit --no-fund; then
+  npm install --no-audit --no-fund
+  git checkout -- package-lock.json 2>/dev/null || true
+fi
 
 launcher=""
 if [ "$OS" = "Darwin" ]; then
