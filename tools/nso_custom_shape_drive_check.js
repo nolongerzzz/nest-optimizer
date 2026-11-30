@@ -18,7 +18,11 @@
         brings back what was there; a cut with no hole says so
     12. Calipers: Width / Depth say the size; a picked side's Length applies on Enter only (stretching the box, or moving
         only its end point), Next steps on with the box ready to type, Width / Depth stretch to fit exactly, a refused
-        stretch is said and moves nothing, Ctrl+Z steps it back */
+        stretch is said and moves nothing, Ctrl+Z steps it back
+    13. Riser: the Monitor riser tile makes a riser (cut on the kernel, async) the size of the P1S plate's limit; the Riser
+        section is up and Lip / Lid away; picking a side brings up Leg and Lean; Lean changes the ghost; unticking a leg opens
+        the side; the openings and drawers are drawn in the read-out; Add to plate bakes the riser and its drawers as one
+        Undo, top down on the plate; a refusal (no legs) is said and turns Add off */
 
 const fs = require('fs');
 const { withApp } = require('./nso_app_harness');
@@ -58,9 +62,11 @@ withApp(async (page, logs) => {
     return { inGen: !!m && !!m.closest('#menu-gen'), presets: document.querySelectorAll('#cs-preset-row [data-preset]').length, modes: document.querySelectorAll('#cs-mode-row [data-mode]').length };
   });
   check('Custom shape is a card in Gen+', card.inGen);
-  check('six preset tiles, three mode tiles', card.presets === 6 && card.modes === 3, JSON.stringify(card));
+  check('seven preset tiles, four mode tiles', card.presets === 7 && card.modes === 4, JSON.stringify(card));
   await page.evaluate(() => { document.getElementById('menu-gen').open = true; document.getElementById('menu-cshape').open = true; });
   await settle(page);
+  /* the riser tiles are painted once the kernel has cut them */
+  await page.waitForFunction(() => document.querySelectorAll('#menu-cshape .fs-tile canvas[data-drawn="1"]').length >= 17, null, { timeout: 30000 }).catch(() => {});
   const drawn = await page.evaluate(() => {
     const sums = [];
     document.querySelectorAll('#menu-cshape .fs-tile canvas').forEach(c => {
@@ -70,8 +76,8 @@ withApp(async (page, logs) => {
     });
     return sums;
   });
-  check('every tile is painted (6 presets, 3 modes, 3 lips, 3 lids)', drawn.length === 15 && drawn.every(s => s > 0), JSON.stringify(drawn));
-  check('no two preset tiles alike', new Set(drawn.slice(0, 6)).size === 6);
+  check('every tile is painted (7 presets, 4 modes, 3 lips, 3 lids)', drawn.length === 17 && drawn.every(s => s > 0), JSON.stringify(drawn));
+  check('no two preset tiles alike', new Set(drawn.slice(0, 7)).size === 7);
 
   console.log('2. the preview');
   let st = await ST(page);
@@ -312,6 +318,66 @@ withApp(async (page, logs) => {
   await page.evaluate(() => nsoCustomShape.select('side', 0));
   await page.locator('#cs-editor').scrollIntoViewIfNeeded();
   await shot(page, '10-calipers');
+
+  console.log('13. riser');
+  await page.selectOption('#plate-select', 'p1s');
+  await settle(page);
+  const riserNow = () => page.evaluate(() => nsoCustomShape.settled().then(() => nsoCustomShape.state()));
+  await page.evaluate(() => document.querySelector('#cs-preset-row [data-preset="riser"]').click());
+  st = await riserNow();
+  check('the Monitor riser tile: a riser, 254 x 178 x 100, fits the P1S', st.ok && st.last.ok && st.last.info.mode === 'riser' && st.parts.length === 1 &&
+        st.parts[0].size.join(',') === '254,178,100' && st.last.info.fits === true && /fits the Bambu P1S/.test(await page.evaluate(() => document.getElementById('cs-readout').textContent)),
+        JSON.stringify(st.parts) + ' ' + (st.last && st.last.reason));
+  check('one ghost, on the scene', st.ghosts === 1 && st.ghost[0].inScene);
+  check('the Riser tile is pressed; the Riser section up, Lip and Lid away', await page.evaluate(() =>
+    document.querySelector('#cs-mode-row [data-mode="riser"]').getAttribute('aria-pressed') === 'true' && !document.getElementById('cs-riser').hidden && document.getElementById('cs-liplid').hidden));
+  check('legs on sides 2 and 4, hex openings in both', st.last.info.legs.join(',') === '1,3' && st.last.info.openings > 0 && st.last.info.pattern === 'hex', JSON.stringify(st.last.info.openingsBySide));
+  const wide0 = st.ghost[0].size.x;
+  await page.evaluate(() => nsoCustomShape.select('side', 1));
+  await settle(page);
+  check('picking side 2: Leg ticked, Lean up', await page.evaluate(() => !document.getElementById('cs-row-leg').hidden && document.getElementById('chk-cs-leg').checked && !document.getElementById('cs-row-lean').hidden));
+  await slide(page, 'inp-cs-lean-slider', 6);
+  await settle(page);
+  st = await riserNow();
+  sp = await SPEC(page);
+  check('Lean 6° on side 2 only: its foot stands out, the ghost is wider', sp.sides[1].lean === 6 && sp.sides[3].lean === 0 && st.ghost[0].size.x > wide0 + 9, wide0 + ' -> ' + st.ghost[0].size.x);
+  await page.evaluate(() => nsoCustomShape.select('side', 2));
+  await settle(page);
+  await page.evaluate(() => { const c = document.getElementById('chk-cs-leg'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); });
+  st = await riserNow();
+  check('ticking Leg on side 3 (the back): three legs', (await SPEC(page)).sides[2].leg === true && st.last.info.legs.length === 3, JSON.stringify(st.last.info.legs));
+  await page.selectOption('#sel-cs-pattern', 'diamond');
+  await page.selectOption('#sel-cs-drawers', '2');
+  st = await riserNow();
+  check('diamonds and two drawers: three parts, two ghosts more', st.last.ok && st.last.info.pattern === 'diamond' && st.parts.length === 3 && st.ghosts === 3 &&
+        st.last.info.drawers.length === 2 && st.last.info.drawerSide === 0, JSON.stringify(st.last.info.drawers) + ' ghosts ' + st.ghosts);
+  /* the back leg is 5 thick, with an 8 mm fillet under the top that the drawers' top corners must clear too */
+  check('the drawers stop short of the back leg and its fillet', st.last.info.drawers.every(d => d.d <= 178 - 5 - 0.6 && d.d >= 178 - 5 - 8 - 0.6), JSON.stringify(st.last.info.drawers));
+  await page.locator('#cs-editor').scrollIntoViewIfNeeded();
+  await shot(page, '11-riser');
+  const undoR = await page.evaluate(() => state.undoStack.length), n0 = await page.evaluate(() => state.models.filter(Boolean).length);
+  const bakedR = await page.evaluate(() => Promise.resolve(nsoCustomShape.add()).then(r => ({ ok: r.ok, names: r.names })));
+  const onPlate = await page.evaluate(() => {
+    const m = state.models.find(x => x && /^riser \d+$/.test(x.name)), t = m.rawTris;
+    let lo = Infinity, hi = -Infinity, A = 0;
+    for (let i = 2; i < t.length; i += 3) { lo = Math.min(lo, t[i]); hi = Math.max(hi, t[i]); }
+    for (let i = 0; i < t.length; i += 9) if (Math.abs(t[i + 2] - lo) < 1e-3 && Math.abs(t[i + 5] - lo) < 1e-3 && Math.abs(t[i + 8] - lo) < 1e-3)
+      A += Math.abs((t[i + 3] - t[i]) * (t[i + 7] - t[i + 1]) - (t[i + 6] - t[i]) * (t[i + 4] - t[i + 1])) / 2;
+    return { h: hi - lo, A };
+  });
+  check('Add to plate: the riser and its two drawers, one Undo', bakedR.ok && bakedR.names.length === 3 && (await page.evaluate(() => state.undoStack.length)) === undoR + 1 &&
+        (await page.evaluate(() => state.models.filter(Boolean).length)) === n0 + 3, JSON.stringify(bakedR));
+  check('the riser lies top down: its whole top on the plate', Math.abs(onPlate.h - 100) < 0.01 && onPlate.A > 254 * 178 - 4 * (1 - Math.PI / 4) * 36 - 5, JSON.stringify(onPlate));
+  await page.click('#btn-undo');
+  await settle(page);
+  check('the app\'s Undo takes all three off', (await page.evaluate(() => state.models.filter(Boolean).length)) === n0);
+  await page.evaluate(() => { const sp = nsoCustomShape.spec(); sp.sides.forEach(s => { s.leg = false; }); nsoCustomShape.setSpec(sp); });
+  st = await riserNow();
+  check('no legs: refused in words, no ghost, Add off', !st.ok && st.ghosts === 0 && /at least one leg/.test(await page.evaluate(() => document.getElementById('cs-readout').textContent)) &&
+        await page.evaluate(() => document.getElementById('btn-cs-add').disabled));
+  await page.evaluate(() => nsoCustomShape.undo());
+  st = await riserNow();
+  check('Ctrl+Z (the editor\'s) brings the legs back', st.ok && st.last.info.legs.length === 3);
 
   const errs = logs.filter(l => /\[pageerror\]|\[error\]/.test(l) && /custom|cs-|NSO_CustomShape/i.test(l));
   check('no page errors from the card', errs.length === 0, errs.slice(0, 3).join(' | '));

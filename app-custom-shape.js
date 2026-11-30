@@ -27,6 +27,12 @@
    square), or moves only the side's end or start point. Width and Depth under Whole piece are the overall size, outside to
    outside, stretched to fit the same way. Prev / Next step round the sides (or points) for measuring one after another.
 
+   RISER (Make it a: Riser, or the Monitor riser tile): the outline is the top of a desk riser. A picked side has Leg (or open)
+   and Lean; the Riser section has the top, the fillet, the openings in the legs, printing top down and the drawers. It is
+   cut on the boolean kernel, so its preview is built async (NSO_CustomShape.makeAsync): the plan's refusals are said at once,
+   a build a later change overtakes is dropped (S.seq), and Add to plate waits for its own build. It is checked against the
+   Plate card's plate and turned to fit; its drawers are pieces of their own, added with it as one Undo.
+
    THE SPEC is kept in this browser (localStorage, a convenience: it can be missing and the card starts from the Rounded
    preset), so a shape is still there when the card is opened again.
 
@@ -53,7 +59,7 @@
   var S = {
     spec: null, sel: null, out: null, last: null, ok: false,
     view: null, drag: null, hover: null, history: [], tiles: false, big: false, home: null, timer: 0,
-    ref: null, refKey: '', cut: null
+    ref: null, refKey: '', cut: null, seq: 0, building: null
   };
 
   /* ================================================================ the spec */
@@ -106,22 +112,65 @@
 
   function refresh() {
     if (!isOpen()) { if (PV()) PV().clear(OWNER); return null; }
-    var r = CS().make(S.spec);
+    if (S.spec.mode === 'riser') return refreshRiser();
+    S.seq++;                                                   // a riser still building is not shown over this
+    return shown(CS().make(S.spec));
+  }
+  /* what a build made: the ghost, Add to plate and the read-out */
+  function shown(r) {
     S.last = r;
     if (!r.ok) {
       if (PV()) PV().clear(OWNER);
       setAdd(false);
       readout('Custom shape: ' + r.reason, true);
+      draw();
       return r;
     }
     if (PV()) PV().show(OWNER, r.parts.map(function (q) { return q.soup; }));
     setAdd(true);
     var vol = r.parts.reduce(function (a, q) { return a + q.volume; }, 0);
     var txt = r.text + (r.info.minWall != null && r.info.lid !== 'only' ? ' - thinnest wall ' + fmt(r.info.minWall) + ' mm' : '') + ', ' + fmt(vol / 1000) + ' cm³';
-    draw();                                                    // the lip's outline, drawn from this
+    if (r.info.mode === 'riser' && r.info.fits) txt += ' - fits the ' + ((plateNow() || {}).name || 'plate');
+    draw();                                                    // the lip's outline (a riser's feet and drawers), drawn from this
     if (r.warnings.length) txt += '. ' + r.warnings.join('; ');
     readout(txt, false);
     return r;
+  }
+  /* the plate the riser must fit, as the Plate card has it: { w, d, h, name } */
+  function plateNow() {
+    try {
+      var id = typeof state !== 'undefined' ? state.plate : null, over = typeof getCurrentPlate === 'function' ? getCurrentPlate() : null;
+      if (typeof NSO_Printer !== 'undefined' && NSO_Printer.resolve && id) {
+        var pr = NSO_Printer.resolve(id, id === 'custom' ? over : null);
+        return { w: pr.bedX, d: pr.bedY, h: pr.buildZ, name: pr.name };
+      }
+      if (over) return { w: over.w, d: over.d, h: over.h || 0, name: over.name };
+    } catch (e) { /* no plate: no fit check */ }
+    return null;
+  }
+  /* A riser is cut on the boolean kernel, so it is built async: the plan's refusals are said at once, the cut follows; a
+     build that a later change has overtaken is dropped (S.seq). Resolves the result. */
+  function buildRiser(spec) {
+    if (typeof NSO_CSG === 'undefined') return Promise.resolve({ ok: false, reason: 'the boolean kernel (nso_csg.js) is not loaded' });
+    return NSO_CSG.load().then(function (wasm) { return CS().makeAsync(spec, wasm, { plate: plateNow() }); },
+                               function (e) { return { ok: false, reason: 'the boolean kernel did not load (' + ((e && e.message) || e) + ')' }; });
+  }
+  function refreshRiser() {
+    var seq = ++S.seq, spec = clone(S.spec), plan = CS().planRiser(spec);
+    if (!plan.ok) { S.building = null; return Promise.resolve(shown(plan)); }
+    setAdd(false);
+    if (!(S.last && S.last.ok && S.last.info && S.last.info.mode === 'riser')) readout('Building the riser…', false);
+    var p = buildRiser(spec).then(function (r) {
+      if (seq !== S.seq) return r;                             // overtaken: the newer build will show
+      S.building = null;
+      if (!isOpen()) { if (PV()) PV().clear(OWNER); return r; }
+      return shown(r);
+    }).catch(function (err) {
+      if (seq === S.seq) { S.building = null; shown({ ok: false, reason: 'the riser could not be built (' + ((err && err.message) || err) + ')' }); }
+      return { ok: false, reason: String(err) };
+    });
+    S.building = p;
+    return p;
   }
 
   /* ================================================================ the rows */
@@ -130,7 +179,7 @@
     var box = $(id), sl = $(id + '-slider'), rd = $(read);
     if (box && document.activeElement !== box) box.value = v == null ? '' : String(r2(v));   // never under the caret
     if (sl && v != null) sl.value = String(v);
-    if (rd) rd.textContent = v == null ? (unit === 'auto' ? 'auto' : '—') : fmt(v) + ' mm';
+    if (rd) rd.textContent = v == null ? (unit === 'auto' ? 'auto' : '—') : fmt(v) + (unit === '°' ? '°' : ' mm');
   }
   function show(id, on) { var el = $(id); if (el) el.hidden = !on; }
 
@@ -142,12 +191,15 @@
   }
 
   function syncRows() {
-    var sp = S.spec, sel = S.sel, walled = sp.mode !== 'solid';
+    var sp = S.spec, sel = S.sel, walled = sp.mode !== 'solid', riser = sp.mode === 'riser';
     document.querySelectorAll('#cs-mode-row [data-mode]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mode') === sp.mode ? 'true' : 'false'); });
     show('cs-row-floor', sp.mode === 'tray');
     show('cs-row-allwall', walled);
-    show('cs-row-rin', walled);
-    show('btn-cs-rin-auto', walled);
+    show('cs-row-rin', walled && !riser);
+    show('btn-cs-rin-auto', walled && !riser);
+    show('cs-riser', riser);
+    show('cs-liplid', !riser);
+    if (riser) syncRiser(sp);
     show('cs-row-wall', walled);
     show('cs-sel-none', !sel);
     show('cs-sel-point', !!sel && sel.kind === 'point');
@@ -212,7 +264,43 @@
       var lb = $('inp-cs-len'); if (lb && document.activeElement !== lb) lb.value = String(r2(chord));
       setBox('inp-cs-wall', s.wall, 'cs-wall-read');
       setBox('inp-cs-bulge', s.bulge, 'cs-bulge-read');
+      show('cs-row-leg', riser); show('cs-row-lean', riser && s.leg);
+      show('cs-row-wall', walled && (!riser || s.leg));
+      var lg = $('chk-cs-leg'); if (lg) lg.checked = !!s.leg;
+      setBox('inp-cs-lean', s.lean, 'cs-lean-read', '°');
     }
+  }
+  /* the Riser section's rows */
+  function syncRiser(sp) {
+    var rs = sp.riser, d = rs.drawers;
+    setBox('inp-cs-top', rs.top, 'cs-top-read');
+    setBox('inp-cs-fillet', rs.fillet, 'cs-fillet-read');
+    var legs = sp.sides.filter(function (s) { return s.leg; }), cl = common(legs, 'lean');
+    setBox('inp-cs-alllean', legs.length ? cl : 0, 'cs-alllean-read', '°');
+    if (legs.length && cl == null) { var rl = $('cs-alllean-read'); if (rl) rl.textContent = 'mixed'; }
+    var pt = $('sel-cs-pattern'); if (pt && document.activeElement !== pt) pt.value = rs.pattern;
+    var on = rs.pattern !== 'none';
+    show('cs-row-cell', on); show('cs-row-web', on && rs.pattern !== 'window'); show('cs-row-border', on);
+    setBox('inp-cs-cell', rs.cell, 'cs-cell-read'); setBox('inp-cs-web', rs.web, 'cs-web-read'); setBox('inp-cs-border', rs.border, 'cs-border-read');
+    var fl = $('chk-cs-flip'); if (fl) fl.checked = !!rs.flip;
+    var dc = $('sel-cs-drawers'); if (dc && document.activeElement !== dc) dc.value = String(Math.min(4, d.count));
+    var has = d.count > 0;
+    show('cs-row-dside', has); show('cs-row-dfit', has); show('cs-row-dwall', has); show('cs-row-pull', has);
+    var ds = $('sel-cs-dside');
+    if (ds) {
+      var want = ['-1'], labels = ['auto (front)'];
+      sp.sides.forEach(function (s, i) { if (!s.leg && Math.abs(s.bulge) < 1e-6) { want.push(String(i)); labels.push('side ' + (i + 1)); } });
+      if (d.side >= 0 && want.indexOf(String(d.side)) < 0) { want.push(String(d.side)); labels.push('side ' + (d.side + 1) + ' (not open)'); }
+      var key = want.join(',') + '|' + labels.join(',');
+      if (ds.dataset.key !== key) {
+        ds.innerHTML = '';
+        want.forEach(function (v, k) { var op = document.createElement('option'); op.value = v; op.textContent = labels[k]; ds.appendChild(op); });
+        ds.dataset.key = key;
+      }
+      ds.value = String(d.side >= 0 ? d.side : -1);
+    }
+    setBox('inp-cs-dfit', d.fit, 'cs-dfit-read'); setBox('inp-cs-dwall', d.wall, 'cs-dwall-read');
+    var pl = $('chk-cs-pull'); if (pl) pl.checked = !!d.pull;
   }
 
   /* ================================================================ editing */
@@ -260,7 +348,7 @@
     remember();
     var r = Math.min(g.a.r, g.b.r);
     var np = { x: r2(nx), y: r2(ny), r: r, rIn: null };
-    var s1 = { wall: side.wall, bulge: 0 }, s2 = { wall: side.wall, bulge: 0 };
+    var s1 = { wall: side.wall, bulge: 0, leg: side.leg, lean: side.lean }, s2 = { wall: side.wall, bulge: 0, leg: side.leg, lean: side.lean };
     if (arc) {
       var sign = g.bulge > 0 ? 1 : -1;
       s1.bulge = r2(sagittaFor(arc.R, Math.hypot(np.x - g.a.x, np.y - g.a.y), sign));
@@ -277,7 +365,7 @@
     if (n <= 3) { readout('Custom shape: an outline keeps at least 3 points', true); return false; }
     remember();
     var prev = (i + n - 1) % n;
-    sp.sides[prev] = { wall: sp.sides[prev].wall, bulge: 0 };   // the two sides either side become one, straight
+    sp.sides[prev] = { wall: sp.sides[prev].wall, bulge: 0, leg: sp.sides[prev].leg, lean: sp.sides[prev].lean };   // the two sides either side become one, straight
     sp.points.splice(i, 1);
     sp.sides.splice(i, 1);
     S.sel = null;
@@ -338,7 +426,8 @@
     var p = CS().preset(name);
     if (!p) return;
     remember();
-    p.mode = S.spec.mode; p.lip = S.spec.lip; p.lid = S.spec.lid;
+    if (name !== 'riser') { p.mode = S.spec.mode; p.riser = S.spec.riser; }   // the riser preset brings its own mode and riser
+    p.lip = S.spec.lip; p.lid = S.spec.lid;
     S.spec = p;
     S.ref = null; S.refKey = '';
     S.sel = null;
@@ -420,6 +509,30 @@
       if (lr.lipInner) { ctx.beginPath(); path(un(lr.lipInner)); ctx.stroke(); }
       ctx.setLineDash([]);
     }
+    /* a riser: its feet at the desk (dashed, where the legs lean to), its open sides (amber, dashed) and its drawers (green) */
+    if (sp.mode === 'riser') {
+      if (lr && lr.info && lr.info.mode === 'riser') {
+        if (lr.footprint) { ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(125, 211, 252, 0.8)'; ctx.beginPath(); path(lr.footprint); ctx.stroke(); }
+        (lr.drawerRects || []).forEach(function (R) {
+          ctx.setLineDash([]); ctx.lineWidth = 1.2; ctx.strokeStyle = '#4ade80'; ctx.fillStyle = 'rgba(74, 222, 128, 0.12)';
+          ctx.beginPath(); path(R); ctx.fill(); ctx.stroke();
+        });
+        ctx.setLineDash([]);
+      }
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(251, 191, 36, 0.75)'; ctx.setLineDash([6, 4]);
+      for (i = 0; i < n; i++) {
+        if (sp.sides[i].leg) continue;
+        var go = sideGeom(i), ao = sideArc(go), sa = toScreen(go.a.x, go.a.y);
+        ctx.beginPath(); ctx.moveTo(sa[0], sa[1]);
+        for (var kk = 1; kk <= 24; kk++) {
+          var tq = kk / 24, qx = go.a.x + (go.b.x - go.a.x) * tq, qy = go.a.y + (go.b.y - go.a.y) * tq;
+          if (ao) { var wx = qx - ao.cx, wy = qy - ao.cy, wl = Math.hypot(wx, wy) || 1; qx = ao.cx + wx / wl * ao.R; qy = ao.cy + wy / wl * ao.R; }
+          var sq = toScreen(qx, qy); ctx.lineTo(sq[0], sq[1]);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
     /* the cut of the piece being copied from, in orange */
     if (S.ref) {
       ctx.setLineDash([5, 3]); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
@@ -444,7 +557,8 @@
       var lx = gg.mx - gg.nx * (14 / S.view.k), ly = gg.my - gg.ny * (14 / S.view.k), ls = toScreen(lx, ly);
       var picked2 = S.sel && S.sel.kind === 'side' && S.sel.i === i;
       ctx.fillStyle = picked2 ? '#fbbf24' : '#94a3b8';
-      var lab = 's' + (i + 1) + (sp.mode === 'solid' ? '' : ' · ' + fmt(sp.sides[i].wall));
+      var sdi = sp.sides[i];
+      var lab = 's' + (i + 1) + (sp.mode === 'solid' ? '' : sp.mode === 'riser' ? (sdi.leg ? ' · leg ' + fmt(sdi.wall) + (sdi.lean ? ' ' + fmt(sdi.lean) + '°' : '') : ' · open') : ' · ' + fmt(sdi.wall));
       if (picked2) lab = 's' + (i + 1) + ' · ' + fmt(gg.len) + ' mm';            // the picked side: its length
       ctx.fillText(lab, ls[0], ls[1]);
     }
@@ -642,7 +756,14 @@
   /* Put the soup on the plate as a piece of its own - Stock's and Fittings' drop, step for step: one 'addModels' Undo entry,
      the nearest free spot beside the selection, selected. */
   function add() {
-    var r = CS() ? CS().make(S.spec) : null;
+    if (CS() && S.spec.mode === 'riser') {
+      var spec = clone(S.spec);
+      say('Building the riser…', false);
+      return buildRiser(spec).then(bake);
+    }
+    return bake(CS() ? CS().make(S.spec) : null);
+  }
+  function bake(r) {
     if (!r || !r.ok) { var why = r ? r.reason : 'nso_custom_shape.js is not loaded'; say('Custom shape refused - nothing added: ' + why, true); return { ok: false, reason: why }; }
     if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function') { say('Custom shape needs the viewport', true); return { ok: false, reason: 'no ingest path' }; }
     var editBefore = state.editId, cutBefore = state.cutT, ids = [], names = [], idx = -1, beside = null, onBed = true, first = null;
@@ -782,15 +903,32 @@
     if (S.tiles || !CS() || !window.nsoStockShelf || typeof window.nsoStockShelf.paint !== 'function') return 0;
     S.tiles = true;
     var done = 0, paint = window.nsoStockShelf.paint, view = { yaw: 0.5, elev: 0.95 };
+    var later = [];                                            // risers: painted once the kernel has cut them
     document.querySelectorAll('#cs-preset-row [data-preset]').forEach(function (b) {
-      var sp = CS().preset(b.getAttribute('data-preset')), r = sp && CS().make(sp), c = b.querySelector('canvas');
+      var sp = CS().preset(b.getAttribute('data-preset')), c = b.querySelector('canvas');
+      if (sp && sp.mode === 'riser') { sp.riser.flip = false; later.push([c, sp, { yaw: 0.5, elev: 0.6 }]); return; }
+      var r = sp && CS().make(sp);
       if (r && r.ok && c && paint(c, r.soup, null, view)) { c.setAttribute('data-drawn', '1'); done++; }
     });
     document.querySelectorAll('#cs-mode-row [data-mode]').forEach(function (b) {
       var sp = CS().preset('rounded'); sp.mode = b.getAttribute('data-mode'); sp.sides.forEach(function (s) { s.wall = 5; });
-      var r = CS().make(sp), c = b.querySelector('canvas');
+      var c = b.querySelector('canvas');
+      if (sp.mode === 'riser') {
+        sp.height = 40; sp.sides[0].leg = false; sp.sides[2].leg = false;
+        sp.riser = { top: 5, fillet: 4, pattern: 'slots', cell: 6, web: 4, border: 5, flip: false };
+        later.push([c, sp, { yaw: 0.5, elev: 0.6 }]);
+        return;
+      }
+      var r = CS().make(sp);
       if (r && r.ok && c && paint(c, r.soup, null, { yaw: 0.5, elev: 0.75 })) { c.setAttribute('data-drawn', '1'); done++; }
     });
+    if (later.length && typeof NSO_CSG !== 'undefined') {
+      NSO_CSG.load().then(function (wasm) {
+        later.forEach(function (L) {
+          CS().makeAsync(L[1], wasm, {}).then(function (r) { if (r && r.ok && L[0] && paint(L[0], r.soup, null, L[2])) L[0].setAttribute('data-drawn', '1'); });
+        });
+      }).catch(function () { /* no kernel: the tiles stay blank */ });
+    }
     var A = PV() && PV().art;
     document.querySelectorAll('#cs-lip-row [data-lip]').forEach(function (b) {
       var sp = CS().preset('rounded'); sp.sides.forEach(function (s) { s.wall = 4; }); sp.height = 30;
@@ -816,10 +954,10 @@
 
   /* ================================================================ wiring */
 
-  function bindNum(name, onValue) {
+  function bindNum(name, onValue, unit) {
     var id = 'inp-cs-' + name;
     if (window.nsoLiveSlider) {
-      return window.nsoLiveSlider.bind({ slider: id + '-slider', box: id, read: 'cs-' + name + '-read', unit: ' mm', onLive: onValue });
+      return window.nsoLiveSlider.bind({ slider: id + '-slider', box: id, read: 'cs-' + name + '-read', unit: unit || ' mm', onLive: onValue });
     }
     var box = $(id), sl = $(id + '-slider');
     if (box) box.addEventListener('input', function () { if (sl) sl.value = box.value; var v = parseFloat(box.value); if (isFinite(v)) onValue(v); });
@@ -860,6 +998,24 @@
     bindNum('lidd', function (v) { if (v >= 0) edit('lidd', function () { S.spec.lid.depth = v; }); });
     bindNum('lidfit', function (v) { if (v >= 0) edit('lidfit', function () { S.spec.lid.fit = v; }); });
     bindNum('lidwall', function (v) { if (v >= 0) edit('lidwall', function () { S.spec.lid.wall = v; }); });
+    /* the riser's rows */
+    var sideNow = function () { return S.sel && S.sel.kind === 'side' ? S.sel.i : -1; };
+    bindNum('lean', function (v) { var i = sideNow(); if (i >= 0 && isFinite(v)) edit('lean' + i, function () { S.spec.sides[i].lean = v; }); }, '°');
+    bindNum('alllean', function (v) { if (isFinite(v)) edit('alllean', function () { S.spec.sides.forEach(function (s) { if (s.leg) s.lean = v; }); }); }, '°');
+    bindNum('top', function (v) { if (v > 0) edit('top', function () { S.spec.riser.top = v; }); });
+    bindNum('fillet', function (v) { if (v >= 0) edit('fillet', function () { S.spec.riser.fillet = v; }); });
+    bindNum('cell', function (v) { if (v > 0) edit('cell', function () { S.spec.riser.cell = v; }); });
+    bindNum('web', function (v) { if (v > 0) edit('web', function () { S.spec.riser.web = v; }); });
+    bindNum('border', function (v) { if (v >= 0) edit('border', function () { S.spec.riser.border = v; }); });
+    bindNum('dfit', function (v) { if (v >= 0) edit('dfit', function () { S.spec.riser.drawers.fit = v; }); });
+    bindNum('dwall', function (v) { if (v > 0) edit('dwall', function () { S.spec.riser.drawers.wall = v; S.spec.riser.drawers.floor = v; }); });
+    var onPick = function (id, fn) { var el = $(id); if (el) el.addEventListener('change', function () { remember(); fn(el); changed(true); }); };
+    onPick('chk-cs-leg', function (el) { var i = sideNow(); if (i >= 0) S.spec.sides[i].leg = !!el.checked; });
+    onPick('sel-cs-pattern', function (el) { S.spec.riser.pattern = el.value; });
+    onPick('chk-cs-flip', function (el) { S.spec.riser.flip = !!el.checked; });
+    onPick('sel-cs-drawers', function (el) { S.spec.riser.drawers.count = parseInt(el.value, 10) || 0; });
+    onPick('sel-cs-dside', function (el) { S.spec.riser.drawers.side = parseInt(el.value, 10); });
+    onPick('chk-cs-pull', function (el) { S.spec.riser.drawers.pull = !!el.checked; });
     var lc = $('chk-cs-lipch');
     if (lc) lc.addEventListener('change', function () { remember(); S.spec.lip.chamfer = !!lc.checked; changed(true); });
     document.querySelectorAll('#cs-lip-row [data-lip]').forEach(function (b) { b.addEventListener('click', function () { setLip(b.getAttribute('data-lip')); }); });
@@ -917,7 +1073,8 @@
     var bb = $('btn-cs-big'); if (bb) bb.addEventListener('click', function () { setBig(!S.big); });
     var ab = $('btn-cs-add');
     if (ab) ab.addEventListener('click', function () {
-      try { add(); } catch (err) { if (typeof console !== 'undefined') console.error('[custom shape]', err); say('Custom shape failed - nothing added (' + ((err && err.message) || err) + ')', true); }
+      var fail = function (err) { if (typeof console !== 'undefined') console.error('[custom shape]', err); say('Custom shape failed - nothing added (' + ((err && err.message) || err) + ')', true); };
+      try { var res = add(); if (res && typeof res.then === 'function') res.catch(fail); } catch (err) { fail(err); }
     });
 
     var c = cv();
@@ -954,6 +1111,8 @@
     setSpec: function (sp) { remember(); S.spec = CS().normalize(sp); S.sel = null; S.view = null; changed(true); return clone(S.spec); },
     select: function (kind, i) { select(kind ? { kind: kind, i: i } : null); return S.sel; },
     preset: usePreset, mode: setMode, split: splitSide, remove: deletePoint, undo: undoEdit, add: add, refresh: refresh,
+    /* a riser builds async: this resolves when the build the last change asked for has been shown */
+    settled: function () { return S.building || Promise.resolve(S.last); },
     lip: setLip, lid: setLid, grow: grow, copy: copyOutline, sideLength: measureSide, extent: measureExtent, step: step, syncCopy: syncCopy, ref: function () { return S.ref ? S.ref.slice() : null; },
     big: setBig, fit: function () { fit(); draw(); },
     toScreen: function (x, y) { return toScreen(x, y); },

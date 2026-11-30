@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=dbc630e6" />
+  <link rel="stylesheet" href="styles.css?v=2900531f" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -954,7 +954,8 @@
               </details>
               <!-- Custom shape: draw an outline - drag its points, double-click a side to add one - and give every corner its own
                    radius and every side its own wall and curve; it is made into a Tray (walls and a floor), a Frame (walls only) or a
-                   Solid. A translucent preview stands on the plate where the piece will land and follows every change; Add to plate
+                   Solid - or a desk Riser (the outline is the top; legs that lean, openings, drawers; cut on the kernel, async).
+                   A translucent preview stands on the plate where the piece will land and follows every change; Add to plate
                    bakes it - a NEW piece, edits nothing, one Undo. nso_custom_shape.js builds it (headless,
                    tools/nso_custom_shape_test.js), app-custom-shape.js is this card. docs/CUSTOM-SHAPE.md. -->
               <details class="vp-menu vp-wheel-menu vp-cshape-menu" id="menu-cshape">
@@ -968,6 +969,7 @@
                 <button class="fs-tile" type="button" data-preset="lshape" title="An L: six corners, one of them turned in."><canvas width="64" height="64" aria-hidden="true"></canvas><span>L shape</span></button>
                 <button class="fs-tile" type="button" data-preset="trapezoid" title="A trapezoid - narrower at the back."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Trapezoid</span></button>
                 <button class="fs-tile" type="button" data-preset="hexagon" title="A hexagon, 80 mm across the corners."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hexagon</span></button>
+                <button class="fs-tile" type="button" data-preset="riser" title="A monitor riser: 254 x 178 mm (10 x 7 in), 100 mm tall, legs at the two ends with hex openings, front and back open. Fits a 256 mm plate (P1S, X1, A1), printed top down."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Monitor riser</span></button>
               </div>
               <details class="cs-copy" id="cs-copy">
                 <summary title="Read the outline of a piece on the plate - a scan, a download, something made here - at a height you choose, and turn it into points, radii and curved sides you can edit">Copy from a piece</summary>
@@ -990,6 +992,7 @@
                 <button class="fs-tile" type="button" data-mode="tray" aria-pressed="true" title="Tray: walls and a floor, open at the top - a bin, a drawer or console insert."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Tray</span></button>
                 <button class="fs-tile" type="button" data-mode="frame" aria-pressed="false" title="Frame: walls only, open top and bottom - a ring, a fence, a divider surround."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Frame</span></button>
                 <button class="fs-tile" type="button" data-mode="solid" aria-pressed="false" title="Solid: the outline filled and stood up to the Height - a plate, a spacer, a blank."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Solid</span></button>
+                <button class="fs-tile" type="button" data-mode="riser" aria-pressed="false" title="Riser: the outline is the top of a desk riser or monitor stand; pick a side to make it a leg (with its own lean) or leave it open. Openings in the legs, drawers underneath. Printed top down, no support."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Riser</span></button>
               </div>
               <div class="cs-editor-wrap" id="cs-editor-wrap">
                 <div class="cs-editor-bar">
@@ -1038,6 +1041,11 @@
                 <div class="fs-slider" id="cs-row-bulge" title="Curve this side: how far its middle stands off the straight line between its points, mm. + bows it out, - bows it in, 0 is straight.">
                   <label for="inp-cs-bulge-slider">Curve</label><input type="number" id="inp-cs-bulge" min="-200" max="200" step="0.5" value="0" aria-label="Side curve"><span id="cs-bulge-read" class="fs-read">0 mm</span>
                   <input type="range" id="inp-cs-bulge-slider" min="-40" max="40" step="0.5" value="0"></div>
+                <label class="cs-check" id="cs-row-leg" hidden title="Riser: this side is a leg - a wall from the top down to the desk, its Wall thick. Untick it and the side is open (drawers slide in through an open side).">
+                  <input type="checkbox" id="chk-cs-leg" checked> Leg (untick: open side)</label>
+                <div class="fs-slider" id="cs-row-lean" hidden title="Riser: how far this leg leans off upright, degrees. + puts its foot further out (a splayed stand), - tucks it in. Past 45° it is an overhang when printed.">
+                  <label for="inp-cs-lean-slider">Lean</label><input type="number" id="inp-cs-lean" min="-60" max="60" step="0.5" value="0" aria-label="Leg lean"><span id="cs-lean-read" class="fs-read">0°</span>
+                  <input type="range" id="inp-cs-lean-slider" min="-45" max="45" step="0.5" value="0"></div>
                 <div class="vp-row vp-row-full cs-btns">
                   <button id="btn-cs-split" class="btn btn-secondary" type="button" title="Add a point in the middle of this side, to bend the outline there">Add point</button>
                 </div>
@@ -1063,6 +1071,49 @@
                 <label for="inp-cs-grow">Outline</label><input type="number" id="inp-cs-grow" min="0.05" max="50" step="0.05" value="0.5" aria-label="Grow or shrink by">
                 <button id="btn-cs-shrink" class="cs-mini" type="button">Shrink</button><button id="btn-cs-grow" class="cs-mini" type="button">Grow</button>
               </div>
+              <div class="cs-group" id="cs-riser" hidden>
+              <span class="fx-sublabel">Riser</span>
+              <p class="cs-hint">Pick a side in the outline to make it a leg or leave it open, and to lean it. The outline is the top.</p>
+              <div class="fs-slider" id="cs-row-top" title="The riser's top: how thick the slab is, mm.">
+                <label for="inp-cs-top-slider">Top</label><input type="number" id="inp-cs-top" min="0.8" max="60" step="0.5" value="6" aria-label="Top thickness"><span id="cs-top-read" class="fs-read">6 mm</span>
+                <input type="range" id="inp-cs-top-slider" min="1" max="20" step="0.5" value="6"></div>
+              <div class="fs-slider" id="cs-row-alllean" title="Lean EVERY leg this far off upright, degrees: + splays the feet out, - tucks them in. Pick a side to give it a lean of its own.">
+                <label for="inp-cs-alllean-slider">All legs lean</label><input type="number" id="inp-cs-alllean" min="-60" max="60" step="0.5" value="0" aria-label="All legs lean"><span id="cs-alllean-read" class="fs-read">0°</span>
+                <input type="range" id="inp-cs-alllean-slider" min="-45" max="45" step="0.5" value="0"></div>
+              <div class="fs-slider" id="cs-row-fillet" title="A rounded fillet inside, where each leg meets the top, mm - it stiffens the joint. 0 is a square corner.">
+                <label for="inp-cs-fillet-slider">Fillet</label><input type="number" id="inp-cs-fillet" min="0" max="60" step="0.5" value="6" aria-label="Fillet"><span id="cs-fillet-read" class="fs-read">6 mm</span>
+                <input type="range" id="inp-cs-fillet-slider" min="0" max="30" step="0.5" value="6"></div>
+              <label class="cs-pick" title="Openings cut through every straight leg: lighter, uses less plastic, a look. Diamond prints without support in any wall; hex nearly so.">Openings
+                <select id="sel-cs-pattern" class="vp-select" aria-label="Openings in the legs">
+                  <option value="none">none (solid legs)</option><option value="window">one window</option><option value="slots">slots</option>
+                  <option value="diamond">diamonds</option><option value="hex" selected>hexagons</option><option value="circles">circles</option></select></label>
+              <div class="fs-slider" id="cs-row-cell" title="The size of each opening, mm: a hexagon point to point, a diamond corner to corner, a slot's or circle's width. For one window, how round its corners are (half this).">
+                <label for="inp-cs-cell-slider">Cell</label><input type="number" id="inp-cs-cell" min="2" max="300" step="0.5" value="18" aria-label="Cell size"><span id="cs-cell-read" class="fs-read">18 mm</span>
+                <input type="range" id="inp-cs-cell-slider" min="4" max="60" step="0.5" value="18"></div>
+              <div class="fs-slider" id="cs-row-web" title="The bar of plastic left between two openings, mm.">
+                <label for="inp-cs-web-slider">Web</label><input type="number" id="inp-cs-web" min="0.4" max="50" step="0.1" value="4" aria-label="Web"><span id="cs-web-read" class="fs-read">4 mm</span>
+                <input type="range" id="inp-cs-web-slider" min="0.8" max="20" step="0.1" value="4"></div>
+              <div class="fs-slider" id="cs-row-border" title="The solid border kept round the openings on each leg, mm - at the desk, under the top and at the leg's ends.">
+                <label for="inp-cs-border-slider">Border</label><input type="number" id="inp-cs-border" min="0" max="100" step="0.5" value="8" aria-label="Border"><span id="cs-border-read" class="fs-read">8 mm</span>
+                <input type="range" id="inp-cs-border-slider" min="0" max="40" step="0.5" value="8"></div>
+              <label class="cs-check" id="cs-row-flip" title="Lay it on the plate top down, legs up: the top needs no support and prints smooth on the plate. Off: it stands as it is used (the top would need support).">
+                <input type="checkbox" id="chk-cs-flip" checked> Print top down (no support)</label>
+              <span class="fx-sublabel">Drawers</span>
+              <label class="cs-pick" title="Drawers that fill the space under the top, side by side, each a piece of its own (an open-top box with a finger pull), printed open side up.">Drawers
+                <select id="sel-cs-drawers" class="vp-select" aria-label="How many drawers">
+                  <option value="0" selected>none</option><option value="1">1</option><option value="2">2 side by side</option><option value="3">3 side by side</option><option value="4">4 side by side</option></select></label>
+              <label class="cs-pick" id="cs-row-dside" title="The open side the drawers slide in through. Auto: the open straight side nearest the bottom of the editor (the front).">Opens through
+                <select id="sel-cs-dside" class="vp-select" aria-label="Drawers open through"><option value="-1">auto (front)</option></select></label>
+              <div class="fs-slider" id="cs-row-dfit" title="The gap left round each drawer, mm: to the legs, under the top and between drawers.">
+                <label for="inp-cs-dfit-slider">Fit</label><input type="number" id="inp-cs-dfit" min="0" max="5" step="0.05" value="0.6" aria-label="Drawer fit"><span id="cs-dfit-read" class="fs-read">0.6 mm</span>
+                <input type="range" id="inp-cs-dfit-slider" min="0" max="3" step="0.05" value="0.6"></div>
+              <div class="fs-slider" id="cs-row-dwall" title="The drawers' walls and floor, mm thick.">
+                <label for="inp-cs-dwall-slider">Drawer wall</label><input type="number" id="inp-cs-dwall" min="0.4" max="10" step="0.1" value="1.6" aria-label="Drawer wall"><span id="cs-dwall-read" class="fs-read">1.6 mm</span>
+                <input type="range" id="inp-cs-dwall-slider" min="0.8" max="5" step="0.1" value="1.6"></div>
+              <label class="cs-check" id="cs-row-pull" title="A round finger notch in each drawer's front, to pull it out by.">
+                <input type="checkbox" id="chk-cs-pull" checked> Finger pull</label>
+              </div>
+              <div class="cs-group" id="cs-liplid">
               <span class="fx-sublabel">Lip</span>
               <div class="fs-tiles cs-lips" id="cs-lip-row" role="group" aria-label="Lip">
                 <button class="fs-tile" type="button" data-lip="none" aria-pressed="true" title="No lip: the walls go straight up."><canvas width="64" height="64" aria-hidden="true"></canvas><span>None</span></button>
@@ -1095,6 +1146,7 @@
               <div class="fs-slider" id="cs-row-lidwall" title="The plug's wall, mm: it is a ring that thick, to save plastic. 0 makes it solid; it is solid anyway where the opening is too narrow for a ring.">
                 <label for="inp-cs-lidwall-slider">Plug wall</label><input type="number" id="inp-cs-lidwall" min="0" max="20" step="0.1" value="1.6" aria-label="Plug wall"><span id="cs-lidwall-read" class="fs-read">1.6 mm</span>
                 <input type="range" id="inp-cs-lidwall-slider" min="0" max="6" step="0.1" value="1.6"></div>
+              </div>
               <div class="vp-row vp-row-full">
               <button id="btn-cs-add" class="btn btn-secondary" type="button"
                 title="Bake what the preview shows: it is added to the plate as a piece of its own (and its lid as another), beside the selection, selected. One Undo. Nothing is added until this is pressed.">Add to plate</button>
@@ -3527,7 +3579,7 @@
   <script src="nso_square_tube.js?v=dcd49d4b"></script>
   <script src="nso_thread.js?v=9cdaffce"></script>
   <script src="nso_fittings.js?v=b8b58426"></script>
-  <script src="nso_custom_shape.js?v=6f02bd43"></script>
+  <script src="nso_custom_shape.js?v=f299015d"></script>
   <script src="app-tube-edge.js?v=e80faeca"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -3565,7 +3617,7 @@
   <script src="app-piece-preview.js?v=399ded2f"></script>
   <script src="nso_thread_extend.js?v=0420cd94"></script>
   <script src="app-fittings.js?v=d1920e12"></script>
-  <script src="app-custom-shape.js?v=123e6575"></script>
+  <script src="app-custom-shape.js?v=a0016f27"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>

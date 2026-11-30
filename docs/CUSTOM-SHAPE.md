@@ -1,4 +1,4 @@
-# Custom shape — an outline you draw (or copy), made into a tray, a frame or a solid, with a lip and a lid
+# Custom shape — an outline you draw (or copy), made into a tray, a frame, a solid or a desk riser, with a lip and a lid
 
 `nso_custom_shape.js` (headless, THREE-free), `app-custom-shape.js` (the card), in
 **Gen+ > Custom shape**. It makes a **new piece** on the plate, selected, beside
@@ -23,8 +23,8 @@ is rounded, give each side the wall it needs.
 
 | | |
 |---|---|
-| **Start from** | Rectangle, Rounded, Swept corner, L shape, Trapezoid, Hexagon - each tile drawn from the engine's own mesh |
-| **Make it a** | **Tray** (walls and a floor, open top), **Frame** (walls only, open both ends), **Solid** (the outline filled) |
+| **Start from** | Rectangle, Rounded, Swept corner, L shape, Trapezoid, Hexagon, **Monitor riser** - each tile drawn from the engine's own mesh |
+| **Make it a** | **Tray** (walls and a floor, open top), **Frame** (walls only, open both ends), **Solid** (the outline filled), **Riser** (the outline is the top of a desk riser; below) |
 | **Outline** | the editor: millimetres, y up, a grid that refines as you zoom. **Snap** 0.5 / 1 / 5 mm or off; **Fit**; **Big** lifts the editor over the page (Esc puts it back) |
 | **Point** (picked) | X, Y, **Radius** (outside; the read-out says the most its sides have room for), **Inner R** (blank = auto), Delete point |
 | **Side** (picked) | **Wall** (this side only), **Curve** (how far its middle stands off the straight line, + out, - in), Add point |
@@ -198,13 +198,79 @@ height is a flat step (the lip's underside or ceiling). Then the bottom, floor
 and top caps. Everything is built on the outlines' own points, so the mesh is
 closed by construction.
 
+## Riser - a desk riser or monitor stand
+
+**Make it a: Riser** (or the **Monitor riser** tile: 254 x 178 mm, 10 x 7 in, 100 mm
+tall, legs at the two ends with hex openings, front and back open - it fits a 256 mm
+plate such as the P1S's). The outline is the **top**, a slab **Top** thick at the full
+Height. Every side is a **leg** or **open**:
+
+| | |
+|---|---|
+| **Side** (picked) | **Leg** (untick: the side is open), **Lean** (degrees off upright; + splays the foot out, - tucks it in), its **Wall** is the leg's thickness |
+| **Top** | the slab's thickness |
+| **All legs lean** | every leg's lean at once ("mixed" when they differ) |
+| **Fillet** | a rounded cove inside, where each leg meets the top - stiffens the joint; 0 is square |
+| **Openings** | cut through every straight leg: none, one **window**, **slots**, **diamonds**, **hexagons**, **circles**; **Cell** (each opening's size), **Web** (the bar between two), **Border** (solid round them) |
+| **Print top down** | on by default: the top lies on the plate, legs up - no support under the top, a smooth top face |
+| **Drawers** | none, or 1-4 side by side, filling the space under the top; **Opens through** (an open straight side; auto is the front - the one lowest in the editor), **Fit** (the gap to the legs, under the top and between drawers), **Drawer wall**, **Finger pull** |
+
+The editor shows each side as `leg 5 -8°` or `open`; open sides are dashed amber, the
+legs' feet (where they lean to) dashed blue, the drawers green.
+
+**How it is made.** The riser is first an upside-down tray, closed by construction:
+the outside a stack of the outline at the desk (each leg's side moved out by its
+lean x height) and at the top; the inside a stack from the desk to the ceiling (the
+fillet as levels between); a ring at the bottom, the ceiling and the top. Every level
+is the same `loop()` with its own per-side distance, so every level has the same
+pieces and is stitched piece by piece. Every corner keeps its radius at every level,
+so a rounded corner looks the same at the desk as under the top however the legs
+lean. Then **one** boolean on the kernel (Manifold, as Fittings uses) takes away a
+**cutter**: for each run of open sides, a loft of the band between that run's
+outline (1 mm outside) and its inside, from below the desk to the ceiling - the open
+side's wall goes, the legs keep their wrapped corners and a square end flush with
+the outline, the top is untouched; and a prism through the leg, square to its face,
+for each opening. A leg's openings stay inside its straight part less the Border, at
+the desk, under the top and fillet, and at its ends; curved legs are left solid.
+
+**Drawers** are trays (the same engine, `make()`), open side up, each a piece of its
+own: the space under the top is read at every level the drawer's height spans
+(legs at their inside plus Fit, open sides at the outline itself, the fillet
+included) in the frame of the side they open through, and the deepest-widest box
+that fits is split across into the count, Fit between them. A drawer's front is
+flush with the riser's front; it slides on the desk. The finger pull is a round
+notch in its front wall.
+
+**The plate.** The riser is checked against the plate the Plate card has (its
+printer's bed and height). If it does not fit straight it is **turned** by the
+smallest angle that fits, and the read-out says so; if no turn fits it is still made,
+with a warning saying by how much it is too big. The drawers go beside it, each to
+print on its own.
+
+Refusals: no legs; a top as thick as the riser is tall; a fillet that does not fit
+under the top; legs leaning in until they meet (at the desk or on the way up);
+drawers through a leg, a curved side, or with no open side; drawers too narrow or
+too shallow to be made. Warnings: a leg under 2 nozzle widths, a lean past 45°
+(an overhang printed either way), a web under 2 nozzle widths, a leg with no room
+for its openings (left solid), curved legs (left solid), too big for the plate.
+
+`NSO_CustomShape.makeAsync(spec, wasm, { plate })` builds it (every other mode
+resolves `make()`); `planRiser(spec)` is the synchronous part - every check, the
+soups before the cut, the drawers' plan - so a refusal is said at once. The
+spec's sides carry `leg` (default true) and `lean` (degrees, default 0); the spec
+carries `riser: { top, fillet, pattern, cell, web, border, flip, drawers: { count,
+side, fit, wall, floor, pull } }`.
+
 ## Not (yet) here
 
 A fillet where the floor meets the walls; a draft (walls leaning out); a snap
 or screw lid; a grip on the lid; an outline traced from a picture. A fillet
-read back from a cut where two curves meet (above).
+read back from a cut where two curves meet (above). For a riser: a round on the
+top's outside edge; openings in curved legs or in the top; drawer runners or a
+second row of drawers on a shelf; a cable notch.
 
 ## Paint scope
 
 None: the piece reads no face of anything and writes to no face. The selected
-piece is read for its footprint only, to stand the new one beside it.
+piece is read for its footprint only, to stand the new one beside it. A riser
+reads the Plate card's plate (its size) to check and turn it to fit.

@@ -6,6 +6,8 @@
 
      NSO_CustomShape.outline(spec)  -> { ok, outer, inner, corners, info } | { ok: false, reason, at }
      NSO_CustomShape.make(spec)     -> { ok, soup: Float32Array, outer, inner, info } | { ok: false, reason, at }
+     NSO_CustomShape.makeAsync(spec, wasm, opts) -> a Promise of the same; a riser is cut on the kernel (wasm: NSO_CSG.load())
+     NSO_CustomShape.planRiser(spec)            a riser's checks, soups before the cut, drawers' plan - synchronous
      NSO_CustomShape.maxRadius(spec, i)        the largest Radius corner i's sides have room for
      NSO_CustomShape.preset(name)   -> a spec      PRESETS lists the names
      NSO_CustomShape.normalize(spec)            a clean copy, every number defaulted and clamped
@@ -23,6 +25,9 @@
      mode    'tray'   walls and a floor, open at the top (a bin, a drawer insert)
              'frame'  walls only, open at both ends (a ring, a fence, a gasket)
              'solid'  the outline filled and stood up (a plate, a spacer, a blank)
+             'riser'  the outline is the TOP of a desk riser; each side a leg (sides[i].leg, leaning sides[i].lean degrees)
+                      or open, openings through the legs, drawers under it - spec.riser. Cut on the boolean kernel:
+                      makeAsync(spec, wasm, { plate }). See RISER below and docs/CUSTOM-SHAPE.md.
 
    ---------------------------------------------------------------------------
    HOW AN OUTLINE IS MADE - one rule for every corner, outside and in
@@ -61,8 +66,15 @@
   var MAX_ARC_SEG = 96;      // the most chords one arc gets
   var WALL_NOZZLES = 2;      // a wall under this many nozzle widths is warned about
   var DEFAULTS = { height: 30, floor: 2, wall: 2, r: 5, mode: 'tray', nozzle: 0.4,
-                   lipWidth: 3, lipHeight: 2, lidThickness: 2, lidDepth: 4, lidFit: 0.25, lidWall: 1.6 };
-  var MODES = ['tray', 'frame', 'solid'];
+                   lipWidth: 3, lipHeight: 2, lidThickness: 2, lidDepth: 4, lidFit: 0.25, lidWall: 1.6,
+                   /* riser */
+                   top: 6, fillet: 6, pattern: 'hex', cell: 18, web: 4, border: 8,
+                   drawerFit: 0.6, drawerWall: 1.6, drawerFloor: 1.6, drawerR: 3 };
+  var MODES = ['tray', 'frame', 'solid', 'riser'];
+  var PATTERNS = ['none', 'window', 'slots', 'diamond', 'hex', 'circles'];
+  var PATTERN_NAME = { none: 'no', window: 'window', slots: 'slot', diamond: 'diamond', hex: 'hex', circles: 'round' };
+  var MAX_LEAN = 60;         // degrees off vertical a leg may lean; past 45 it is warned about (an overhang printed either way)
+  var OPEN_WALL = 1;         // mm: the shell an open side is built with before it is cut away (its own Wall is not used)
   var LIP_TYPES = ['none', 'out', 'in'];
   var LID_TYPES = ['none', 'with', 'only'];
 
@@ -80,10 +92,11 @@
     var sides = [];
     for (var i = 0; i < pts.length; i++) {
       var s = (spec.sides && spec.sides[i]) || {};
-      sides.push({ wall: Math.max(0, num(s.wall, DEFAULTS.wall)), bulge: num(s.bulge, 0) });
+      sides.push({ wall: Math.max(0, num(s.wall, DEFAULTS.wall)), bulge: num(s.bulge, 0),
+                   leg: s.leg == null ? true : !!s.leg, lean: Math.max(-MAX_LEAN, Math.min(MAX_LEAN, num(s.lean, 0))) });
     }
     var mode = MODES.indexOf(spec.mode) >= 0 ? spec.mode : DEFAULTS.mode;
-    var li = spec.lip || {}, ld = spec.lid || {};
+    var li = spec.lip || {}, ld = spec.lid || {}, rs = spec.riser || {}, dr = rs.drawers || {};
     return {
       points: pts, sides: sides, mode: mode,
       lip: { type: LIP_TYPES.indexOf(li.type) >= 0 ? li.type : 'none', width: Math.max(0, num(li.width, DEFAULTS.lipWidth)),
@@ -93,6 +106,13 @@
              wall: Math.max(0, num(ld.wall, DEFAULTS.lidWall)) },
       height: Math.max(0, num(spec.height, DEFAULTS.height)),
       floor: Math.max(0, num(spec.floor, DEFAULTS.floor)),
+      riser: { top: Math.max(0, num(rs.top, DEFAULTS.top)), fillet: Math.max(0, num(rs.fillet, DEFAULTS.fillet)),
+               pattern: PATTERNS.indexOf(rs.pattern) >= 0 ? rs.pattern : DEFAULTS.pattern,
+               cell: Math.max(0, num(rs.cell, DEFAULTS.cell)), web: Math.max(0, num(rs.web, DEFAULTS.web)), border: Math.max(0, num(rs.border, DEFAULTS.border)),
+               flip: rs.flip == null ? true : !!rs.flip,
+               drawers: { count: Math.max(0, Math.min(6, Math.round(num(dr.count, 0)))), side: Math.round(num(dr.side, -1)),
+                          fit: Math.max(0, num(dr.fit, DEFAULTS.drawerFit)), wall: Math.max(0, num(dr.wall, DEFAULTS.drawerWall)),
+                          floor: Math.max(0, num(dr.floor, DEFAULTS.drawerFloor)), pull: dr.pull == null ? true : !!dr.pull } },
       nozzle: Math.max(0.05, num(spec.nozzle, DEFAULTS.nozzle))
     };
   }
@@ -388,10 +408,11 @@
     return S;
   }
 
-  function autoInner(o, S, j) {
+  function autoInner(o, S, j, riser) {
     var n = o.P.length, p = o.pt[j];
     if (p.rIn != null) return p.rIn;
-    var wA = o.sd[(j + n - 1) % n].wall, wB = o.sd[j].wall, w = Math.min(wA, wB);
+    var sa = o.sd[(j + n - 1) % n], sb = o.sd[j];
+    var wA = riser && !sa.leg ? OPEN_WALL : sa.wall, wB = riser && !sb.leg ? OPEN_WALL : sb.wall, w = Math.min(wA, wB);
     var A = S[(j + n - 1) % n], B = S[j], tA = tangentAt(A, 1), tB = tangentAt(B, 0);
     var convex = (tA[0] * tB[1] - tA[1] * tB[0]) >= 0;
     return convex ? Math.max(0, p.r - w) : p.r + w;
@@ -426,7 +447,8 @@
     var inn = null, rIn = [];
     if (walled) {
       var walls = [];
-      for (j = 0; j < n; j++) { walls.push(o.sd[j].wall); rIn.push(autoInner(o, S, j)); }
+      var riser = sp.mode === 'riser';
+      for (j = 0; j < n; j++) { walls.push(riser && !o.sd[j].leg ? OPEN_WALL : o.sd[j].wall); rIn.push(autoInner(o, S, j, riser)); }
       for (j = 0; j < n; j++) {
         if (walls[j] <= 0) return { ok: false, reason: 'side ' + (o.sx[j] + 1) + ' has no wall - give it at least ' + fmt(WALL_NOZZLES * sp.nozzle) + ' mm', at: { side: o.sx[j] } };
         if (!S[j].line && S[j].k > 0 && walls[j] >= S[j].R) return { ok: false, reason: 'side ' + (o.sx[j] + 1) + "'s wall (" + fmt(walls[j]) + ' mm) is more than its curve\'s radius (' + fmt(S[j].R) + ' mm)', at: { side: o.sx[j] } };
@@ -613,6 +635,7 @@
   function bad(reason) { return { ok: false, reason: reason, at: null }; }
 
   function make(spec) {
+    if (spec && spec.mode === 'riser') return { ok: false, async: true, at: null, reason: 'a riser is cut on the boolean kernel - build it with makeAsync' };
     var o = outline(spec);
     if (!o.ok) return o;
     var sp = o.spec, H = sp.height, mode = sp.mode, lip = sp.lip, lid = sp.lid, ctx = o.ctx;
@@ -736,7 +759,7 @@
     });
     return out;
   }
-  var MODE_NAME = { tray: 'Tray', frame: 'Frame', solid: 'Solid' };
+  var MODE_NAME = { tray: 'Tray', frame: 'Frame', solid: 'Solid', riser: 'Riser' };
   function wallText(sp) {
     var lo = Infinity, hi = -Infinity;
     sp.sides.forEach(function (s) { lo = Math.min(lo, s.wall); hi = Math.max(hi, s.wall); });
@@ -1124,6 +1147,474 @@
                      areaFrom: signedArea(P0), area: res.info.areaOut } };
   }
 
+  /* ===================================================================== RISER
+     A desk riser: the outline is the TOP, a slab `top` thick at the full Height; each side is a LEG (a wall from the top
+     down to the desk, its own Wall thick, leaning out by its own Lean - negative tucks the foot in) or OPEN. Under the top,
+     where a leg meets it, an optional fillet (a cove of radius `fillet`) stiffens the joint. Each straight leg can have a
+     pattern of openings cut through it; drawers can fill the space under the top, sliding in through an open side.
+
+     HOW IT IS MADE. The whole riser is first an upside-down tray, closed by construction (the writer above): the outside a
+     stack of the outline at the desk (each leg's side moved out by its lean) and at the top; the inside a stack of the
+     inside outline from the desk up to the ceiling (the fillet as several levels in between); the bottom a ring, the
+     ceiling and the top caps. Every level is the same loop() with its own per-side distance - so every level has the same
+     pieces and is zipped piece by piece, corners and all. Then ONE boolean on the kernel takes away a CUTTER: for each run
+     of open sides, a loft of the band between that run's outline (1 mm outside) and its inside (just inside the cavity),
+     at the same levels, from below the desk to the ceiling - the open side's wall goes, the legs and their wrapped
+     corners stay, the top is untouched; and a prism through the leg, square to its face, for every opening.
+
+     PRINTED top down by default (flip): the top on the plate, legs up - no support under the top, the legs an overhang
+     only as far as they lean.
+       planRiser(spec)            -> sync: the checks, the levels, the soups before the cut, the drawers' plan
+       makeAsync(spec, wasm, o)   -> Promise of make()'s result; o.plate { w, d, h, name } turns the riser to fit
+  */
+  function rad(d) { return d * Math.PI / 180; }
+  function andList(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+
+  /* side j's piece of a level loop, start..end point indices (end may be index 0 again) */
+  function pieceRange(L, k) {
+    var N = L.loop.length, m = L.marks, a = m[k], b = k + 1 < m.length ? m[k + 1] : N;
+    return [a, b];
+  }
+  /* the points of pieces k0..k1 (k1 >= k0, mod 2n) as one list, and where each piece starts in it */
+  function runPoints(L, k0, count) {
+    var N = L.loop.length, P2 = L.marks.length, pts = [], starts = [];
+    for (var q = 0; q < count; q++) {
+      var k = (k0 + q) % P2, r = pieceRange(L, k), a = r[0], b = r[1];
+      if (b < a) b += N;
+      starts.push(Math.max(0, pts.length - (q ? 1 : 0)));
+      for (var i = (q ? a + 1 : a); i <= b; i++) pts.push(L.loop[i % N]);
+      if (q && b === a) { /* a one-point piece: its start is the previous end */ }
+    }
+    return { pts: pts, starts: starts };
+  }
+
+  function planRiser(spec) {
+    var sp0 = normalize(spec);
+    if (sp0.mode !== 'riser') sp0.mode = 'riser';
+    var o = outline(sp0);
+    if (!o.ok) return o;
+    var sp = o.spec, rs = sp.riser, ctx = o.ctx, oo = ctx.o, S = ctx.S, n = oo.P.length, j, k;
+    var H = sp.height, T = rs.top, Hc = H - T, F = rs.fillet;
+    if (!(H > 0)) return bad('the height must be more than 0');
+    if (!(T > 0)) return bad('the top needs a thickness');
+    if (T >= H - 1e-6) return bad('the top (' + fmt(T) + ' mm) is as thick as the riser is tall (' + fmt(H) + ' mm) - choose Solid for a block');
+    var leg = [], tn = [], cs = [], wl = [], legs = 0, warnings = o.warnings.filter(function (w) { return !/thinnest wall/.test(w); });
+    for (j = 0; j < n; j++) {
+      var sd = oo.sd[j];
+      leg[j] = !!sd.leg; if (leg[j]) legs++;
+      var a = leg[j] ? rad(sd.lean) : 0;
+      tn[j] = Math.tan(a); cs[j] = Math.cos(a);
+      wl[j] = leg[j] ? sd.wall : OPEN_WALL;
+      if (leg[j] && !(sd.wall > 0)) return { ok: false, reason: 'side ' + (oo.sx[j] + 1) + ' is a leg with no wall - give it a Wall', at: { side: oo.sx[j] } };
+      if (leg[j] && sd.wall < WALL_NOZZLES * sp.nozzle - 1e-6) warnings.push('the leg on side ' + (oo.sx[j] + 1) + ' is ' + fmt(sd.wall) + ' mm - under ' + WALL_NOZZLES + ' nozzle widths it may not print');
+      if (leg[j] && Math.abs(sd.lean) > 45 + 1e-9) warnings.push('the leg on side ' + (oo.sx[j] + 1) + ' leans ' + fmt(sd.lean) + '° - past 45° it is an overhang that may need support');
+    }
+    if (!legs) return bad('a riser needs at least one leg - pick a side and tick Leg');
+    /* the runs of open sides, each between two legs; an open side's shell is as thick as the legs at the ends of its run, so a
+       leg's corner is concentric and its cut end square */
+    var runs = [], start = -1;
+    for (j = 0; j < n; j++) if (leg[j]) { start = j; break; }
+    for (var q0 = 1; q0 <= n; q0++) {
+      j = (start + q0) % n;
+      if (leg[j]) continue;
+      var run = [j];
+      while (!leg[(j + 1) % n] && run.length < n) { j = (j + 1) % n; run.push(j); q0++; }
+      var wEnds = (wl[(run[0] + n - 1) % n] + wl[(run[run.length - 1] + 1) % n]) / 2;
+      run.forEach(function (q) { wl[q] = wEnds; });
+      runs.push(run);
+    }
+    /* the fillet under the top, per leg: centre (dc, zc), the leg's tangent height zt */
+    var fil = [];
+    for (j = 0; j < n; j++) {
+      if (!leg[j] || !(F > 0)) { fil.push(null); continue; }
+      var sa = tn[j] * cs[j], d0 = -tn[j] * T + wl[j] / cs[j];        // the inside line's distance at the ceiling
+      var dc = d0 + F * (1 - sa) / cs[j], zc = Hc - F, zt = zc + F * sa;
+      fil.push({ dc: dc, zc: zc, zt: zt, d0: d0 });
+    }
+    if (F > 0 && Hc - 2 * F < 1) return bad('the fillet (' + fmt(F) + ' mm) does not fit under the top - the space under it is ' + fmt(Hc) + ' mm tall; make it smaller');
+    function dOut(jj, z) { return leg[jj] ? -tn[jj] * (H - z) : 0; }
+    function dInLine(jj, z) { return leg[jj] ? dOut(jj, z) + wl[jj] / cs[jj] : wl[jj]; }
+    function dIn(jj, z) {
+      var d = dInLine(jj, z), f = fil[jj];
+      if (f && z >= f.zt - 1e-9) { var dz = z - f.zc; d = Math.max(d, f.dc - Math.sqrt(Math.max(0, F * F - dz * dz))); }
+      return d;
+    }
+    /* every level keeps its corners' radii: the outside the corner's Radius, the inside that less the leg's wall (an outside
+       corner) or plus it (a turned-in one) - the corner looks the same at the desk as under the top, however the legs lean */
+    var rhoO = [], rhoI = [];
+    for (j = 0; j < n; j++) {
+      var pa = (j + n - 1) % n, r0 = oo.pt[j].r;
+      var wm = leg[pa] && leg[j] ? Math.min(wl[pa], wl[j]) : leg[pa] ? wl[pa] : leg[j] ? wl[j] : Math.min(wl[pa], wl[j]);
+      rhoO.push(r0);
+      rhoI.push(ctx.conv[j] ? Math.max(0, r0 - wm) : r0 + wm);
+    }
+    function rhoFor(dist, inside) { return inside ? rhoI : rhoO; }
+    function dists(fn, z) { var d = []; for (var q = 0; q < n; q++) d.push(fn(q, z)); return d; }
+    function lvl(dist, rho, which, what) {
+      var L = loop(S, oo.P, dist, rho, which, oo.ix);
+      if (!L.ok) return { ok: false, reason: what + ': ' + (L.reason || ('side ' + (oo.sx[L.side] + 1) + ' is used up by its corners')), at: L.at };
+      if (!(signedArea(L.loop) > 0) || selfCross(L.loop)) return { ok: false, reason: what + ' turns over on itself', at: null };
+      return L;
+    }
+    /* the levels of the inside: the desk, the fillet's, the ceiling */
+    var zs = [0, Hc];
+    if (F > 0) {
+      for (var th = -60; th <= 90; th += 10) zs.push(fil.reduce(function (z0, f) { return f ? f.zc : z0; }, Hc - F) + F * Math.sin(rad(th)));
+      fil.forEach(function (f) { if (f) zs.push(f.zt); });
+    }
+    zs = zs.filter(function (z) { return z >= -1e-9 && z <= Hc + 1e-9; }).sort(function (x, y) { return x - y; });
+    zs = zs.filter(function (z, i) { return i === 0 || z - zs[i - 1] > 0.05; });
+    if (Math.abs(zs[zs.length - 1] - Hc) > 1e-9) zs[zs.length - 1] = Hc;
+
+    var dOb = dists(dOut, 0), dOt = dists(dOut, H), rOb = rhoFor(dOb, false), rOt = rhoFor(dOt, false);
+    var Ob = lvl(dOb, rOb, 'outside', 'the legs\' feet');
+    if (!Ob.ok) return { ok: false, at: Ob.at, reason: 'the legs meet in the middle at the desk (' + Ob.reason + ') - lean them less, or make the riser bigger' };
+    var Ot = lvl(dOt, rOt, 'outside', 'the top');
+    if (!Ot.ok) return Ot;
+    var inner = [];
+    for (k = 0; k < zs.length; k++) {
+      var di = dists(dIn, zs[k]), L = lvl(di, rhoFor(di, true), 'inside', 'the space under the top' + (k === 0 ? ' at the desk' : ''));
+      if (!L.ok) return { ok: false, at: L.at, reason: 'the legs meet in the middle - ' + L.reason + '. Lean them less, make the walls or fillet thinner, or the riser bigger' };
+      var dO = dists(dOut, zs[k]), LO = loop(S, oo.P, dO, rhoFor(dO, false), 'outside', oo.ix);
+      if (LO.ok && !within(L.loop, LO.loop)) return bad('the legs meet in the middle at ' + fmt(zs[k]) + ' mm up - lean them less or make the walls thinner');
+      inner.push({ L: L, z: zs[k], d: di });
+    }
+
+    /* ---- the shell, closed by construction */
+    var W = writer();
+    W.stack([{ L: Ob, z: 0 }, { L: Ot, z: H }], true);
+    W.stack(inner.map(function (e) { return { L: e.L, z: e.z }; }), false);
+    W.cap([Ob.loop, inner[0].L.loop.slice().reverse()], 0, false);
+    W.cap([Ot.loop], H, true);
+    W.cap([inner[inner.length - 1].L.loop], Hc, false);
+
+    /* ---- the cutter: the open runs, then the openings */
+    var C = writer(), EPSC = 0.3, OUTC = 1;
+    var cutZ = [{ z: -1, e: inner[0] }].concat(inner.map(function (e) { return { z: e.z, e: e }; }));
+    try {
+      runs.forEach(function (run) {
+        var j1 = run[0], cnt = 2 * run.length - 1, list = [];
+        cutZ.forEach(function (c) {
+          /* both edges of the band take the legs at their INSIDE, so the band's ends run square off the open side from where
+             each leg's inside ends: the leg keeps its full end, flush with the outline */
+          var dI = c.e.d.slice(), dO = c.e.d.slice();
+          run.forEach(function (q) { dI[q] = wl[q] + EPSC; dO[q] = -OUTC; });
+          var LI = loop(S, oo.P, dI, rhoI, 'inside', oo.ix), LO = loop(S, oo.P, dO, rhoI, 'inside', oo.ix);
+          if (!LI.ok || !LO.ok) throw new Error('an open side could not be cut away (' + (LI.reason || LO.reason || 'its corners') + ')');
+          var ro = runPoints(LO, 2 * j1 + 1, cnt), ri = runPoints(LI, 2 * j1 + 1, cnt);
+          var lenO = ro.pts.length, lenI = ri.pts.length, loopPts = ro.pts.concat(ri.pts.slice().reverse()), marks = ro.starts.slice();
+          marks.push(lenO - 1);
+          var bnd = ri.starts.concat([lenI - 1]);
+          for (var b = bnd.length - 1; b >= 1; b--) marks.push(lenO + (lenI - 1 - bnd[b]));
+          marks.push(lenO + lenI - 1);
+          list.push({ L: { loop: loopPts, marks: marks }, z: c.z });
+        });
+        C.stack(list, true);
+        C.cap([list[0].L.loop], -1, false);
+        C.cap([list[list.length - 1].L.loop], Hc, true);
+      });
+    } catch (e) { return bad((e && e.message) || String(e)); }
+
+    var holes = cutOpenings(sp, oo, S, leg, tn, cs, wl, H, Hc, F, dOut, dInLine, rhoFor, dists, warnings);
+    if (!holes.ok) return holes;
+    holes.prisms.forEach(function (pr) { for (var i = 0; i < pr.length; i++) C.tri.push(pr[i]); });
+
+    /* ---- the drawers' plan */
+    var dw = planDrawers(sp, oo, S, leg, Hc, inner, dIn, dists, rhoFor, warnings);
+    if (!dw.ok) return dw;
+
+    var fpb = bbox(Ob.loop.concat(Ot.loop));
+    return {
+      ok: true, spec: sp, shell: W.soup(), cutter: new Float32Array(C.tri), Ob: Ob.loop, Ot: Ot.loop, Ic: inner[inner.length - 1].L.loop,
+      legs: oo.sx.map(function (u, jj) { return { side: u, leg: leg[jj] }; }), openings: holes.count, openingsBySide: holes.bySide,
+      drawers: dw.drawers, drawerRects: dw.rects, drawerSide: dw.side,
+      center: [(fpb.min[0] + fpb.max[0]) / 2, (fpb.min[1] + fpb.max[1]) / 2], size: [fpb.w, fpb.d, H], under: Hc, warnings: warnings, outline: o
+    };
+  }
+
+  /* ---- the openings through the legs: { ok, prisms: [Float32 soups], count, bySide } */
+  function cutOpenings(sp, oo, S, leg, tn, cs, wl, H, Hc, F, dOut, dInLine, rhoFor, dists, warnings) {
+    var rs = sp.riser, pat = rs.pattern, c = rs.cell, b = rs.web, m = rs.border, n = oo.P.length;
+    var res = { ok: true, prisms: [], count: 0, bySide: {} };
+    if (pat === 'none') return res;
+    if (!(c > 0)) return bad('the openings need a Cell size');
+    if (pat !== 'window' && !(b > 0)) return bad('the openings need a Web between them (more than 0)');
+    if (b > 0 && b < WALL_NOZZLES * sp.nozzle - 1e-6) warnings.push('a ' + fmt(b) + ' mm web between openings is under ' + WALL_NOZZLES + ' nozzle widths - it may not print');
+    var curved = [];
+    for (var j = 0; j < n; j++) {
+      if (!leg[j]) continue;
+      if (!S[j].line) { curved.push(oo.sx[j] + 1); continue; }
+      var sinA = tn[j] * cs[j], w = wl[j];
+      var zHi = Hc - (F > 0 ? F : 0) - m - Math.max(0, -w * sinA), zLo = m + Math.max(0, w * sinA);
+      var u0 = -Infinity, u1 = Infinity, P0 = oo.P[j], t = S[j].d, nIn = S[j].n;
+      [zLo, zHi].forEach(function (z) {
+        [[dists(dOut, z), 'outside'], [dists(dInLine, z - w * sinA), 'inside']].forEach(function (pr) {
+          var L = loop(S, oo.P, pr[0], rhoFor(pr[0], pr[1] === 'inside'), pr[1], oo.ix);
+          if (!L.ok) return;
+          var a = L.corners[j].tb, e = L.corners[(j + 1) % n].ta;
+          u0 = Math.max(u0, (a[0] - P0[0]) * t[0] + (a[1] - P0[1]) * t[1]);
+          u1 = Math.min(u1, (e[0] - P0[0]) * t[0] + (e[1] - P0[1]) * t[1]);
+        });
+      });
+      var vTop = (H - zHi) / cs[j], vBot = (H - zLo) / cs[j];
+      var U0 = u0 + m, U1 = u1 - m, U = U1 - U0, V = vBot - vTop;
+      if (!(U >= c - 1e-9 && V >= c - 1e-9)) {
+        warnings.push('the leg on side ' + (oo.sx[j] + 1) + ' has no room for a ' + fmt(c) + ' mm opening inside its ' + fmt(m) + ' mm border - it is left solid');
+        continue;
+      }
+      var shapes = patternShapes(pat, U0, U1, vTop, vBot, c, b);
+      if (shapes.length > 4000) return bad('the pattern on side ' + (oo.sx[j] + 1) + ' would be ' + shapes.length + ' openings - make the Cell bigger');
+      if (!shapes.length) { warnings.push('no ' + pat + ' opening fits the leg on side ' + (oo.sx[j] + 1) + ' - it is left solid'); continue; }
+      var nOut = [-nIn[0], -nIn[1]], s3 = tn[j] * cs[j];
+      var O3 = [P0[0], P0[1], H], V3 = [nOut[0] * s3, nOut[1] * s3, -cs[j]], N3 = [nOut[0] * cs[j], nOut[1] * cs[j], s3];
+      shapes.forEach(function (poly) { res.prisms.push(prism(poly, O3, [t[0], t[1], 0], V3, N3, 1, -(w + 1))); });
+      res.count += shapes.length;
+      res.bySide[oo.sx[j] + 1] = shapes.length;
+    }
+    if (curved.length) warnings.push('openings are cut in straight legs only - side' + (curved.length > 1 ? 's ' : ' ') + curved.join(', ') + ' (curved) left solid');
+    return res;
+  }
+
+  /* the openings' outlines in a leg's own (u along it, v down its face) rectangle */
+  function patternShapes(pat, U0, U1, V0, V1, c, b) {
+    var out = [], U = U1 - U0, V = V1 - V0, i, k;
+    function circle(cx, cy, r, seg, rot) { var p = []; for (var q = 0; q < seg; q++) { var a = (rot || 0) + 2 * Math.PI * q / seg; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p; }
+    function rrect(x0, y0, x1, y1, r) {
+      r = Math.max(0, Math.min(r, (x1 - x0) / 2 - 1e-6, (y1 - y0) / 2 - 1e-6));
+      if (r < 0.05) return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      var p = [], seg = 8, cs4 = [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]];
+      cs4.forEach(function (cc) { for (var q = 0; q <= seg; q++) { var a = cc[2] + Math.PI / 2 * q / seg; p.push([cc[0] + r * Math.cos(a), cc[1] + r * Math.sin(a)]); } });
+      return p;
+    }
+    /* centres of a lattice: rows `dy` apart, columns `px` apart, odd rows shifted half a column; each shape w x h, wholly inside */
+    function lattice(w, h, px, dy, make) {
+      var rows = Math.floor((V - h) / dy + 1e-9) + 1;
+      if (rows < 1) return;
+      var y0 = V0 + (V - (h + (rows - 1) * dy)) / 2 + h / 2;
+      var cols = Math.floor((U - w) / px + 1e-9) + 1, x0 = U0 + (U - (w + (cols - 1) * px)) / 2 + w / 2;
+      for (i = 0; i < rows; i++) {
+        var y = y0 + i * dy, off = (i % 2) ? px / 2 : 0;
+        for (k = -1; k <= cols; k++) {
+          var x = x0 + off + k * px;
+          if (x - w / 2 < U0 - 1e-9 || x + w / 2 > U1 + 1e-9) continue;
+          out.push(make(x, y));
+        }
+      }
+    }
+    if (pat === 'window') out.push(rrect(U0, V0, U1, V1, c / 2));
+    else if (pat === 'slots') {
+      var cnt = Math.floor((U + b) / (c + b) + 1e-9);
+      if (cnt >= 1) {
+        var x0 = U0 + (U - (cnt * c + (cnt - 1) * b)) / 2;
+        for (i = 0; i < cnt; i++) out.push(rrect(x0 + i * (c + b), V0, x0 + i * (c + b) + c, V1, c / 2));
+      }
+    } else if (pat === 'diamond') {
+      var P = c + b * Math.SQRT2;
+      lattice(c, c, P, P / 2, function (x, y) { return [[x, y - c / 2], [x + c / 2, y], [x, y + c / 2], [x - c / 2, y]]; });
+    } else if (pat === 'hex') {
+      var R = c / 2, wx = Math.sqrt(3) * R, Ph = wx + b;
+      lattice(wx, 2 * R, Ph, Ph * Math.sqrt(3) / 2, function (x, y) { return circle(x, y, R, 6, Math.PI / 2); });
+    } else if (pat === 'circles') {
+      var Pc = c + b;
+      lattice(c, c, Pc, Pc * Math.sqrt(3) / 2, function (x, y) { return circle(x, y, c / 2, 24, 0); });
+    }
+    return out;
+  }
+
+  /* a closed prism: the convex polygon `poly` (in the u, v plane at O + u U + v V) from tau0 to tau1 along N, faces out */
+  function prism(poly, O, Uv, Vv, N, tau0, tau1) {
+    function at(p, tau) { return [O[0] + p[0] * Uv[0] + p[1] * Vv[0] + tau * N[0], O[1] + p[0] * Uv[1] + p[1] * Vv[1] + tau * N[1], O[2] + p[0] * Uv[2] + p[1] * Vv[2] + tau * N[2]]; }
+    var A = poly.map(function (p) { return at(p, tau0); }), B = poly.map(function (p) { return at(p, tau1); }), t = [], k = poly.length, i;
+    function T3(a, b2, c2) { t.push(a[0], a[1], a[2], b2[0], b2[1], b2[2], c2[0], c2[1], c2[2]); }
+    for (i = 1; i + 1 < k; i++) { T3(A[0], A[i], A[i + 1]); T3(B[0], B[i + 1], B[i]); }
+    for (i = 0; i < k; i++) { var i2 = (i + 1) % k; T3(A[i], B[i], B[i2]); T3(A[i], B[i2], A[i2]); }
+    if (soupVolume(t) < 0) for (i = 0; i < t.length; i += 9) for (var q = 0; q < 3; q++) { var s2 = t[i + 3 + q]; t[i + 3 + q] = t[i + 6 + q]; t[i + 6 + q] = s2; }
+    return t;
+  }
+
+  /* ---- drawers: the box that fits under the top, through an open straight side, split across into `count` */
+  function chordAt(loop, u0, t, nn, v, uMid) {
+    var xs = [];
+    for (var i = 0; i < loop.length; i++) {
+      var p = loop[i], q = loop[(i + 1) % loop.length];
+      var pv = (p[0] - u0[0]) * nn[0] + (p[1] - u0[1]) * nn[1], qv = (q[0] - u0[0]) * nn[0] + (q[1] - u0[1]) * nn[1];
+      if ((pv > v) === (qv > v)) continue;
+      var pu = (p[0] - u0[0]) * t[0] + (p[1] - u0[1]) * t[1], qu = (q[0] - u0[0]) * t[0] + (q[1] - u0[1]) * t[1];
+      xs.push(pu + (qu - pu) * (v - pv) / (qv - pv));
+    }
+    xs.sort(function (a, b) { return a - b; });
+    for (i = 0; i + 1 < xs.length; i += 2) if (xs[i] <= uMid && uMid <= xs[i + 1]) return [xs[i], xs[i + 1]];
+    return null;
+  }
+  function planDrawers(sp, oo, S, leg, Hc, inner, dIn, dists, rhoFor, warnings) {
+    var D = sp.riser.drawers, n = oo.P.length, res = { ok: true, drawers: [], rects: [], side: null };
+    if (!(D.count > 0)) return res;
+    var fit = D.fit, j = -1, q;
+    if (D.side >= 0) {
+      j = oo.sx.indexOf(D.side);
+      if (j < 0) return bad('the drawers open through side ' + (D.side + 1) + ', which the outline does not have');
+      if (leg[j]) return { ok: false, at: { side: D.side }, reason: 'the drawers open through side ' + (D.side + 1) + ', which is a leg - pick an open side, or untick its Leg' };
+      if (!S[j].line) return { ok: false, at: { side: D.side }, reason: 'the drawers open through side ' + (D.side + 1) + ', which is curved - they need a straight open side' };
+    } else {
+      var best = Infinity;
+      for (q = 0; q < n; q++) {
+        if (leg[q] || !S[q].line) continue;
+        var my = (S[q].a[1] + S[q].b[1]) / 2;
+        if (my < best - 1e-9) { best = my; j = q; }
+      }
+      if (j < 0) return bad('drawers slide in through an open straight side - there is none: untick Leg on the side they should open through');
+    }
+    res.side = oo.sx[j];
+    var a0 = S[j].a, t = S[j].d, nn = S[j].n, uMid = S[j].len / 2;
+    /* the space at each level the drawer's height spans: legs at their inside (+ fit), open sides at the outline itself */
+    var top = Hc - fit, polys = [];
+    inner.forEach(function (e) {
+      if (e.z > top + 1e-9 && e !== inner[inner.length - 1]) return;
+      var z = Math.min(e.z, top), d = dists(function (jj, zz) { return leg[jj] ? dIn(jj, zz) + fit : 0; }, z);
+      var L = loop(S, oo.P, d, rhoFor(d, true), 'inside', oo.ix);
+      if (L.ok) polys.push(L.loop);
+    });
+    if (!polys.length) return bad('there is no room for drawers under the top');
+    var maxV = 0;
+    polys.forEach(function (L) { L.forEach(function (p) { maxV = Math.max(maxV, (p[0] - a0[0]) * nn[0] + (p[1] - a0[1]) * nn[1]); }); });
+    var lo = -Infinity, hi = Infinity, bestA = 0, bestD = 0, bestI = null;
+    for (var v = 0.25; v < maxV; v += 0.5) {
+      var okv = true;
+      for (q = 0; q < polys.length && okv; q++) {
+        var ch = chordAt(polys[q], a0, t, nn, v, uMid);
+        if (!ch) okv = false; else { lo = Math.max(lo, ch[0]); hi = Math.min(hi, ch[1]); }
+      }
+      if (!okv || hi - lo <= 0) break;
+      var Dd = v + 0.25;
+      if ((hi - lo) * Dd >= bestA) { bestA = (hi - lo) * Dd; bestD = Dd; bestI = [lo, hi]; }
+    }
+    if (!bestI) return bad('there is no room for drawers under the top through side ' + (res.side + 1));
+    /* the back: a leg there is already fit away; an open back ends flush */
+    var depth = Math.floor(bestD * 10) / 10, cnt = D.count, gap = fit, width = (bestI[1] - bestI[0] - (cnt - 1) * gap) / cnt;   // the legs' fit is in the space already
+    var h = Math.floor((Hc - fit) * 10) / 10;
+    width = Math.floor(width * 10) / 10;
+    var minW = 2 * D.wall + 10;
+    if (width < minW) return bad(cnt + ' drawers across would be ' + fmt(width) + ' mm wide each - fewer drawers, or a wider riser');
+    if (depth < 2 * D.wall + 10) return bad('the drawers would be only ' + fmt(depth) + ' mm deep - there is no room under the top');
+    if (!(D.floor > 0) || !(D.wall > 0)) return bad('the drawers need a wall and a floor');
+    if (D.floor >= h - 1) return bad('the drawers\' floor is as thick as they are tall');
+    for (q = 0; q < cnt; q++) {
+      var u0 = bestI[0] + q * (width + gap), u1 = u0 + width;
+      res.drawers.push({ w: width, d: depth, h: h });
+      res.rects.push([[u0, 0], [u1, 0], [u1, depth], [u0, depth]].map(function (p) { return [a0[0] + t[0] * p[0] + nn[0] * p[1], a0[1] + t[1] * p[0] + nn[1] * p[1]]; }));
+    }
+    return res;
+  }
+
+  function soupToKernel(wasm, soup) {
+    var vp = soup instanceof Float32Array ? soup.slice() : new Float32Array(soup), tv = new Uint32Array(vp.length / 3);
+    for (var i = 0; i < tv.length; i++) tv[i] = i;
+    var mesh = new wasm.Mesh({ numProp: 3, vertProperties: vp, triVerts: tv });
+    mesh.merge();
+    return new wasm.Manifold(mesh);
+  }
+  function kernelToSoup(m) {
+    var mesh = m.getMesh(), vp = mesh.vertProperties, tv = mesh.triVerts, np = mesh.numProp || 3, out = new Float32Array(tv.length * 3), w = 0;
+    for (var t = 0; t < tv.length; t++) { var vi = tv[t] * np; out[w++] = vp[vi]; out[w++] = vp[vi + 1]; out[w++] = vp[vi + 2]; }
+    return out;
+  }
+  /* the smallest turn (degrees, 0..89) at which the points' footprint fits w x d, or null */
+  function turnToFit(pts, w, d) {
+    for (var deg = 0; deg < 90; deg++) {
+      var a = rad(deg), c = Math.cos(a), s = Math.sin(a), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      pts.forEach(function (p) { var x = p[0] * c - p[1] * s, y = p[0] * s + p[1] * c; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+      if (x1 - x0 <= w + 1e-6 && y1 - y0 <= d + 1e-6) return { deg: deg, w: x1 - x0, d: y1 - y0 };
+    }
+    return null;
+  }
+
+  async function makeRiser(spec, wasm, opts) {
+    opts = opts || {};
+    var p = planRiser(spec);
+    if (!p.ok) return p;
+    if (!wasm || !wasm.Manifold) return bad('the boolean kernel is not loaded');
+    var sp = p.spec, rs = sp.riser, H = sp.height, live = [], warnings = p.warnings.slice();
+    function keep(m) { live.push(m); return m; }
+    try {
+      var shell = keep(soupToKernel(wasm, p.shell));
+      if (shell.status && shell.status() !== 'NoError') return bad('internal: the riser\'s shell is not closed (' + shell.status() + ')');
+      var body = shell;
+      if (p.cutter.length) {
+        var cut = keep(soupToKernel(wasm, p.cutter));
+        if (cut.status && cut.status() !== 'NoError') return bad('internal: the riser\'s cutter is not closed (' + cut.status() + ')');
+        body = keep(shell.subtract(cut));
+      }
+      if (body.status() !== 'NoError' || body.isEmpty()) return bad('internal: the kernel refused the riser (' + body.status() + ')');
+      body = keep(body.translate([-p.center[0], -p.center[1], 0]));
+      var parts = 1;
+      if (typeof body.decompose === 'function') { var bodies = body.decompose(); parts = bodies.length; bodies.forEach(function (x) { x.delete(); }); }
+      if (parts !== 1) warnings.push('the riser comes out as ' + parts + ' separate pieces - its legs do not all reach the top');
+      var turn = null, plate = opts.plate, foot = p.Ob.concat(p.Ot).map(function (q) { return [q[0] - p.center[0], q[1] - p.center[1]]; });
+      var fits = null;
+      if (plate && plate.w > 0 && plate.d > 0) {
+        turn = turnToFit(foot, plate.w, plate.d);
+        if (!turn) {
+          var over = Math.max(p.size[0] - plate.w, p.size[1] - plate.d);
+          warnings.push('it is ' + fmt(p.size[0]) + ' x ' + fmt(p.size[1]) + ' mm at its widest - too big for the ' + (plate.name || 'plate') + ' (' + fmt(plate.w) + ' x ' + fmt(plate.d) +
+                        ' mm) by ' + fmt(Math.max(0, over)) + ' mm, at any turn. Lean the legs in, make it smaller, or choose a bigger plate');
+          fits = false;
+        } else fits = true;
+        if (plate.h > 0 && H > plate.h + 1e-6) { warnings.push('it is ' + fmt(H) + ' mm tall - the ' + (plate.name || 'printer') + ' builds ' + fmt(plate.h) + ' mm'); fits = false; }
+        if (turn && turn.deg) body = keep(body.rotate([0, 0, turn.deg]));
+      }
+      if (rs.flip) body = keep(keep(body.rotate([180, 0, 0])).translate([0, 0, H]));
+      var soup = kernelToSoup(body), bb = body.boundingBox(), vol = body.volume();
+      var legSides = p.legs.filter(function (l) { return l.leg; }).map(function (l) { return l.side + 1; }).sort(function (a, b) { return a - b; });
+      var leans = p.legs.filter(function (l) { return l.leg; }).map(function (l) { return sp.sides[l.side].lean; });
+      var leanTxt = leans.every(function (x) { return Math.abs(x - leans[0]) < 1e-9; }) ? (leans[0] ? ', leaning ' + fmt(leans[0]) + '°' : '') : ', leaning ' + leans.map(fmt).join('/') + '°';
+      var text = 'Riser ' + fmt(p.size[0]) + ' x ' + fmt(p.size[1]) + ' x ' + fmt(H) + ' mm, top ' + fmt(rs.top) + ', leg' + (legSides.length > 1 ? 's on sides ' : ' on side ') + andList(legSides) + leanTxt +
+                 ', ' + fmt(p.under) + ' mm clear under it' + (p.openings ? ', ' + p.openings + ' ' + PATTERN_NAME[rs.pattern] + ' opening' + (p.openings > 1 ? 's' : '') : '') +
+                 (rs.flip ? ', printed top down' : '') + (turn && turn.deg ? ', turned ' + turn.deg + '° to fit the ' + (plate.name || 'plate') : '');
+      var out = [{ kind: 'body', label: 'riser', soup: soup, text: text, volume: vol, size: [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]] }];
+
+      /* the drawers: trays, open side up, a finger pull in the front */
+      var D = rs.drawers;
+      for (var i = 0; i < p.drawers.length; i++) {
+        var dd = p.drawers[i], dr = Math.min(DEFAULTS.drawerR, dd.w / 4, dd.d / 4);
+        var ts = make({ points: [{ x: 0, y: 0, r: dr }, { x: dd.w, y: 0, r: dr }, { x: dd.w, y: dd.d, r: dr }, { x: 0, y: dd.d, r: dr }],
+                        sides: [0, 1, 2, 3].map(function () { return { wall: D.wall, bulge: 0 }; }), height: dd.h, floor: D.floor, mode: 'tray', nozzle: sp.nozzle });
+        if (!ts.ok) return bad('a drawer could not be made: ' + ts.reason);
+        var dsoup = ts.soup, dvol = ts.parts[0].volume;
+        if (D.pull) {
+          var rp = Math.min(12, dd.h * 0.35, dd.w / 4), L = D.wall + 4;
+          var tray = keep(soupToKernel(wasm, dsoup));
+          /* turned half a facet about its axis, so no corner of it lies on the drawer's rim */
+          var cyl = keep(keep(keep(keep(wasm.Manifold.cylinder(L, rp, rp, 40, false)).rotate([0, 0, 4.5])).rotate([-90, 0, 0])).translate([0, -dd.d / 2 - 2, dd.h]));
+          var dm = keep(tray.subtract(cyl));
+          if (dm.status() === 'NoError' && !dm.isEmpty()) { dsoup = kernelToSoup(dm); dvol = dm.volume(); }
+        }
+        out.push({ kind: 'drawer', label: 'riser drawer', soup: dsoup, volume: dvol, size: [dd.w, dd.d, dd.h],
+                   text: 'drawer ' + fmt(dd.w) + ' x ' + fmt(dd.d) + ' x ' + fmt(dd.h) + ' mm' + (D.pull ? ' with a finger pull' : '') });
+      }
+      var dText = '';
+      if (out.length > 1) dText = ' + ' + (out.length > 2 ? (out.length - 1) + ' x ' : '') + out[1].text;
+      var info = {
+        mode: 'riser', width: p.size[0], depth: p.size[1], height: H, top: rs.top, under: p.under, volume: vol, triangles: soup.length / 9,
+        legs: p.legs.filter(function (l) { return l.leg; }).map(function (l) { return l.side; }), openings: p.openings, openingsBySide: p.openingsBySide,
+        pattern: rs.pattern, flip: rs.flip, pieces: parts, turn: turn ? turn.deg : null, fits: fits,
+        drawers: p.drawers.map(function (d) { return { w: d.w, d: d.d, h: d.h }; }), drawerSide: p.drawerSide,
+        outline: p.outline.info
+      };
+      return { ok: true, parts: out, soup: out[0].soup, shift: p.center, outer: p.Ot, inner: p.Ic, footprint: p.Ob, drawerRects: p.drawerRects,
+               info: info, text: text + dText, warnings: warnings, spec: sp };
+    } catch (e) {
+      return bad((e && e.message) || String(e));
+    } finally {
+      live.forEach(function (m) { try { m.delete(); } catch (e) { /* freed */ } });
+    }
+  }
+
+  /* the async door: a riser goes through the kernel, everything else is make() */
+  function makeAsync(spec, wasm, opts) {
+    if (spec && spec.mode === 'riser') return makeRiser(spec, wasm, opts);
+    return Promise.resolve(make(spec));
+  }
+
   /* ------------------------------------------------------------- presets */
   function P(x, y, r) { return { x: x, y: y, r: r, rIn: null }; }
   function evenSides(n, wall) { var s = []; for (var i = 0; i < n; i++) s.push({ wall: wall, bulge: 0 }); return s; }
@@ -1138,6 +1629,13 @@
     },
     lshape: function () { return { points: [P(0, 0, 4), P(90, 0, 4), P(90, 35, 4), P(35, 35, 4), P(35, 80, 4), P(0, 80, 4)], sides: evenSides(6, 2), height: 25, floor: 2, mode: 'tray' }; },
     trapezoid: function () { return { points: [P(0, 0, 5), P(90, 0, 5), P(70, 50, 5), P(20, 50, 5)], sides: evenSides(4, 2), height: 25, floor: 2, mode: 'tray' }; },
+    /* a monitor riser: 10 x 7 in (254 x 178), 100 mm tall, legs at the two ends, front and back open, hex openings */
+    riser: function () {
+      var sd = evenSides(4, 5);
+      sd[0].leg = false; sd[2].leg = false;
+      return { points: [P(0, 0, 6), P(254, 0, 6), P(254, 178, 6), P(0, 178, 6)], sides: sd, height: 100, floor: 2, mode: 'riser',
+               riser: { top: 6, fillet: 8, pattern: 'hex', cell: 22, web: 5, border: 10, flip: true, drawers: { count: 0 } } };
+    },
     hexagon: function () {
       var pts = [];
       for (var i = 0; i < 6; i++) { var a = Math.PI / 6 + i * Math.PI / 3; pts.push(P(Math.round(40 * Math.cos(a) * 100) / 100, Math.round(40 * Math.sin(a) * 100) / 100, 4)); }
@@ -1147,7 +1645,7 @@
   function preset(name) { return PRESETS[name] ? normalize(PRESETS[name]()) : null; }
 
   var API = {
-    normalize: normalize, outline: outline, make: make, maxRadius: maxRadius, preset: preset,
+    normalize: normalize, outline: outline, make: make, makeAsync: makeAsync, planRiser: planRiser, maxRadius: maxRadius, preset: preset, PATTERNS: PATTERNS.slice(), MAX_LEAN: MAX_LEAN,
     offsetSpec: offsetSpec, fromLoop: fromLoop, setSideLength: setSideLength, sideLength: sideLengthOf, setExtent: setExtent,
     PRESETS: Object.keys(PRESETS), MODES: MODES.slice(), LIP_TYPES: LIP_TYPES.slice(), LID_TYPES: LID_TYPES.slice(), DEFAULTS: DEFAULTS, WALL_NOZZLES: WALL_NOZZLES,
     signedArea: signedArea, fmt: fmt

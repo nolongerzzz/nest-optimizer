@@ -5195,6 +5195,12 @@ body.sup-card-open #adjust-status { display: none; }
 .cs-grow input[type="number"] { width: 100%; min-width: 0; }
 .cs-check { flex: 0 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin: 2px 0; }
 .cs-check[hidden], .cs-grow[hidden] { display: none; }
+/* Custom shape's Riser section and the Lip / Lid block: groups the card shows or hides whole */
+.cs-group { flex: 0 0 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 3px; }
+.cs-group[hidden] { display: none; }
+.cs-pick { flex: 0 0 100%; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 6px; font-size: 11px; color: #94a3b8; margin: 2px 0; }
+.cs-pick[hidden] { display: none; }
+.vp-top-body .cs-pick select, .cs-pick select { width: 100%; min-width: 0; font-size: 11px; padding: 1px 2px; }
 .cs-lips .fs-tile span, .cs-lids .fs-tile span { font-size: 10px; }
 /* Custom shape: caliper entries - a side's Length (and how it changes), the overall Width / Depth, Prev / Next */
 .cs-len { flex: none; display: grid; grid-template-columns: auto 72px 1fr; align-items: center; column-gap: 6px; font-size: 11px; color: #94a3b8; margin: 3px 0; }
