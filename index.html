@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=c00d6d51" />
+  <link rel="stylesheet" href="styles.css?v=bb6359e8" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -2668,7 +2668,15 @@
               </div>
             </div>
             <div id="foam-gun-panel" class="foam-panel" hidden>
-              <p class="hint">Aim into a gap, at its wall, and hold. Let go to set.</p>
+              <p class="hint">Aim into a gap, at its wall, and hold. Let go to set. Glowing dots are the gaps found: tap to pick, hold to fill every pick.</p>
+              <p id="foam-gun-gaps" class="hint foam-gaps-read" hidden></p>
+              <div class="vp-row">
+                <button id="btn-foam-gun-pickall" class="btn btn-secondary" type="button" disabled title="Pick every sliver the scan found - the gaps under 1 mm wide that a weld or a float leaves. Screw holes and other real openings are not picked; tap their dots to add them.">Pick all slivers</button>
+                <button id="btn-foam-gun-clear" class="btn btn-secondary" type="button" disabled title="Drop every pick. Nothing is filled.">Clear picks</button>
+              </div>
+              <div class="vp-row vp-row-full">
+                <button id="btn-foam-gun-fill" class="btn btn-secondary" type="button" disabled title="Fill every picked gap at once, plate to face, as one Undo - the same as holding the mouse on the piece.">Fill picked</button>
+              </div>
               <p id="foam-gun-readout" class="cut-readout foam-readout">—</p>
               <div class="vp-row">
                 <button id="btn-foam-gun-cancel" class="btn btn-secondary" type="button" title="Put the gun away. Sprays already set stay set; Undo takes them back one at a time.">Cancel</button>
@@ -3247,7 +3255,7 @@
   <script src="nso_hollow.js?v=9af04282"></script>
   <script src="nso_void.js"></script>
   <script src="nso_foam.js?v=9c2f6904"></script>
-  <script src="nso_foam_gun.js?v=efd095c0"></script>
+  <script src="nso_foam_gun.js?v=72f19578"></script>
   <!-- Support beacons: the plan-grid detector detectOverhangs wraps. Before
        nso_support_aim.js so its beacons ride along on every detection. See
        docs/SUPPORT-BEACONS.md. -->
@@ -3439,7 +3447,7 @@
   <script src="app-surftex-live.js?v=2fba4db4"></script>
   <script src="app-live-slider.js?v=9148b989"></script>
   <script src="app-hollow.js?v=f99c09ad"></script>
-  <script src="app-foam.js?v=d28d8921"></script>
+  <script src="app-foam.js?v=cff08b4f"></script>
   <script src="app-thicken-live.js?v=4dc96b30"></script>
   <script src="app-soften-live.js?v=d13157a0"></script>
   <script src="app-seat-surface.js?v=4b0f2e5d"></script>

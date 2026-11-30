@@ -4083,6 +4083,9 @@ button.ms-legend-btn:disabled { opacity: 0.4; cursor: default; }
 .foam-level-row input[type="range"] { width: 100%; min-width: 0; }
 .foam-level-read { font-size: 11px; white-space: nowrap; }
 .foam-readout { margin: 0; color: #fdba74; }
+.foam-gaps-read { color: #fcd34d; }
+.foam-gaps-read[hidden] { display: none; }
+#foam-gun-panel .vp-row-full { grid-template-columns: 1fr; }
 .foam-level-row label { font-size: 11px; }
 /* Hollow (app-hollow.js): the button and its wall box, then Hollow to safe min
    on a row of its own. The box used to be the middle child of a Thicken row,

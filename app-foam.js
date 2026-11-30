@@ -1079,6 +1079,7 @@
         if (!r.ok) { gunReadout(r.reason); say(r.reason, true); }
         gunCursor(P.spraying ? 'spray' : 'plain');
         if (P.lastMove) gunHover(P.lastMove);
+        if (r.ok) gapsScan();                          // every gap, glowing - read a slab at a time
       }, function () { P.preparing = false; gunCursor('plain'); });
     }, 30);
   }
@@ -1124,6 +1125,9 @@
   /* -> Promise of the cursor it settled on. */
   function gunHover(ev) {
     if (ev.buttons) return Promise.resolve(P.cursor);  // dragging an orbit
+    var gi = gapUnder(ev);
+    gapHover(gi);
+    if (gi != null) { gunCursor('ready'); return Promise.resolve('ready'); }   // a glowing dot: a tap picks it
     var aim = gunAim(ev);
     if (P.preTimer) { clearTimeout(P.preTimer); P.preTimer = 0; }
     if (!aim) { P.hover = null; P.hoverSeq++; gunCursor('plain'); return Promise.resolve('plain'); }
@@ -1201,6 +1205,7 @@
       return;
     }
     var now = performance.now();
+    gapsPulse(now);
     if (P.spraying && P.full && P.full.ok) {
       var dt = Math.min(0.5, (now - P.sprayT) / 1000);
       P.amount = Math.min(100, P.amount + 100 / GUN_SECONDS * dt);
@@ -1214,14 +1219,35 @@
      calls ready. Anything else is the orbit's. */
   function gunTakes(aim) { return !!aim && (!aim.through || !!(P.hover && P.hover.ok && sameSpot(P.hover.aim, aim))); }
   function gunDown(event) {
-    if (!P.on || event.button !== 0 || P.spraying || P.finishing) return;
-    var aim = gunAim(event);
+    if (!P.on || event.button !== 0 || P.spraying || P.finishing || Gp.bulk) return;
+    var aim = gunAim(event), gi = gapUnder(event);
+    P.tapGap = null;
+    if (Gp.picks.size) {
+      /* Something picked: a press on the piece or on a dot is the bulk
+         spray's - a tap picks, a hold fills every pick. */
+      if (gi == null && !gunTakes(aim)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      bulkFire(gi, event.timeStamp);
+      return;
+    }
+    if (gi != null && !gunTakes(aim)) {
+      /* A dot off the piece (a void seen from the side, a gap past the
+         piece's edge): a tap picks it. */
+      event.stopPropagation();
+      event.preventDefault();
+      P.tapGap = { id: gi, only: true };
+      return;
+    }
     if (!gunTakes(aim)) return;                        // off the piece: the orbit's
     event.stopPropagation();
     event.preventDefault();
+    P.tapGap = gi != null ? { id: gi } : null;
     gunFire(aim);
   }
-  function gunUp() {
+  function gunUp(event) {
+    if (Gp.bulk) { bulkUp(event); return; }
+    if (P.tapGap && P.tapGap.only) { var only = P.tapGap.id; P.tapGap = null; gapToggle(only); return; }
     if (!P.spraying) return;
     P.spraying = false;
     if (state.controls) state.controls.enabled = true;
@@ -1233,11 +1259,13 @@
       ghost(false);
       gunDisposeFoam();
       gunCursor(P.hover && P.hover.ok ? 'ready' : 'plain');
+      if (P.tapGap) { var tg = P.tapGap.id; P.tapGap = null; gapToggle(tg); return; }   // a tap on a glowing dot picks it
       var t = early ? 'GUN: let go before the foam was ready - nothing set. Hold until you see it rise.'
                     : 'GUN: that was a tap - nothing set. Hold the mouse down to spray; the foam rises while you hold.';
       gunReadout(t); say(t);
       return;
     }
+    P.tapGap = null;
     gunSet();
   }
 
@@ -1279,6 +1307,327 @@
     });
   }
 
+
+  /* ---------------------------------------------------------------
+     GAPS (docs/FOAM-GUN.md §7): every gap in the piece glowing, picked by
+     taps, filled by one hold.
+
+     Armed, the gun scans the piece (NSO_FoamGun.scan, a slab at a time so the
+     view keeps moving) and every gap it finds glows: a dot that shows through
+     the piece, and for a sliver - narrower than THIN, what a weld or a float
+     leaves - its outline too. A tap on a dot picks it (green); a tap again
+     drops it. With anything picked, a hold on the piece or on a dot fills
+     every picked gap at once (NSO_FoamGun.sprayMany: one union, one Undo);
+     a tap still picks. "Pick all slivers" picks every sliver; "Fill picked"
+     fills without holding. After a set the piece is scanned again.
+     --------------------------------------------------------------- */
+  var GAP_PICK_PX = 14;            // a dot this many pixels from the cursor is under it
+  var BULK_SLICE_MS = 150;         // the bulk fill gives the page back this often: the person is waiting on it, the view only shows progress
+  var Gp = { seq: 0, base: null, gaps: [], picks: new Set(), hoverId: null, group: null, lines: null, points: null, local: null,
+             lineOf: null, scanning: false, progress: 0, bulk: null, dotTex: null, scanned: null };
+  var GAP_COL = { thin: [1, 0.62, 0.1], big: [0.45, 0.62, 0.95], picked: [0.2, 1, 0.45], hover: [1, 1, 1] };
+
+  function gapsReadout() {
+    var el = $('foam-gun-gaps'), n = Gp.gaps.length, k = Gp.picks.size, thin = 0;
+    Gp.gaps.forEach(function (g) { if (g.thin) thin++; });
+    var t = Gp.scanning ? 'Finding gaps… ' + Math.round(100 * Gp.progress) + '%' :
+            !Gp.scanned ? '' :
+            !n ? 'No gaps found - the piece is solid wherever its outline reaches.' :
+            n + ' gap' + (n === 1 ? '' : 's') + ' glowing' + (thin ? ' (' + thin + ' sliver' + (thin === 1 ? '' : 's') + ')' : '') +
+            '. Tap a dot to pick it' + (k ? '; hold to fill the ' + k + ' picked.' : ', then hold to fill what you picked.');
+    if (el) { el.textContent = t; el.hidden = !t; }
+    var pa = $('btn-foam-gun-pickall'), cl = $('btn-foam-gun-clear'), fl = $('btn-foam-gun-fill');
+    var busy = !!Gp.bulk || P.spraying || P.finishing;
+    if (pa) { pa.disabled = !thin || busy; pa.textContent = 'Pick all slivers' + (thin ? ' (' + thin + ')' : ''); }
+    if (cl) cl.disabled = !k || busy;
+    if (fl) { fl.disabled = !k || busy; fl.textContent = 'Fill picked' + (k ? ' (' + k + ')' : ''); }
+  }
+
+  function gapDot() {
+    if (Gp.dotTex) return Gp.dotTex;
+    var cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    var g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.35, 'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.6, 'rgba(255,255,255,0.35)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 64, 64);
+    Gp.dotTex = new THREE.CanvasTexture(cv);
+    return Gp.dotTex;
+  }
+  function rawToLocal(f, p) { return f ? nsoLocalPointFromRaw(f, p) : [p[0], p[2], -p[1]]; }
+
+  function gapsDispose() {
+    if (Gp.group) {
+      [Gp.lines, Gp.points].forEach(function (o) { if (o) { o.geometry.dispose(); o.material.dispose(); } });
+      if (Gp.group.parent) Gp.group.parent.remove(Gp.group);
+    }
+    Gp.group = null; Gp.lines = null; Gp.points = null; Gp.local = null; Gp.lineOf = null;
+  }
+  function gapsDraw() {
+    gapsDispose();
+    var ms = meshOf(P.m);
+    if (!ms || !Gp.gaps.length) return;
+    var f = (typeof nsoRawFrameOf === 'function') ? nsoRawFrameOf(P.m) : null;
+    var g = new THREE.Group();
+    g.userData.skipXray = true;
+    g.userData.nsoFoamGroup = true;
+    /* The slivers' outlines, slab by slab: thin lines that glow through the piece. */
+    var segs = [], lineOf = {};
+    Gp.gaps.forEach(function (gp) {
+      if (!gp.thin || !gp.lines) return;
+      var start = segs.length / 3;
+      for (var i = 0; i < gp.lines.length; i += 3) {
+        var q = rawToLocal(f, [gp.lines[i], gp.lines[i + 1], gp.lines[i + 2]]);
+        segs.push(q[0], q[1], q[2]);
+      }
+      lineOf[gp.id] = [start, segs.length / 3 - start];
+    });
+    if (segs.length) {
+      var lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(segs), 3));
+      lg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(segs.length), 3));
+      Gp.lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.9,
+        depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+      Gp.lines.renderOrder = 60;
+      Gp.lines.frustumCulled = false;
+      g.add(Gp.lines);
+    }
+    /* A dot at each gap's middle, the same size however far away: what a tap picks. */
+    var pos = new Float32Array(Gp.gaps.length * 3);
+    Gp.local = Gp.gaps.map(function (gp, i) {
+      var q = rawToLocal(f, gp.center);
+      pos[i * 3] = q[0]; pos[i * 3 + 1] = q[1]; pos[i * 3 + 2] = q[2];
+      return new THREE.Vector3(q[0], q[1], q[2]);
+    });
+    var pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
+    Gp.points = new THREE.Points(pg, new THREE.PointsMaterial({ size: 14, sizeAttenuation: false, vertexColors: true, map: gapDot(),
+      transparent: true, alphaTest: 0.02, depthTest: false, depthWrite: false }));
+    Gp.points.renderOrder = 61;
+    Gp.points.frustumCulled = false;
+    g.add(Gp.points);
+    Gp.lineOf = lineOf;
+    Gp.group = g;
+    nsoHelpers.attach(ms, g, 'foam', { interactive: false });
+    gapsColor();
+  }
+  function gapsColor() {
+    if (!Gp.points) return;
+    var pc = Gp.points.geometry.getAttribute('color'), lc = Gp.lines ? Gp.lines.geometry.getAttribute('color') : null;
+    Gp.gaps.forEach(function (gp, i) {
+      var c = gp.id === Gp.hoverId ? GAP_COL.hover : (Gp.picks.has(gp.id) ? GAP_COL.picked : (gp.thin ? GAP_COL.thin : GAP_COL.big));
+      pc.setXYZ(i, c[0], c[1], c[2]);
+      var r = lc && Gp.lineOf[gp.id];
+      if (r) {
+        var cl = Gp.picks.has(gp.id) ? GAP_COL.picked : GAP_COL.thin;
+        for (var k = r[0]; k < r[0] + r[1]; k++) lc.setXYZ(k, cl[0], cl[1], cl[2]);
+      }
+    });
+    pc.needsUpdate = true;
+    if (lc) lc.needsUpdate = true;
+  }
+  /* The glow breathes, so it reads as "these are live", not as part of the piece. */
+  function gapsPulse(now) {
+    if (!Gp.points) return;
+    var k = 0.5 + 0.5 * Math.sin(now / 260);
+    Gp.points.material.opacity = 0.7 + 0.3 * k;
+    if (Gp.lines) Gp.lines.material.opacity = 0.55 + 0.45 * k;
+  }
+  function gapsClear() {
+    gapsDispose();
+    Gp.gaps = []; Gp.picks = new Set(); Gp.hoverId = null; Gp.scanned = null;
+  }
+  function gapsOff() {
+    Gp.seq++;
+    Gp.scanning = false;
+    gapsClear();
+    if (Gp.dotTex) { Gp.dotTex.dispose(); Gp.dotTex = null; }
+    gapsReadout();
+  }
+  /* -> Promise of the scan's result (or null when it was overtaken). */
+  function gapsScan() {
+    var pc = gunPiece();
+    gapsClear();
+    if (!pc || pc.refuse || !GM() || typeof GM().scan !== 'function') { gapsReadout(); return Promise.resolve(null); }
+    var seq = ++Gp.seq;
+    Gp.base = pc.base; Gp.scanning = true; Gp.progress = 0;
+    gapsReadout();
+    return GM().scan({ rawTris: pc.base }, {
+      up: pc.up,
+      cancelled: function () { return seq !== Gp.seq || !P.on; },
+      progress: function (fr) { if (seq === Gp.seq) { Gp.progress = fr; gapsReadout(); } }
+    }).then(function (r) {
+      if (seq !== Gp.seq || !P.on) return null;
+      Gp.scanning = false;
+      Gp.scanned = r;
+      if (r.ok && P.m && P.m.rawTris === pc.base) { Gp.gaps = r.gaps; gapsDraw(); }
+      gapsReadout();
+      return r;
+    }, function (err) {
+      if (seq === Gp.seq) { Gp.scanning = false; Gp.scanned = { ok: false, gaps: [] }; gapsReadout(); }
+      return { ok: false, reason: (err && err.message) || String(err) };
+    });
+  }
+  /* The gap whose dot is under the cursor: its id, or null. */
+  function gapUnder(event) {
+    if (!Gp.local || !Gp.local.length || !state.camera || !state.renderer) return null;
+    var ms = meshOf(P.m);
+    if (!ms) return null;
+    ms.updateMatrixWorld(true);
+    var r = state.renderer.domElement.getBoundingClientRect(), v = new THREE.Vector3(), best = null, bd = GAP_PICK_PX;
+    for (var i = 0; i < Gp.local.length; i++) {
+      v.copy(Gp.local[i]).applyMatrix4(ms.matrixWorld).project(state.camera);
+      if (v.z > 1 || v.z < -1) continue;
+      var x = r.left + (v.x + 1) / 2 * r.width, y = r.top + (1 - v.y) / 2 * r.height, d = Math.hypot(x - event.clientX, y - event.clientY);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best == null ? null : Gp.gaps[best].id;
+  }
+  function gapHover(id) {
+    if (id === Gp.hoverId) return;
+    Gp.hoverId = id;
+    gapsColor();
+  }
+  function gapToggle(id) {
+    var gp = Gp.gaps[id];
+    if (!gp) return;
+    if (Gp.picks.has(id)) Gp.picks.delete(id); else Gp.picks.add(id);
+    gapsColor();
+    gapsReadout();
+    var k = Gp.picks.size;
+    var t = (Gp.picks.has(id) ? 'Picked' : 'Dropped') + ' gap ' + (id + 1) + ' (' + gunWords(gp.volume).replace(/^\+/, '') + (gp.thin ? ', a sliver' : ', ' + gp.width.toFixed(1) + ' mm wide') +
+            '). ' + (k ? k + ' picked - hold on the piece to fill them, or Fill picked.' : 'Nothing picked.');
+    gunReadout(t);
+  }
+  function gapsPickAll() {
+    Gp.gaps.forEach(function (gp) { if (gp.thin) Gp.picks.add(gp.id); });
+    gapsColor(); gapsReadout();
+    gunReadout(Gp.picks.size + ' picked - hold on the piece to fill them, or Fill picked.');
+  }
+  function gapsClearPicks() { Gp.picks.clear(); gapsColor(); gapsReadout(); gunReadout('Nothing picked.'); }
+
+  /* The bulk spray: every picked gap, one union, one Undo. A press starts
+     reading them at once; let go before TAP_MS and it was a tap (it picks
+     the dot under it, and nothing is filled); held past that, the picks are
+     filled in full when the reading is done - let go early and they still are. */
+  /* t0: the press's own time (event.timeStamp), so a tap is told from a hold
+     by when the person pressed and let go, not by when the page got to it.
+     Nothing shows and nothing is read until the press has outlasted a tap:
+     a tap on a dot only picks it. */
+  function bulkFire(gapId, t0, now) {
+    var pc = gunPiece();
+    if (!pc) return null;
+    if (pc.refuse) { say(pc.refuse, true); gunReadout(pc.refuse); return null; }
+    var list = Gp.gaps.filter(function (gp) { return Gp.picks.has(gp.id); });
+    if (!list.length) return null;
+    if (P.preTimer) { clearTimeout(P.preTimer); P.preTimer = 0; }
+    var seq = ++P.seq, B;
+    B = Gp.bulk = { seq: seq, t0: t0 == null ? performance.now() : t0, gap: gapId, released: false, res: null, n: list.length, done: null, timer: 0 };
+    B.promise = new Promise(function (res) { B.done = res; });
+    P.base = pc.base; P.skip = pc.skip; P.ms = pc.ms; P.up = pc.up; P.aim = null;
+    P.amount = 0; P.full = null; P.last = null; P.sprayT = performance.now();
+    if (state.controls) state.controls.enabled = false;
+    function go() {
+      B.timer = 0;
+      if (seq !== P.seq || Gp.bulk !== B) return;
+      gunGlowOff();
+      ghost(true, pc.ms);
+      if (Gp.group) Gp.group.visible = false;          // the picks are what is filling: the glow steps back while it does
+      gunCursor('spray');
+      gunReadout('reading ' + list.length + ' gap' + (list.length === 1 ? '' : 's') + '…');
+      gapsReadout();
+      requestAnimationFrame(function () { setTimeout(read, 0); });
+    }
+    if (now) go(); else B.timer = setTimeout(go, TAP_MS);
+    return B;
+    function read() {
+      if (seq !== P.seq || Gp.bulk !== B) return;
+      GM().sprayMany({ rawTris: pc.base, skipList: pc.skip }, list, {
+        up: pc.up, preview: true, slice: BULK_SLICE_MS,
+        cancelled: function () { return seq !== P.seq || !P.on; },
+        progress: function (fr) { if (seq === P.seq && Gp.bulk === B && !B.res) gunReadout('reading ' + list.length + ' gap' + (list.length === 1 ? '' : 's') + '… ' + Math.round(100 * fr) + '%'); }
+      }).catch(function (err) {
+        return { ok: false, changed: false, addedVolume: 0, reason: 'GUN: ' + ((err && err.message) || err) + '. Nothing changed.' };
+      }).then(function (res) { if (seq === P.seq && Gp.bulk === B) bulkGot(res); });
+    }
+  }
+  function bulkEnd(result) {
+    var B = Gp.bulk;
+    if (B && B.timer) { clearTimeout(B.timer); B.timer = 0; }
+    Gp.bulk = null;
+    P.spraying = false;
+    if (state.controls) state.controls.enabled = true;
+    ghost(false);
+    gunDisposeFoam();
+    if (Gp.group) Gp.group.visible = true;
+    gunCursor('plain');
+    gapsReadout();
+    if (B && B.done) B.done(result || null);
+  }
+  function bulkGot(res) {
+    var B = Gp.bulk;
+    B.res = res;
+    P.full = res;
+    if (!res.ok || !res.changed) { P.last = res; bulkEnd(res); gunReadout(res.reason); say(res.reason, !res.ok); return; }
+    if (B.released) { bulkSet(); return; }
+    P.amount = 0; P.sprayT = performance.now(); P.spraying = true;   // the foam rises while held (gunTick)
+    gunDrawFoam();
+  }
+  function bulkUp(event) {
+    var B = Gp.bulk;
+    if (!B || B.released) return;
+    var tUp = event && event.timeStamp != null ? event.timeStamp : performance.now();
+    if (tUp - B.t0 < TAP_MS) {
+      /* A tap: it picks or drops the dot under it; nothing is filled. */
+      P.seq++;
+      bulkEnd(null);
+      if (B.gap != null) gapToggle(B.gap);
+      else gunReadout('That was a tap - nothing filled. Hold to fill the ' + Gp.picks.size + ' picked, or tap a glowing dot to pick or drop it.');
+      return;
+    }
+    B.released = true;
+    P.spraying = false;
+    if (B.res) bulkSet();
+    else gunReadout('still reading the gaps - they are filled as soon as they are read…');
+  }
+  function bulkSet() {
+    var B = Gp.bulk, res = B && B.res, model = P.m, base = P.base;
+    if (!res) return;
+    if ((typeof getActiveModel === 'function' && getActiveModel() !== model) || model.rawTris !== base) {
+      bulkEnd({ ok: false, reason: 'the piece changed' });
+      say('GUN: the piece changed under the spray. Nothing was set.', true);
+      return;
+    }
+    if (typeof NSO_sculptCommitRaw !== 'function' || !NSO_sculptCommitRaw(model, res.mesh, 'foamReplace', res.reason)) {
+      bulkEnd({ ok: false, reason: 'commit failed' });
+      say('GUN: could not commit the result - nothing changed', true);
+      gunReadout('GUN: could not commit the result - nothing changed');
+      return;
+    }
+    P.sprays++;
+    P.last = res;
+    P.pre = null; P.hover = null;
+    bulkEnd(res);
+    gunReadout(gunWords(res.addedVolume) + ' set - ' + res.count + ' gap' + (res.count === 1 ? '' : 's') + ' filled' +
+               (res.skipped && res.skipped.length ? ', ' + res.skipped.length + ' could not be read' : ''));
+    say(res.reason);
+    if (typeof updateAdjustUI === 'function') updateAdjustUI();
+    gunGlow(res, null, model);
+    gunPrepare();                                      // read and scan the piece as it now is
+  }
+  /* Fill picked: the bulk spray without holding. -> Promise of the result. */
+  function gapsFillPicked() {
+    if (!P.on || !Gp.picks.size || Gp.bulk || P.spraying || P.finishing) return Promise.resolve(null);
+    var B = bulkFire(null, -Infinity, true);
+    if (!B) return Promise.resolve(null);
+    B.released = true;
+    return B.promise;
+  }
+
   /* For the drive check: a press at `aim` (raw), held until `amount`. */
   function gunSprayAt(aim, amount) {
     if (!P.on) return Promise.resolve({ ok: false, reason: 'GUN is not armed' });
@@ -1311,6 +1660,9 @@
     if (P.raf) { cancelAnimationFrame(P.raf); P.raf = 0; }
     if (P.moveRaf) { cancelAnimationFrame(P.moveRaf); P.moveRaf = 0; }
     if (P.preTimer) { clearTimeout(P.preTimer); P.preTimer = 0; }
+    if (Gp.bulk) { var Bc = Gp.bulk; Gp.bulk = null; if (Bc.done) Bc.done(null); }
+    gapsOff();
+    P.tapGap = null;
     ghost(false);
     gunDisposeFoam();
     gunGlowOff();
@@ -1561,6 +1913,7 @@
     [['btn-foam', foamButton], ['btn-foam-all', fillAll], ['btn-foam-set', set], ['btn-foam-cancel', function () { cancel(); }],
      ['btn-foam-box-cancel', function () { boxCancel(); }], ['btn-foam-mode-hollow', toHollow], ['btn-foam-mode-box', toBox],
      ['btn-foam-gun', function () { gunStart(); }], ['btn-foam-gun-cancel', function () { gunCancel(); }],
+     ['btn-foam-gun-pickall', gapsPickAll], ['btn-foam-gun-clear', gapsClearPicks], ['btn-foam-gun-fill', function () { gapsFillPicked(); }],
      ['btn-foam-float', function () { floatStart(); }], ['btn-foam-float-cancel', function () { floatCancel(); }]].forEach(function (x) {
       var e = $(x[0]);
       if (e && e.dataset.nsoWired !== '1') { e.dataset.nsoWired = '1'; e.addEventListener('click', x[1]); }
@@ -1672,7 +2025,24 @@
                       readout: P.readout, cursor: P.cursor, prefetched: !!P.pre, glow: !!P.glow,
                       last: P.last, foam: !!P.foam, modelId: P.m.id } : null;
     },
-    objects: function () { return { group: P.group, foam: P.foam, mesh: P.ms }; },
+    objects: function () { return { group: P.group, foam: P.foam, mesh: P.ms, gaps: Gp.group, dots: Gp.points, outlines: Gp.lines }; },
+    /* GAPS: the scan as it stands, picks, and the bulk fill. */
+    gaps: function () {
+      return { scanning: Gp.scanning, scanned: !!Gp.scanned, picks: Array.from(Gp.picks),
+               list: Gp.gaps.map(function (g) { return { id: g.id, thin: g.thin, volume: g.volume, width: g.width, center: g.center.slice(), seed: g.seed.slice() }; }) };
+    },
+    rescan: function () { return P.on ? gapsScan() : Promise.resolve(null); },
+    pick: function (ids) { (ids || []).forEach(function (id) { if (Gp.gaps[id] && !Gp.picks.has(id)) gapToggle(id); }); return Array.from(Gp.picks); },
+    pickAllSlivers: function () { gapsPickAll(); return Array.from(Gp.picks); },
+    clearPicks: function () { gapsClearPicks(); },
+    fillPicked: function () { return gapsFillPicked(); },
+    /* Where a gap's dot is on screen (client px), for the drive check's taps. */
+    dotAt: function (id) {
+      var ms = P.m && meshOf(P.m);
+      if (!Gp.local || !Gp.local[id] || !ms) return null;
+      var r = state.renderer.domElement.getBoundingClientRect(), v = Gp.local[id].clone().applyMatrix4(ms.matrixWorld).project(state.camera);
+      return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+    },
     GUN_SECONDS: GUN_SECONDS
   };
 

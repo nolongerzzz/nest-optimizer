@@ -38,6 +38,10 @@
    FLOAT, section 17: armed with the crosshair; a click drops a point, Escape
    drops it; fixtures/welded_step.stl's seam floats, one Undo, closed; the
    card closing puts it away.
+   GUN, GAPS, section 18: armed, a plate with slits and a screw hole is scanned
+   and every gap glows; a real tap on a dot picks it and again drops it; Pick
+   all slivers leaves the screw hole out; a real hold fills the six as one
+   Undo; the rescan shows only the hole; Undo; Escape.
    Screenshots (box placed, mid-spray, set) go to tools/foam-gun-out/.
 */
 'use strict';
@@ -686,6 +690,75 @@ withApp(async (page, logs) => {
   await page.waitForTimeout(200);
   check('closing the Fill & fix card puts Float away, the cursor back', await page.evaluate(() => !window.nsoFoamFloat.on() &&
         state.renderer.domElement.style.cursor === '' && document.getElementById('foam-float-panel').hidden));
+
+  console.log('\n=== 18. GUN, GAPS: every gap glowing, taps pick, one hold fills the picks ===');
+  /* A plate with a 4 mm screw hole, five 0.15 mm slits through it (slanted
+     ones among them, what a float or a weld leaves) and a sealed sliver. */
+  const MW = await (await import(path.join(ROOT, 'vendor', 'manifold', 'manifold.js'))).default();
+  MW.setup();
+  const cube = (sx, sy, sz) => MW.Manifold.cube([sx, sy, sz], true);
+  let slm = cube(60, 40, 5).translate([0, 0, 2.5]).subtract(MW.Manifold.cylinder(20, 2, 2, 32).translate([-20, 0, -5]));
+  for (const [x, y, a] of [[0, 10, 0], [5, 10, 30], [10, 10, -40], [15, -10, 60], [0, -10, 90]]) slm = slm.subtract(cube(3, 0.15, 20).rotate([0, 0, a]).translate([x, y, 0]));
+  slm = slm.subtract(cube(4, 0.1, 2).translate([20, 0, 2.5]));
+  const slMesh = slm.getMesh(), slSoup = new Float32Array(slMesh.triVerts.length * 3);
+  for (let i = 0; i < slMesh.triVerts.length; i++) for (let k = 0; k < 3; k++) slSoup[i * 3 + k] = slMesh.vertProperties[slMesh.triVerts[i] * slMesh.numProp + k];
+  const SLITS = path.join(TMP, 'gun-slits.stl');
+  writeSTL(SLITS, slSoup);
+  await page.evaluate(() => clearPlateOnly());         // the plate is full from the sections before: the piece goes on an empty one, in view
+  await page.waitForTimeout(200);
+  const idS = await loadSTL(page, SLITS);
+  await selectModel(page, idS);
+  await page.evaluate(i => { const k = state.placed.findIndex(p => p.sourceId === i); if (k >= 0) selectPlaced(k); }, idS);
+  await frameOn(page);
+  await openFinishMenu(page);
+  await page.evaluate(() => { document.getElementById('menu-fillfix').open = true; });
+  const depthS = await undoDepth(page);
+  await page.click('#btn-foam-gun');
+  await page.waitForFunction(() => { const g = window.nsoFoamGun.gaps(); return g.scanned && !g.scanning; }, null, { timeout: 60000 });
+  const gS = await page.evaluate(() => window.nsoFoamGun.gaps());
+  const glow = await page.evaluate(() => { const o = window.nsoFoamGun.objects(); return { dots: !!o.dots && o.dots.geometry.getAttribute('position').count,
+    lines: !!o.outlines, through: !!o.dots && o.dots.material.depthTest === false, read: document.getElementById('foam-gun-gaps').textContent }; });
+  check('armed, the piece is scanned: 7 gaps, 6 slivers, each a dot that shows through the piece, the slivers outlined',
+        gS.list.length === 7 && gS.list.filter(g => g.thin).length === 6 && glow.dots === 7 && glow.lines && glow.through, JSON.stringify(glow));
+  check('...the panel says so', /^7 gaps glowing \(6 slivers\)\. Tap a dot to pick it/.test(glow.read), glow.read);
+  await page.screenshot({ path: path.join(SHOTS, 'gun-gaps-glow.png') });
+  /* A real tap on a sliver's dot picks it; a tap again drops it. */
+  await frameOn(page);                                 // the piece is placed on the plate after it loads: look at where it is now
+  /* A sliver whose dot is on the canvas, clear of the panels. */
+  const pickable = await page.evaluate(ids => ids.map(i => ({ i, p: window.nsoFoamGun.dotAt(i) }))
+    .filter(d => d.p && document.elementFromPoint(d.p.x, d.p.y) === state.renderer.domElement), gS.list.filter(g => g.thin).map(g => g.id));
+  check('...the slivers\' dots are on screen to tap', pickable.length > 0, pickable.length + ' of 6');
+  const sid = pickable[0].i, dot = pickable[0].p;
+  check('...over a dot the cursor shows the tick', (await page.evaluate(p => window.nsoFoamGun.hoverAt(p.x, p.y), dot)) === 'ready');
+  await hold(page, 60, dot);
+  await page.waitForTimeout(150);
+  check('a tap on a dot picks it (green), nothing filled', (await page.evaluate(() => window.nsoFoamGun.gaps().picks)).join() === String(sid) &&
+        (await undoDepth(page)) === depthS && /^Picked gap/.test(await page.evaluate(() => window.nsoFoamGun.info().readout)));
+  await hold(page, 60, dot);
+  await page.waitForTimeout(150);
+  check('...a tap again drops it', (await page.evaluate(() => window.nsoFoamGun.gaps().picks)).length === 0 && (await undoDepth(page)) === depthS);
+  await page.click('#btn-foam-gun-pickall');
+  const pk = await page.evaluate(() => ({ picks: window.nsoFoamGun.gaps().picks.length, fill: document.getElementById('btn-foam-gun-fill').textContent,
+                                          disabled: document.getElementById('btn-foam-gun-fill').disabled }));
+  check('Pick all slivers picks the six slivers and not the screw hole', pk.picks === 6 && pk.fill === 'Fill picked (6)' && !pk.disabled, JSON.stringify(pk));
+  await page.screenshot({ path: path.join(SHOTS, 'gun-gaps-picked.png') });
+  /* A real hold on the piece fills every pick: one Undo. */
+  const rawS = await raw(page);
+  await hold(page, 700, dot);
+  await page.waitForFunction(d => state.undoStack.length > d && !window.nsoFoamGun.info().spraying, depthS, { timeout: 60000 });
+  const afterS = await raw(page), stS = await statusOf(page);
+  check('a hold fills all six in one spray, in the engine\'s words', /^Foam sprayed - 12 mm³ into 6 gaps\.$/.test(stS), stS);
+  check('...one undo entry, the piece closed, the readout what went in', (await undoDepth(page)) === depthS + 1 && (await census(page, afterS)).closed &&
+        (await page.evaluate(() => window.nsoFoamGun.info().readout)) === '+12 mm³ set - 6 gaps filled');
+  await page.waitForFunction(() => { const g = window.nsoFoamGun.gaps(); return g.scanned && !g.scanning; }, null, { timeout: 60000 });
+  const g2 = await page.evaluate(() => window.nsoFoamGun.gaps());
+  check('...scanned again: only the screw hole is left glowing, nothing picked', g2.list.length === 1 && !g2.list[0].thin && g2.picks.length === 0, JSON.stringify(g2.list.map(g => g.thin)));
+  await page.click('#btn-undo');
+  await page.waitForTimeout(400);
+  check('...Undo puts the piece back bit for bit', (await raw(page)).every((x, i) => Object.is(x, rawS[i])));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  check('Escape puts the gun away and the glow goes with it', await page.evaluate(() => !window.nsoFoamGun.on() && !window.nsoFoamGun.objects().gaps));
 
   const errs = logs.filter(l => /pageerror|Uncaught|TypeError|ReferenceError/.test(l));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));

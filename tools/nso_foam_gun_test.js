@@ -26,6 +26,11 @@
     11. FLOAT: a step between two welded faces (a ramp to the high corner), a
         V-groove down a wall, a pit in a top face, refusals, and
         fixtures/welded_step.stl's seam
+    12. FLOAT across a round hole and a turned hex hole in a face: filled whole,
+        no staircase of slivers left (the coax wall plate's report)
+    13. SCAN and SPRAY MANY: a plate with a screw hole, slits and a sealed
+        sliver - every gap found, the slivers told from the hole, filled in one
+        spray to one shell; amount, refusal, cancel
 */
 'use strict';
 const path = require('path');
@@ -243,6 +248,62 @@ function bounds(s) {
     check('welded_step.stl: two points on ' + name + ' - nothing to float, nothing changed (its float noise is not a dip)',
           !r.ok && r.kind === 'flat' && r.mesh === ws, r.reason);
   }
+
+  console.log('\n== 12. FLOAT across a hole: no staircase of slivers on walls that slant across the slabs ==');
+  /* The owner's coax wall plate: Float across its centre hole left a staircase
+     of slivers round the hole and along the hex boss - each slab's foam was its
+     middle's outline, and a wall slanting across the slabs left the wide end's
+     wedge at every step (genus 38 on a plain round hole). Each slab now holds
+     its ends' outlines too, and the wedge past the pocket's last slab. */
+  const sliceLoops = s => { const n = s.length / 3, mesh = new W.Mesh({ numProp: 3, vertProperties: Float32Array.from(s), triVerts: Uint32Array.from({ length: n }, (_, i) => i) });
+    mesh.merge(); const m = new Manifold(mesh); let k = 0; for (let z = 0.1; z < 5; z += 0.4) k += m.slice(z).toPolygons().length - 1;
+    return { loops: k, shells: m.decompose().length, genus: m.genus() }; };
+  const plateM = () => box(60, 40, 5, 0, 0, 2.5);
+  for (const [name, cutter] of [['a round hole (48 sides)', Manifold.cylinder(20, 4, 4, 48).translate([0, 0, -5])],
+                                ['a hex hole turned 15 degrees', Manifold.cylinder(20, 6, 6, 6).rotate([0, 0, 15]).translate([0, 0, -5])]]) {
+    const holed = soupOf(plateM().subtract(cutter)), want = 60 * 40 * 5 - vol(holed);
+    const r = await fl(holed, [-9, 0, 5], [0, 0, 1], [9, 0, 5], [0, 0, 1]);
+    gateFloat('Float across ' + name + ' in a plate\'s face', holed, r, want, 1e-4);
+    const L = r.ok ? sliceLoops(r.mesh) : {};
+    check('...the hole is gone whole: one shell, no hole through it, no sliver left in any section', L.loops === 0 && L.shells === 1 && L.genus === 0, JSON.stringify(L));
+  }
+
+  console.log('\n== 13. SCAN and SPRAY MANY: every gap found, the slivers filled in one spray ==');
+  /* A plate with a 4 mm screw hole (a real opening), five slits 0.15 mm wide
+     through it, slanted ones among them (what a float or a weld leaves), and a
+     sealed sliver inside it (no click reaches it). */
+  let sl = plateM().subtract(Manifold.cylinder(20, 2, 2, 32).translate([-20, 0, -5]));
+  const slits = [[0, 10, 0], [5, 10, 30], [10, 10, -40], [15, -10, 60], [0, -10, 90]];
+  for (const [x, y, a] of slits) sl = sl.subtract(box(3, 0.15, 20, 0, 0, 0).rotate([0, 0, a]).translate([x, y, 0]));
+  sl = sl.subtract(box(4, 0.1, 2, 20, 0, 2.5));                  // sealed: z 1.5..3.5 inside the 5 mm plate
+  const slivers = soupOf(sl), solidV = vol(soupOf(plateM().subtract(Manifold.cylinder(20, 2, 2, 32).translate([-20, 0, -5]))));
+  const t13 = Date.now();
+  const sc = await GUN.scan({ rawTris: slivers }, { wasm: W });
+  const thin = sc.ok ? sc.gaps.filter(g => g.thin) : [], wide = sc.ok ? sc.gaps.filter(g => !g.thin) : [];
+  check('scan: 7 gaps - the screw hole, five slits, the sealed sliver (' + (Date.now() - t13) + ' ms)', sc.ok && sc.gaps.length === 7, sc.reason);
+  check('...six slivers, and the screw hole is not one (4 mm wide)', thin.length === 6 && wide.length === 1 && wide[0].width > 3.5 && wide[0].width < 4.1,
+        JSON.stringify(sc.gaps.map(g => [g.thin, +g.width.toFixed(2)])));
+  check('...each with a seed in it, a centre, its volume by its slabs, and its outline to draw', sc.ok && sc.gaps.every(g => g.seed.length === 3 && g.center.length === 3 &&
+        g.volume > 0 && g.lines && g.lines.length % 6 === 0), '');
+  check('...the slits\' volumes are what was cut (3 x 0.15 x 5 each)', thin.filter(g => g.reachesPlate && g.reachesFace).every(g => rel(g.volume, 2.25) < 0.02),
+        thin.map(g => g.volume.toFixed(3)).join(', '));
+  const t13b = Date.now();
+  const rm = await GUN.sprayMany({ rawTris: slivers, skipList: [] }, thin, { wasm: W });
+  gateSolid('sprayMany: the six slivers at once (' + (Date.now() - t13b) + ' ms)', slivers, rm, solidV - vol(slivers), 0.01);
+  check('...in one spray: count 6, nothing skipped, said so', rm.ok && rm.count === 6 && rm.skipped.length === 0 && /into 6 gaps/.test(rm.reason), rm.reason);
+  const Lm = rm.ok ? sliceLoops(rm.mesh) : {};
+  check('...one shell left, the screw hole its only hole (genus 1)', Lm.shells === 1 && Lm.genus === 1, JSON.stringify(Lm));
+  check('...the piece is the plate with its screw hole, to the volume', rm.ok && rel(vol(rm.mesh), solidV) < 1e-3, rm.ok && vol(rm.mesh).toFixed(3) + ' vs ' + solidV.toFixed(3));
+  const sc2 = rm.ok ? await GUN.scan({ rawTris: rm.mesh }, { wasm: W }) : null;
+  check('...and a scan of it finds only the screw hole', sc2 && sc2.ok && sc2.gaps.length === 1 && !sc2.gaps[0].thin, sc2 && sc2.reason);
+  const rh = await GUN.sprayMany({ rawTris: slivers, skipList: [] }, thin.slice(0, 2), { wasm: W, amount: 50 });
+  check('amount 50 rises half way over all of them together: half each slit\'s volume', rh.ok && rh.changed && rel(rh.addedVolume, 2.25) < 0.02 &&
+        Math.abs(rh.level - 2.5) < 1e-6, rh.ok && rh.addedVolume.toFixed(3) + ' level ' + rh.level);
+  const rn = await GUN.sprayMany({ rawTris: slivers, skipList: [] }, [], { wasm: W });
+  check('no gaps chosen: refused in words, nothing changed', !rn.ok && rn.mesh === slivers && /no gaps chosen/.test(rn.reason), rn.reason);
+  let stale = false;
+  const rc = await GUN.sprayMany({ rawTris: slivers, skipList: [] }, thin, { wasm: W, cancelled: () => (stale = true) });
+  check('cancelled part way: nothing changed, said so', !rc.ok && rc.mesh === slivers && rc.kind === 'stale' && stale && /stopped/.test(rc.reason), rc.reason);
 
   console.log('\npassed ' + pass + ' check(s), ' + fail + ' failure(s)');
   if (fail) { FAILED.forEach(n => console.log('  FAILED: ' + n)); process.exit(1); }

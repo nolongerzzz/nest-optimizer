@@ -70,6 +70,7 @@ merging its list by hand. The list below is generated.
 - [Feature size in Scale, and Step / Boss on ADD - one tab or slot resized; an outline stood out of a face (2026-11-16)](handoff/feature-size-and-boss.md)
 - [Filaments on the Slice card - CR-TPU, the four filament rows, temperature steps by height (2026-11-13)](handoff/filament-cr-tpu-and-temperature-steps.md)
 - [Fittings: a slip-on Cap for a tube, and 2- / 3-way Splitters as pieces of their own (2026-11-04)](handoff/fittings.md)
+- [Float leaves no slivers; the GUN's gaps glow and fill in one hold (foam-gun-gaps, 2026-11-30)](handoff/foam-gun-gaps-and-float-slivers.md)
 - [Foam GUN - UI over foamBox (foam-gun-ui, 2026-10-23)](handoff/foam-gun-ui.md)
 - [G-scope - fused selections: one solid where runs touch (2026-09-26)](handoff/g-scope-fused-selections-one-solid-where-runs-touch.md)
 - [G-scope - one G-code tool, with line isolation, a layer slider and Crop (2026-09-25)](handoff/g-scope-one-g-code-tool-with-line-isolation-a-layer-slider-and.md)
