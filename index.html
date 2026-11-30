@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=d83323c4" />
+  <link rel="stylesheet" href="styles.css?v=9822f193" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -791,7 +791,7 @@
           <div class="vp-shell-col">
           <!-- GENERATE (was Gen+, in the top row): first in the column, right under Import. -->
           <details class="vp-menu vp-top-menu vp-shell-menu" id="menu-gen">
-            <summary class="vp-bar-btn" title="Generate a piece: stock to carve from, a vessel on the wheel, a tray or plate of your own outline (Custom shape), a relief slab from a picture, or a silicone mold of the selected piece; or check a photogrammetry capture">Generate</summary>
+            <summary class="vp-bar-btn" title="Generate a piece: stock to carve from, a vessel on the wheel, a tray or plate of your own outline (Custom shape), a pegboard wall plate, a relief slab from a picture, or a silicone mold of the selected piece; or check a photogrammetry capture">Generate</summary>
             <div class="vp-menu-body vp-top-body">
               <details class="vp-menu vp-wheel-menu">
               <summary>Wheel</summary>
@@ -1100,6 +1100,100 @@
                 title="Bake what the preview shows: it is added to the plate as a piece of its own (and its lid as another), beside the selection, selected. One Undo. Nothing is added until this is pressed.">Add to plate</button>
               </div>
               <p id="cs-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <!-- Wall plate: a pegboard plate for Skådis-style hooks. Pick a shape (or import an SVG / DXF outline), a slot
+                   pattern, screws and a body (Solid, Shell = a face with walls behind, Open = walls and a honeycomb, no face);
+                   click a slot on the map to turn it off or on, click a screw to drop it, Shift+click to add one. Modular splits
+                   a plate bigger than the bed into tiles whose seams run down the middle of a row of slots. A translucent
+                   preview follows every change; Add to plate bakes it - NEW pieces, edits nothing, one Undo. nso_wallplate.js
+                   builds it (headless, tools/nso_wallplate_test.js), app-wallplate.js is this card. docs/WALL-PLATE.md. -->
+              <details class="vp-menu vp-wheel-menu vp-wallplate-menu" id="menu-wallplate">
+              <summary title="A pegboard plate for Skådis-style hooks: any size or shape, your slot pattern, screw holes, solid / shell / open body, and modular tiles for a wall bigger than the bed">Wall plate</summary>
+              <div class="vp-menu-body vp-wheel">
+              <span class="fx-sublabel">Shape</span>
+              <div class="fs-tiles" id="wp-shape-row" role="group" aria-label="Plate shape">
+                <button class="fs-tile" type="button" data-shape="rect" title="A rectangle."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rectangle</span></button>
+                <button class="fs-tile" type="button" data-shape="circle" title="A circle (an oval if Width and Height differ)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Circle</span></button>
+                <button class="fs-tile" type="button" data-shape="hex" title="A hexagon, Width across the corners."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hexagon</span></button>
+                <button class="fs-tile" type="button" data-shape="L" title="An L: a rectangle with its top-right corner taken out (Notch)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>L shape</span></button>
+                <button class="fs-tile" type="button" data-shape="outline" title="Your own outline, from an SVG or DXF file: the biggest closed shape in it, scaled to Width."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Import</span></button>
+              </div>
+              <input type="file" id="wp-import-file" accept=".svg,.dxf,image/svg+xml" style="display:none" aria-label="SVG or DXF outline">
+              <p class="cs-hint" id="wp-import-note" hidden></p>
+              <div class="fs-slider" title="Overall width, mm (an imported outline is scaled to it)"><label for="inp-wp-w">Width</label><input type="number" id="inp-wp-w" min="20" max="2000" step="1" value="250" aria-label="Width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-h" title="Overall height, mm"><label for="inp-wp-h">Height</label><input type="number" id="inp-wp-h" min="20" max="2000" step="1" value="220" aria-label="Height"><span class="fs-read" id="wp-h-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-notchw" title="How wide the L's notch is, mm"><label for="inp-wp-notchw">Notch W</label><input type="number" id="inp-wp-notchw" min="1" max="2000" step="1" value="100" aria-label="Notch width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-notchh" title="How tall the L's notch is, mm"><label for="inp-wp-notchh">Notch H</label><input type="number" id="inp-wp-notchh" min="1" max="2000" step="1" value="80" aria-label="Notch height"><span class="fs-read">mm</span></div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Corners seen from the front: rounded, or square">Corners
+                  <select id="sel-wp-corners" class="vp-select" aria-label="Corners"><option value="round" selected>round</option><option value="square">square</option></select></label>
+                <label class="vp-clone" title="Corner radius, mm">R <input type="number" id="inp-wp-cornerr" class="vp-num" min="0" max="200" step="0.5" value="2" aria-label="Corner radius"></label>
+                <label class="vp-clone" title="The front face's outside edge: a 0.5 mm round, or square">Edge
+                  <select id="sel-wp-edge" class="vp-select" aria-label="Front edge"><option value="square" selected>square</option><option value="round">round</option></select></label>
+              </div>
+              <div class="fs-slider" title="Plate thickness, mm (Skådis hooks are made for 5)"><label for="inp-wp-thick">Thick</label><input type="number" id="inp-wp-thick" min="1.5" max="30" step="0.5" value="5" aria-label="Thickness"><span class="fs-read">mm</span></div>
+              <span class="fx-sublabel">Body</span>
+              <div class="fs-tiles" id="wp-body-row" role="group" aria-label="Body">
+                <button class="fs-tile" type="button" data-body="solid" aria-pressed="true" title="Solid: the plate, full thickness. Strongest, most plastic."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Solid</span></button>
+                <button class="fs-tile" type="button" data-body="shell" aria-pressed="false" title="Shell: a solid face (the side you see), and only walls behind it - a rim round every slot, the edge and each screw."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Shell</span></button>
+                <button class="fs-tile" type="button" data-body="open" aria-pressed="false" title="Open: no face - the rims, and a honeycomb of ribs between them, full thickness."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Open</span></button>
+              </div>
+              <div class="fs-slider" id="wp-row-face" title="Shell: the solid face's thickness, mm"><label for="inp-wp-face">Face</label><input type="number" id="inp-wp-face" min="0.6" max="10" step="0.1" value="1" aria-label="Face"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-rim" title="The walls round every slot, the edge and the screws, mm (1.7 is four lines of a 0.4 nozzle; 0.9 is two)"><label for="inp-wp-rim">Rim</label><input type="number" id="inp-wp-rim" min="0.8" max="10" step="0.1" value="1.7" aria-label="Rim"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-cell" title="Open: the honeycomb's pitch, mm"><label for="inp-wp-cell">Cell</label><input type="number" id="inp-wp-cell" min="3" max="60" step="0.5" value="9" aria-label="Cell"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-rib" title="Open: the honeycomb's rib, mm"><label for="inp-wp-rib">Rib</label><input type="number" id="inp-wp-rib" min="0.8" max="10" step="0.1" value="1.2" aria-label="Rib"><span class="fs-read">mm</span></div>
+              <span class="fx-sublabel">Slots</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="A ready slot pattern; any change below makes it Custom">Pattern
+                  <select id="sel-wp-pattern" class="vp-select" aria-label="Slot pattern"><option value="skadense" selected>Skadense 10 x 20</option><option value="skadis">Skådis 40 x 20</option><option value="dense">Stagger 20 x 20</option><option value="custom">Custom</option><option value="none">No slots</option></select></label>
+                <label class="vp-clone" title="Grid: every row the same. Stagger: every other row half a pitch over.">Layout
+                  <select id="sel-wp-layout" class="vp-select" aria-label="Layout"><option value="grid" selected>grid</option><option value="stagger">stagger</option></select></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Slot width, mm">W <input type="number" id="inp-wp-sw" class="vp-num" min="0.8" max="50" step="0.1" value="5.1" aria-label="Slot width"></label>
+                <label class="vp-clone" title="Slot length (up the plate), mm">L <input type="number" id="inp-wp-sl" class="vp-num" min="0.8" max="100" step="0.1" value="15.1" aria-label="Slot length"></label>
+                <label class="vp-clone" title="Pitch across: slot centre to slot centre, mm">Across <input type="number" id="inp-wp-px" class="vp-num" min="1" max="200" step="0.5" value="10" aria-label="Pitch across"></label>
+                <label class="vp-clone" title="Pitch up: row to row, mm">Up <input type="number" id="inp-wp-py" class="vp-num" min="1" max="200" step="0.5" value="20" aria-label="Pitch up"></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="How many rows to keep, from the middle out. Blank = every row that fits.">Rows <input type="number" id="inp-wp-rows" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Rows"></label>
+                <label class="vp-clone" title="How many columns to keep, from the middle out. Blank = every column that fits.">Cols <input type="number" id="inp-wp-cols" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Columns"></label>
+                <label class="vp-clone" title="Plastic kept between a slot and the edge, mm">Margin <input type="number" id="inp-wp-margin" class="vp-num" min="0" max="50" step="0.5" value="2" aria-label="Margin"></label>
+              </div>
+              <span class="fx-sublabel">Screws</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Where the screws go (on each tile, when Modular). Click a screw on the map to drop it; Shift+click to add one.">Place
+                  <select id="sel-wp-screws" class="vp-select" aria-label="Screws"><option value="corners" selected>4 corners</option><option value="sides">corners + sides</option><option value="none">none</option></select></label>
+                <label class="vp-clone" title="Screw hole, mm">Ø <input type="number" id="inp-wp-sd" class="vp-num" min="1" max="20" step="0.1" value="4.2" aria-label="Screw diameter"></label>
+                <label class="vp-clone" title="How far in from the edge, mm">Inset <input type="number" id="inp-wp-inset" class="vp-num" min="0" max="100" step="0.5" value="8" aria-label="Inset"></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-check" title="A 90° countersink on the front, for a flat-head screw"><input type="checkbox" id="chk-wp-csink" checked> Countersink</label>
+                <label class="vp-clone" title="Countersink (screw head) diameter, mm">Head <input type="number" id="inp-wp-head" class="vp-num" min="1" max="30" step="0.1" value="8.5" aria-label="Head diameter"></label>
+                <label class="vp-clone" title="Posts behind each screw, so the plate stands off the wall and hooks have room behind it, mm. 0 = flat on the wall.">Standoff <input type="number" id="inp-wp-standoff" class="vp-num" min="0" max="40" step="0.5" value="0" aria-label="Standoff"></label>
+              </div>
+              <span class="fx-sublabel">Modular</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-check" title="Split the plate into tiles no bigger than the bed. Seams run down the middle of a row or column of slots, so a cut slot is whole again on the wall."><input type="checkbox" id="chk-wp-modular"> Tiles</label>
+                <label class="vp-clone" title="The bed the tiles must fit (5 mm spare each side)">Bed
+                  <select id="sel-wp-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
+                <label class="vp-clone" id="wp-tile-w" title="Largest tile, mm">W <input type="number" id="inp-wp-tilew" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile width"></label>
+                <label class="vp-clone" id="wp-tile-h" title="Largest tile, mm">H <input type="number" id="inp-wp-tileh" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile height"></label>
+              </div>
+              <div class="cs-editor-wrap" id="wp-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Map <span id="wp-size" class="cs-size">—</span></span>
+                  <button id="btn-wp-reset" class="cs-mini" type="button" title="Turn every slot back on and put the screws back where Place puts them">Reset clicks</button>
+                </div>
+                <canvas id="wp-map" class="cs-editor" width="264" height="264" tabindex="0" aria-label="Plate map: click a slot to turn it off or on; click a screw to drop it; Shift+click to add a screw"></canvas>
+                <p class="cs-hint">Click a slot to turn it off / on. Click a screw to drop it; Shift+click to add one. Dashed lines are tile seams.</p>
+              </div>
+              <div class="vp-row vp-row-full">
+              <button id="btn-wp-add" class="btn btn-secondary" type="button"
+                title="Bake what the preview shows: the plate (or every tile) is added to the plate as pieces of their own, beside the selection. One Undo. Nothing is added until this is pressed. They print front face down.">Add to plate</button>
+              </div>
+              <p id="wp-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
               <!-- Fasteners: a threaded rod, a bolt (hex or socket head), a nut and a bolt + nut set. Pick one from the
@@ -3520,6 +3614,7 @@
   <script src="nso_thread.js?v=9cdaffce"></script>
   <script src="nso_fittings.js?v=b8b58426"></script>
   <script src="nso_custom_shape.js?v=6f02bd43"></script>
+  <script src="nso_wallplate.js?v=5b1c699e"></script>
   <script src="app-tube-edge.js?v=e80faeca"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -3558,6 +3653,7 @@
   <script src="nso_thread_extend.js?v=0420cd94"></script>
   <script src="app-fittings.js?v=d1920e12"></script>
   <script src="app-custom-shape.js?v=123e6575"></script>
+  <script src="app-wallplate.js?v=897d085b"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>

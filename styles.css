@@ -5651,3 +5651,10 @@ body.sup-card-open #adjust-status { display: none; }
 .dr-row .dr-field input { width: 52px; }
 .dr-group .btn { width: auto; flex: none; }
 .dr-seg { flex: none; }
+
+/* Wall plate (app-wallplate.js): the option rows wrap, the number boxes stay narrow; the map is the Custom shape editor's box. */
+.vp-wallplate-menu .vp-row-opts { flex-wrap: wrap; row-gap: 4px; column-gap: 8px; }
+.vp-wallplate-menu .vp-clone { font-size: 11px; gap: 4px; }
+.vp-wallplate-menu .vp-row-opts .vp-clone input[type="number"] { width: 48px; }
+.vp-wallplate-menu .fs-slider[hidden], .vp-wallplate-menu .vp-clone[hidden] { display: none; }
+#wp-map { cursor: pointer; }
