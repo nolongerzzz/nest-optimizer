@@ -234,6 +234,8 @@
                         title="Download the sliced plate as a Bambu .gcode.3mf, named after the file its pieces were opened from: open it in Bambu Studio and print it without slicing it again.">Export</button>
                 <button id="btn-slice-saveas" class="btn btn-secondary" type="button" disabled style="grid-column: 1 / -1;"
                         title="Save the sliced plate under a name you pick. Chrome and Edge open the save dialog, so the folder is yours to pick too; Safari and Firefox ask for the name and put the file in Downloads.">Save as&hellip;</button>
+                <button id="btn-slice-send" class="btn btn-primary" type="button" disabled hidden style="grid-column: 1 / -1;"
+                        title="Send the sliced plate to a printer and start it. Desktop app only: it asks which printer when there is more than one, and asks before anything moves.">Send to printer</button>
               </div>
               <div id="slice-progress" class="sup-progress is-indeterminate" role="progressbar" aria-label="Slicing" hidden><div class="sup-progress-fill"></div></div>
               <p id="slice-stage" class="bend-readout" hidden></p>
@@ -3729,11 +3731,11 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=5c2cf990"></script>
+  <script src="nso-print-planner.js?v=705fe70f"></script>
   <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
-  <script src="app-print.js?v=786e2514"></script>
+  <script src="app-print.js?v=24b98b47"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

@@ -789,13 +789,31 @@
     return fb && fb.bridgeTemp ? fb.bridgeTemp : null;
   }
 
-  /** What the planner is told beside the config: the filament's cooling (undefined: NSO's default profile), its start G-code, the temperature steps. */
+  /**
+   * The cooling of the printer profile's own filament: NSO's default keys with the template's own values laid over them. The default
+   * profile is Bambu PLA Basic @BBL A1M's, and each printer's template has its own filament - Generic PLA on the A1 mini slows a layer
+   * under 8 s, Bambu PLA Basic on the P1S runs the fan at 100 % and slows under 4 s - so the profile's filament is printed as Studio
+   * prints it on that printer. undefined when the cooling module is not loaded (the planner then takes NSO's default).
+   */
+  function profileCooling(config) {
+    var CP = lazy('nso-cooling-profiles.js', 'NSOCoolingProfiles');
+    if (!CP || !config) return undefined;
+    var out = Object.assign({}, CP.resolveValues(CP.DEFAULT_PROFILE_ID));
+    Object.keys(out).forEach(function (k) {
+      var v = config[k];
+      if (Array.isArray(v)) v = v[0];
+      if (v !== undefined && v !== null && v !== '' && v !== 'nil') out[k] = String(v);
+    });
+    return out;
+  }
+
+  /** What the planner is told beside the config: the filament's cooling (the profile's own filament: the template's, profileCooling), its start G-code, the temperature steps. */
   function plannerExtras(config, settings) {
-    if (!settings) return { cooling: undefined, filamentStart: undefined, tempSteps: undefined, bridgeTemp: undefined, bridgeTempFrom: undefined, hangSpeed: undefined, coolWait: undefined, pauseAt: undefined, flowTest: undefined, interfaceWait: undefined };
+    if (!settings) return { cooling: profileCooling(config), filamentStart: undefined, tempSteps: undefined, bridgeTemp: undefined, bridgeTempFrom: undefined, hangSpeed: undefined, coolWait: undefined, pauseAt: undefined, flowTest: undefined, interfaceWait: undefined };
     var f = filamentOf(settings.filament), PL = lazy('nso-print-planner.js', 'NSOPrintPlanner'), CP = lazy('nso-cooling-profiles.js', 'NSOCoolingProfiles');
     var S = PL.settingsFrom(config);
     return {
-      cooling: f.cooling && CP ? Object.assign({}, CP.resolveValues(CP.DEFAULT_PROFILE_ID), typeof f.cooling === 'function' ? f.cooling(config) : f.cooling) : undefined,
+      cooling: f.cooling && CP ? Object.assign({}, CP.resolveValues(CP.DEFAULT_PROFILE_ID), typeof f.cooling === 'function' ? f.cooling(config) : f.cooling) : profileCooling(config),
       filamentStart: f.start ? f.start(Math.max(S.temp.bed, S.temp.bedInitial), config) : undefined,
       tempSteps: settings.tempStep ? { stepC: settings.tempStep, bandMm: settings.tempBand } : undefined,
       bridgeTemp: bridgeTempOf(config, settings) || undefined,
@@ -1260,7 +1278,7 @@
   var api = {
     PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects,
     fileName: fileName, gcodeName: gcodeName, build: build, withProjectFilaments: withProjectFilaments, layerSlots: layerSlots, fmtTime: fmtTime, describe: describe, buildForWorker: buildForWorker,
-    SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings,
+    SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
     FILAMENTS: FILAMENTS, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor
@@ -1762,7 +1780,7 @@
   /** Export and Preview exist only for a slice of the plate as it stands. */
   function syncActions() {
     var ok = !S.busy && isFresh();
-    ['btn-slice-export', 'btn-slice-saveas', 'btn-slice-preview'].forEach(function (id) { var b = $(id); if (b) b.disabled = !ok; });
+    ['btn-slice-export', 'btn-slice-saveas', 'btn-slice-send', 'btn-slice-preview'].forEach(function (id) { var b = $(id); if (b) b.disabled = !ok || (id === 'btn-slice-send' && S.sending); });
   }
 
   /** The profile line, and a slice shown stale when the plate has moved on. */
@@ -1976,6 +1994,31 @@
     return { bytes: S.result.bytes, name: fileName(S.pieces, S.profile) };
   }
 
+  /** The desktop app's bridge (desktop/preload-site.js), or null on the web: only there can the card reach a printer. */
+  function desktop() {
+    var d = typeof window !== 'undefined' ? window.nsoDesktop : null;
+    return d && typeof d.sendToPrinter === 'function' ? d : null;
+  }
+  /**
+   * Send to printer (desktop app only): the fresh slice's file goes to the app, which picks the printer, asks before anything moves,
+   * uploads it and starts it. The card only hands the file over and says what the app answers; it holds no address and no access code.
+   */
+  function sendToPrinter() {
+    var d = desktop(), f = freshFile();
+    if (!d || !f || S.sending) return Promise.resolve({ ok: false });
+    S.sending = true; syncActions();
+    readout('Sending ' + f.name + ' to the printer...', false);
+    var done = function (r) {
+      S.sending = false; syncActions();
+      var okd = !!(r && r.ok);
+      readout((r && r.message) || (okd ? 'Sent ' + f.name + '.' : 'Not sent.'), !okd && !(r && r.cancelled));
+      if (okd) say((r && r.message) || 'Sent ' + f.name);
+      return r || { ok: false };
+    };
+    return d.sendToPrinter(f.name, f.bytes).then(done, function (e) { return done({ ok: false, message: 'Not sent: ' + ((e && e.message) || e) }); });
+  }
+  function sendProgress(sent, total) { if (S.sending && total) readout('Sending to the printer... ' + Math.round(100 * sent / total) + ' %', false); }
+
   function exportFile() {
     var f = freshFile();
     if (!f) return;
@@ -2160,6 +2203,10 @@
     bind('btn-slice-cancel', cancel);
     bind('btn-slice-export', exportFile);
     bind('btn-slice-saveas', exportFileAs);
+    bind('btn-slice-send', function () { sendToPrinter(); });
+    var sendBtn = $('btn-slice-send'), dsk = desktop();
+    if (sendBtn) sendBtn.hidden = !dsk;                       // the web version has no printer to reach: the button is not shown there
+    if (dsk && typeof dsk.onSendProgress === 'function') dsk.onSendProgress(sendProgress);
     bind('btn-slice-preview', previewInGscope);
     bind('slice-settings-toggle', function () { var box = $('slice-settings'); setSettingsOpen(!!(box && box.hidden)); });
     bind('slice-settings-reset', function () { seedSettings(profileFor(plateId()), true); refresh(); });
@@ -2193,7 +2240,7 @@
   }
 
   api.sliceOptionsForPlate = sliceOptionsForPlate;
-  api.card = { raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, previewInGscope: previewInGscope, refresh: refresh,
+  api.card = { raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
                exportSlice: exportSlice, exportFromCard: exportFromCard, indicesFor: indicesFor,
                state: function () { return { busy: S.busy, result: S.result, fresh: isFresh(), seeding: S.seeding != null, template: !!knownConfig() }; } };
 
