@@ -3094,8 +3094,19 @@ function reportPiecesPastPlateEdge(p) {
 }
 
 function setupUI() {
-  document.getElementById('plate-select').addEventListener('change', (e) => {
+  /* THE PLATE PICKER AND state.plate AGREE FROM THE START. A browser that keeps form values over a reload (Firefox) put the picker back on
+     P1S 256 while state.plate started at the A1 Mini: the plate, the fit warning and the Print card all said A1 mini until the owner picked
+     another plate and back (2026-11-29). The last plate is remembered here instead (this browser only), and whatever the picker shows on
+     load is what state.plate is. */
+  const plateSel = document.getElementById('plate-select');
+  let savedPlate = null;
+  try { savedPlate = localStorage.getItem('nso.plate'); } catch (err) { /* no storage: the picker's own value */ }
+  if (savedPlate && PLATES[savedPlate]) plateSel.value = savedPlate;
+  if (PLATES[plateSel.value]) state.plate = plateSel.value; else plateSel.value = state.plate;
+  document.getElementById('custom-size').classList.toggle('hidden', state.plate !== 'custom');
+  plateSel.addEventListener('change', (e) => {
     state.plate = e.target.value;
+    try { localStorage.setItem('nso.plate', state.plate); } catch (err) { /* no storage: nothing to remember */ }
     document.getElementById('custom-size').classList.toggle('hidden', state.plate !== 'custom');
     updatePlateInfo();
   });

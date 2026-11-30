@@ -4112,6 +4112,9 @@ button.ms-legend-btn:disabled { opacity: 0.4; cursor: default; }
 .foam-level-row input[type="range"] { width: 100%; min-width: 0; }
 .foam-level-read { font-size: 11px; white-space: nowrap; }
 .foam-readout { margin: 0; color: #fdba74; }
+.foam-gaps-read { color: #fcd34d; }
+.foam-gaps-read[hidden] { display: none; }
+#foam-gun-panel .vp-row-full { grid-template-columns: 1fr; }
 .foam-level-row label { font-size: 11px; }
 /* Hollow (app-hollow.js): the button and its wall box, then Hollow to safe min
    on a row of its own. The box used to be the middle child of a Thicken row,
@@ -5192,6 +5195,12 @@ body.sup-card-open #adjust-status { display: none; }
 .cs-grow input[type="number"] { width: 100%; min-width: 0; }
 .cs-check { flex: 0 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin: 2px 0; }
 .cs-check[hidden], .cs-grow[hidden] { display: none; }
+/* Custom shape's Riser section and the Lip / Lid block: groups the card shows or hides whole */
+.cs-group { flex: 0 0 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 3px; }
+.cs-group[hidden] { display: none; }
+.cs-pick { flex: 0 0 100%; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 6px; font-size: 11px; color: #94a3b8; margin: 2px 0; }
+.cs-pick[hidden] { display: none; }
+.vp-top-body .cs-pick select, .cs-pick select { width: 100%; min-width: 0; font-size: 11px; padding: 1px 2px; }
 .cs-lips .fs-tile span, .cs-lids .fs-tile span { font-size: 10px; }
 /* Custom shape: caliper entries - a side's Length (and how it changes), the overall Width / Depth, Prev / Next */
 .cs-len { flex: none; display: grid; grid-template-columns: auto 72px 1fr; align-items: center; column-gap: 6px; font-size: 11px; color: #94a3b8; margin: 3px 0; }
@@ -5651,3 +5660,10 @@ body.sup-card-open #adjust-status { display: none; }
 .dr-row .dr-field input { width: 52px; }
 .dr-group .btn { width: auto; flex: none; }
 .dr-seg { flex: none; }
+
+/* Wall plate (app-wallplate.js): the option rows wrap, the number boxes stay narrow; the map is the Custom shape editor's box. */
+.vp-wallplate-menu .vp-row-opts { flex-wrap: wrap; row-gap: 4px; column-gap: 8px; }
+.vp-wallplate-menu .vp-clone { font-size: 11px; gap: 4px; }
+.vp-wallplate-menu .vp-row-opts .vp-clone input[type="number"] { width: 48px; }
+.vp-wallplate-menu .fs-slider[hidden], .vp-wallplate-menu .vp-clone[hidden] { display: none; }
+#wp-map { cursor: pointer; }

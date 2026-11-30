@@ -314,6 +314,8 @@
   function forget() {
     if (!CACHE) return;
     if (CACHE.sec) for (var i = 0; i < CACHE.sec.length; i++) if (CACHE.sec[i]) CACHE.sec[i].delete();
+    if (CACHE.secZ) CACHE.secZ.forEach(function (S) { S.delete(); });
+    if (CACHE.gaps) CACHE.gaps.forEach(function (G) { G.held.delete(); G.gaps.forEach(function (g) { g.delete(); }); });
     if (CACHE.m) CACHE.m.delete();
     CACHE = null;
   }
@@ -334,6 +336,13 @@
     CACHE = { W: W, soup: soup, upKey: key, F: F, m: m, zmin: zmin, zmax: zmax, cuts: cuts, nS: cuts.length - 1,
               w: Math.min(bb.max[0] - bb.min[0], bb.max[1] - bb.min[1]), sec: new Array(cuts.length - 1) };
     return CACHE;
+  }
+  /* The section at any height z, simplified; kept (a slab's ends). */
+  function sectionAtZ(P, z) {
+    if (!P.secZ) P.secZ = new Map();
+    var S = P.secZ.get(z);
+    if (!S) { var S0 = P.m.slice(z); S = S0.simplify(SIMPLIFY); S0.delete(); P.secZ.set(z, S); }
+    return S;
   }
   /* Slab j's section at its middle height, simplified; kept. */
   function sectionAt(P, j) {
@@ -390,6 +399,27 @@
     cand.delete();
     return { held: held, gaps: gaps };
   }
+  /* A slab's gaps at r, kept with the piece (key: the section's height and
+     r), with each gap's box: read once however many gaps are read through
+     it. The caller clones what it keeps and deletes nothing. */
+  function gapsCached(W, P, S, key, r) {
+    if (!P.gaps) P.gaps = new Map();
+    var k = key + '|' + r, G = P.gaps.get(k);
+    if (!G) {
+      G = gapsAt(W, S, r);
+      G.bb = G.gaps.map(function (g) { var b = g.bounds(); return [b.min[0], b.min[1], b.max[0], b.max[1]]; });
+      P.gaps.set(k, G);
+    }
+    return G;
+  }
+  function bbOf(cs) { var b = cs.bounds(); return [b.min[0], b.min[1], b.max[0], b.max[1]]; }
+  function bbApart(a, b) { return a[0] > b[2] + 1e-9 || b[0] > a[2] + 1e-9 || a[1] > b[3] + 1e-9 || b[1] > a[3] + 1e-9; }
+  /* The cached gaps of G that overlap ref, cloned and unioned (null if none). */
+  function overlapping(W, G, ref) {
+    var rb = bbOf(ref), keep = [];
+    for (var q = 0; q < G.gaps.length; q++) if (!bbApart(G.bb[q], rb) && overlaps(G.gaps[q], ref)) keep.push(G.gaps[q]);
+    return keep.length ? unionAll(W, keep) : null;
+  }
   function overlaps(a, b) {
     var x = a.intersect(b), ar = x.area();
     x.delete();
@@ -425,7 +455,9 @@
     var P = pieceOf(W, soup, opts.up, lap);
     if (P.bad) return { ok: false, kind: 'notSolid', reason: P.bad };
     var d = norm(aim.dir || []), p = aim.point;
-    if (!d || !p) return { ok: false, kind: 'air', reason: 'no aim - click on the piece, into a gap' };
+    /* A seed already in the gap (scan's, raw): taken as it is. */
+    if (aim.seed) { p = aim.seed; d = [0, 0, 0]; }
+    else if (!d || !p) return { ok: false, kind: 'air', reason: 'no aim - click on the piece, into a gap' };
     var reach = Math.max(0, +aim.reach || REACH);
     var sp = [p[0] - d[0] * EPS_SEED, p[1] - d[1] * EPS_SEED, p[2] - d[2] * EPS_SEED];
     var seed = P.F.identity ? sp : toF(P.F, sp);
@@ -510,12 +542,9 @@
       var prev = first;
       j = js + dir;
       while (j >= 0 && j < nS) {
-        var Gj = gapsAt(W, sectionAt(P, j), r), keep = [];
-        for (g = 0; g < Gj.gaps.length; g++) { if (overlaps(Gj.gaps[g], prev)) keep.push(Gj.gaps[g]); else Gj.gaps[g].delete(); }
-        if (!keep.length) { Gj.held.delete(); break; }
-        var u = unionAll(W, keep);
-        for (g = 0; g < keep.length; g++) keep[g].delete();
-        pockets[j] = u; helds[j] = Gj.held; prev = u;
+        var Gj = gapsCached(W, P, sectionAt(P, j), 's' + j, r), u = overlapping(W, Gj, prev);
+        if (!u) break;
+        pockets[j] = u; helds[j] = Gj.held.translate([0, 0]); prev = u;
         if (dir < 0) lo = j; else hi = j;
         j += dir;
       }
@@ -525,7 +554,7 @@
        piece standing a hair proud of the plate) drops to the plate - the foam
        stands on the plate the way spray foam does. Its bottom slab's pocket
        carries down, inside that slab's held outline. */
-    var plate = lo === 0;
+    var plate = lo === 0, copied = {};
     if (!plate && cuts[lo] - P.zmin <= PLATE_REACH) {
       var air = true;
       for (j = lo - 1; j >= 0 && air; j--) {
@@ -534,16 +563,23 @@
         if (ar > 0.01 * pockets[lo].area()) air = false;
       }
       if (air) {
-        for (j = lo - 1; j >= 0; j--) { pockets[j] = pockets[lo].translate([0, 0]); helds[j] = helds[lo].translate([0, 0]); }
+        for (j = lo - 1; j >= 0; j--) { pockets[j] = pockets[lo].translate([0, 0]); helds[j] = helds[lo].translate([0, 0]); copied[j] = true; }
         lo = 0; plate = true;
       }
     }
+    /* The gap at any height, among those overlapping `ref` (a slab's pocket):
+       its ends, for walls that slant across the slab. */
+    function at(z, ref) {
+      var Gz = gapsCached(W, P, sectionAtZ(P, z), 'z' + z, r);
+      return { dip: ref ? overlapping(W, Gz, ref) : null, held: Gz.held.translate([0, 0]) };
+    }
     return { ok: true, F: P.F, m: P.m, cuts: cuts, lo: lo, hi: hi, pockets: pockets, helds: helds, r: r, r0: A.r0, zmin: P.zmin, zmax: P.zmax,
-             reachesPlate: plate, reachesFace: hi === nS - 1, nS: nS };
+             reachesPlate: plate, reachesFace: hi === nS - 1, nS: nS, at: at, copied: copied };
   }
   function release(R) {
     if (!R || !R.ok) return;
     for (var i = 0; i < R.nS; i++) { if (R.pockets[i]) R.pockets[i].delete(); if (R.helds[i]) R.helds[i].delete(); }
+    if (R.free) { R.free(); R.free = null; }
   }
 
   /* Paint: a painted face the foam would reach stands it down. A face is reached
@@ -606,6 +642,118 @@
     });
   }
 
+  /* Specks: sealed voids too small to see or print - a few microns of
+     tetrahedron where many foams and the piece meet in the kernel's union,
+     or a sliver's tip a float left. Filling them is what the gun is for:
+     after the weld, a void under SPECK mm^3 is dropped. -> the solid
+     without them (m itself when there are none); made holds what it makes. */
+  var SPECK = 1e-3;
+  function dropSpecks(W, m, made) {
+    if (typeof m.decompose !== 'function' || !W.Manifold.compose) return m;
+    var parts = m.decompose(), keep = [], dropped = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var v = parts[i].volume();
+      if (v < 0 && -v < SPECK) { dropped++; parts[i].delete(); } else keep.push(parts[i]);
+    }
+    if (!dropped) { for (i = 0; i < keep.length; i++) keep[i].delete(); return m; }
+    var out = keep.length === 1 ? keep[0] : W.Manifold.compose(keep);
+    if (out !== keep[0]) for (i = 0; i < keep.length; i++) keep[i].delete();
+    made.push(out);
+    return out;
+  }
+
+  /* A slab's ends are read this far inside it: past a corner height's weld,
+     and the wedge it leaves is far under GROW. */
+  function endStep(cuts, j) { return Math.min(1e-3, (cuts[j + 1] - cuts[j]) / 4); }
+  /* Slab j's foam outline. The pocket read at the slab's middle is exact for
+     walls that stand straight across the slabs; a wall that slants across
+     them (a round hole floated across a face, a hex boss's sides) moves within
+     the slab, and the middle alone leaves a wedge on the wide side at every
+     slab - a staircase of slivers. So the gap at both ends of the slab is
+     read too and the outline holds all three, kept inside the held outline
+     at every height read (never past the piece's outside). */
+  function slabArea(W, R, j, made) {
+    var mid = R.pockets[j], grown = mid.offset(GROW, 'Miter'), base = grown.intersect(R.helds[j]);
+    made.push(grown, base);
+    var area0 = base;
+    if (R.at && !R.copied[j]) {
+      var d = endStep(R.cuts, j), dips = [mid], H = R.helds[j].translate([0, 0]), q;
+      made.push(H);
+      var zs = [R.cuts[j] + d, R.cuts[j + 1] - d];
+      for (q = 0; q < 2; q++) {
+        var e = R.at(zs[q], mid);
+        if (e.dip) { dips.push(e.dip); made.push(e.dip); var H2 = H.intersect(e.held); made.push(H2); H = H2; }
+        e.held.delete();
+      }
+      if (dips.length > 1) {
+        var U = W.CrossSection.union(dips), Ug = U.offset(GROW, 'Miter'), Ux = Ug.intersect(H), all = base.add(Ux);
+        made.push(U, Ug, Ux, all);
+        area0 = all;
+      }
+    }
+    var area = area0.simplify(FOAM_SIMPLIFY);
+    made.push(area);
+    return area;
+  }
+  /* The wedge past a pocket's end, in slab j: the gap at height z (its end
+     next to the pocket), overlapping `ref`, stood up through slab j and kept
+     inside the held outline at z, at the slab's middle and at its far end. */
+  function beyond(W, R, j, z, ref, made) {
+    var e = R.at(z, ref);
+    if (!e.dip) { e.held.delete(); return null; }
+    made.push(e.dip, e.held);
+    var zm = (R.cuts[j] + R.cuts[j + 1]) / 2, zf = z > zm ? R.cuts[j] + endStep(R.cuts, j) : R.cuts[j + 1] - endStep(R.cuts, j);
+    var m1 = R.at(zm, null), m2 = R.at(zf, null);
+    made.push(m1.held, m2.held);
+    var g = e.dip.offset(GROW, 'Miter'), h1 = g.intersect(e.held), h2 = h1.intersect(m1.held), h3 = h2.intersect(m2.held);
+    made.push(g, h1, h2, h3);
+    if (h3.area() <= MIN_AREA) return null;
+    var z0 = R.cuts[j] - GROW, z1 = R.cuts[j + 1] + GROW, ex = h3.extrude(z1 - z0).translate([0, 0, z0]);
+    made.push(ex);
+    return ex;
+  }
+
+  /* A reading's foam as prisms, up to `level`: each slab's outline (its
+     pocket and its ends, slabArea) stood up its slab's height; slabs whose
+     outlines are the same shape (within float noise) go up as one prism - a
+     gap with straight walls is one extrusion - holding the outlines of all of
+     them, so no slab's own outline is cut short. At the plate and the face
+     they overshoot (trimmed back after the union); past the pocket's other
+     ends, the wedge a slanted wall leaves (beyond). Every object is in made. */
+  function prismsOf(W, R, level, made) {
+    var runs = [], cuts = R.cuts, zhi = cuts[R.hi + 1], j;
+    for (j = R.lo; j <= R.hi; j++) {
+      if (cuts[j] >= level) break;
+      var area = slabArea(W, R, j, made), last = runs[runs.length - 1];
+      if (last && last.j1 === j - 1 && sameShape(last.own, area, FOAM_SIMPLIFY)) {
+        var both0 = last.area.add(area), both = both0.simplify(FOAM_SIMPLIFY);
+        made.push(both0, both);
+        last.area = both; last.j1 = j; last.own = area;
+      } else runs.push({ j0: j, j1: j, area: area, own: area });
+    }
+    var slabs = [];
+    for (var ri = 0; ri < runs.length; ri++) {
+      var run = runs[ri], z0 = cuts[run.j0], z1 = cuts[run.j1 + 1];
+      if (run.j0 === R.lo) z0 -= R.reachesPlate ? OVER : GROW;
+      if (run.j1 === R.hi) z1 += R.reachesFace ? OVER : GROW;
+      else z1 += GROW;                                            // runs overlap: no shared face to weld
+      if (z1 > level && level < zhi - WELD) z1 = level;
+      var ex = run.area.extrude(z1 - z0).translate([0, 0, z0]);
+      made.push(ex);
+      slabs.push(ex);
+    }
+    /* Past the pocket's ends: a wall that slants across the slab beyond the
+       last one leaves a wedge of the gap there (the round hole's sides, seen
+       from across the face). Its foam is the gap at the slab's near end, stood
+       up through that slab and kept inside the outline at both its ends - into
+       material only, which the union takes back. */
+    if (slabs.length && R.at) {
+      if (R.lo > 0 && !R.reachesPlate) { var xl = beyond(W, R, R.lo - 1, cuts[R.lo] - endStep(cuts, R.lo - 1), R.pockets[R.lo], made); if (xl) slabs.push(xl); }
+      if (R.hi < R.nS - 1 && !R.reachesFace && level >= zhi - WELD) { var xh = beyond(W, R, R.hi + 1, cuts[R.hi + 1] + endStep(cuts, R.hi + 1), R.pockets[R.hi], made); if (xh) slabs.push(xh); }
+    }
+    return slabs;
+  }
+
   /* The foam from a reading R (its pockets slab by slab, each clipped to its
      held outline), up to `amount`, welded in. Shared by the GUN and Float;
      T names the tool in its words: { name, verb, nothing, words }. R is
@@ -623,46 +771,7 @@
                'Paint elsewhere does not matter; clear this face\'s paint to ' + T.verb + ' here. Nothing changed.'), { painted: pa });
       }
 
-      /* The foam: each slab's pocket, grown into the walls but kept inside
-         the closed outline, stood up its slab's height. */
-      /* Each slab's foam outline: its pocket grown GROW into the walls, never
-         past the closed outline, simplified. Slabs whose outlines are the same
-         shape go up as one prism: a gap with straight walls is one
-         extrusion, plate to face. */
-      var areas = {}, prevPocket = null, prevArea = null;
-      for (var j = R.lo; j <= R.hi; j++) {
-        if (R.cuts[j] >= level) break;
-        if (prevPocket && sameShape(prevPocket, R.pockets[j])) {
-          /* Same pocket: the outline is the same unless the held outline
-             changed where the foam reaches. */
-          var grownJ = R.pockets[j].offset(GROW, 'Miter'), aJ0 = grownJ.intersect(R.helds[j]);
-          made.push(grownJ, aJ0);
-          var aJ = aJ0.simplify(FOAM_SIMPLIFY); made.push(aJ);
-          areas[j] = sameShape(prevArea, aJ, FOAM_SIMPLIFY) ? prevArea : aJ;   // outlines this close are one: the foam reaches GROW past both
-        } else {
-          var grown = R.pockets[j].offset(GROW, 'Miter'), area0 = grown.intersect(R.helds[j]), area = area0.simplify(FOAM_SIMPLIFY);
-          made.push(grown, area0, area);
-          areas[j] = area;
-        }
-        prevPocket = R.pockets[j]; prevArea = areas[j];
-      }
-      var runs = [];
-      for (j = R.lo; j <= R.hi && areas[j]; j++) {
-        var last = runs[runs.length - 1];
-        if (last && areas[last.j1] === areas[j]) last.j1 = j;
-        else runs.push({ j0: j, j1: j });
-      }
-      var slabs = [];
-      for (var ri = 0; ri < runs.length; ri++) {
-        var run = runs[ri], z0 = R.cuts[run.j0], z1 = R.cuts[run.j1 + 1];
-        if (run.j0 === R.lo) z0 -= R.reachesPlate ? OVER : GROW;
-        if (run.j1 === R.hi) z1 += R.reachesFace ? OVER : GROW;
-        else z1 += GROW;                                            // runs overlap: no shared face to weld
-        if (z1 > level && level < zhi - WELD) z1 = level;
-        var ex = areas[run.j0].extrude(z1 - z0).translate([0, 0, z0]);
-        made.push(ex);
-        slabs.push(ex);
-      }
+      var slabs = prismsOf(W, R, level, made);
       if (opts.timings) opts.timings.prisms = slabs.length;
       if (!slabs.length) { base.reason = T.name + ': the amount is too small to fill anything yet. Nothing changed.'; return base; }
       var lap = lapper(opts.timings);
@@ -680,6 +789,7 @@
          the kernel's cut corners beside them - fold together, so the piece
          reads the same welded at 1e-4 mm as it does exactly. */
       if (typeof t2.simplify === 'function') { var t3 = t2.simplify(WELD); made.push(t3); if (t3.status() === 'NoError' && !t3.isEmpty()) t2 = t3; }
+      t2 = dropSpecks(W, t2, made);
       var added = t2.volume() - R.m.volume();
       if (!(added > 1e-9)) { base.reason = T.name + ': ' + T.nothing + ' Nothing changed.'; return base; }
       lap('simplify');
@@ -717,6 +827,286 @@
       var R = read(W, soup, aim || {}, opts);
       if (!R.ok) return refusal(soup, R.kind, 'GUN: ' + R.reason + '. Nothing changed.');
       return fillPockets(W, soup, R, amount, skip, opts, GUN_T);
+    });
+  }
+
+  /* ===================================================================
+     SCAN and SPRAY MANY: every gap in the piece at once, and several of them
+     filled in one spray.
+
+     scan(piece, opts) -> Promise of { ok, gaps: [gap...], reason }
+       gap { id, seed (raw, in the gap), center (raw), volume (mm^3, by its
+             slabs), width (mm, its widest inside: twice the largest circle
+             that fits a slab of it), thin (width under THIN), span [z0, z1],
+             reachesPlate, reachesFace, lines (raw line segments, 6 numbers
+             each: the gap's outline at every slab's middle - to draw it) }
+       Every slab's gaps - the holes in its section, and what a SCAN_R closing
+       shuts that is a pocket (at least POCKET_MIN x r^2) - chained slab to
+       slab where they overlap: one gap per chain. A slot, a crack, a sliver a
+       weld or a float left, a sealed void inside the piece (no click reaches
+       it) - and a piece's real holes too: a screw hole is a gap, its width
+       says so. Largest-first is not promised; ids are in slab order.
+     Both give the page back every opts.slice ms (default SCAN_SLICE) and stop
+     when opts.cancelled() turns true or the piece is read again under them.
+     sprayMany(piece, gaps, opts) -> Promise of the spray result, `count` the
+       gaps filled. Each gap is read from its seed as a click would be; their
+       foams go in as one union, one weld, one Undo. opts.amount rises over
+       the span of all of them together (one level for all, as one gun
+       sprays): 50 is half way up from the lowest gap's bottom to the highest
+       gap's top.
+     =================================================================== */
+  var SCAN_R = 0.1;           // mm: a mouth this narrow (x2) is closed when scanning - hairlines a weld leaves
+  var THIN = 1.0;             // mm: a gap narrower than this is a sliver, not a hole the piece was made with
+  var SCAN_SLICE = 40;        // ms: the scan gives the page back this often
+  function interiorPoint(cs) {
+    /* A point inside a cross-section: the middle of the widest run of a line
+       across it at its box's middle height (a thin diagonal sliver still has
+       one). */
+    var polys = cs.toPolygons(), ymin = Infinity, ymax = -Infinity, i, k;
+    for (i = 0; i < polys.length; i++) for (k = 0; k < polys[i].length; k++) { var y = polys[i][k][1]; if (y < ymin) ymin = y; if (y > ymax) ymax = y; }
+    var best = null;
+    [0.5, 0.37, 0.63, 0.25, 0.75].some(function (f) {
+      var yy = ymin + f * (ymax - ymin), xs = [];
+      for (i = 0; i < polys.length; i++) {
+        var r = polys[i];
+        for (k = 0; k < r.length; k++) {
+          var a = r[k], b = r[(k + 1) % r.length];
+          if ((a[1] > yy) !== (b[1] > yy)) xs.push(a[0] + (yy - a[1]) * (b[0] - a[0]) / (b[1] - a[1]));
+        }
+      }
+      xs.sort(function (u, v) { return u - v; });
+      for (k = 0; k + 1 < xs.length; k += 2) {
+        var w = xs[k + 1] - xs[k];
+        if (w > 0 && (!best || w > best.w)) best = { x: (xs[k] + xs[k + 1]) / 2, y: yy, w: w };
+      }
+      return best && csHas(cs, best.x, best.y);
+    });
+    return best && csHas(cs, best.x, best.y) ? [best.x, best.y] : null;
+  }
+  function widthOf(cs) {
+    /* Twice the largest inset that leaves something: a bisection on offset. */
+    var b = cs.bounds(), lo = 0, hi = Math.min(b.max[0] - b.min[0], b.max[1] - b.min[1]) / 2;
+    for (var it = 0; it < 10; it++) {
+      var mid = (lo + hi) / 2, o = cs.offset(-mid, 'Round'), ok = o.area() > MIN_AREA;
+      o.delete();
+      if (ok) lo = mid; else hi = mid;
+      if (hi - lo < 0.01) break;
+    }
+    return 2 * lo;
+  }
+  function scan(piece, opts) {
+    opts = opts || {};
+    var soup = piece && (piece.rawTris || piece.soup || piece);
+    if (!soup || soup.length < 9) return Promise.resolve({ ok: false, gaps: [], reason: 'GUN: there is no piece to scan.' });
+    return wasmOf(opts).then(function (W) {
+      var lap = lapper(opts.timings);
+      var P = pieceOf(W, soup, opts.up, lap);
+      if (P.bad) return { ok: false, gaps: [], reason: 'GUN: ' + P.bad + '.' };
+      var nodes = [], bySlab = [], j = 0, q, g;
+      var rS = Math.min(SCAN_R, Math.max(0.05, P.w / 4));
+      var parent = [];
+      function find(i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+      /* One slab: its gaps (the holes in its section, and the pockets a
+         SCAN_R closing shuts), each joined to the gaps below it it overlaps. */
+      function slab(j) {
+        var S = sectionAt(P, j), G0 = gapsCached(W, P, S, 's' + j, 0), G1 = gapsCached(W, P, S, 's' + j, rS);
+        var list = G0.gaps.map(function (g0, q0) { return { cs: g0, bb: G0.bb[q0] }; });
+        var holes = G0.gaps.length ? unionAll(W, G0.gaps) : null;
+        for (g = 0; g < G1.gaps.length; g++) {
+          /* A closing's gap that is only a hole already found (or a rounded
+             corner) adds nothing; one that is a pocket behind a mouth does. */
+          var a = G1.gaps[g].area(), ok = a >= POCKET_MIN * rS * rS;
+          if (ok && holes) { var x = G1.gaps[g].subtract(holes); ok = x.area() > 0.5 * a; x.delete(); }
+          if (ok) list.push({ cs: G1.gaps[g], bb: G1.bb[g] });
+        }
+        if (holes) holes.delete();
+        bySlab[j] = [];
+        for (g = 0; g < list.length; g++) {
+          bySlab[j].push(nodes.length);
+          parent.push(nodes.length);
+          nodes.push({ j: j, cs: list[g].cs, area: list[g].cs.area(), bb: list[g].bb });
+        }
+        if (j > 0) for (var u = 0; u < bySlab[j - 1].length; u++) for (var v = 0; v < bySlab[j].length; v++) {
+          var A = bySlab[j - 1][u], B = bySlab[j][v];
+          if (bbApart(nodes[A].bb, nodes[B].bb)) continue;
+          if (find(A) !== find(B) && overlaps(nodes[A].cs, nodes[B].cs)) parent[find(A)] = find(B);
+        }
+      }
+      /* Slab by slab, giving the page back every SCAN_SLICE ms so the view
+         keeps moving. A new piece read meanwhile (a spray, another piece)
+         makes this scan stale: it stops and says so. */
+      return new Promise(function (done) {
+        (function step() {
+          if (CACHE !== P) return done({ ok: false, stale: true, gaps: [], reason: 'GUN: the piece changed while it was being scanned.' });
+          if (opts.cancelled && opts.cancelled()) return done({ ok: false, stale: true, gaps: [], reason: 'GUN: scan stopped.' });
+          var t0 = clock();
+          while (j < P.nS && clock() - t0 < (opts.slice || SCAN_SLICE)) slab(j++);
+          if (opts.progress) opts.progress(j / P.nS);
+          if (j < P.nS) return setTimeout(step, 0);
+          lap('scanSlabs');
+          if (opts.timings) opts.timings.scanNodes = nodes.length;
+          done(finish());
+        })();
+      });
+      function finish() {
+      var groups = new Map();
+      for (var i = 0; i < nodes.length; i++) { var rt = find(i); if (!groups.has(rt)) groups.set(rt, []); groups.get(rt).push(nodes[i]); }
+      var gaps = [], made = [];
+      groups.forEach(function (ns) {
+        var vol = 0, big = ns[0], cx = 0, cy = 0, cz = 0, lo = Infinity, hi = -Infinity, prisms = [], wmax = 0;
+        for (var k = 0; k < ns.length; k++) {
+          var n = ns[k], h = P.cuts[n.j + 1] - P.cuts[n.j], b = n.cs.bounds();
+          vol += n.area * h;
+          if (n.area > big.area) big = n;
+          var w8 = n.area * h;
+          cx += w8 * (b.min[0] + b.max[0]) / 2; cy += w8 * (b.min[1] + b.max[1]) / 2; cz += w8 * (P.cuts[n.j] + P.cuts[n.j + 1]) / 2;
+          lo = Math.min(lo, n.j); hi = Math.max(hi, n.j);
+        }
+        if (!(vol > 0)) return;
+        cx /= vol; cy /= vol; cz /= vol;
+        var ip = interiorPoint(big.cs);
+        if (!ip) return;
+        /* Thin: no slab of it holds a circle THIN across. Its width: the
+           widest slab's, measured. */
+        var thinAll = true;
+        for (k = 0; k < ns.length && thinAll; k++) {
+          var bk = ns[k].bb;
+          if (Math.min(bk[2] - bk[0], bk[3] - bk[1]) < THIN) continue;     // its box is narrower than THIN
+          var ins = ns[k].cs.offset(-THIN / 2, 'Round');
+          if (ins.area() > MIN_AREA) thinAll = false;
+          ins.delete();
+        }
+        wmax = widthOf(big.cs);
+        if (thinAll && wmax >= THIN) wmax = THIN * 0.99;
+        /* Its outline, slab by slab, as line segments (raw): to draw it glowing. */
+        var segs = [];
+        if (opts.shapes !== false) {
+          for (k = 0; k < ns.length; k++) {
+            var zk = (P.cuts[ns[k].j] + P.cuts[ns[k].j + 1]) / 2, rings = ns[k].cs.toPolygons();
+            for (var ri = 0; ri < rings.length; ri++) for (var pi = 0; pi < rings[ri].length; pi++) {
+              var pa = rings[ri][pi], pb = rings[ri][(pi + 1) % rings[ri].length];
+              var A3 = [pa[0], pa[1], zk], B3 = [pb[0], pb[1], zk];
+              if (!P.F.identity) { A3 = fromF(P.F, A3); B3 = fromF(P.F, B3); }
+              segs.push(A3[0], A3[1], A3[2], B3[0], B3[1], B3[2]);
+            }
+          }
+        }
+        var zs = (P.cuts[big.j] + P.cuts[big.j + 1]) / 2, seed = [ip[0], ip[1], zs], c = [cx, cy, cz];
+        var shape = segs.length ? Float32Array.from(segs) : null;
+        gaps.push({ seed: P.F.identity ? seed : fromF(P.F, seed), center: P.F.identity ? c : fromF(P.F, c), volume: vol,
+                    width: wmax, thin: thinAll, span: [P.cuts[lo], P.cuts[hi + 1]], reachesPlate: lo === 0, reachesFace: hi === P.nS - 1,
+                    lines: shape, slab0: lo });
+      });
+      for (i = 0; i < made.length; i++) { try { made[i].delete(); } catch (e) { /* gone */ } }
+      gaps.sort(function (a, b) { return a.slab0 - b.slab0 || a.center[0] - b.center[0]; });
+      gaps.forEach(function (gp, k) { gp.id = k; delete gp.slab0; });
+      lap('scanGaps');
+      if (opts.timings) opts.timings.scanSlabsN = P.nS;
+      var thin = gaps.filter(function (gp) { return gp.thin; }).length;
+      return { ok: true, gaps: gaps, thin: thin, up: P.F.n.slice(),
+               reason: gaps.length ? 'GUN: ' + gaps.length + ' gap' + (gaps.length === 1 ? '' : 's') + ' found' + (thin ? ', ' + thin + ' of them sliver' + (thin === 1 ? '' : 's') + ' under ' + f1(THIN) + ' mm wide' : '') + '.'
+                                   : 'GUN: no gaps found - the piece is solid wherever its outline reaches.' };
+      }
+    });
+  }
+
+  /* fn(i) for i in 0..n-1, giving the page back every SCAN_SLICE ms;
+     -> Promise of true, or false when stop() turned true between slices. */
+  function chunked(n, fn, stop, progress, slice) {
+    var i = 0, sl = slice || SCAN_SLICE;
+    return new Promise(function (done) {
+      (function step() {
+        if (stop && stop()) return done(false);
+        var t0 = clock();
+        while (i < n && clock() - t0 < sl) fn(i++);
+        if (progress) progress(i / Math.max(1, n));
+        if (i < n) return setTimeout(step, 0);
+        done(true);
+      })();
+    });
+  }
+  function sprayMany(piece, list, opts) {
+    opts = opts || {};
+    var soup = piece && (piece.rawTris || piece.soup || piece);
+    var skip = piece && piece.skipList !== undefined ? piece.skipList : opts.skipList;
+    var amount = opts.amount == null ? 100 : Math.max(0, Math.min(100, +opts.amount));
+    if (!soup || soup.length < 9) return Promise.resolve(refusal(soup, 'nothing', 'GUN: there is no piece to spray. Nothing changed.'));
+    if (!list || !list.length) return Promise.resolve(refusal(soup, 'nothing', 'GUN: no gaps chosen. Nothing changed.'));
+    return wasmOf(opts).then(function (W) {
+      var Rs = [], made = [], skipped = [], slabs = [], count = 0, i, lapM = lapper(opts.timings), P = null, level = 0, zlo = Infinity, zhi = -Infinity;
+      var prog = opts.progress || null;
+      /* Stale: the piece read again under it (a spray, another piece). */
+      function stop() { return (P && CACHE !== P) || !!(opts.cancelled && opts.cancelled()); }
+      function cleanup() {
+        for (var k = 0; k < made.length; k++) { try { made[k].delete(); } catch (e) { /* gone */ } }
+        for (k = 0; k < Rs.length; k++) release(Rs[k]);
+        made = []; Rs = [];
+      }
+      function staleOf() {
+        return refusal(soup, 'stale', opts.cancelled && opts.cancelled() ? 'GUN: stopped before the gaps were filled. Nothing changed.'
+                                                                         : 'GUN: the piece changed while the gaps were being read. Nothing changed.');
+      }
+      return chunked(list.length, function (k) {
+        var gp = list[k], aim = gp.seed ? { seed: gp.seed, reach: gp.reach || REACH } : gp;
+        var R = read(W, soup, aim, opts);
+        if (R.ok) { R.tag = gp.id; Rs.push(R); if (!P) P = CACHE; } else skipped.push({ id: gp.id, reason: R.reason });
+      }, stop, prog && function (f) { prog(0.2 * f); }, opts.slice).then(function (went) {
+        if (!went) { cleanup(); return staleOf(); }
+        lapM('manyRead');
+        if (!Rs.length) { cleanup(); return refusal(soup, 'air', 'GUN: none of the chosen gaps could be read (' + (skipped[0] && skipped[0].reason) + '). Nothing changed.'); }
+        for (i = 0; i < Rs.length; i++) { zlo = Math.min(zlo, Rs[i].cuts[Rs[i].lo]); zhi = Math.max(zhi, Rs[i].cuts[Rs[i].hi + 1]); }
+        level = zlo + amount / 100 * (zhi - zlo);
+        for (i = 0; i < Rs.length; i++) {
+          var pa = paintedReached(soup, skip, Rs[i]);
+          if (pa) {
+            cleanup();
+            return Object.assign(refusal(soup, 'painted', 'GUN stood down - a painted face is one the foam would fill against (gap ' + (Rs[i].tag + 1) + '). ' +
+                   'Paint elsewhere does not matter; clear this face\'s paint, or leave that gap out. Nothing changed.'), { painted: pa });
+          }
+        }
+        if (amount <= 0 || level <= zlo + WELD) return null;
+        return chunked(Rs.length, function (k) {
+          if (level <= Rs[k].cuts[Rs[k].lo] + WELD) return;
+          var ps = prismsOf(W, Rs[k], level, made);
+          if (ps.length) count++;
+          slabs.push.apply(slabs, ps);
+        }, stop, prog && function (f) { prog(0.2 + 0.75 * f); }, opts.slice);
+      }).then(function (went) {
+        if (went && typeof went === 'object') return went;           // a refusal already made
+        var base = { ok: true, changed: false, kind: 'nothing', mesh: soup, addedVolume: 0, level: level, span: [zlo, zhi], amount: amount, count: 0, skipped: skipped };
+        try {
+          if (went === null) { base.reason = 'GUN: the amount is 0 - nothing to set. Nothing changed.'; return base; }
+          if (!went || stop()) return staleOf();
+          lapM('manyPrisms');
+          if (!slabs.length) { base.reason = 'GUN: the amount is too small to fill anything yet. Nothing changed.'; return base; }
+          var P0 = Rs[0];
+          var foam = slabs.length === 1 ? slabs[0] : W.Manifold.union(slabs);
+          if (slabs.length > 1) made.push(foam);
+          var u = P0.m.add(foam); made.push(u);
+          var t1 = u.trimByPlane([0, 0, -1], -P0.zmax), t2 = t1.trimByPlane([0, 0, 1], P0.zmin);
+          made.push(t1, t2);
+          if (t2.status() !== 'NoError' || t2.isEmpty()) return refusal(soup, 'kernel', 'GUN: the kernel could not weld the foam in (' + t2.status() + '). Nothing changed.');
+          if (typeof t2.simplify === 'function') { var t3 = t2.simplify(WELD); made.push(t3); if (t3.status() === 'NoError' && !t3.isEmpty()) t2 = t3; }
+          t2 = dropSpecks(W, t2, made);
+          lapM('manyUnion');
+          var added = t2.volume() - P0.m.volume();
+          if (!(added > 1e-9)) { base.reason = 'GUN: nothing was filled - those gaps are already solid. Nothing changed.'; return base; }
+          var foamSoup = null;
+          if (opts.preview !== false) {
+            var f1_ = foam.trimByPlane([0, 0, -1], -P0.zmax), f2_ = f1_.trimByPlane([0, 0, 1], P0.zmin);
+            made.push(f1_, f2_);
+            foamSoup = manifoldToSoup(f2_, P0.F);
+          }
+          var res = { ok: true, changed: true, kind: 'set', mesh: manifoldToSoup(t2, P0.F), foam: foamSoup, up: P0.F.n.slice(), addedVolume: added,
+                      level: level, span: [zlo, zhi], amount: amount, count: count, skipped: skipped,
+                      reachesPlate: false, reachesFace: false, bridge: 0, genusBefore: P0.m.genus(), genusAfter: t2.genus() };
+          res.reason = 'Foam sprayed - ' + vol(added) + ' mm³ into ' + count + ' gap' + (count === 1 ? '' : 's') +
+                       (amount < 100 ? ' (' + Math.round(amount) + '% of the way up)' : '') +
+                       (skipped.length ? '; ' + skipped.length + ' could not be read and ' + (skipped.length === 1 ? 'was' : 'were') + ' left' : '') + '.';
+          if (prog) prog(1);
+          return res;
+        } finally { cleanup(); }
+      }, function (err) { cleanup(); throw err; });
     });
   }
 
@@ -840,9 +1230,19 @@
       M.delete();
       var Ox = exteriorAir(S), O = Ox.intersect(Wst);
       Ox.delete();
+      /* Only the air the straight edge spans: the parts of it that reach the
+         edge. The hull also closes over air behind the surface - a boss
+         hanging from the back of a plate's skin, the hull from the boss's foot
+         to the skin's far end, holds wedges of the open back - which the edge
+         never touches; floating fills none of it (the coax wall plate's hole
+         was filled with 176 mm³ of steps beside its boss). */
       var d0 = H.intersect(O), dps = d0.decompose(), keep = [];
       d0.delete(); O.delete();
-      for (q = 0; q < dps.length; q++) { if (dps[q].area() > MIN_AREA) keep.push(dps[q]); else dps[q].delete(); }
+      for (q = 0; q < dps.length; q++) {
+        var ok2 = dps[q].area() > MIN_AREA;
+        if (ok2) { var xe = dps[q].intersect(touch); ok2 = xe.area() > MIN_AREA * 1e-3; xe.delete(); }
+        if (ok2) keep.push(dps[q]); else dps[q].delete();
+      }
       if (!keep.length) { H.delete(); return null; }
       var dip = unionAll(W, keep);
       for (q = 0; q < keep.length; q++) keep[q].delete();
@@ -868,10 +1268,23 @@
         j += dir;
       }
     }
-    Wst.delete(); far.delete(); touch.delete();
     lap('pocket');
+    /* The dip at any height, the parts overlapping `ref` (a slab's dip): its
+       ends, for walls that slant across the slab. The strip lives until the
+       reading is released. */
+    function at(z, ref) {
+      var d = dipAt(sectionAtZ(P, z));
+      if (!d) { var H0 = sectionAtZ(P, z).intersect(Wst), H = H0.hull(); H0.delete(); return { dip: null, held: H }; }
+      var parts = d.dip.decompose(), keep = [];
+      d.dip.delete();
+      for (var q = 0; q < parts.length; q++) { if (ref && overlaps(parts[q], ref)) keep.push(parts[q]); else parts[q].delete(); }
+      var dip = keep.length ? unionAll(W, keep) : null;
+      for (q = 0; q < keep.length; q++) keep[q].delete();
+      return { dip: dip, held: d.held };
+    }
     return { ok: true, F: P.F, m: P.m, cuts: P.cuts, lo: lo, hi: hi, pockets: pockets, helds: helds, r: 0, r0: 0, zmin: P.zmin, zmax: P.zmax,
-             reachesPlate: lo === 0, reachesFace: hi === P.nS - 1, nS: P.nS, along: sd, length: L };
+             reachesPlate: lo === 0, reachesFace: hi === P.nS - 1, nS: P.nS, along: sd, length: L, at: at, copied: {},
+             free: function () { Wst.delete(); far.delete(); touch.delete(); } };
   }
   function floatWords(r) {
     var run = r.span ? r.span[1] - r.span[0] : 0;
@@ -911,8 +1324,8 @@
   function mm(x) { return x >= 1 ? f1(x) : String(+x.toPrecision(2)); }
   function readout(added) { return '+' + vol(added) + ' mm³'; }
 
-  var api = { spray: spray, float: float, probe: probe, prepare: prepare, pocket: pocket, forget: forget, readout: readout, frameFor: frameFor,
-              STEP: STEP, GROW: GROW, OVER: OVER, R_LADDER: R_LADDER };
+  var api = { spray: spray, sprayMany: sprayMany, scan: scan, float: float, probe: probe, prepare: prepare, pocket: pocket, forget: forget, readout: readout, frameFor: frameFor,
+              STEP: STEP, GROW: GROW, OVER: OVER, R_LADDER: R_LADDER, THIN: THIN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.NSO_FoamGun = api;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));

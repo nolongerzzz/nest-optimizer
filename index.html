@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=d83323c4" />
+  <link rel="stylesheet" href="styles.css?v=f5e6b9c7" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -234,6 +234,8 @@
                         title="Download the sliced plate as a Bambu .gcode.3mf, named after the file its pieces were opened from: open it in Bambu Studio and print it without slicing it again.">Export</button>
                 <button id="btn-slice-saveas" class="btn btn-secondary" type="button" disabled style="grid-column: 1 / -1;"
                         title="Save the sliced plate under a name you pick. Chrome and Edge open the save dialog, so the folder is yours to pick too; Safari and Firefox ask for the name and put the file in Downloads.">Save as&hellip;</button>
+                <button id="btn-slice-send" class="btn btn-primary" type="button" disabled hidden style="grid-column: 1 / -1;"
+                        title="Send the sliced plate to a printer and start it. Desktop app only: it asks which printer when there is more than one, and asks before anything moves.">Send to printer</button>
               </div>
               <div id="slice-progress" class="sup-progress is-indeterminate" role="progressbar" aria-label="Slicing" hidden><div class="sup-progress-fill"></div></div>
               <p id="slice-stage" class="bend-readout" hidden></p>
@@ -742,7 +744,7 @@
             <button id="btn-add-plate" class="vp-plate-add" type="button" title="Add a plate (up to six)">+ plate</button>
             <div id="menu-plate" class="vp-plate-sec">
               <p class="vp-plate-head" title="Plate size, bed grid and snap">Plate</p>
-                <select id="plate-select">
+                <select id="plate-select" autocomplete="off">
                   <option value="a1mini">A1 Mini 180</option>
                   <option value="a1">A1 / X1C 256</option>
                   <option value="p1s">P1S 256</option>
@@ -791,7 +793,7 @@
           <div class="vp-shell-col">
           <!-- GENERATE (was Gen+, in the top row): first in the column, right under Import. -->
           <details class="vp-menu vp-top-menu vp-shell-menu" id="menu-gen">
-            <summary class="vp-bar-btn" title="Generate a piece: stock to carve from, a vessel on the wheel, a tray or plate of your own outline (Custom shape), a relief slab from a picture, or a silicone mold of the selected piece; or check a photogrammetry capture">Generate</summary>
+            <summary class="vp-bar-btn" title="Generate a piece: stock to carve from, a vessel on the wheel, a tray or plate of your own outline (Custom shape), a pegboard wall plate, a relief slab from a picture, or a silicone mold of the selected piece; or check a photogrammetry capture">Generate</summary>
             <div class="vp-menu-body vp-top-body">
               <details class="vp-menu vp-wheel-menu">
               <summary>Wheel</summary>
@@ -954,7 +956,8 @@
               </details>
               <!-- Custom shape: draw an outline - drag its points, double-click a side to add one - and give every corner its own
                    radius and every side its own wall and curve; it is made into a Tray (walls and a floor), a Frame (walls only) or a
-                   Solid. A translucent preview stands on the plate where the piece will land and follows every change; Add to plate
+                   Solid - or a desk Riser (the outline is the top; legs that lean, openings, drawers; cut on the kernel, async).
+                   A translucent preview stands on the plate where the piece will land and follows every change; Add to plate
                    bakes it - a NEW piece, edits nothing, one Undo. nso_custom_shape.js builds it (headless,
                    tools/nso_custom_shape_test.js), app-custom-shape.js is this card. docs/CUSTOM-SHAPE.md. -->
               <details class="vp-menu vp-wheel-menu vp-cshape-menu" id="menu-cshape">
@@ -968,6 +971,7 @@
                 <button class="fs-tile" type="button" data-preset="lshape" title="An L: six corners, one of them turned in."><canvas width="64" height="64" aria-hidden="true"></canvas><span>L shape</span></button>
                 <button class="fs-tile" type="button" data-preset="trapezoid" title="A trapezoid - narrower at the back."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Trapezoid</span></button>
                 <button class="fs-tile" type="button" data-preset="hexagon" title="A hexagon, 80 mm across the corners."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hexagon</span></button>
+                <button class="fs-tile" type="button" data-preset="riser" title="A monitor riser: 254 x 178 mm (10 x 7 in), 100 mm tall, legs at the two ends with hex openings, front and back open. Fits a 256 mm plate (P1S, X1, A1), printed top down."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Monitor riser</span></button>
               </div>
               <details class="cs-copy" id="cs-copy">
                 <summary title="Read the outline of a piece on the plate - a scan, a download, something made here - at a height you choose, and turn it into points, radii and curved sides you can edit">Copy from a piece</summary>
@@ -990,6 +994,7 @@
                 <button class="fs-tile" type="button" data-mode="tray" aria-pressed="true" title="Tray: walls and a floor, open at the top - a bin, a drawer or console insert."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Tray</span></button>
                 <button class="fs-tile" type="button" data-mode="frame" aria-pressed="false" title="Frame: walls only, open top and bottom - a ring, a fence, a divider surround."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Frame</span></button>
                 <button class="fs-tile" type="button" data-mode="solid" aria-pressed="false" title="Solid: the outline filled and stood up to the Height - a plate, a spacer, a blank."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Solid</span></button>
+                <button class="fs-tile" type="button" data-mode="riser" aria-pressed="false" title="Riser: the outline is the top of a desk riser or monitor stand; pick a side to make it a leg (with its own lean) or leave it open. Openings in the legs, drawers underneath. Printed top down, no support."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Riser</span></button>
               </div>
               <div class="cs-editor-wrap" id="cs-editor-wrap">
                 <div class="cs-editor-bar">
@@ -1038,6 +1043,11 @@
                 <div class="fs-slider" id="cs-row-bulge" title="Curve this side: how far its middle stands off the straight line between its points, mm. + bows it out, - bows it in, 0 is straight.">
                   <label for="inp-cs-bulge-slider">Curve</label><input type="number" id="inp-cs-bulge" min="-200" max="200" step="0.5" value="0" aria-label="Side curve"><span id="cs-bulge-read" class="fs-read">0 mm</span>
                   <input type="range" id="inp-cs-bulge-slider" min="-40" max="40" step="0.5" value="0"></div>
+                <label class="cs-check" id="cs-row-leg" hidden title="Riser: this side is a leg - a wall from the top down to the desk, its Wall thick. Untick it and the side is open (drawers slide in through an open side).">
+                  <input type="checkbox" id="chk-cs-leg" checked> Leg (untick: open side)</label>
+                <div class="fs-slider" id="cs-row-lean" hidden title="Riser: how far this leg leans off upright, degrees. + puts its foot further out (a splayed stand), - tucks it in. Past 45° it is an overhang when printed.">
+                  <label for="inp-cs-lean-slider">Lean</label><input type="number" id="inp-cs-lean" min="-60" max="60" step="0.5" value="0" aria-label="Leg lean"><span id="cs-lean-read" class="fs-read">0°</span>
+                  <input type="range" id="inp-cs-lean-slider" min="-45" max="45" step="0.5" value="0"></div>
                 <div class="vp-row vp-row-full cs-btns">
                   <button id="btn-cs-split" class="btn btn-secondary" type="button" title="Add a point in the middle of this side, to bend the outline there">Add point</button>
                 </div>
@@ -1063,6 +1073,49 @@
                 <label for="inp-cs-grow">Outline</label><input type="number" id="inp-cs-grow" min="0.05" max="50" step="0.05" value="0.5" aria-label="Grow or shrink by">
                 <button id="btn-cs-shrink" class="cs-mini" type="button">Shrink</button><button id="btn-cs-grow" class="cs-mini" type="button">Grow</button>
               </div>
+              <div class="cs-group" id="cs-riser" hidden>
+              <span class="fx-sublabel">Riser</span>
+              <p class="cs-hint">Pick a side in the outline to make it a leg or leave it open, and to lean it. The outline is the top.</p>
+              <div class="fs-slider" id="cs-row-top" title="The riser's top: how thick the slab is, mm.">
+                <label for="inp-cs-top-slider">Top</label><input type="number" id="inp-cs-top" min="0.8" max="60" step="0.5" value="6" aria-label="Top thickness"><span id="cs-top-read" class="fs-read">6 mm</span>
+                <input type="range" id="inp-cs-top-slider" min="1" max="20" step="0.5" value="6"></div>
+              <div class="fs-slider" id="cs-row-alllean" title="Lean EVERY leg this far off upright, degrees: + splays the feet out, - tucks them in. Pick a side to give it a lean of its own.">
+                <label for="inp-cs-alllean-slider">All legs lean</label><input type="number" id="inp-cs-alllean" min="-60" max="60" step="0.5" value="0" aria-label="All legs lean"><span id="cs-alllean-read" class="fs-read">0°</span>
+                <input type="range" id="inp-cs-alllean-slider" min="-45" max="45" step="0.5" value="0"></div>
+              <div class="fs-slider" id="cs-row-fillet" title="A rounded fillet inside, where each leg meets the top, mm - it stiffens the joint. 0 is a square corner.">
+                <label for="inp-cs-fillet-slider">Fillet</label><input type="number" id="inp-cs-fillet" min="0" max="60" step="0.5" value="6" aria-label="Fillet"><span id="cs-fillet-read" class="fs-read">6 mm</span>
+                <input type="range" id="inp-cs-fillet-slider" min="0" max="30" step="0.5" value="6"></div>
+              <label class="cs-pick" title="Openings cut through every straight leg: lighter, uses less plastic, a look. Diamond prints without support in any wall; hex nearly so.">Openings
+                <select id="sel-cs-pattern" class="vp-select" aria-label="Openings in the legs">
+                  <option value="none">none (solid legs)</option><option value="window">one window</option><option value="slots">slots</option>
+                  <option value="diamond">diamonds</option><option value="hex" selected>hexagons</option><option value="circles">circles</option></select></label>
+              <div class="fs-slider" id="cs-row-cell" title="The size of each opening, mm: a hexagon point to point, a diamond corner to corner, a slot's or circle's width. For one window, how round its corners are (half this).">
+                <label for="inp-cs-cell-slider">Cell</label><input type="number" id="inp-cs-cell" min="2" max="300" step="0.5" value="18" aria-label="Cell size"><span id="cs-cell-read" class="fs-read">18 mm</span>
+                <input type="range" id="inp-cs-cell-slider" min="4" max="60" step="0.5" value="18"></div>
+              <div class="fs-slider" id="cs-row-web" title="The bar of plastic left between two openings, mm.">
+                <label for="inp-cs-web-slider">Web</label><input type="number" id="inp-cs-web" min="0.4" max="50" step="0.1" value="4" aria-label="Web"><span id="cs-web-read" class="fs-read">4 mm</span>
+                <input type="range" id="inp-cs-web-slider" min="0.8" max="20" step="0.1" value="4"></div>
+              <div class="fs-slider" id="cs-row-border" title="The solid border kept round the openings on each leg, mm - at the desk, under the top and at the leg's ends.">
+                <label for="inp-cs-border-slider">Border</label><input type="number" id="inp-cs-border" min="0" max="100" step="0.5" value="8" aria-label="Border"><span id="cs-border-read" class="fs-read">8 mm</span>
+                <input type="range" id="inp-cs-border-slider" min="0" max="40" step="0.5" value="8"></div>
+              <label class="cs-check" id="cs-row-flip" title="Lay it on the plate top down, legs up: the top needs no support and prints smooth on the plate. Off: it stands as it is used (the top would need support).">
+                <input type="checkbox" id="chk-cs-flip" checked> Print top down (no support)</label>
+              <span class="fx-sublabel">Drawers</span>
+              <label class="cs-pick" title="Drawers that fill the space under the top, side by side, each a piece of its own (an open-top box with a finger pull), printed open side up.">Drawers
+                <select id="sel-cs-drawers" class="vp-select" aria-label="How many drawers">
+                  <option value="0" selected>none</option><option value="1">1</option><option value="2">2 side by side</option><option value="3">3 side by side</option><option value="4">4 side by side</option></select></label>
+              <label class="cs-pick" id="cs-row-dside" title="The open side the drawers slide in through. Auto: the open straight side nearest the bottom of the editor (the front).">Opens through
+                <select id="sel-cs-dside" class="vp-select" aria-label="Drawers open through"><option value="-1">auto (front)</option></select></label>
+              <div class="fs-slider" id="cs-row-dfit" title="The gap left round each drawer, mm: to the legs, under the top and between drawers.">
+                <label for="inp-cs-dfit-slider">Fit</label><input type="number" id="inp-cs-dfit" min="0" max="5" step="0.05" value="0.6" aria-label="Drawer fit"><span id="cs-dfit-read" class="fs-read">0.6 mm</span>
+                <input type="range" id="inp-cs-dfit-slider" min="0" max="3" step="0.05" value="0.6"></div>
+              <div class="fs-slider" id="cs-row-dwall" title="The drawers' walls and floor, mm thick.">
+                <label for="inp-cs-dwall-slider">Drawer wall</label><input type="number" id="inp-cs-dwall" min="0.4" max="10" step="0.1" value="1.6" aria-label="Drawer wall"><span id="cs-dwall-read" class="fs-read">1.6 mm</span>
+                <input type="range" id="inp-cs-dwall-slider" min="0.8" max="5" step="0.1" value="1.6"></div>
+              <label class="cs-check" id="cs-row-pull" title="A round finger notch in each drawer's front, to pull it out by.">
+                <input type="checkbox" id="chk-cs-pull" checked> Finger pull</label>
+              </div>
+              <div class="cs-group" id="cs-liplid">
               <span class="fx-sublabel">Lip</span>
               <div class="fs-tiles cs-lips" id="cs-lip-row" role="group" aria-label="Lip">
                 <button class="fs-tile" type="button" data-lip="none" aria-pressed="true" title="No lip: the walls go straight up."><canvas width="64" height="64" aria-hidden="true"></canvas><span>None</span></button>
@@ -1095,11 +1148,106 @@
               <div class="fs-slider" id="cs-row-lidwall" title="The plug's wall, mm: it is a ring that thick, to save plastic. 0 makes it solid; it is solid anyway where the opening is too narrow for a ring.">
                 <label for="inp-cs-lidwall-slider">Plug wall</label><input type="number" id="inp-cs-lidwall" min="0" max="20" step="0.1" value="1.6" aria-label="Plug wall"><span id="cs-lidwall-read" class="fs-read">1.6 mm</span>
                 <input type="range" id="inp-cs-lidwall-slider" min="0" max="6" step="0.1" value="1.6"></div>
+              </div>
               <div class="vp-row vp-row-full">
               <button id="btn-cs-add" class="btn btn-secondary" type="button"
                 title="Bake what the preview shows: it is added to the plate as a piece of its own (and its lid as another), beside the selection, selected. One Undo. Nothing is added until this is pressed.">Add to plate</button>
               </div>
               <p id="cs-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <!-- Wall plate: a pegboard plate for Skådis-style hooks. Pick a shape (or import an SVG / DXF outline), a slot
+                   pattern, screws and a body (Solid, Shell = a face with walls behind, Open = walls and a honeycomb, no face);
+                   click a slot on the map to turn it off or on, click a screw to drop it, Shift+click to add one. Modular splits
+                   a plate bigger than the bed into tiles whose seams run down the middle of a row of slots. A translucent
+                   preview follows every change; Add to plate bakes it - NEW pieces, edits nothing, one Undo. nso_wallplate.js
+                   builds it (headless, tools/nso_wallplate_test.js), app-wallplate.js is this card. docs/WALL-PLATE.md. -->
+              <details class="vp-menu vp-wheel-menu vp-wallplate-menu" id="menu-wallplate">
+              <summary title="A pegboard plate for Skådis-style hooks: any size or shape, your slot pattern, screw holes, solid / shell / open body, and modular tiles for a wall bigger than the bed">Wall plate</summary>
+              <div class="vp-menu-body vp-wheel">
+              <span class="fx-sublabel">Shape</span>
+              <div class="fs-tiles" id="wp-shape-row" role="group" aria-label="Plate shape">
+                <button class="fs-tile" type="button" data-shape="rect" title="A rectangle."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rectangle</span></button>
+                <button class="fs-tile" type="button" data-shape="circle" title="A circle (an oval if Width and Height differ)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Circle</span></button>
+                <button class="fs-tile" type="button" data-shape="hex" title="A hexagon, Width across the corners."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hexagon</span></button>
+                <button class="fs-tile" type="button" data-shape="L" title="An L: a rectangle with its top-right corner taken out (Notch)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>L shape</span></button>
+                <button class="fs-tile" type="button" data-shape="outline" title="Your own outline, from an SVG or DXF file: the biggest closed shape in it, scaled to Width."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Import</span></button>
+              </div>
+              <input type="file" id="wp-import-file" accept=".svg,.dxf,image/svg+xml" style="display:none" aria-label="SVG or DXF outline">
+              <p class="cs-hint" id="wp-import-note" hidden></p>
+              <div class="fs-slider" title="Overall width, mm (an imported outline is scaled to it)"><label for="inp-wp-w">Width</label><input type="number" id="inp-wp-w" min="20" max="2000" step="1" value="250" aria-label="Width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-h" title="Overall height, mm"><label for="inp-wp-h">Height</label><input type="number" id="inp-wp-h" min="20" max="2000" step="1" value="220" aria-label="Height"><span class="fs-read" id="wp-h-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-notchw" title="How wide the L's notch is, mm"><label for="inp-wp-notchw">Notch W</label><input type="number" id="inp-wp-notchw" min="1" max="2000" step="1" value="100" aria-label="Notch width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-notchh" title="How tall the L's notch is, mm"><label for="inp-wp-notchh">Notch H</label><input type="number" id="inp-wp-notchh" min="1" max="2000" step="1" value="80" aria-label="Notch height"><span class="fs-read">mm</span></div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Corners seen from the front: rounded, or square">Corners
+                  <select id="sel-wp-corners" class="vp-select" aria-label="Corners"><option value="round" selected>round</option><option value="square">square</option></select></label>
+                <label class="vp-clone" title="Corner radius, mm">R <input type="number" id="inp-wp-cornerr" class="vp-num" min="0" max="200" step="0.5" value="2" aria-label="Corner radius"></label>
+                <label class="vp-clone" title="The front face's outside edge: a 0.5 mm round, or square">Edge
+                  <select id="sel-wp-edge" class="vp-select" aria-label="Front edge"><option value="square" selected>square</option><option value="round">round</option></select></label>
+              </div>
+              <div class="fs-slider" title="Plate thickness, mm (Skådis hooks are made for 5)"><label for="inp-wp-thick">Thick</label><input type="number" id="inp-wp-thick" min="1.5" max="30" step="0.5" value="5" aria-label="Thickness"><span class="fs-read">mm</span></div>
+              <span class="fx-sublabel">Body</span>
+              <div class="fs-tiles" id="wp-body-row" role="group" aria-label="Body">
+                <button class="fs-tile" type="button" data-body="solid" aria-pressed="true" title="Solid: the plate, full thickness. Strongest, most plastic."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Solid</span></button>
+                <button class="fs-tile" type="button" data-body="shell" aria-pressed="false" title="Shell: a solid face (the side you see), and only walls behind it - a rim round every slot, the edge and each screw."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Shell</span></button>
+                <button class="fs-tile" type="button" data-body="open" aria-pressed="false" title="Open: no face - the rims, and a honeycomb of ribs between them, full thickness."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Open</span></button>
+              </div>
+              <div class="fs-slider" id="wp-row-face" title="Shell: the solid face's thickness, mm"><label for="inp-wp-face">Face</label><input type="number" id="inp-wp-face" min="0.6" max="10" step="0.1" value="1" aria-label="Face"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-rim" title="The walls round every slot, the edge and the screws, mm (1.7 is four lines of a 0.4 nozzle; 0.9 is two)"><label for="inp-wp-rim">Rim</label><input type="number" id="inp-wp-rim" min="0.8" max="10" step="0.1" value="1.7" aria-label="Rim"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-cell" title="Open: the honeycomb's pitch, mm"><label for="inp-wp-cell">Cell</label><input type="number" id="inp-wp-cell" min="3" max="60" step="0.5" value="9" aria-label="Cell"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-rib" title="Open: the honeycomb's rib, mm"><label for="inp-wp-rib">Rib</label><input type="number" id="inp-wp-rib" min="0.8" max="10" step="0.1" value="1.2" aria-label="Rib"><span class="fs-read">mm</span></div>
+              <span class="fx-sublabel">Slots</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="A ready slot pattern; any change below makes it Custom">Pattern
+                  <select id="sel-wp-pattern" class="vp-select" aria-label="Slot pattern"><option value="skadense" selected>Skadense 10 x 20</option><option value="skadis">Skådis 40 x 20</option><option value="dense">Stagger 20 x 20</option><option value="custom">Custom</option><option value="none">No slots</option></select></label>
+                <label class="vp-clone" title="Grid: every row the same. Stagger: every other row half a pitch over.">Layout
+                  <select id="sel-wp-layout" class="vp-select" aria-label="Layout"><option value="grid" selected>grid</option><option value="stagger">stagger</option></select></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Slot width, mm">W <input type="number" id="inp-wp-sw" class="vp-num" min="0.8" max="50" step="0.1" value="5.1" aria-label="Slot width"></label>
+                <label class="vp-clone" title="Slot length (up the plate), mm">L <input type="number" id="inp-wp-sl" class="vp-num" min="0.8" max="100" step="0.1" value="15.1" aria-label="Slot length"></label>
+                <label class="vp-clone" title="Pitch across: slot centre to slot centre, mm">Across <input type="number" id="inp-wp-px" class="vp-num" min="1" max="200" step="0.5" value="10" aria-label="Pitch across"></label>
+                <label class="vp-clone" title="Pitch up: row to row, mm">Up <input type="number" id="inp-wp-py" class="vp-num" min="1" max="200" step="0.5" value="20" aria-label="Pitch up"></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="How many rows to keep, from the middle out. Blank = every row that fits.">Rows <input type="number" id="inp-wp-rows" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Rows"></label>
+                <label class="vp-clone" title="How many columns to keep, from the middle out. Blank = every column that fits.">Cols <input type="number" id="inp-wp-cols" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Columns"></label>
+                <label class="vp-clone" title="Plastic kept between a slot and the edge, mm">Margin <input type="number" id="inp-wp-margin" class="vp-num" min="0" max="50" step="0.5" value="2" aria-label="Margin"></label>
+              </div>
+              <span class="fx-sublabel">Screws</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Where the screws go (on each tile, when Modular). Click a screw on the map to drop it; Shift+click to add one.">Place
+                  <select id="sel-wp-screws" class="vp-select" aria-label="Screws"><option value="corners" selected>4 corners</option><option value="sides">corners + sides</option><option value="none">none</option></select></label>
+                <label class="vp-clone" title="Screw hole, mm">Ø <input type="number" id="inp-wp-sd" class="vp-num" min="1" max="20" step="0.1" value="4.2" aria-label="Screw diameter"></label>
+                <label class="vp-clone" title="How far in from the edge, mm">Inset <input type="number" id="inp-wp-inset" class="vp-num" min="0" max="100" step="0.5" value="8" aria-label="Inset"></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-check" title="A 90° countersink on the front, for a flat-head screw"><input type="checkbox" id="chk-wp-csink" checked> Countersink</label>
+                <label class="vp-clone" title="Countersink (screw head) diameter, mm">Head <input type="number" id="inp-wp-head" class="vp-num" min="1" max="30" step="0.1" value="8.5" aria-label="Head diameter"></label>
+                <label class="vp-clone" title="Posts behind each screw, so the plate stands off the wall and hooks have room behind it, mm. 0 = flat on the wall.">Standoff <input type="number" id="inp-wp-standoff" class="vp-num" min="0" max="40" step="0.5" value="0" aria-label="Standoff"></label>
+              </div>
+              <span class="fx-sublabel">Modular</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-check" title="Split the plate into tiles no bigger than the bed. Seams run down the middle of a row or column of slots, so a cut slot is whole again on the wall."><input type="checkbox" id="chk-wp-modular"> Tiles</label>
+                <label class="vp-clone" title="The bed the tiles must fit (5 mm spare each side)">Bed
+                  <select id="sel-wp-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
+                <label class="vp-clone" id="wp-tile-w" title="Largest tile, mm">W <input type="number" id="inp-wp-tilew" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile width"></label>
+                <label class="vp-clone" id="wp-tile-h" title="Largest tile, mm">H <input type="number" id="inp-wp-tileh" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile height"></label>
+              </div>
+              <div class="cs-editor-wrap" id="wp-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Map <span id="wp-size" class="cs-size">—</span></span>
+                  <button id="btn-wp-reset" class="cs-mini" type="button" title="Turn every slot back on and put the screws back where Place puts them">Reset clicks</button>
+                </div>
+                <canvas id="wp-map" class="cs-editor" width="264" height="264" tabindex="0" aria-label="Plate map: click a slot to turn it off or on; click a screw to drop it; Shift+click to add a screw"></canvas>
+                <p class="cs-hint">Click a slot to turn it off / on. Click a screw to drop it; Shift+click to add one. Dashed lines are tile seams.</p>
+              </div>
+              <div class="vp-row vp-row-full">
+              <button id="btn-wp-add" class="btn btn-secondary" type="button"
+                title="Bake what the preview shows: the plate (or every tile) is added to the plate as pieces of their own, beside the selection. One Undo. Nothing is added until this is pressed. They print front face down.">Add to plate</button>
+              </div>
+              <p id="wp-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
               <!-- Fasteners: a threaded rod, a bolt (hex or socket head), a nut and a bolt + nut set. Pick one from the
@@ -2813,7 +2961,15 @@
               </div>
             </div>
             <div id="foam-gun-panel" class="foam-panel" hidden>
-              <p class="hint">Aim into a gap, at its wall, and hold. Let go to set.</p>
+              <p class="hint">Aim into a gap, at its wall, and hold. Let go to set. Glowing dots are the gaps found: tap to pick, hold to fill every pick.</p>
+              <p id="foam-gun-gaps" class="hint foam-gaps-read" hidden></p>
+              <div class="vp-row">
+                <button id="btn-foam-gun-pickall" class="btn btn-secondary" type="button" disabled title="Pick every sliver the scan found - the gaps under 1 mm wide that a weld or a float leaves. Screw holes and other real openings are not picked; tap their dots to add them.">Pick all slivers</button>
+                <button id="btn-foam-gun-clear" class="btn btn-secondary" type="button" disabled title="Drop every pick. Nothing is filled.">Clear picks</button>
+              </div>
+              <div class="vp-row vp-row-full">
+                <button id="btn-foam-gun-fill" class="btn btn-secondary" type="button" disabled title="Fill every picked gap at once, plate to face, as one Undo - the same as holding the mouse on the piece.">Fill picked</button>
+              </div>
               <p id="foam-gun-readout" class="cut-readout foam-readout">—</p>
               <div class="vp-row">
                 <button id="btn-foam-gun-cancel" class="btn btn-secondary" type="button" title="Put the gun away. Sprays already set stay set; Undo takes them back one at a time.">Cancel</button>
@@ -3392,7 +3548,7 @@
   <script src="nso_hollow.js?v=9af04282"></script>
   <script src="nso_void.js"></script>
   <script src="nso_foam.js?v=9c2f6904"></script>
-  <script src="nso_foam_gun.js?v=cb4b7b0a"></script>
+  <script src="nso_foam_gun.js?v=97031cc3"></script>
   <!-- Support beacons: the plan-grid detector detectOverhangs wraps. Before
        nso_support_aim.js so its beacons ride along on every detection. See
        docs/SUPPORT-BEACONS.md. -->
@@ -3519,7 +3675,8 @@
   <script src="nso_square_tube.js?v=dcd49d4b"></script>
   <script src="nso_thread.js?v=9cdaffce"></script>
   <script src="nso_fittings.js?v=b8b58426"></script>
-  <script src="nso_custom_shape.js?v=6f02bd43"></script>
+  <script src="nso_custom_shape.js?v=f299015d"></script>
+  <script src="nso_wallplate.js?v=5b1c699e"></script>
   <script src="app-tube-edge.js?v=e80faeca"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -3557,11 +3714,12 @@
   <script src="app-piece-preview.js?v=399ded2f"></script>
   <script src="nso_thread_extend.js?v=0420cd94"></script>
   <script src="app-fittings.js?v=d1920e12"></script>
-  <script src="app-custom-shape.js?v=123e6575"></script>
+  <script src="app-custom-shape.js?v=a0016f27"></script>
+  <script src="app-wallplate.js?v=897d085b"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>
-  <script src="app-join.js?v=6372c1a8"></script>
+  <script src="app-join.js?v=091d6fff"></script>
   <script src="app-center-lock.js?v=88c6bc06"></script>
   <script src="app-oversize-washer.js?v=a445c3ff"></script>
   <script src="app-join-triple.js?v=6798e389"></script>
@@ -3587,7 +3745,7 @@
   <script src="app-surftex-live.js?v=2fba4db4"></script>
   <script src="app-live-slider.js?v=9148b989"></script>
   <script src="app-hollow.js?v=f99c09ad"></script>
-  <script src="app-foam.js?v=d28d8921"></script>
+  <script src="app-foam.js?v=f9a2c4b2"></script>
   <script src="app-thicken-live.js?v=4dc96b30"></script>
   <script src="app-soften-live.js?v=7f36bcfa"></script>
   <script src="app-seat-surface.js?v=4b0f2e5d"></script>
@@ -3669,11 +3827,11 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=5c2cf990"></script>
+  <script src="nso-print-planner.js?v=705fe70f"></script>
   <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
-  <script src="app-print.js?v=786e2514"></script>
+  <script src="app-print.js?v=24b98b47"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

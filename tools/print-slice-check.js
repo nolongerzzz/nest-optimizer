@@ -181,7 +181,21 @@ async function main() {
     /key="printer_model_id" value="N1"/.test(si) && new RegExp('key="prediction" value="' + Math.round(out.stats.seconds) + '"').test(si) &&
       [...gcode.matchAll(/^; model label id: (.*)$/gm)].every(m => m[1].split(',').every(id => si.includes('identify_id="' + id + '"'))));
   const ps = JSON.parse(L.text(await zip.read('Metadata/project_settings.config')));
-  check('project_settings.config is the template\'s with NSO\'s cooling keys', ps.printer_model === 'Bambu Lab A1 mini' && JSON.stringify(ps.slow_down_layer_time) === '["6","6"]');
+  check('project_settings.config is the template\'s, its own filament\'s cooling kept (Generic PLA @BBL A1M slows a layer under 8 s; NSO\'s default, Bambu PLA Basic\'s, is 6)',
+    ps.printer_model === 'Bambu Lab A1 mini' && JSON.stringify(ps.slow_down_layer_time) === '["8","8"]' && JSON.stringify(ps.fan_max_speed) === '["80","80"]', JSON.stringify([ps.slow_down_layer_time, ps.fan_max_speed]));
+  {
+    /* the profile's own filament cools as its printer's template says (docs/PRINT-SETTINGS-AUDIT.md, 1): on the P1S, Bambu PLA Basic
+       runs the fan at 100 % all print and slows a layer only under 4 s - Studio's own P1S slice holds M106 S255 */
+    const ca = PRINT.profileCooling(tpl), cp = PRINT.profileCooling(await PRINT.readTemplate(new Uint8Array(fs.readFileSync(path.join(ROOT, 'fixtures/bambu-templates/p1s-0.4/project_test.3mf')))));
+    const p1 = await PRINT.readTemplate(new Uint8Array(fs.readFileSync(path.join(ROOT, 'fixtures/bambu-templates/p1s-0.4/project_test.3mf'))));
+    const zeroed = Object.assign({}, tpl, { initial_layer_infill_line_width: '0' });
+    check('the first layer\'s fill is laid at the first layer\'s width when the profile has no key for it (the A1 mini\'s, from Studio 02.08: 0.50, as Studio\'s own slice of it lays it); a key that is there and 0 is still the line width',
+      tpl.initial_layer_infill_line_width === undefined && PL.engineOptions(tpl).over.firstLayerInfillWidthMm === 0.5 && PL.engineOptions(p1).over.firstLayerInfillWidthMm === 0.5 && PL.engineOptions(zeroed).over.firstLayerInfillWidthMm === 0.42,
+      [PL.engineOptions(tpl).over.firstLayerInfillWidthMm, PL.engineOptions(p1).over.firstLayerInfillWidthMm, PL.engineOptions(zeroed).over.firstLayerInfillWidthMm].join(' '));
+    const pick = c => [c.fan_min_speed, c.fan_max_speed, c.fan_cooling_layer_time, c.slow_down_layer_time, c.slow_down_min_speed, c.overhang_fan_speed, c.cooling_slowdown_logic].join(' ');
+    check('the profile\'s own PLA cools as its printer\'s template says: A1 mini 60-80 % by 80 s, slow under 8 s; P1S 100 % always, slow under 4 s',
+      pick(ca) === '60 80 80 8 20 100 uniform_cooling' && pick(cp) === '100 100 100 4 20 100 uniform_cooling' && Object.keys(ca).length === 14, pick(ca) + ' | ' + pick(cp));
+  }
   const imp = await Lines.readSlicedGcode3MF(out.bytes, { name: 'plate.gcode.3mf' });
   const direct = Lines.parseGcode(gcode);
   check('G-scope\'s import reads it (what Preview in G-scope opens): ' + imp.parsed.moves.length + ' moves in ' + imp.parsed.features.length + ' features, nothing assumed',
@@ -190,7 +204,7 @@ async function main() {
   check('...and its features include the three support names, so Preview shows supports as supports', SUPPORT_FEATURES.every(f => seen.has(f)), [...seen].join(', '));
 
   // ---- the same file as the planner gate's own pipeline makes
-  const ref3 = await PL.toGcode3mf(plate.res, { config: tpl, printer: a1 });
+  const ref3 = await PL.toGcode3mf(plate.res, { config: tpl, printer: a1, cooling: PRINT.profileCooling(tpl) });   // the card hands the planner the template's own filament's cooling
   /* the gate's plate is sliced at the engine's own support numbers (first layer solid, 0.18 under the part); the card starts at the profile's
      (90 %, 0.2 - docs/PRINT-CARD.md "Starting values"), so it is asked for the engine's two to be the same slice */
   const outEng = await PRINT.build(objs, { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { supDensity: 100, supTopZ: 0.18 }) });
@@ -1363,7 +1377,7 @@ async function main() {
       const c = m[0], has = id => c.includes('id="' + id + '"'), from = id => { const i = c.indexOf('id="' + id + '"'); return i < 0 ? '' : c.slice(i); };
       const sec = id => { const t = from(id), n = t.slice(1).search(/<details class="vp-sec print-sec"/); return n < 0 ? t : t.slice(0, n + 1); };
       return /<summary class="vp-bar-btn"[^>]*>Print<\/summary>/.test(c) &&
-        ['btn-sup-all', 'btn-sup-slice', 'btn-slice-export', 'btn-slice-saveas', 'btn-slice-cancel', 'slice-profile', 'slice-readout', 'slice-progress', 'print-printer', 'sup-on', 'print-sup-body', 'sup-style',
+        ['btn-sup-all', 'btn-sup-slice', 'btn-slice-export', 'btn-slice-saveas', 'btn-slice-send', 'btn-slice-cancel', 'slice-profile', 'slice-readout', 'slice-progress', 'print-printer', 'sup-on', 'print-sup-body', 'sup-style',
          'slice-set-nozzle', 'slice-set-layer', 'slice-set-walls', 'slice-set-density', 'slice-set-pattern', 'slice-set-brim', 'slice-set-raft', 'slice-set-raft-gap', 'slice-settings-reset',
          'slice-set-filament', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow', 'slice-set-temp-step', 'slice-set-temp-band', 'slice-filament-note',
          'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-bridge-temp', 'slice-bridge-note', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop',
@@ -1384,6 +1398,9 @@ async function main() {
         /^id="sup-style"[^>]*>\s*<option value="strut">Straight strut<\/option>\s*<option value="tree" selected>Tree<\/option>\s*<option value="gecko-hand">Gecko Hands<\/option>\s*<\/select>/.test(from('sup-style')) &&
         /* G-scope sets nothing: its Slice switch is a view */
         !/id="ms-slice-set-/.test(html) && html.includes('id="ms-slice-settings-note"'); })());
+  check('Send to printer is the desktop app\'s: in the markup it is hidden and off, under Save as; the card shows it only when the desktop bridge is there, and hands it the fresh file and nothing else',
+    /<button id="btn-slice-send" class="btn btn-primary" type="button" disabled hidden /.test(html) && html.indexOf('id="btn-slice-saveas"') < html.indexOf('id="btn-slice-send"') && html.indexOf('id="btn-slice-send"') < html.indexOf('id="slice-progress"') &&
+    /sendBtn\.hidden = !dsk/.test(read('app-print.js')) && /d\.sendToPrinter\(f\.name, f\.bytes\)/.test(read('app-print.js')) && (read('app-print.js').match(/nsoDesktop/g) || []).length === 1);
   check('the Print card\'s markup closes what it opens (a stray </div></details> ends the left column early: the buttons under Print fall out of the bar)',
     (() => { const m = /<details class="vp-menu vp-shell-menu vp-col-menu" id="menu-supports">[\s\S]*?<\/details>\s*<!-- ADD/.exec(html);
       if (!m) return false;

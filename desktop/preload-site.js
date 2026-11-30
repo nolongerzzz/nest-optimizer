@@ -2,7 +2,8 @@
 /* preload-site.js - what the NSO page itself may ask the desktop shell for.
    Deliberately small: the page cannot reach printers, credentials or files
    through this. It can tell that it is running in the desktop app, ask for
-   the Printers window, and ask for an update check.
+   the Printers window, ask for an update check, and hand over a sliced file
+   to be sent (the app then asks the owner before anything is started).
 
    It also adds one small strip to the window (bottom, beside the HUD):
    Printers, and Update when one is ready. The site's own files are not
@@ -12,7 +13,11 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('nsoDesktop', {
   desktop: true,
   openPrinters: () => ipcRenderer.send('site:open-printers'),
-  checkForUpdates: () => ipcRenderer.send('site:check-updates')
+  checkForUpdates: () => ipcRenderer.send('site:check-updates'),
+  /* The Print card's Send to printer: the page hands over a sliced file's name and bytes. The app picks the printer and asks the
+     owner before anything moves; the page never sees an address or an access code. Resolves { ok, message, cancelled? }. */
+  sendToPrinter: (name, bytes) => ipcRenderer.invoke('site:send', String(name), bytes),
+  onSendProgress: (fn) => { ipcRenderer.on('site:send-progress', (e, sent, total) => fn(sent, total)); }
 });
 
 function strip() {

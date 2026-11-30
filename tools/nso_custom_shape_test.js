@@ -20,7 +20,11 @@
   13. COPY AN OUTLINE (fromLoop): sections of made pieces come back as the points, radii and curves they were made from;
       a noisy trace still reads as rounded corners; a hole reads the right way round
   14. CALIPERS: a side's length set by stretching (a box stays a box, an L keeps its notch), by its end or start point
-      alone, corner to corner whatever the radii; the overall width / depth set exactly, curves and all; refusals */
+      alone, corner to corner whatever the radii; the overall width / depth set exactly, curves and all; refusals
+  15. RISERS (on the kernel): every preset made a riser is one closed piece; a plain riser's volume is top + legs by hand,
+      leaning legs and the fillet too; a window takes out exactly its prism; every pattern cuts and stays one piece; the
+      drawers fill the space less the Fit; printed top down the top is on the plate; the plate check turns a long riser to
+      fit or says it cannot; and the refusals */
 
 const CS = require('../nso_custom_shape.js');
 
@@ -55,6 +59,7 @@ const rect = (W, D, r, walls) => ({
 
 console.log('1. every preset, every mode: closed, and its volume is area x height');
 for (const name of CS.PRESETS) for (const mode of CS.MODES) {
+  if (mode === 'riser') continue;                         // cut on the kernel: section 15
   const sp = CS.preset(name); sp.mode = mode;
   const r = CS.make(sp);
   if (!r.ok) { check(name + ' ' + mode, false, r.reason); continue; }
@@ -316,5 +321,98 @@ console.log('14. calipers: a side\'s length, and the overall width and depth');
   check('a hexagon: 100 across', r.ok && near(W(r.spec).width, 100, 0.005), r.ok && W(r.spec).width);
 }
 
-console.log(fails ? '\n' + fails + ' FAILED' : '\nall held');
-process.exit(fails ? 1 : 0);
+(async () => {
+  console.log('15. risers, on the kernel');
+  const { csgContext } = require('./nso_csg_node.js');
+  const wasm = await csgContext().NSO_CSG.load();
+  const RS = (o) => Object.assign({ top: 6, fillet: 0, pattern: 'none', cell: 18, web: 4, border: 8, flip: false, drawers: { count: 0 } }, o || {});
+  /* 200 x 120, sharp, legs on sides 2 and 4 (the ends, x = 200 and x = 0) 5 mm, 80 tall */
+  const plain = (o, lean) => {
+    const sp = rect(200, 120, 0, [5, 5, 5, 5]);
+    sp.mode = 'riser'; sp.height = 80; sp.sides[0].leg = false; sp.sides[2].leg = false;
+    sp.sides.forEach(s => { s.lean = lean || 0; });
+    sp.riser = RS(o);
+    return sp;
+  };
+  const made = async (tag, sp, opts) => {
+    const r = await CS.makeAsync(sp, wasm, opts);
+    if (!r.ok) { check(tag + ': made', false, r.reason); return null; }
+    const t = topo(r.soup);
+    check(tag + ': closed, one piece', t.open === 0 && t.multi === 0 && r.info.pieces === 1, JSON.stringify(t) + ' pieces ' + r.info.pieces);
+    return r;
+  };
+  const span = (s, k) => { let lo = Infinity, hi = -Infinity; for (let i = k; i < s.length; i += 3) { lo = Math.min(lo, s[i]); hi = Math.max(hi, s[i]); } return hi - lo; };
+
+  check('make() says a riser is built on the kernel', !CS.make(plain()).ok && CS.make(plain()).async === true);
+  for (const name of CS.PRESETS) {
+    const sp = CS.preset(name); sp.mode = 'riser'; sp.height = Math.max(sp.height, 30);
+    if (name !== 'riser') sp.riser = RS({ top: 4, pattern: 'diamond', cell: 8, web: 3, border: 4, fillet: 3 });
+    await made('preset ' + name + ' as a riser', sp);
+  }
+  let r = await made('plain', plain());
+  if (r) {
+    const want = 200 * 120 * 6 + 2 * 5 * 120 * 74;
+    check('plain: volume is the top and two legs, ' + want, near(r.info.volume, want, 1e-4 * want), r.info.volume.toFixed(1));
+    check('plain: 200 x 120 x 80, 74 clear under it', near(span(r.soup, 0), 200, 1e-3) && near(span(r.soup, 1), 120, 1e-3) && near(span(r.soup, 2), 80, 1e-3) && r.info.under === 74);
+  }
+  const a = 10 * Math.PI / 180;
+  r = await made('legs leaning out 10°', plain({}, 10));
+  if (r) {
+    const want = 120 * (200 * 6 + Math.tan(a) * 36) + 2 * (5 / Math.cos(a)) * 120 * 74;
+    check('leaning: volume by hand, ' + want.toFixed(1), near(r.info.volume, want, 1e-4 * want), r.info.volume.toFixed(1));
+    check('leaning: the feet stand 80 tan 10° further out each side', near(span(r.soup, 0), 200 + 2 * 80 * Math.tan(a), 1e-3), span(r.soup, 0));
+  }
+  r = await made('legs tucked in -10°', plain({}, -10));
+  if (r) check('tucked in: no wider than the top', near(span(r.soup, 0), 200, 1e-3), span(r.soup, 0));
+  r = await made('a 10 mm fillet under the top', plain({ fillet: 10 }));
+  if (r) {
+    const want = 200 * 120 * 6 + 2 * 5 * 120 * 74 + 2 * 120 * (1 - Math.PI / 4) * 100;
+    check('fillet: adds (1 - pi/4) r² along each leg, to the chords', near(r.info.volume, want, 2e-3 * want), r.info.volume.toFixed(1) + ' vs ' + want.toFixed(1));
+  }
+  r = await made('one window, square', plain({ pattern: 'window', cell: 0.05, border: 8 }));
+  if (r) {
+    const U = 120 - 2 * 5 - 16, V = 74 - 16, want = 200 * 120 * 6 + 2 * 5 * 120 * 74 - 2 * 5 * U * V;
+    check('window: takes out exactly its prism, ' + U + ' x ' + V + ' x 5 per leg', near(r.info.volume, want, 1e-4 * want) && r.info.openings === 2, r.info.volume.toFixed(1) + ' vs ' + want);
+  }
+  for (const pat of CS.PATTERNS.filter(x => x !== 'none')) {
+    r = await made('pattern ' + pat + ', leaning 8°', plain({ pattern: pat, cell: 14, web: 4, border: 6, fillet: 5 }, 8));
+    if (r) check(pat + ': openings cut, lighter than solid legs', r.info.openings > 0 && r.info.openingsBySide[2] === r.info.openingsBySide[4], JSON.stringify(r.info.openingsBySide));
+  }
+  r = await made('two drawers', plain({ drawers: { count: 2, fit: 0.6, wall: 1.6, floor: 1.6 } }));
+  if (r) {
+    const d = r.info.drawers, w = Math.floor((200 - 2 * 5.6 - 0.6) / 2 * 10) / 10;
+    check('drawers: through the front (side 1), ' + w + ' x 120 x 73.4 each', r.info.drawerSide === 0 && d.length === 2 && d.every(x => x.w === w && x.d === 120 && x.h === 73.4), JSON.stringify(d));
+    check('drawers: three parts, each drawer closed', r.parts.length === 3 && r.parts.slice(1).every(q => { const t = topo(q.soup); return t.open === 0 && t.multi === 0; }));
+    check('drawers: the finger pull takes some out', r.parts[1].volume < (w * 120 * 73.4) - (w - 3.2) * (120 - 3.2) * (73.4 - 1.6) - 1);
+  }
+  const back = plain({ drawers: { count: 1, fit: 0.5 } }); back.sides[2].leg = true;
+  r = await made('one drawer, a leg at the back', back);
+  if (r) check('a back leg: the drawer stops its Fit short of it', r.info.drawers[0].d === 114.5, JSON.stringify(r.info.drawers));
+  r = await made('printed top down', plain({ flip: true }));
+  if (r) {
+    let A = 0;
+    for (let i = 0; i < r.soup.length; i += 9) if (Math.abs(r.soup[i + 2]) < 1e-4 && Math.abs(r.soup[i + 5]) < 1e-4 && Math.abs(r.soup[i + 8]) < 1e-4)
+      A += Math.abs((r.soup[i + 3] - r.soup[i]) * (r.soup[i + 7] - r.soup[i + 1]) - (r.soup[i + 6] - r.soup[i]) * (r.soup[i + 4] - r.soup[i + 1])) / 2;
+    check('top down: the whole top lies on the plate', near(A, 200 * 120, 1e-3 * 24000), A.toFixed(1));
+  }
+  const long = plain(); long.points[1].x = 280; long.points[2].x = 280; long.points[2].y = 60; long.points[3].y = 60;
+  r = await made('280 x 60 on a 256 plate', long, { plate: { w: 256, d: 256, h: 256, name: 'P1S' } });
+  if (r) check('turned to fit the plate', r.info.turn > 0 && r.info.fits === true && span(r.soup, 0) <= 256 + 1e-3 && span(r.soup, 1) <= 256 + 1e-3, 'turn ' + r.info.turn);
+  r = await CS.makeAsync(plain({}, 20), wasm, { plate: { w: 180, d: 180, name: 'A1 Mini' } });
+  check('too big at any turn: made, and said', r.ok && r.info.fits === false && /too big for the A1 Mini/.test(r.warnings.join(' ')), r.warnings && r.warnings.join('; '));
+
+  const no = async (tag, sp, re) => { const q = await CS.makeAsync(sp, wasm); console.log('   ' + q.reason); check('refused: ' + tag, !q.ok && re.test(q.reason), q.reason); };
+  const none = plain(); none.sides.forEach(s => { s.leg = false; });
+  await no('no legs', none, /needs at least one leg/);
+  await no('a top as thick as the riser is tall', plain({ top: 80 }), /as thick as the riser is tall/);
+  const narrow = plain({}, -40); narrow.points[1].x = 60; narrow.points[2].x = 60;
+  await no('legs leaning in until they meet', narrow, /legs meet in the middle/);
+  await no('drawers through a leg', plain({ drawers: { count: 1, side: 1 } }), /side 2, which is a leg/);
+  const slim = plain({ drawers: { count: 6, wall: 3 } }); slim.points[1].x = 100; slim.points[2].x = 100;
+  await no('too many drawers across', slim, /6 drawers across would be/);
+  const tiny = await CS.makeAsync(plain({ pattern: 'hex', cell: 90, border: 8 }), wasm);
+  check('a cell too big for the leg: made solid, and said', tiny.ok && tiny.info.openings === 0 && /no room for a 90 mm opening/.test(tiny.warnings.join(' ')), tiny.warnings && tiny.warnings.join('; '));
+
+  console.log(fails ? '\n' + fails + ' FAILED' : '\nall held');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

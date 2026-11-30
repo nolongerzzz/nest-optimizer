@@ -297,7 +297,9 @@
       topWidthMm: lw(config, 'top_surface_line_width'),
       solidWidthMm: lw(config, 'internal_solid_infill_line_width'),
       firstLayerWidthMm: lw(config, 'initial_layer_line_width'),
-      firstLayerInfillWidthMm: lw(config, 'initial_layer_infill_line_width'),
+      /* a profile from before Studio had the key (02.08: the A1 mini template) lays the first layer's fill at the first layer's width,
+         as Studio's own slice of it does (Bottom surface 0.50); the key present and 0 is still the profile's line_width */
+      firstLayerInfillWidthMm: lw(config, config && config.initial_layer_infill_line_width === undefined ? 'initial_layer_line_width' : 'initial_layer_infill_line_width'),
       topDensity: pct('top_surface_density', 1),
       bottomDensity: pct('bottom_surface_density', 1),
       topColorPenetrationLayers: raw(config, 'top_color_penetration_layers') !== '' ? num(config, 'top_color_penetration_layers', 5) : undefined,
