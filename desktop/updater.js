@@ -23,6 +23,25 @@ const path = require('path');
 const { execFile } = require('child_process');
 
 const DEPS = ['desktop/package.json', 'desktop/package-lock.json'];
+/* npm rewrites the lock file on some machines (another npm version, another platform). It is a
+   generated file, so a change to it alone is not an edit of the owner's: it is put back before an
+   update instead of blocking it. */
+const GENERATED = ['desktop/package-lock.json'];
+
+/** Tracked files with local edits, generated ones left out. */
+async function edited(repo) {
+  const out = await git(repo, ['diff', '--name-only', 'HEAD', '--']);   // staged or not, tracked files only
+  return out.split('\n').map((l) => l.trim()).filter((f) => f && GENERATED.indexOf(f) < 0);
+}
+/** Put the generated files back as the branch has them. */
+function restoreGenerated(repo) { return git(repo, ['checkout', '--'].concat(GENERATED)).catch(() => {}); }
+/** The app's parts, exactly as the lock file names them (npm ci never rewrites the lock); npm install if this npm cannot. */
+async function installParts(repo, npm) {
+  const cwd = path.join(repo, 'desktop');
+  if (npm) return run(npm[0], npm.slice(1), { cwd, timeout: 600000 });
+  try { await run('npm', ['ci', '--no-audit', '--no-fund'], { cwd, timeout: 600000 }); }
+  catch (e) { await run('npm', ['install', '--no-audit', '--no-fund'], { cwd, timeout: 600000 }); await restoreGenerated(repo); }
+}
 
 /** A PATH that finds git and npm when the app was started from the Dock or a menu (which pass a bare PATH). */
 function withPath(env) {
@@ -83,11 +102,11 @@ async function check(repo) {
   const [behind, ahead] = (await git(repo, ['rev-list', '--left-right', '--count', target + '...HEAD'])).split(/\s+/).map(Number);
   if (ahead > 0) return { ok: false, blocked: 'ahead', current: me, reason: 'This copy has ' + ahead + ' commit' + (ahead > 1 ? 's' : '') + ' of its own that ' + me.branch + ' on GitHub does not have, so it was left alone. Push or remove them, then check again.' };
   if (behind === 0) return { ok: true, upToDate: true, current: me };
-  const dirty = await git(repo, ['status', '--porcelain', '--untracked-files=no']);
+  const dirty = await edited(repo);
   const subjects = (await git(repo, ['log', '--format=%s', '-n', '12', 'HEAD..' + target])).split('\n').filter(Boolean);
   const changed = (await git(repo, ['diff', '--name-only', 'HEAD', target, '--'].concat(DEPS))).split('\n').filter(Boolean);
   const available = { commit: theirs, short: theirs.slice(0, 7), count: behind, subjects, depsChanged: changed.length > 0 };
-  if (dirty) return { ok: false, blocked: 'dirty', current: me, available, reason: 'This copy has edited files (' + dirty.split('\n').length + '), so the update was not applied. Nothing was changed. Commit or undo those edits, then check again.' };
+  if (dirty.length) return { ok: false, blocked: 'dirty', current: me, available, reason: 'This copy has edited files (' + dirty.slice(0, 4).join(', ') + (dirty.length > 4 ? ', ...' : '') + '), so the update was not applied. Nothing was changed. Commit or undo those edits, then check again.' };
   return { ok: true, upToDate: false, current: me, available };
 }
 
@@ -104,13 +123,13 @@ async function apply(repo, opts) {
   if (c.upToDate) return { ok: true, from: c.current.commit, to: c.current.commit, nothing: true };
   const from = c.current.commit, to = c.available.commit, branch = c.current.branch;
   step('Updating ' + branch + ' to ' + c.available.short + '...');
+  await restoreGenerated(repo);
   try { await git(repo, ['merge', '--ff-only', '--quiet', 'origin/' + branch]); }
   catch (e) { return { ok: false, reason: 'The update could not be applied cleanly, so nothing was changed (' + e.message.split('\n')[0] + ').' }; }
   let depsInstalled = false;
   if (c.available.depsChanged) {
     step('Installing the app\'s parts (this can take a minute)...');
-    const npm = opts.npm || ['npm', 'install', '--no-audit', '--no-fund'];
-    try { await run(npm[0], npm.slice(1), { cwd: path.join(repo, 'desktop'), timeout: 600000 }); depsInstalled = true; }
+    try { await installParts(repo, opts.npm); depsInstalled = true; }
     catch (e) {
       // Put the code back where it was: new code with old parts is the one state that may not start.
       await git(repo, ['reset', '--hard', '--quiet', from]).catch(() => {});
@@ -135,12 +154,12 @@ async function rollback(repo, opts) {
   const me = await info(repo);
   if (!me.ok) return me;
   if (me.commit !== l.to || me.branch !== l.branch) return { ok: false, reason: 'This copy has moved on since that update, so going back was not attempted.' };
-  if (await git(repo, ['status', '--porcelain', '--untracked-files=no'])) return { ok: false, reason: 'This copy has edited files, so going back was not attempted.' };
+  if ((await edited(repo)).length) return { ok: false, reason: 'This copy has edited files, so going back was not attempted.' };
+  await restoreGenerated(repo);
   const changed = (await git(repo, ['diff', '--name-only', l.from, l.to, '--'].concat(DEPS))).split('\n').filter(Boolean);
   await git(repo, ['reset', '--hard', '--quiet', l.from]);
   if (changed.length) {
-    const npm = opts.npm || ['npm', 'install', '--no-audit', '--no-fund'];
-    try { await run(npm[0], npm.slice(1), { cwd: path.join(repo, 'desktop'), timeout: 600000 }); } catch (e) { /* reported by the next start */ }
+    try { await installParts(repo, opts.npm); } catch (e) { /* reported by the next start */ }
   }
   try { fs.unlinkSync(opts.logFile); } catch (e) { /* gone */ }
   return { ok: true, to: l.from, short: l.from.slice(0, 7) };

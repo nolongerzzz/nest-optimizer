@@ -59,6 +59,20 @@ function commit(dir, rel, text, msg) { write(dir, rel, text); G(dir, 'add', '-A'
   ok((await up.check(app)).available.count === 2, 'and the update is offered again');
   await up.apply(app, { logFile: log, npm: npmOk });
 
+  // npm rewrote the lock file (the owner's Mac, 2026-11-29): not an edit, and it does not block.
+  write(dev, 'desktop/package-lock.json', '{"lock":1}'); G(dev, 'add', '-A'); G(dev, 'commit', '-q', '-m', 'lock'); G(dev, 'push', '-q', 'origin', 'main');
+  await up.apply(app, { logFile: log, npm: npmOk });
+  commit(dev, 'app.js', 'y', 'After the lock'); G(dev, 'push', '-q', 'origin', 'main');
+  fs.writeFileSync(path.join(app, 'desktop/package-lock.json'), '{"lock":"rewritten by npm"}');
+  c = await up.check(app);
+  ok(c.ok && c.upToDate === false, 'a rewritten lock file alone does not block', c.reason);
+  fs.writeFileSync(path.join(app, 'index.html'), 'mine');
+  c = await up.check(app);
+  ok(!c.ok && c.blocked === 'dirty' && /index\.html/.test(c.reason) && !/package-lock/.test(c.reason), 'a real edit beside it still does, and is named', c.reason);
+  G(app, 'checkout', '--', 'index.html');
+  a = await up.apply(app, { logFile: log, npm: npmOk });
+  ok(a.ok && fs.readFileSync(path.join(app, 'desktop/package-lock.json'), 'utf8') === '{"lock":1}' && G(app, 'status', '--porcelain', '--untracked-files=no') === '', 'the update applies and the lock file is the branch\'s again', JSON.stringify(a));
+
   // New parts: npm runs; if it fails the code goes back.
   write(dev, 'desktop/package.json', '{"name":"x","version":"1.1.0"}'); G(dev, 'add', '-A'); G(dev, 'commit', '-q', '-m', 'Desktop 1.1.0: a new part'); G(dev, 'push', '-q', 'origin', 'main');
   c = await up.check(app);
