@@ -125,6 +125,7 @@ merging its list by hand. The list below is generated.
 - [Print planner: NSO writes Bambu's dialect (print-planner-1, #277)](handoff/print-planner-1.md)
 - [Send to printer on the Print card, and two settings from the audit (print-send-and-settings)](handoff/print-send-and-settings.md)
 - [Slice card: the plate sliced for its printer (print-slice-main-plate)](handoff/print-slice-main-plate.md)
+- [Printers moves into the Print card (printers-in-print-card)](handoff/printers-in-print-card.md)
 - [Punch - engine (2026-10-20)](handoff/punch-engine.md)
 - [Punch - a fine mesh: 10,000 holes, Stagger, Trim at edge, Fill face (2026-11-08)](handoff/punch-fine-mesh.md)
 - [Punch - the card (2026-10-20)](handoff/punch-the-card.md)

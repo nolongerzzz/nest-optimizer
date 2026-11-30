@@ -22,7 +22,7 @@ module.exports = async function ({ app, mainWin, openPrinters, store }) {
     await wait(4000);
     const site = await mainWin.webContents.executeJavaScript('({ d: !!(window.nsoDesktop && window.nsoDesktop.desktop), keys: Object.keys(window.nsoDesktop || {}), slicer: typeof window.NSO_Slicer, print: typeof window.NSO_Print, three: typeof window.THREE, title: document.title, req: typeof window.require, proc: typeof window.process })');
     ok(site.d, 'the site sees the desktop shell');
-    ok(site.keys.sort().join() === 'checkForUpdates,desktop,onSendProgress,openPrinters,sendToPrinter', 'the site is given five things only', site.keys.join());
+    ok(site.keys.sort().join() === 'checkForUpdates,desktop,onPrinterState,onSendProgress,openPrinters,sendToPrinter', 'the site is given six things only', site.keys.join());
     const sendBtn = await mainWin.webContents.executeJavaScript('(function(){var b=document.getElementById("btn-slice-send");return b?{hidden:b.hidden,disabled:b.disabled,text:b.textContent}:null})()');
     ok(sendBtn && sendBtn.hidden === false && sendBtn.disabled === true && sendBtn.text === 'Send to printer', 'the Print card shows Send to printer in the desktop app (off until there is a slice)', JSON.stringify(sendBtn));
     const noPrinter = await mainWin.webContents.executeJavaScript('window.nsoDesktop.sendToPrinter("a.gcode.3mf", new Uint8Array([1,2,3]))');
@@ -39,7 +39,9 @@ module.exports = async function ({ app, mainWin, openPrinters, store }) {
     ok(git === 404, 'and not the repository');
 
     const stripInfo = await mainWin.webContents.executeJavaScript('(function(){var s=document.getElementById("nso-desktop-strip"),u=document.getElementById("nso-desktop-update");return s?{n:s.querySelectorAll("button").length,upd:u.hidden,label:s.lastChild.textContent}:null})()');
-    ok(stripInfo && stripInfo.n === 2 && stripInfo.upd === true && stripInfo.label === 'Printers', 'the window has its Printers button, and no Update button when there is none', JSON.stringify(stripInfo));
+    ok(stripInfo && stripInfo.n === 1 && stripInfo.upd === true, 'nothing floats over the plate when there is no update', JSON.stringify(stripInfo));
+    const card = await mainWin.webContents.executeJavaScript('(function(){var b=document.getElementById("btn-slice-printers"),l=document.getElementById("slice-printer-line");return b&&l?{hidden:b.hidden,text:b.textContent,line:l.textContent,lineHidden:l.hidden}:null})()');
+    ok(card && card.hidden === false && /^Printers/.test(card.text) && card.lineHidden === false && /No printer added yet/.test(card.line), 'Printers is the Print card\'s button, with the printers\' state under it', JSON.stringify(card));
     mainWin.webContents.send('site:update-state', { available: { short: 'abc1234', count: 3 }, busy: false });
     await wait(150);
     ok(await mainWin.webContents.executeJavaScript('var u=document.getElementById("nso-desktop-update"); !u.hidden && u.textContent === "Update ready (3)"'), 'an update shows as a button in the window');
@@ -47,7 +49,7 @@ module.exports = async function ({ app, mainWin, openPrinters, store }) {
     ok(/^Nest Optimizer/.test(mainWin.getTitle()), 'the title is the app\'s', mainWin.getTitle());
 
     m = await mock.start();
-    await mainWin.webContents.executeJavaScript('document.querySelector("#nso-desktop-strip button:last-child").click()');
+    await mainWin.webContents.executeJavaScript('document.getElementById("btn-slice-printers").click()');
     await wait(300);
     const ui = openPrinters();
     if (ui.webContents.isLoading()) await new Promise((r) => ui.webContents.once('did-finish-load', r));
@@ -84,7 +86,9 @@ module.exports = async function ({ app, mainWin, openPrinters, store }) {
     const busy = await mainWin.webContents.executeJavaScript('window.nsoDesktop.sendToPrinter("b.gcode.3mf", new Uint8Array([1,2,3]))');
     ok(busy.ok === false && /is busy/.test(busy.message), 'a second send to a busy printer is refused before any dialog', JSON.stringify(busy));
 
-    m.set('gcode_state', 'RUNNING'); m.set('mc_percent', 42); m.set('layer_num', 61); m.set('total_layer_num', 146); m.set('mc_remaining_time', 18); m.set('nozzle_temper', 219.6); m.set('nozzle_target_temper', 220); m.set('bed_temper', 64.8); m.set('bed_target_temper', 65); m.set('subtask_name', 'Clip_test_-_A1_mini');
+    m.set('gcode_state', 'RUNNING'); m.set('mc_percent', 42); m.set('mc_remaining_time', 18);
+    ok(await (async () => { const t = Date.now(); while (Date.now() - t < 4000) { if (/A1 mini \(mock\): printing, 42 %, 18 min left/.test(await mainWin.webContents.executeJavaScript('document.getElementById("slice-printer-line").textContent'))) return true; await wait(100); } return false; })(), 'the Print card\'s line follows the printer', await mainWin.webContents.executeJavaScript('document.getElementById("slice-printer-line").textContent'));
+    m.set('mc_percent', 42); m.set('layer_num', 61); m.set('total_layer_num', 146); m.set('mc_remaining_time', 18); m.set('nozzle_temper', 219.6); m.set('nozzle_target_temper', 220); m.set('bed_temper', 64.8); m.set('bed_target_temper', 65); m.set('subtask_name', 'Clip_test_-_A1_mini');
     ok(await until('document.getElementById("s-pct").textContent === "42%"'), 'live deltas reach the window');
     await js('document.querySelector("[data-cmd=pause]").click()');
     ok(await until('document.getElementById("s-state").textContent === "PAUSE"'), 'Pause');
