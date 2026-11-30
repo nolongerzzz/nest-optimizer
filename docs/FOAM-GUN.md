@@ -2,7 +2,7 @@
 
 `nso_foam_gun.js` (the engine), `app-foam.js` (the GUN section), `index.html`
 (`#btn-foam-gun`, `#foam-gun-panel`) in the **Fill & fix** card.
-Tests: `tools/nso_foam_gun_test.js` (in `npm run foam:test`, 114 gates) and
+Tests: `tools/nso_foam_gun_test.js` (in `npm run foam:test`, 123 gates) and
 `tools/nso_foam_drive_check.js` sections 16-18 (in `npm run foam:drive`).
 
 ## 1. What it is
@@ -162,18 +162,30 @@ edge: the follow-up for what the GUN cannot click - an uneven seam, a step betwe
 faces, a shallow notch, a pit in a face. It only fills; it never cuts.
 
 - **The points**: two clicks on the piece, each a point and its face's outward normal (raw).
-- **The sweep**: on a wall (the normals across the plate's vertical, |n . up| < 0.7) it floats up
-  the wall, whatever height each point was clicked at; on a face it floats across the face,
-  square to the edge (s = edge x normal, snapped to a raw axis within 25 degrees). The piece is
-  read in slabs along the sweep, as the GUN reads it along up.
+- **The sweep**: on a wall (the normals across the plate's vertical, |n . up| < 0.7) the fill runs
+  across the way the points were clicked: side by side (the edge more level than steep), up the
+  wall whatever height each point was at; one above the other, along the wall. On a face it floats
+  across the face, square to the edge (s = edge x normal). Snapped to a raw axis within 25 degrees.
+  The piece is read in slabs along the sweep, as the GUN reads it along up.
 - **The straight edge rests on the high spots**: in each slab, in the strip between the two points
-  (a chord's length out into the air and into the piece), the hull of the piece is the edge's
-  line; the dip is the open air inside that hull reached from outside - never a hole in the piece,
-  never its far side. A second point on the proud face of a step does not drag the edge into it:
-  the edge rests on the step's corner, and the ramp ends there.
+  (a chord's length out into the air and into the piece), the hull of the piece's material that is
+  joined to the surface along the edge (within 0.05 mm of it, either side) is the edge's line -
+  material elsewhere in the strip (a hook, a lip, the far side of a channel) is not the surface
+  being floated and has no say. The dip is the open air inside that hull that is connected to the
+  outside of the whole section - never a hole in the piece, and a lip standing in front does not
+  wall the air in. A second point on the proud face of a step does not drag the edge into it: the
+  edge rests on the step's corner, and the ramp ends there.
+- **Holes**: points on the flat face either side of a hole float it closed flush in one go. Points on
+  a countersink's bevel float it up to them, not past them (the edge sits where it was put); points
+  on the flat face round it then take the rest. On a wall in a narrow band between two ledges (a
+  slatwall's back wall between its bevel and its hook), click along the band: across it, the points
+  land on the ledges and the edge floats the band itself, the whole length of the piece.
 - **Along the dip**: slab by slab from the points' own, out while the dip goes on.
 - **Not a dip**: a dip less than 0.002 mm deep on average along the edge is an even face's float
   noise - "nothing to float", nothing drawn, nothing set.
+- **Closed, or nothing**: a result the kernel's float32 corners would leave open is refused in words,
+  nothing changed (the GUN too). The readout says how far along the dip the fill ran ("along 9.0 mm
+  of the dip"), so a fill that ran the whole piece is plain.
 - **The foam** is the GUN's (`fillPockets`, shared): each slab's dip grown 0.03 mm into the piece,
   never past the edge, prisms, one union, the overshoot at the piece's ends trimmed back.
 
@@ -198,6 +210,7 @@ ends (§2, walls that slant across the slabs) take the staircase out - gate 12.
 | a pit 2 x 2 x 0.3 mm in a top face | 1.206 mm³ (1.2), floated across the face |
 | two points on a flat wall / on top of each other | refused |
 | fixtures/welded_step.stl's seam (fronts 0.054 mm apart) | 1.93 mm³ against shapely's 1.95, 0.14 s |
+| a countersunk hole in a wall, in a band between two ledges, standing on end | points along the band: 163.4 of 163.8 mm³ in one go; on the bevel: 150.1, the same points again nothing, then the flat face round it: 163.5 |
 | a round hole (48 sides) / a hex hole turned 15° through a 5 mm plate, floated across its face | 250.6103 / 467.6537 mm³ = the hole, exactly; one shell, genus 0, no sliver in any section (before: genus 38 / 52 and a sealed sliver) |
 
 ## 7. GAPS - every gap glowing, picked by taps, filled by one hold
@@ -222,7 +235,8 @@ weld leaves - on the owner's coax wall plate, 157 of them, each 0.00002-0.03 mm�
 | step | what happens |
 |---|---|
 | **GUN** | armed; the piece is read, then scanned a slab at a time ("Finding gaps… 40%"). Every gap glows: a dot at its middle the same size at any zoom, shown through the piece and breathing; a sliver also its outline. Amber a sliver, blue a wider gap, green picked, white under the cursor |
-| **tap a dot** | picks it (green) - again drops it. Nothing is filled. The cursor shows the tick over a dot |
+| **tap a dot** | picks it (green) - again drops it. Nothing is filled. The cursor shows the tick over a dot. A press on a dot is always the gaps' (never the single spray's), so a tap is never taken for a shot |
+| **hold on a dot** | fills that gap with every pick - a sealed void no ray can reach is filled this way |
 | **Pick all slivers (N)** | picks every thin gap; screw holes and other real openings are left out (tap their dots to add them) |
 | **hold** (anything picked) | on the piece or on a dot: past a tap's 250 ms the piece ghosts, the picks are read ("reading 157 gaps… 60%"), the foam rises in all of them; let go and they are set, in full, one Undo. Let go before they are read and they are still filled when they are. A tap still only picks |
 | **Fill picked (N)** | the same without holding |
@@ -232,7 +246,7 @@ weld leaves - on the owner's coax wall plate, 157 of them, each 0.00002-0.03 mm�
 | gate | result |
 |---|---|
 | tools/nso_foam_gun_test.js 13: a plate with a 4 mm screw hole, five 0.15 mm slits (slanted ones among them), a sealed sliver | 7 gaps, 6 thin, the screw hole 3.97 mm wide; the slits 2.25 mm³ each; sprayMany of the six: 12.05 mm³, one shell, genus 1, the plate's volume; a scan after finds only the hole; amount 50, no gaps, cancel |
-| foam:drive 18: the same plate in the page | 7 dots through the piece; a real tap picks, again drops; Pick all slivers 6; a real hold fills the six, one Undo, closed; the rescan shows the hole alone; Undo; Escape takes the glow |
+| foam:drive 18: the same plate in the page | 7 dots through the piece; a real tap picks, again drops; Pick all slivers 6; a real hold fills the six, one Undo, closed; the rescan shows the hole alone; Undo, the seven glow again; a hold on the sealed sliver's dot fills it (0.80 mm³); Escape takes the glow |
 | the owner's coax wall plate (after the float that left the slivers; Node / headless Chromium) | scan 4.4 s / 6-8 s: 160 gaps, 157 slivers, the two screw holes and the back cavity not; Fill all 157: 8.6 s / 12.7 s, +1.2 mm³, one shell, genus -6 -> 2 (the screw holes), `mesh_validate.py --gate` PASS; a scan after finds the 3 openings only |
 
 ### Limits, stated

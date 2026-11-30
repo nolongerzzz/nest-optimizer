@@ -1206,6 +1206,13 @@
     }
     var now = performance.now();
     gapsPulse(now);
+    /* The piece changed under the gun (Undo, Redo): read it and scan it again,
+       so the glow is never a scan of a piece that is not there. */
+    if (P.m && Gp.base && P.m.rawTris !== Gp.base && !P.preparing && !Gp.scanning && !Gp.bulk && !P.spraying && !P.finishing) {
+      Gp.base = P.m.rawTris;
+      P.pre = null; P.hover = null;
+      gunPrepare();
+    }
     if (P.spraying && P.full && P.full.ok) {
       var dt = Math.min(0.5, (now - P.sprayT) / 1000);
       P.amount = Math.min(100, P.amount + 100 / GUN_SECONDS * dt);
@@ -1221,51 +1228,44 @@
   function gunDown(event) {
     if (!P.on || event.button !== 0 || P.spraying || P.finishing || Gp.bulk) return;
     var aim = gunAim(event), gi = gapUnder(event);
-    P.tapGap = null;
-    if (Gp.picks.size) {
-      /* Something picked: a press on the piece or on a dot is the bulk
-         spray's - a tap picks, a hold fills every pick. */
-      if (gi == null && !gunTakes(aim)) return;
+    if (gi != null || Gp.picks.size) {
+      /* A glowing dot, or anything picked: the gaps' press - a tap picks or
+         drops the dot under it, a hold fills that gap and every pick at once
+         (a sealed void no ray reaches is filled by holding on its dot). */
+      if (gi == null && !gunTakes(aim)) return;        // off the piece and off every dot: the orbit's
       event.stopPropagation();
       event.preventDefault();
       bulkFire(gi, event.timeStamp);
       return;
     }
-    if (gi != null && !gunTakes(aim)) {
-      /* A dot off the piece (a void seen from the side, a gap past the
-         piece's edge): a tap picks it. */
-      event.stopPropagation();
-      event.preventDefault();
-      P.tapGap = { id: gi, only: true };
-      return;
-    }
     if (!gunTakes(aim)) return;                        // off the piece: the orbit's
     event.stopPropagation();
     event.preventDefault();
-    P.tapGap = gi != null ? { id: gi } : null;
+    P.downEvT = event.timeStamp;
     gunFire(aim);
   }
   function gunUp(event) {
     if (Gp.bulk) { bulkUp(event); return; }
-    if (P.tapGap && P.tapGap.only) { var only = P.tapGap.id; P.tapGap = null; gapToggle(only); return; }
     if (!P.spraying) return;
     P.spraying = false;
     if (state.controls) state.controls.enabled = true;
     /* Nothing has visibly risen - a tap, or let go while the gap was still
        being read: set nothing, and say how to spray. */
-    if (!P.full || !P.full.ok || P.amount < 100 / GUN_SECONDS * (TAP_MS / 1000)) {
+    /* A tap: let go within TAP_MS by the events' own clock (a busy frame on
+       the page does not make a tap a hold), or before the foam has risen. */
+    var held = event && event.timeStamp != null && P.downEvT != null ? event.timeStamp - P.downEvT : null;
+    P.downEvT = null;
+    if (!P.full || !P.full.ok || (held != null ? held < TAP_MS : P.amount < 100 / GUN_SECONDS * (TAP_MS / 1000))) {
       var early = !P.full;
       P.seq++;
       ghost(false);
       gunDisposeFoam();
       gunCursor(P.hover && P.hover.ok ? 'ready' : 'plain');
-      if (P.tapGap) { var tg = P.tapGap.id; P.tapGap = null; gapToggle(tg); return; }   // a tap on a glowing dot picks it
       var t = early ? 'GUN: let go before the foam was ready - nothing set. Hold until you see it rise.'
                     : 'GUN: that was a tap - nothing set. Hold the mouse down to spray; the foam rises while you hold.';
       gunReadout(t); say(t);
       return;
     }
-    P.tapGap = null;
     gunSet();
   }
 
@@ -1318,7 +1318,8 @@
      leaves - its outline too. A tap on a dot picks it (green); a tap again
      drops it. With anything picked, a hold on the piece or on a dot fills
      every picked gap at once (NSO_FoamGun.sprayMany: one union, one Undo);
-     a tap still picks. "Pick all slivers" picks every sliver; "Fill picked"
+     a tap still picks. A press on a dot is always the gaps': held, it fills
+     that gap with the picks - a sealed void no ray reaches included. "Pick all slivers" picks every sliver; "Fill picked"
      fills without holding. After a set the piece is scanned again.
      --------------------------------------------------------------- */
   var GAP_PICK_PX = 14;            // a dot this many pixels from the cursor is under it
@@ -1522,7 +1523,7 @@
     var pc = gunPiece();
     if (!pc) return null;
     if (pc.refuse) { say(pc.refuse, true); gunReadout(pc.refuse); return null; }
-    var list = Gp.gaps.filter(function (gp) { return Gp.picks.has(gp.id); });
+    var list = Gp.gaps.filter(function (gp) { return Gp.picks.has(gp.id) || gp.id === gapId; });
     if (!list.length) return null;
     if (P.preTimer) { clearTimeout(P.preTimer); P.preTimer = 0; }
     var seq = ++P.seq, B;
@@ -1587,6 +1588,7 @@
       bulkEnd(null);
       if (B.gap != null) gapToggle(B.gap);
       else gunReadout('That was a tap - nothing filled. Hold to fill the ' + Gp.picks.size + ' picked, or tap a glowing dot to pick or drop it.');
+      gunCursor(B.gap != null ? 'ready' : 'plain');
       return;
     }
     B.released = true;
@@ -1662,7 +1664,6 @@
     if (P.preTimer) { clearTimeout(P.preTimer); P.preTimer = 0; }
     if (Gp.bulk) { var Bc = Gp.bulk; Gp.bulk = null; if (Bc.done) Bc.done(null); }
     gapsOff();
-    P.tapGap = null;
     ghost(false);
     gunDisposeFoam();
     gunGlowOff();

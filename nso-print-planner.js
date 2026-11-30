@@ -78,12 +78,20 @@
 
   var EPS = 1e-9;
   var RETRACT_DURING_WIPE = 0.95;      // Bambu wipes 0.76 of 0.8 and retracts the last 0.04 after (A1 mini slice)
+  var SUPPORT_RING_OVERLAP_MM = 0.3;   // mm a support ring with no wipe runs past its own start (CR-TPU's trees split up the seam)
   var SPIRAL_R = 1.2;                  // mm, the layer-change z-hop circle (Bambu's runs 1.217)
   var BRIDGE_TEMP_MIN_MM = 10;         // a layer with less bridge than this is not a bridge layer
   var BRIDGE_TEMP_COVER = 1;           // layers over a bridge layer that stay at the bridge temperature (laid straight onto the bridge)
   var BRIDGE_TEMP_JOIN = 2;            // warm layers between two cold stretches that are not worth coming up for
   var BRIDGE_TEMP_LIFT = 0.4;          // mm the nozzle is lifted to leave for the park (the timelapse hook's own)
   var BRIDGE_TEMP_PRIME = 1;           // mm of filament primed at the park once the temperature is reached, beyond the retraction
+  /* COOL WAIT (opts.coolWait, s): a layer that, slowed to slow_down_min_speed, still prints faster than this is followed by a wait off the part -
+     lifted, moved aside, the fan on - for the rest of it, so the next layer goes down on plastic that has set. The owner's CR-TPU capsule
+     (A1 mini, 2026-11-25): necks 1.5 mm across printed in 2 s a layer at 10 mm/s, the tip stayed soft, bent under the nozzle and wound into a knot
+     at the same height twice. No filament is spent on it (a sacrificial pillar would be). */
+  var COOL_WAIT_LIFT = 1;              // mm above the layer just printed
+  var COOL_WAIT_AWAY = 10;             // mm off the layer's own outline, in X
+  var COOL_WAIT_MIN = 0.5;             // s: a shorter wait is not worth the moves
   var BRIDGE_TEMP_SECONDS = 15;        // what one change is counted as in the print's time: the owner timed the wait at 10-12 s (A1 mini, 235 <-> 215), plus the moves
   /* Where a printer waits for a nozzle temperature in the middle of a print, by its frozen id: its own moves, off its own G-code.
      A1 mini: the purge position at the left end of the gantry (the start block purges at X-13.5; the timelapse hook goes there every
@@ -266,18 +274,34 @@
    */
   /* the project's pattern names the engine draws as themselves; every other one is its lines (zigzag) */
   var ENGINE_PATTERNS = { grid: 'grid', concentric: 'concentric', archimedeanchords: 'archimedeanchords', '3dhoneycomb': '3dhoneycomb', gyroid: 'gyroid', cubic: 'cubic', adaptivecubic: 'adaptivecubic', honeycomb: 'honeycomb', lightning: 'lightning' };
-  var ENGINE_SURFACES = { concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral' };
+  var ENGINE_SURFACES = { concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral',
+                         monotonic: 'monotonic', monotonicline: 'monotonicline' };
 
+  /* a line width key: its own value, 0 / absent the profile's line_width, absent too: null (the slicer's own) */
+  function lw(config, key) {
+    var v = num(config, key, 0);
+    if (!(v > 0)) v = num(config, 'line_width', 0);
+    return v > 0 ? v : null;
+  }
   function engineOptions(config) {
     var pct = function (key, def) { var v = num(config, key, def * 100); return v / 100; };
     var nozzle = num(config, 'nozzle_diameter', 0.4);
     var over = {
       layerMm: num(config, 'layer_height', 0.2),
       firstLayerMm: num(config, 'initial_layer_print_height', 0.2),
-      outerWallWidthMm: num(config, 'outer_wall_line_width', 0.42),
-      innerWallWidthMm: num(config, 'inner_wall_line_width', 0.42),
-      infillWidthMm: num(config, 'sparse_infill_line_width', 0.42),
-      supportWidthMm: num(config, 'support_line_width', 0.42),
+      outerWallWidthMm: lw(config, 'outer_wall_line_width') || 0.42,
+      innerWallWidthMm: lw(config, 'inner_wall_line_width') || 0.42,
+      infillWidthMm: lw(config, 'sparse_infill_line_width') || 0.42,
+      supportWidthMm: lw(config, 'support_line_width') || 0.42,
+      /* every line the profile sizes (Studio's Line width section; 0 there is the profile's line_width) */
+      topWidthMm: lw(config, 'top_surface_line_width'),
+      solidWidthMm: lw(config, 'internal_solid_infill_line_width'),
+      firstLayerWidthMm: lw(config, 'initial_layer_line_width'),
+      firstLayerInfillWidthMm: lw(config, 'initial_layer_infill_line_width'),
+      topDensity: pct('top_surface_density', 1),
+      bottomDensity: pct('bottom_surface_density', 1),
+      topColorPenetrationLayers: raw(config, 'top_color_penetration_layers') !== '' ? num(config, 'top_color_penetration_layers', 5) : undefined,
+      bottomColorPenetrationLayers: raw(config, 'bottom_color_penetration_layers') !== '' ? num(config, 'bottom_color_penetration_layers', 3) : undefined,
       wallLoops: num(config, 'wall_loops', 2),
       topShellLayers: num(config, 'top_shell_layers', 3),
       bottomShellLayers: num(config, 'bottom_shell_layers', 3),
@@ -311,6 +335,14 @@
       supportAngleDeg: num(config, 'support_angle', 0),
       bridgeAngleDeg: num(config, 'bridge_angle', 0)
     };
+    /* where the G-code's origin is in the slicer's frame: the pieces are placed about the bed's middle (printable_area), the G-code is the plate
+       less the extruder offset - a monotonic line top lies on Studio's grid of the G-code itself (docs/SLICER.md "Monotonic") */
+    var paRaw = config ? config.printable_area : null;
+    var pa = (Array.isArray(paRaw) ? paRaw : String(paRaw || '').split(',')).map(function (q) { var m = /(-?[\d.]+)\s*x\s*(-?[\d.]+)/.exec(q); return m ? [+m[1], +m[2]] : null; }).filter(Boolean);
+    if (pa.length >= 3) {
+      var bx = Math.max.apply(null, pa.map(function (q) { return q[0]; })), by = Math.max.apply(null, pa.map(function (q) { return q[1]; })), eo = extruderOffset(config);
+      over.gridOriginMm = [eo.x - bx / 2, eo.y - by / 2];
+    }
     /* a surface or the solid infill the project draws in rings (the other patterns are the engine's lines) */
     var own = function (key) { return ENGINE_SURFACES[raw(config, key)] || null; };
     if (own('internal_solid_infill_pattern')) over.solidPattern = own('internal_solid_infill_pattern');
@@ -488,6 +520,8 @@
       var s = lines[li], m;
       if (typeof s !== 'string') { times[li] = t; continue; }
       if (s.charCodeAt(0) === 77 && (m = /^M204 S(\d+)/.exec(s))) { A = +m[1]; times[li] = t; continue; }
+      /* a dwell in ms (NSO's cool wait writes G4 P; Studio's own dwells are G4 S and stay uncounted, as its estimate leaves them) */
+      if (s.charCodeAt(0) === 71 && (m = /^G4 P(\d+)/.exec(s))) { flush(); t += +m[1] / 1000; times[li] = t; continue; }
       if (!/^G[0123] /.test(s)) { times[li] = t; continue; }
       var w = {};
       s.replace(/([XYZEFIJP])(-?[\d.]+)/g, function (a, k, v) { w[k] = +v; return a; });
@@ -637,14 +671,23 @@
          A part's layer now carries its sparse region (sparsePolys); a support's travels keep its section, as Studio's keep its islands. */
       (L.sparsePolys ? L.sparsePolys : (L.sectionPolys || [])).forEach(function (p) { rings.push(p); });
       L.paths.forEach(function (p) {
-        var pts = p.closed && p.pts.length ? p.pts.concat([p.pts[0]]) : p.pts;
+        /* A SUPPORT RING WITH NO WIPE (CR-TPU since 2026-11-25): its seam is what the wipe forward used to seal - the owner's TPU trees split
+           straight up their aligned seams, one-wall rings stopping 0.06 mm short layer after layer. The slicer now starts each ring further round
+           each layer (supportSeamStagger); here such a ring also runs SUPPORT_RING_OVERLAP_MM past its own start instead of stopping short. */
+        var ringNoWipe = p.closed && !S.retract.wipe && /^Support/.test(p.feature || '') && p.pts.length > 3;
+        var ring = p.pts;
+        var pts = p.closed && ring.length ? ring.concat([ring[0]]) : ring;
         if (pts.length < 2) return;
+        if (ringNoWipe) {
+          var a0 = ring[0], a1 = ring[1], dd = dist(a0, a1), ov = Math.min(SUPPORT_RING_OVERLAP_MM, dd);
+          if (dd > EPS) pts = pts.concat([[a0[0] + (a1[0] - a0[0]) * ov / dd, a0[1] + (a1[1] - a0[1]) * ov / dd]]);
+        }
         /* A LOOP ENDS AS BAMBU'S DOES (the owner's P1S prints: every trunk, then the 2x pillars and domes, split straight up the seam): a wall or a
            support ring (not a brim: Studio closes those) stops the seam gap short
            of its start and wipes on FORWARD over its own cooled start (loop) - the wipe back over the bead just laid, retracting, dragged the seam
            open on a 15 mm trunk ring */
         var loop = null;
-        if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0) {
+        if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
           var full = pathLength(pts);
           if (full > 4 * S.retract.seamGapMm) { loop = pts; pts = trimEnd(pts, S.retract.seamGapMm); }
         }
@@ -683,7 +726,7 @@
       else if (prev && !sameObj) retract = true;            // from one object to another: always
       else if (d < S.retract.minTravel - EPS) retract = false;
       else if (sameObj && travelInside(it.rings, pos, start)) retract = false;
-      else if (sameObj && it.glide && prev.feature === 'Top surface') retract = false;   /* run to run inside one top piece (the slicer's path.glide) */
+      else if (sameObj && it.glide) retract = false;   /* run to run inside one fill piece (the slicer's path.glide: a top run, a monotonic line, a gap woven in) */
       else retract = true;
       it.travel = { from: pos, d: d, retract: retract, hop: retract && S.retract.hop > 0 };
       if (prev) prev.retractAfter = retract;
@@ -1726,6 +1769,31 @@
    * @param {Array} lines  a frozen start / afterStart / beforeEnd / end
    * @param {object} v     { nozzle, nozzleT, bed, bedMax, box:{x,y,w,h}, cy, maxZ, filamentType, flushV, flushT, ow }
    */
+  /**
+   * THE START BLOCK FOR ANOTHER NOZZLE. The frozen start is the owner's Studio slice at a 0.4 nozzle; Bambu's start G-code for the P1S's other
+   * nozzles (Studio 02.09.01.70, "Bambu Lab P1S 0.x nozzle template machine_start_gcode") differs from its 0.4 one in three places, put here:
+   * the header line names the nozzle; at 0.2 and 0.6 the second chamber-fan line (PLA on a bed over 45) runs the fan full (S255) over a 50 C bed;
+   * at 0.6 the purge line lays more (E25 where 0.4's E15, E1.166 where its E0.7). The A1 mini's start is the same text for every nozzle.
+   */
+  function nozzleFrozen(Pr, config) {
+    if (!Pr || !config) return Pr;
+    var nz = String(raw(config, 'nozzle_diameter') || Pr.nozzle || '0.4');
+    if (!Pr.nozzle || +nz === +Pr.nozzle || !/P1S/i.test(String(Pr.printer || ''))) return Pr;
+    var plaHot = 0, start = Pr.start.map(function (l) {
+      if (typeof l !== 'string') return l;
+      if (/^;===== machine: P1S-[\d.]+ =/.test(l)) return l.replace(/P1S-[\d.]+/, 'P1S-' + nz);
+      if (/^\{\?PLAHOT\}\s*M106 P3 S180$/.test(l) && ++plaHot === 2 && (+nz === 0.2 || +nz === 0.6)) return l.replace('S180', 'S{CHF}');
+      if (+nz === 0.6) {
+        if (/^G0 X240 E15 /.test(l)) return l.replace('E15', 'E25');
+        if (/^G0 X18 E15 /.test(l)) return l.replace('E15', 'E25');
+        if (/^G0 Y11 E0\.700 /.test(l)) return l.replace('Y11 E0.700', 'Y15 E1.166');
+        if (/^G0 Y1\.5 E0\.700$/.test(l)) return 'G0 Y1.5 E1.166';
+      }
+      return l;
+    });
+    return Object.assign({}, Pr, { start: start, nozzle: nz });
+  }
+
   function thaw(lines, v, opts) {
     opts = opts || {};
     var pla = String(v.filamentType || 'PLA') === 'PLA';
@@ -1751,6 +1819,7 @@
         .replace(/\{BX\}/g, gnum(v.box.x)).replace(/\{BY\}/g, gnum(v.box.y))
         .replace(/\{BW\}/g, gnum(v.box.w)).replace(/\{BH\}/g, gnum(v.box.h))
         .replace(/\{CY\}/g, tnum(v.cy))
+        .replace(/\{CHF\}/g, ((v.bedMax != null ? v.bedMax : v.bed) > 50) ? '255' : '180')
         .replace(/\{Z\+0\.4\}/g, tnum(v.maxZ + 0.4)).replace(/\{Z\+0\.5\}/g, tnum(v.maxZ + 0.5))
         .replace(/\{Z\+100\}/g, tnum(v.maxZ + 100)).replace(/\{Z\+98\}/g, tnum(v.maxZ + 98));
     };
@@ -1863,6 +1932,8 @@
       var sp = sep || (value.every(function (x) { return /^(-?[\d.]+%?|nil)$/.test(String(x)); }) ? ',' : ';');
       return value.map(quote).join(sp);
     }
+    /* a single value Studio did not quote (a plain string option: printer_settings_id = Bambu Lab A1 mini 0.6 nozzle) stays bare */
+    if (slots.length < 2 && was.charAt(0) !== '"') return String(value).replace(/\n/g, '\\n');
     var text = quote(value);
     if (slots.length < 2) return text;
     return slots.map(function () { return text; }).join(sep);
@@ -1952,13 +2023,31 @@
     res = alignGrids(res);
     if (!opts.config) return { ok: false, reason: 'the printer template\'s project settings (opts.config) are required' };
     if (!opts.printer) return { ok: false, reason: 'the printer\'s frozen start / end (opts.printer) is required' };
-    var Pr = opts.printer;
+    var Pr = nozzleFrozen(opts.printer, opts.config);
     var cooling = opts.cooling == null ? Cooling.DEFAULT_PROFILE_ID : opts.cooling;
     var S = settingsFrom(opts.config, cooling);
     S.coolingId = cooling;
     /* HANGING WALL SPEED (opts.hangSpeed, docs/FILAMENTS.md): a wall that hangs over open air from end to end (the slicer's path.span) prints
        at the bridge's speed, as Studio's does; a filament can slow it on its own (CR-TPU: the owner's tower level of 2026-11-15, its front lip
        sagging at 42 mm/s). Never faster than the bridge's speed, and the max flow still holds it. */
+    var coolWait = opts.coolWait > 0 ? +opts.coolWait : 0;
+    /* FLOW TEST (opts.flowTest { start, step, bandMm }, mm^3/s): a max-volumetric tower from any model - after the first layer every line of a
+       layer prints at exactly start + step x (its band), its band the printZ over bandMm, whatever the feature's speed or the filament's max flow,
+       with no slowing for the layer's time. Where the walls start to go matte, thin or gappy is where the hotend stops keeping up (the owner's
+       PETG, 2026-11-25: a smaller print than Studio's own test). */
+    var flowTest = opts.flowTest && +opts.flowTest.start > 0 && +opts.flowTest.bandMm > 0
+      ? { start: +opts.flowTest.start, step: +opts.flowTest.step || 0, bandMm: +opts.flowTest.bandMm } : null;
+    var flowBands = [];
+    /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
+       wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
+       is easy at every gap; the question is how clean). One wait at each such layer, whatever the number of supports under it. */
+    var ifaceWait = opts.interfaceWait > 0 ? +opts.interfaceWait : 0, ifaceAt = {}, ifaceStat = [];
+    /* THE COOL PILLAR (opts.coolPillarObj: the index of the app's pillar object): printed first on each layer, the wait spent over it */
+    /* PAUSE AT (opts.pauseAt: heights, mm): before the first layer at or over each, the nozzle retracts, lifts 5 mm, goes to the printer's park
+       (the A1 mini's purge spot; elsewhere the plate's back-left corner) and the printer pauses (Bambu's machine_pause_gcode, M400 U1) - for
+       the owner's steady chuck, set over a thin stem by hand; the layer's own travel brings the nozzle back down */
+    var pauseAt = (opts.pauseAt || []).map(Number).filter(function (h) { return h > 0; }).sort(function (a, b) { return a - b; }), pauseK = 0, pauseStat = [];
+    var pillarObj = opts.coolPillarObj != null && opts.coolPillarObj >= 0 ? +opts.coolPillarObj : -1;
     S.speed.hang = opts.hangSpeed > 0 ? Math.min(+opts.hangSpeed, S.speed.bridge) : S.speed.bridge;
     var F = S.filament, R = S.retract;
     var filA = Math.PI * F.diameter * F.diameter / 4;
@@ -1977,6 +2066,28 @@
       if (res.objects.some(function (ob) { var Lr = ob.layers[pi]; return Lr && Lr.paths.length; })) printing.push(pi);
     }
     var top = res.planes[printing[printing.length - 1]].printZ;
+    if (ifaceWait) {
+      var tops = [];
+      res.objects.forEach(function (ob) {
+        if (ob.role !== 'support') return;
+        ob.layers.forEach(function (L, j) {
+          if (!L || !L.paths || !L.paths.some(function (p) { return p.feature === 'Support interface'; })) return;
+          /* the support's next layer with lines (on its own grid the shared list has the part's planes between) */
+          var up = null;
+          for (var jn = j + 1; jn < ob.layers.length; jn++) if (ob.layers[jn] && ob.layers[jn].paths && ob.layers[jn].paths.length) { up = ob.layers[jn]; break; }
+          if (up && up.paths.some(function (p) { return p.feature === 'Support interface'; })) return;
+          tops.push(L.printZ != null ? L.printZ : res.planes[j].printZ);
+        });
+      });
+      tops.forEach(function (zt) {
+        for (var q = 0; q < printing.length; q++) {
+          var plq = res.planes[printing[q]];
+          if (plq.printZ - plq.h < zt - 1e-6) continue;
+          if (res.objects.some(function (ob) { var Lq = ob.layers[printing[q]]; return ob.role !== 'support' && ob.role !== 'brim' && Lq && Lq.paths && Lq.paths.length; })) { ifaceAt[q] = true; }
+          break;
+        }
+      });
+    }
     if (top > bed.z) return { ok: false, reason: 'the print is ' + top.toFixed(1) + ' mm tall; the ' + Pr.printer + ' prints ' + bed.z + ' mm' };
     var vals = { nozzle: S.temp.nozzleInitial, nozzleT: S.temp.nozzle, bed: S.temp.bedInitial, bedMax: Math.max(S.temp.bed, S.temp.bedInitial), box: box,
                  cy: box.y + box.h / 2, maxZ: top,
@@ -1996,6 +2107,7 @@
       }
     }
     var bridgeStat = { temp: bridgeT, changes: 0, layers: 0 };
+    var waitStat = { seconds: coolWait, layers: 0, total: 0 };
     /* THE STRETCH (the owner's print, 2026-11-14: cooled for the bridge lines, back up for the fill beside and over them, layer after layer).
        A layer with bridges prints whole at the bridge temperature - its walls over the gap and the fill beside the bridge too - and so do the
        BRIDGE_TEMP_COVER layers over it, which are laid straight onto the bridge. Stretches a few layers apart are one. So the nozzle changes
@@ -2155,6 +2267,36 @@
         put('M625');
         st.openObj = -1;
       }
+    }
+    /** COOL WAIT: retracted, up COOL_WAIT_LIFT, aside COOL_WAIT_AWAY off the layer's outline in X (to the right, else the left), and a wait of
+     *  the rest of the layer's minimum time with the layer's fan still on. The next layer's own travel brings the nozzle back down. */
+    function coolWaitOff(w, over) {
+      if (!st.retracted && R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; st.retractLen = R.length; }
+      /* over the pillar's first point when the layer starts on it (the ooze goes into the pillar), else off the layer's outline */
+      var ax = over ? over[0] : w.box.x1 + COOL_WAIT_AWAY <= bed.x - 2 ? w.box.x1 + COOL_WAIT_AWAY : Math.max(2, w.box.x0 - COOL_WAIT_AWAY);
+      var ay = over ? over[1] : Math.max(2, Math.min(bed.y - 2, (w.box.y0 + w.box.y1) / 2));
+      var zl = st.z + COOL_WAIT_LIFT;
+      put('; NSO cool wait: ' + w.seconds.toFixed(1) + ' s' + (over ? ' over the cool pillar' : ''));
+      accel(S.accel.travel);
+      put('G1 Z' + fx(zl) + ' F' + fmt(S.speed.travel * 60, 0));
+      put('G1 X' + gx(ax) + ' Y' + gy(ay) + ' F' + fmt(S.speed.travel * 60, 0));
+      put('G4 P' + Math.round(w.seconds * 1000));
+      st.x = ax; st.y = ay; st.z = zl;
+      waitStat.layers++; waitStat.total += w.seconds;
+    }
+    /** PAUSE AT: retracted, 5 mm up, to the park, M400 U1 (the template's machine_pause_gcode). */
+    function pauseHere(zLayer) {
+      if (!st.retracted && R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; st.retractLen = R.length; }
+      var zl = Math.min(bed.z, st.z + 5);
+      put('; PAUSE_PRINT');
+      put('; NSO pause before the layer at ' + fc(zLayer, 4) + ' mm');
+      accel(S.accel.travel);
+      put('G1 Z' + fx(zl) + ' F' + fmt(S.speed.travel * 60, 0));
+      if (PARK[Pr.id]) PARK[Pr.id].go.forEach(function (l) { put(l.replace(/\{CY\}/g, tnum(vals.cy))); });
+      else put('G1 X' + fx(10) + ' Y' + fx(bed.y - 10) + ' F' + fmt(S.speed.travel * 60, 0));
+      put((raw(opts.config, 'machine_pause_gcode') || 'M400 U1').replace(/\\n/g, '\n'));
+      st.z = zl; st.x = null; st.y = null;
+      pauseStat.push(+zLayer.toFixed(2));
     }
     function spiral(zUp, first) {
       put('G17');
@@ -2445,6 +2587,7 @@
           return order.indexOf(a.it.slot) - order.indexOf(b.it.slot) || a.i - b.i;
         }).map(function (x) { return x.it; });
       }
+      if (pillarObj >= 0 && !MC) items = items.filter(function (it) { return it.obj === pillarObj; }).concat(items.filter(function (it) { return it.obj !== pillarObj; }));
       var endPos = planTravels(items, S, startPos, first ? true : R.onLayerChange);
       items[items.length - 1].retractAfter = lastLayer ? true : R.onLayerChange;
       var hookAt = hookAtStart ? -2 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
@@ -2481,6 +2624,32 @@
           else it.v = Math.min(it.v, Math.max(cool.cap, Math.min(S.cooling.slow_down_min_speed, it.v)));
         });
       }
+      /* COOL WAIT: what this layer still lacks of opts.coolWait at the speeds it now prints at, waited out off the part before the next one */
+      /* ...not after a layer of supports alone: a support's own layer (independent support layer height) falls between two of the part's, and
+         the part's own layer has just been printed - the owner's supp_test in CR-TPU stopped 1 - 2 s off the plate on every support-only layer
+         under its trees (2026-11-26) */
+      var partHere = items.some(function (it) { var ob = res.objects[it.obj]; return ob && ob.role !== 'support' && ob.role !== 'brim'; });
+      if (coolWait && !first && !lastLayer && partHere) {
+        var lackS = coolWait - (layerSecondsOf(items, S, cool.mode, null) + changeSec);
+        if (lackS >= COOL_WAIT_MIN) {
+          var wb = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+          items.forEach(function (it) { it.pts.forEach(function (q) { if (q[0] < wb.x0) wb.x0 = q[0]; if (q[0] > wb.x1) wb.x1 = q[0]; if (q[1] < wb.y0) wb.y0 = q[1]; if (q[1] > wb.y1) wb.y1 = q[1]; }); });
+          st.coolWait = { seconds: lackS, box: wb };
+        }
+      }
+      /* FLOW TEST: the layer's flow, every line at it */
+      var flowNow = null;
+      if (flowTest && !first) {
+        var band = Math.floor((pl.printZ - 1e-6) / flowTest.bandMm);
+        flowNow = +(flowTest.start + flowTest.step * band).toFixed(3);
+        if (flowNow > 0) {
+          /* the filament that really goes through the hotend: the line's bead times the flow ratio, at that speed, is flowNow */
+          items.forEach(function (it) { it.v = flowNow / (it.bead.area * (F.flow || 1)); it.keep = true; });
+          var lastB = flowBands[flowBands.length - 1];
+          if (!lastB || lastB.flow !== flowNow) flowBands.push({ flow: flowNow, fromZ: +(pl.printZ - pl.h).toFixed(3), toZ: +pl.printZ.toFixed(3), layerFrom: layerNo });
+          else lastB.toZ = +pl.printZ.toFixed(3);
+        } else flowNow = null;
+      }
       var rec = { index: li, number: layerNo, z: pl.printZ, h: pl.h, seconds: cool.seconds, slowdownCap: cool.cap, fan: fan,
                   features: [], items: items.length, lineFrom: W.lines.length };
       layers.push(rec);
@@ -2497,6 +2666,19 @@
       } else {
         flushRetract();
         closeObject();
+        if (st.coolWait) { coolWaitOff(st.coolWait, items[0] && items[0].obj === pillarObj ? items[0].pts[0] : null); st.coolWait = null; }
+        if (ifaceAt[pj]) {
+          var ib = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+          items.forEach(function (it) { it.pts.forEach(function (q) { if (q[0] < ib.x0) ib.x0 = q[0]; if (q[0] > ib.x1) ib.x1 = q[0]; if (q[1] < ib.y0) ib.y0 = q[1]; if (q[1] > ib.y1) ib.y1 = q[1]; }); });
+          put('; NSO interface wait: the part goes down on a support top at ' + fc(z, 4) + ' mm');
+          coolWaitOff({ seconds: ifaceWait, box: ib }, null);
+          waitStat.layers--; waitStat.total -= ifaceWait;                       /* counted as the interface's, not the cool wait's */
+          ifaceStat.push(+z.toFixed(3));
+        }
+        if (pauseK < pauseAt.length && z >= pauseAt[pauseK] - 1e-6) {
+          while (pauseK < pauseAt.length && z >= pauseAt[pauseK] - 1e-6) pauseK++;
+          pauseHere(z);
+        }
         if (remainingOn) { var nowR = remainingAt(pj); if (nowR.length < remaining.length) putRemaining(nowR); }
       }
       put('; layer num/total_layer_count: ' + layerNo + '/' + totalLayers);
@@ -2542,13 +2724,14 @@
       if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
+      if (flowNow != null && flowBands.length && flowBands[flowBands.length - 1].layerFrom === layerNo) put('; NSO flow test: ' + flowNow + ' mm3/s from z ' + fc(pl.printZ - pl.h, 4));
       st.objId = -1;
       var layerFan = fan;
       var featuresSeen = {};
       if (hookAt === -1) emitHook(li, z);
 
       items.forEach(function (it, k) {
-        var t = it.travel;
+        var t = it.travel, glided = false;
         var pt = it.pts[0];
         var tFirst = first;
         var prev = k ? items[k - 1] : null;
@@ -2632,7 +2815,10 @@
           var atHop = false;
           if (k - 1 === hookAt) {
             // the hook: lift in a circle, close the object, the photo, open the object again
-            if (R.hop > 0) { spiral(z + R.hop, first); atHop = true; }
+            /* the head leaves for the photo whatever the lift: the way back is a travel with its own F and Z, never a glide (with no z hop - CR-TPU
+               since 2026-11-25 - a top run's glide after the hook went at the hook's F18000) */
+            if (R.hop > 0) spiral(z + R.hop, first);
+            atHop = true;
             closeObject();
             emitHook(li, z);
             openObject(it.obj);
@@ -2649,6 +2835,11 @@
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             if (atHop || t.hop) put('G1 Z' + fx(z));
             deretract();
+          } else if (it.glide && !atHop) {
+            /* a monotonic line's step to its next line (the slicer's path.glide): Studio's ExtrusionMultiPath writes it as a bare move at the line's
+               own speed and acceleration - "G1 X Y", no F, no M204 - so the nozzle steps across and goes on */
+            put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]));
+            glided = true;
           } else {
             accel(t.d < 2 ? S.accel.short : travelA(first));
             put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
@@ -2666,7 +2857,7 @@
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
-        put('G1 F' + fmt(it.v * 60, 3));
+        if (!(glided && Math.abs(st.lastF - it.v * 60) < 1e-6)) put('G1 F' + fmt(it.v * 60, 3));
         st.lastF = it.v * 60;
         accel(it.a);
         var x = pt[0], y = pt[1];
@@ -2805,6 +2996,10 @@
         /* the prime tower: where it stands (plate coordinates, its brim's edge) and on how many layers; or why there is none */
         tower: TW ? { x: TW.x, y: TW.y, width: TW.W, depth: TW.D, box: [TW.box.x0, TW.box.y0, TW.box.x1, TW.box.y1], layers: TW.last + 1, moved: TW.moved } : null,
         towerNote: towerNote,
+        pauses: pauseStat.length ? pauseStat : null,
+        flowTest: flowTest ? flowBands : null,
+        interfaceWait: ifaceWait ? { seconds: ifaceWait, layers: ifaceStat } : null,
+        coolWait: coolWait ? { seconds: coolWait, layers: waitStat.layers, total: +waitStat.total.toFixed(1) } : null,
         bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, secondsEach: BRIDGE_TEMP_SECONDS, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
         tempBands: steps ? bands : null,                       // the temperature steps as written: [{ temp, fromZ, layer }]
         seconds: { start: startS, body: bodySeconds, end: Pr.timing.endSeconds, total: totalSeconds }
@@ -2855,6 +3050,7 @@
   return {
     settingsFrom: settingsFrom,
     engineOptions: engineOptions,
+    extruderOffset: extruderOffset,
     coolingValues: coolingValues,
     featureSpeed: featureSpeed,
     beadOf: beadOf,

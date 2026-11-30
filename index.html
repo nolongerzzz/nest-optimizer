@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=bb6359e8" />
+  <link rel="stylesheet" href="styles.css?v=dbc630e6" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -192,12 +192,25 @@
               <label class="vp-bend-field print-printer" for="print-printer">Printer
                 <select id="print-printer" class="vp-select" autocomplete="off"
                         title="The plate's printer and size: the same choice as the Plate panel's. The settings below start at this printer's profile."></select></label>
+              <label class="vp-bend-field print-printer print-nozzle" for="slice-set-nozzle">Nozzle
+                <select id="slice-set-nozzle" class="vp-select" autocomplete="off"
+                        title="The nozzle on the printer: Bambu's printer preset for it (line widths, layer limits, retraction, the start's purge line). The A1 mini: 0.2 / 0.4 / 0.6 / 0.8; the P1S: 0.2 / 0.4 / 0.6. Picking one starts the rows at its standard quality.">
+                    <option value="0.4" selected>0.4 mm</option>
+                  </select></label>
               <label class="vp-bend-field print-printer print-filament" for="slice-set-filament">Filament
                 <select class="vp-select" id="slice-set-filament" title="The filament the plate prints with. Profile is the printer profile's own (PLA). Another filament brings its own temperatures, max flow, retraction, fan and start G-code, and the file names it so the printer knows what is loaded. Its own settings fill the rows under Printer and filament (and the support's top gap); a number typed there wins." autocomplete="off">
                     <option value="profile" selected>Profile (PLA)</option>
                     <option value="cr-tpu">Creality CR-TPU 95A</option>
                     <option value="elegoo-petg">ELEGOO PETG</option>
                   </select></label>
+              <label class="vp-bend-field print-printer print-quality" for="slice-set-quality">Quality
+                <select id="slice-set-quality" class="vp-select" autocomplete="off"
+                        title="Bambu's quality presets for this printer and nozzle: the layer height and everything that goes with it (speeds, walls, line widths). Extra Draft is fastest, Extra Fine finest; Strength adds walls and infill; High Quality slows the outer wall. Picking one starts the rows at it; a row changed afterwards wins.">
+                    <option value="0.20mm Standard @BBL A1M" selected>0.20 mm Standard</option>
+                  </select></label>
+              <label class="vp-bend-field print-printer print-maxflow" for="slice-set-max-flow">Max flow
+                <input type="number" id="slice-set-max-flow" min="0.5" max="40" step="0.2" placeholder="auto" inputmode="decimal"
+                         title="The most filament the hotend is asked to melt, mm³ a second. Every speed is held under it (and the start's purge line follows it). Empty: the filament's own (a 0.2 nozzle holds it to Bambu's 1.6 for PLA, 1 for PETG). Raise it once a max flow test on the spool says the hotend melts more: on a big part it is what sets the time." autocomplete="off"><span>mm&sup3;/s</span></label>
               <label class="vp-check print-on print-first" for="sup-on" title="On: Slice builds the supports first (again, when a setting, the piece or its tips changed) and slices the plate with them - laid by the Supports section below. Off: Slice takes the plate's supports off and slices the pieces alone. One Undo puts them back.">
                 <input type="checkbox" id="sup-on" checked autocomplete="off"> Supports</label>
               <p id="slice-profile" class="bend-readout slice-profile" title="The printer profile the plate is sliced for.">&nbsp;</p>
@@ -230,11 +243,6 @@
               <details class="vp-sec print-sec" id="print-sec-printer">
                 <summary class="vp-sec-head" title="The printer profile's nozzle, the filament and its temperatures. An empty temperature is the filament's own.">Printer and filament</summary>
                 <div class="vp-sec-body">
-                  <label class="vp-bend-field" for="slice-set-nozzle">Nozzle
-                    <select class="vp-select" id="slice-set-nozzle" title="The printer profile's nozzle. A 0.6 nozzle needs its own profile (start and end G-code), which this printer does not have yet." autocomplete="off">
-                        <option value="0.4" selected>0.4</option>
-                        <option value="0.6" disabled>0.6</option>
-                      </select></label>
                   <label class="vp-bend-field" for="slice-set-nozzle-temp">Nozzle temp
                     <input type="number" id="slice-set-nozzle-temp" min="170" max="300" step="5" placeholder="auto" inputmode="numeric"
                              title="Nozzle temperature after the first layer, °C. Empty: the filament's own. With a temp step, this is the temperature the steps start from." autocomplete="off"><span>&deg;C</span></label>
@@ -244,9 +252,6 @@
                   <label class="vp-bend-field" for="slice-set-bed-temp">Bed temp
                     <input type="number" id="slice-set-bed-temp" min="0" max="110" step="5" placeholder="auto" inputmode="numeric"
                              title="Bed temperature, °C. Empty: the filament's own for this plate." autocomplete="off"><span>&deg;C</span></label>
-                  <label class="vp-bend-field" for="slice-set-max-flow">Max flow
-                    <input type="number" id="slice-set-max-flow" min="0.5" max="40" step="0.2" placeholder="auto" inputmode="decimal"
-                             title="The most filament the hotend is asked to melt, mm³ a second. Every speed is held under it (and the start's purge line follows it). Empty: the filament's own." autocomplete="off"><span>mm&sup3;/s</span></label>
                   <label class="vp-bend-field" for="slice-set-flow-ratio">Flow ratio
                     <input type="number" id="slice-set-flow-ratio" min="0.8" max="1.2" step="0.01" placeholder="auto" inputmode="decimal"
                              title="How much of the computed filament is extruded (1 = all of it). A little under 1 thins every line: less ooze, fewer blobs and strings. Empty: the filament's own." autocomplete="off"></label>
@@ -262,6 +267,22 @@
                   <label class="vp-bend-field" for="slice-set-zhop">Z hop
                     <input type="number" id="slice-set-zhop" min="0" max="2" step="0.1" placeholder="auto" inputmode="decimal"
                              title="How far the nozzle lifts for a travel after retracting, mm. 0: no lift - the nozzle stays on the surface and wipes its ooze off there, at the risk of dragging on the part. Empty: the filament's own." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-bend-field" for="slice-set-cool-wait">Cool wait
+                    <input type="number" id="slice-set-cool-wait" min="0" max="60" step="1" placeholder="off" inputmode="decimal"
+                             title="A minimum layer time, s, that is kept even when slowing down cannot reach it: a layer that still prints faster than this at the slowest speed is followed by a wait - the nozzle lifts 1 mm, moves 10 mm off the part and waits out the rest with the fan on - so a thin tip has set before the next layer goes on it. No filament is spent. A filament can bring its own (CR-TPU: 8); empty is the filament's, 0 turns it off." autocomplete="off"><span>s</span></label>
+                  <label class="vp-bend-field" for="slice-set-cool-pillar">Cool pillar
+                    <select id="slice-set-cool-pillar" class="vp-select" autocomplete="off"
+                            title="With a cool wait: a 6 mm square pillar 12 mm beside the part, as tall as the last layer that needs the wait, printed first on every layer. The nozzle waits over it, then prints it - whatever oozed in the wait goes into the pillar - and goes on to the part clean. Without it the wait is 10 mm off the part. Filament's own: CR-TPU on, others off.">
+                      <option value="">Filament's own</option><option value="on">On</option><option value="off">Off</option></select></label>
+                  <label class="vp-bend-field" for="slice-set-brace">Brace every
+                    <input type="number" id="slice-set-brace" min="0" max="50" step="1" placeholder="off" inputmode="decimal"
+                           title="A printed steady rest for a tall thin part: an 8 mm pillar 4 mm beside it, printed first on each layer, tied to the part by a 1 mm x 0.6 mm link every this many mm - clip the links off after. With a cool wait the wait is spent over the pillar. Empty or 0: off." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-bend-field" for="slice-set-flow-test">Flow test
+                    <input type="text" id="slice-set-flow-test" placeholder="off" inputmode="decimal"
+                           title="A max-flow tower from any model: start, step, every - e.g. 8, 2, 3 prints every line from the second layer at exactly 8 mm³/s, then 10 from 3 mm up, 12 from 6 mm ... whatever the speeds and the filament's max flow say, with no slowing for layer time. Where the walls go matte, thin or gappy is the hotend's limit. Best on a single-wall tube (Wall loops 1, infill 0, top 0). Empty: off." autocomplete="off"><span>mm³/s</span></label>
+                  <label class="vp-bend-field" for="slice-set-pause-at">Pause at
+                    <input type="text" id="slice-set-pause-at" placeholder="none" inputmode="decimal"
+                           title="Heights, mm, separated by commas (40, 60, 80): before the first layer at or over each, the nozzle retracts, lifts 5 mm, parks and the printer pauses (Bambu's M400 U1) - resume from the printer. For the steady chuck: pause a few mm above where its head will sit, drop it over the stem, close the jaws, resume." autocomplete="off"><span>mm</span></label>
                   <label class="vp-bend-field" for="slice-set-temp-step">Temp step
                     <input type="number" id="slice-set-temp-step" value="0" min="-25" max="25" step="1" inputmode="numeric"
                              title="Change the nozzle temperature by this much at every band of height: -5 with temp 240 prints 240, 235, 230 ... up the model (a temperature tower from any model). 0: off. The change is made without stopping, at the layer change." autocomplete="off"><span>&deg;C</span></label>
@@ -272,10 +293,38 @@
                 </div>
               </details>
               <details class="vp-sec print-sec" id="print-sec-quality">
-                <summary class="vp-sec-head" title="Layer height, the wall generator (Classic or Arachne), and how a bridge is printed. The first layer stays the profile's.">Quality</summary>
+                <summary class="vp-sec-head" title="Layer height, the line widths, the wall generator (Classic or Arachne), and how a bridge is printed.">Quality</summary>
                 <div class="vp-sec-body">
                   <label class="vp-bend-field" for="slice-set-layer">Layer height
                     <input type="number" id="slice-set-layer" value="0.2" min="0.05" max="0.3" step="0.05" title="Layer height, mm. The first layer stays the profile's." autocomplete="off"><span>mm</span></label>
+                  <div class="slice-subhead" title="Studio's Line width section: each line's width, mm. A line's width sets its spacing and how much it lays; 0 is the Default.">Line width</div>
+                    <label class="vp-bend-field" for="slice-set-lw-default">Default
+                      <input type="number" id="slice-set-lw-default" value="0.42" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The width of a line whose own row is 0. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-first">Initial layer
+                      <input type="number" id="slice-set-lw-first" value="0.5" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The first layer's walls: wider presses more plastic onto the plate - it holds better. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-first-infill">Initial layer infill
+                      <input type="number" id="slice-set-lw-first-infill" value="0.5" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The first layer's fill and bottom surface. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-outer">Outer wall
+                      <input type="number" id="slice-set-lw-outer" value="0.42" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The outermost wall - the face you see. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-inner">Inner wall
+                      <input type="number" id="slice-set-lw-inner" value="0.45" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The walls inside the outer one. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-top">Top surface
+                      <input type="number" id="slice-set-lw-top" value="0.42" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The top surface's lines: narrower gives a finer, smoother top. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-sparse">Sparse infill
+                      <input type="number" id="slice-set-lw-sparse" value="0.45" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The sparse infill. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-solid">Internal solid infill
+                      <input type="number" id="slice-set-lw-solid" value="0.42" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The solid layers under a top and over a bottom. 0: the Default line width." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-lw-support">Support
+                      <input type="number" id="slice-set-lw-support" value="0.42" min="0" max="2" step="0.01" inputmode="decimal"
+                             title="The supports' lines. 0: the Default line width." autocomplete="off"><span>mm</span></label>
                   <label class="vp-bend-field" for="slice-set-wall-gen">Wall generator
                     <select class="vp-select" id="slice-set-wall-gen" title="How the walls are laid. Classic: every wall one width, a fixed spacing apart - a part that is not a whole number of walls thick gets a gap down its middle, and a feature thinner than a wall prints nothing. Arachne: the walls' count and width fitted to the part's thickness, so thin ribs, fins and text are filled wall to wall. The supports always slice Classic." autocomplete="off">
                       <option value="classic" selected>Classic</option>
@@ -320,7 +369,7 @@
                 </div>
               </details>
               <details class="vp-sec print-sec" id="print-sec-strength">
-                <summary class="vp-sec-head" title="Walls, the sparse infill, the pattern of the surfaces, and the top and bottom shells.">Strength</summary>
+                <summary class="vp-sec-head" title="Walls, the sparse infill, the top and bottom surfaces and shells, and the solid infill.">Strength</summary>
                 <div class="vp-sec-body">
                   <label class="vp-bend-field" for="slice-set-walls">Wall loops
                     <input type="number" id="slice-set-walls" value="2" min="0" max="10" step="1" title="Wall loops. 0: no walls - the infill alone, out to the outline (a TPU part printed as pure 3D honeycomb)." autocomplete="off"></label>
@@ -340,26 +389,60 @@
                       <option value="adaptivecubic" title="Adaptive cubic: the cubic's lines at 0, 60 and 120 degrees, wider apart, about the part's own middle (every cell the finest: Bambu's coarser cells deep inside a large part are not done)">adaptive cubic</option>
                       <option value="lightning" title="Lightning: only what holds the top up - lines under every roof, shorter with every layer down, none below (combs where Bambu draws trees)">lightning</option>
                     </select></label>
-                  <label class="vp-bend-field" for="slice-set-surface">Surface pattern
-                    <select class="vp-select" id="slice-set-surface" title="The pattern of the top and bottom surfaces and the solid infill" autocomplete="off">
-                        <option value="zigzag" selected title="Lines at 45 and 135 degrees, turning with every layer (Bambu's Rectilinear; its Monotonic is the same lines in another order)">rectilinear</option>
-                        <option value="concentric" title="Rings that follow the walls, from the middle outward">concentric</option>
-                        <option value="archimedeanchords" title="Archimedean chords: one spiral from the middle outward">archimedean chords</option>
-                        <option value="hilbertcurve" title="Hilbert curve: one square space-filling line, a spacing apart, at 45 degrees">hilbert curve</option>
-                        <option value="octagramspiral" title="Octagram spiral: eight-pointed stars, one inside the next, drawn as one line from the middle outward">octagram spiral</option>
-                      </select></label>
+                  <label class="vp-bend-field" for="slice-set-top-pattern">Top surface pattern
+                    <select class="vp-select" id="slice-set-top-pattern" title="The pattern of every top surface." autocomplete="off">
+                      <option value="monotonicline" selected title="Monotonic line: every line laid beside the last, in one sweep across the piece, each on its own - from one to the next a step, nothing laid along the edge; the gaps it leaves filled on the way. Studio's top default: the smoothest, most even top.">Monotonic line</option>
+                      <option value="monotonic" title="Monotonic: the same sweep, its lines joined into one zig-zag along the edge. Studio's bottom default.">Monotonic</option>
+                      <option value="zigzag" title="Rectilinear: lines at 45 and 135 degrees, turning with every layer, joined at their ends - laid nearest line first, so two sweeps can meet in the middle">Rectilinear</option>
+                      <option value="concentric" title="Rings that follow the walls, from the middle outward">Concentric</option>
+                      <option value="archimedeanchords" title="Archimedean chords: one spiral from the middle outward">Archimedean chords</option>
+                      <option value="hilbertcurve" title="Hilbert curve: one square space-filling line, a spacing apart, at 45 degrees">Hilbert curve</option>
+                      <option value="octagramspiral" title="Octagram spiral: eight-pointed stars, one inside the next, drawn as one line from the middle outward">Octagram spiral</option>
+                    </select></label>
+                  <label class="vp-bend-field" for="slice-set-top-density">Top surface density
+                    <input type="number" id="slice-set-top-density" value="100" min="10" max="100" step="5" inputmode="numeric"
+                           title="How full the top surface is: under 100 % its lines are that much further apart." autocomplete="off"><span>%</span></label>
                   <label class="vp-bend-field" for="slice-set-top-layers">Top shell layers
                     <input type="number" id="slice-set-top-layers" value="5" min="0" max="100" step="1" inputmode="numeric"
                            title="Solid layers under every top surface. 0: no top at all (the Top shell thickness then adds none)." autocomplete="off"></label>
                   <label class="vp-bend-field" for="slice-set-top-thick">Top shell thickness
                     <input type="number" id="slice-set-top-thick" value="1" min="0" max="20" step="0.1" inputmode="decimal"
                            title="More top layers when the layers above are thinner than this, mm. Adds to a count of 1 or more only: with 0 top layers there is no top." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-bend-field" for="slice-set-top-pen">Top paint penetration layers
+                    <input type="number" id="slice-set-top-pen" value="5" min="1" max="30" step="1" inputmode="numeric"
+                           title="A painted top colours this many layers down from it (a painted part on the AMS)." autocomplete="off"></label>
+                  <label class="vp-bend-field" for="slice-set-bottom-pattern">Bottom surface pattern
+                    <select class="vp-select" id="slice-set-bottom-pattern" title="The pattern of the first layer's bottom surface." autocomplete="off">
+                      <option value="monotonicline" title="Monotonic line: every line laid beside the last, in one sweep across the piece, each on its own - from one to the next a step, nothing laid along the edge; the gaps it leaves filled on the way. Studio's top default: the smoothest, most even top.">Monotonic line</option>
+                      <option value="monotonic" selected title="Monotonic: the same sweep, its lines joined into one zig-zag along the edge. Studio's bottom default.">Monotonic</option>
+                      <option value="zigzag" title="Rectilinear: lines at 45 and 135 degrees, turning with every layer, joined at their ends - laid nearest line first, so two sweeps can meet in the middle">Rectilinear</option>
+                      <option value="concentric" title="Rings that follow the walls, from the middle outward">Concentric</option>
+                      <option value="archimedeanchords" title="Archimedean chords: one spiral from the middle outward">Archimedean chords</option>
+                      <option value="hilbertcurve" title="Hilbert curve: one square space-filling line, a spacing apart, at 45 degrees">Hilbert curve</option>
+                      <option value="octagramspiral" title="Octagram spiral: eight-pointed stars, one inside the next, drawn as one line from the middle outward">Octagram spiral</option>
+                    </select></label>
+                  <label class="vp-bend-field" for="slice-set-bottom-density">Bottom surface density
+                    <input type="number" id="slice-set-bottom-density" value="100" min="10" max="100" step="5" inputmode="numeric"
+                           title="How full the bottom surface is: under 100 % its lines are that much further apart." autocomplete="off"><span>%</span></label>
                   <label class="vp-bend-field" for="slice-set-bot-layers">Bottom shell layers
                     <input type="number" id="slice-set-bot-layers" value="3" min="0" max="100" step="1" inputmode="numeric"
                            title="Solid layers over every bottom surface. 0: no bottom - the first layer is infill too (a TPU foot printed as pure 3D honeycomb)." autocomplete="off"></label>
                   <label class="vp-bend-field" for="slice-set-bot-thick">Bottom shell thickness
                     <input type="number" id="slice-set-bot-thick" value="0" min="0" max="20" step="0.1" inputmode="decimal"
                            title="More bottom layers when the layers below are thinner than this, mm. Adds to a count of 1 or more only." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-bend-field" for="slice-set-bottom-pen">Bottom paint penetration layers
+                    <input type="number" id="slice-set-bottom-pen" value="3" min="1" max="30" step="1" inputmode="numeric"
+                           title="A painted bottom colours this many layers up from it." autocomplete="off"></label>
+                  <label class="vp-bend-field" for="slice-set-solid-pattern">Internal solid infill pattern
+                    <select class="vp-select" id="slice-set-solid-pattern" title="The pattern of the solid layers inside the part, under its tops and over its bottoms." autocomplete="off">
+                      <option value="monotonicline" title="Monotonic line: every line laid beside the last, in one sweep across the piece, each on its own - from one to the next a step, nothing laid along the edge; the gaps it leaves filled on the way. Studio's top default: the smoothest, most even top.">Monotonic line</option>
+                      <option value="monotonic" title="Monotonic: the same sweep, its lines joined into one zig-zag along the edge. Studio's bottom default.">Monotonic</option>
+                      <option value="zigzag" selected title="Rectilinear: lines at 45 and 135 degrees, turning with every layer, joined at their ends - laid nearest line first, so two sweeps can meet in the middle">Rectilinear</option>
+                      <option value="concentric" title="Rings that follow the walls, from the middle outward">Concentric</option>
+                      <option value="archimedeanchords" title="Archimedean chords: one spiral from the middle outward">Archimedean chords</option>
+                      <option value="hilbertcurve" title="Hilbert curve: one square space-filling line, a spacing apart, at 45 degrees">Hilbert curve</option>
+                      <option value="octagramspiral" title="Octagram spiral: eight-pointed stars, one inside the next, drawn as one line from the middle outward">Octagram spiral</option>
+                    </select></label>
                 </div>
               </details>
               <details class="vp-sec print-sec" id="print-sec-supports" open>
@@ -509,6 +592,11 @@
                                title="A span this long or shorter between two holds is a bridge and gets no support (Bambu's max_bridge_length). 0: every bridge is supported. 5 is this detector's own. The outlines follow."><span>mm</span></label>
                       <label class="vp-check" for="slice-set-sup-indep" title="On: the support is cut on layers of its own, as thick as the nozzle allows (0.28), meeting the part's at every interface. Off: on the part's layers (Bambu's independent_support_layer_height).">
                         <input type="checkbox" id="slice-set-sup-indep" checked autocomplete="off"> Independent support layer height</label>
+                      <label class="vp-check" for="slice-set-sup-exact" title="On: the support's top stands the Top Z distance to the dot under the part - its own layers end there - so 0.36, 0.37, 0.38 each print as typed. Off: rounded up to whole part layers (at 0.2 mm layers everything from 0.21 to 0.40 prints as 0.4). Needs Independent support layer height.">
+                        <input type="checkbox" id="slice-set-sup-exact" autocomplete="off"> Exact top gap</label>
+                      <label class="vp-bend-field" for="slice-set-sup-iface-wait">Interface wait
+                        <input type="number" id="slice-set-sup-iface-wait" min="0" max="120" step="1" placeholder="off" inputmode="numeric" autocomplete="off"
+                               title="Before the first layer of the part laid over a support's top, the nozzle lifts, moves off the part and waits this long with the fan on, so the interface has set before the part goes down on it. Empty or 0: off."><span>s</span></label>
                     </div>
                   </details>
                   <details class="vp-sec sup-adv-sec" id="sup-adv-sec">
@@ -1380,6 +1468,70 @@
               </div>
               </div>
               </div>
+              <!-- SCALE ZONES (app-scale-zones.js, nso_scale_zones.js; docs/SCALE-ZONES.md):
+                   scale PART of the piece and keep the rest - Keep zones (red) never move,
+                   Scale zones (blue) say what changes. Ghost while the numbers move; Set bakes. -->
+              <div class="scale-zones" id="scale-zones">
+              <button id="btn-scale-zones" class="btn btn-secondary" type="button" aria-pressed="false" aria-controls="scale-zones-panel"
+              title="Scale PART of the piece and keep the rest exactly as it is: a shower head bigger on the same threaded fitting, a thumb screw's head bigger on the same thread, one pillar of a test up or down. Put a red Keep zone on what must not change, or a blue Scale zone on what should - each is fitted to the part you click.">Scale zones</button>
+              <div id="scale-zones-panel" class="scale-zones-panel" hidden>
+              <p id="scale-zones-readout" class="hint" aria-live="polite">Scale part of a piece and keep the rest: a head on the same thread, one pillar of many.</p>
+              <div class="scale-unit scale-zones-add" role="group" aria-label="Add a zone">
+              <button id="btn-scale-zones-keep" class="scale-unit-btn" type="button" aria-pressed="false" title="Then click what must NOT change - a thread, a fitting, a shaft. A red zone is fitted round it; nothing inside a Keep zone moves. Shift-click puts a plain box there instead.">+ Keep</button>
+              <button id="btn-scale-zones-scale" class="scale-unit-btn" type="button" aria-pressed="false" title="Then click the part to resize - a head, one pillar. A blue zone is fitted round it; only what is inside a Scale zone changes. Shift-click puts a plain box there instead.">+ Scale</button>
+              </div>
+              <ul id="scale-zones-list" class="scale-zones-list" aria-label="Zones on this piece"></ul>
+              <div id="scale-zones-edit" class="scale-zones-edit" hidden>
+              <div class="scale-unit scale-zones-kind" role="group" aria-label="The picked zone">
+              <button id="btn-scale-zones-kind-keep" class="scale-unit-btn" type="button" aria-pressed="false" title="Nothing inside this zone moves">Keep</button>
+              <button id="btn-scale-zones-kind-scale" class="scale-unit-btn" type="button" aria-pressed="false" title="What is inside this zone is scaled">Scale</button>
+              <button id="btn-scale-zones-shape-box" class="scale-unit-btn" type="button" aria-pressed="false" title="A box, along the piece's own X, Y and Z">Box</button>
+              <button id="btn-scale-zones-shape-cyl" class="scale-unit-btn" type="button" aria-pressed="false" title="A cylinder - for round parts: a thread, a shaft, a pillar">Cylinder</button>
+              <button id="btn-scale-zones-delete" class="scale-unit-btn" type="button" title="Take the picked zone away (Delete does the same)">Delete</button>
+              </div>
+              <div class="scale-unit scale-zones-axis" id="scale-zones-axis-row" role="group" aria-label="The cylinder's axis" hidden>
+              <button id="btn-scale-zones-axis-0" class="scale-unit-btn" type="button" aria-pressed="false" title="The cylinder runs along X">along X</button>
+              <button id="btn-scale-zones-axis-1" class="scale-unit-btn" type="button" aria-pressed="false" title="The cylinder runs along Y">along Y</button>
+              <button id="btn-scale-zones-axis-2" class="scale-unit-btn" type="button" aria-pressed="false" title="The cylinder runs along Z (up)">along Z</button>
+              </div>
+              <div class="scale-zones-grid">
+              <div class="edit-row scale-row" id="scale-zones-size0-row"><label for="scale-zones-size0" id="scale-zones-size0-label">X</label><input id="scale-zones-size0" type="number" min="0.01" step="0.1" aria-label="Zone size" /><span class="hint scale-zones-u">mm</span></div>
+              <div class="edit-row scale-row" id="scale-zones-size1-row"><label for="scale-zones-size1" id="scale-zones-size1-label">Y</label><input id="scale-zones-size1" type="number" min="0.01" step="0.1" aria-label="Zone size" /><span class="hint scale-zones-u">mm</span></div>
+              <div class="edit-row scale-row" id="scale-zones-size2-row"><label for="scale-zones-size2" id="scale-zones-size2-label">Z</label><input id="scale-zones-size2" type="number" min="0.01" step="0.1" aria-label="Zone size" /><span class="hint scale-zones-u">mm</span></div>
+              <div class="edit-row scale-row"><label for="scale-zones-cx">at X</label><input id="scale-zones-cx" type="number" step="0.1" title="The zone's centre, in the piece's own coordinates" aria-label="Zone centre X" /><span class="hint scale-zones-u">mm</span></div>
+              <div class="edit-row scale-row"><label for="scale-zones-cy">at Y</label><input id="scale-zones-cy" type="number" step="0.1" title="The zone's centre, in the piece's own coordinates" aria-label="Zone centre Y" /><span class="hint scale-zones-u">mm</span></div>
+              <div class="edit-row scale-row"><label for="scale-zones-cz">at Z</label><input id="scale-zones-cz" type="number" step="0.1" title="The zone's centre, in the piece's own coordinates" aria-label="Zone centre Z" /><span class="hint scale-zones-u">mm</span></div>
+              </div>
+              </div>
+              <div class="edit-row scale-row" id="scale-zones-all-row">
+              <label for="scale-zones-all">Scale</label>
+              <input id="scale-zones-all" type="number" min="5" max="2000" step="1" value="100" title="How big the scaled part becomes, in % of what it is now, every way" aria-label="Scale percent" />
+              <span class="hint">%</span>
+              <input type="range" id="scale-zones-all-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale slider - previews on the piece, Set bakes it" />
+              </div>
+              <label class="scale-zones-check"><input type="checkbox" id="scale-zones-peraxis" /> Per axis</label>
+              <div id="scale-zones-axes" hidden>
+              <div class="edit-row scale-row"><label for="scale-zones-x">X</label><input id="scale-zones-x" type="number" min="5" max="2000" step="1" value="100" aria-label="Scale X percent" /><span class="hint">%</span><input type="range" id="scale-zones-x-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale X slider" /></div>
+              <div class="edit-row scale-row"><label for="scale-zones-y">Y</label><input id="scale-zones-y" type="number" min="5" max="2000" step="1" value="100" aria-label="Scale Y percent" /><span class="hint">%</span><input type="range" id="scale-zones-y-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale Y slider" /></div>
+              <div class="edit-row scale-row"><label for="scale-zones-z">Z</label><input id="scale-zones-z" type="number" min="5" max="2000" step="1" value="100" aria-label="Scale Z (up) percent" /><span class="hint">%</span><input type="range" id="scale-zones-z-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale Z slider" /></div>
+              </div>
+              <div class="scale-unit scale-zones-anchor" role="group" aria-label="What stays put">
+              <button id="btn-scale-zones-anchor-join" class="scale-unit-btn" type="button" aria-pressed="true" title="The scaled part grows out of (or shrinks into) the place it meets the kept part - the neck, the underside of a head, the foot of a pillar. The pink dot shows it.">Join</button>
+              <button id="btn-scale-zones-anchor-centre" class="scale-unit-btn" type="button" aria-pressed="false" title="Scale each part about its own middle">Centre</button>
+              <button id="btn-scale-zones-anchor-base" class="scale-unit-btn" type="button" aria-pressed="false" title="Scale each part about the middle of its bottom">Base</button>
+              </div>
+              <div class="edit-row scale-row">
+              <label for="scale-zones-blend">Blend</label>
+              <input id="scale-zones-blend" type="number" min="0" max="200" step="0.5" value="0" title="0: the change steps at the zone's edge. More: it eases in over this distance from the edge, so the joint tapers instead." aria-label="Blend distance" />
+              <span class="hint scale-zones-u">mm</span>
+              </div>
+              <p id="scale-zones-note" class="hint scale-preview-note" aria-live="polite"></p>
+              <div class="scale-actions">
+              <button id="btn-scale-zones-set" class="btn" type="button" disabled title="Bake what the green ghost shows: one Undo step. Enter in a box does the same.">Set</button>
+              <button id="btn-scale-zones-cancel" class="btn btn-secondary" type="button" disabled title="Put Scale zones away; the piece was never changed (Esc does the same). The zones stay on the piece for next time.">Cancel</button>
+              </div>
+              </div>
+              </div>
             </div>
           </details>
           <!-- Cut: the card is the switch - open it and the cutter is live,
@@ -1404,9 +1556,9 @@
               <button id="btn-cut-blade-full" class="btn btn-secondary" type="button" aria-pressed="true"
                       title="Chop: a plane across the whole piece. It splits everything in its path, all the way through, with no kerf.">Chop</button>
               <button id="btn-cut-blade-sized" class="btn btn-secondary" type="button" aria-pressed="false"
-                      title="Dice: a box of your width, depth and kerf. Click a face to put it there; it goes in against that face and takes out only its own volume - between two things, or a notch that stops short of the far side.">Dice</button>
+                      title="Dice: a knife - a short Chop. Click a finger, an arm, a cord: the blade fits that one strand and cuts clean through it, and what comes off is a piece of its own. Everything else the plane crosses is left alone. Nothing to set.">Dice</button>
               <button id="btn-cut-blade-notch" class="btn btn-secondary" type="button" aria-pressed="false"
-                      title="Notch: click a strand (a cord, a turn of a spiral). The blade fits that strand and cuts a nick in from its edge, of the width and depth you set. Only that strand is touched.">Notch</button>
+                      title="Notch: click a face or an edge. The notch rides it and cuts INTO it - your width (kerf) and depth - never through. Turn 90 swaps which way the width runs along the face: across, for a pocket running the face's length (a tape recess, a groove).">Notch</button>
               <button id="btn-cut-blade-plane" class="btn btn-secondary" type="button" aria-pressed="false"
                       title="Plane: shave an end of the piece flat at the blade. The nearer end comes off, all the way across, and the cut face is capped flat. There is no 1 mm minimum (the blade can stand 0.1 mm from the end), so it takes off as little as that; the offcut is not kept. One Undo puts it back.">Plane</button>
               </div>
@@ -1415,16 +1567,7 @@
                       title="Whole plate: one level blade across the plate, on a height slider. Cut cuts every piece it crosses at that height, at once - drop the bottom of every piece to shorten them all by the same amount (a long pillar, to print-test faster), or the top.">Whole plate</button>
               </div>
               <div class="cut-blade-sliders" id="cut-blade-fields" hidden>
-              <div class="cut-slide-row" title="How wide the blade is across the cut (mm)"><span class="cut-slide-label">Width</span>
-              <input type="range" id="cut-blade-width-s" min="0.2" max="60" step="0.1" value="10" aria-label="Width, mm">
-              <input type="number" id="cut-blade-width" class="cut-no-spin" min="0.2" max="1000" step="0.1" value="10" aria-label="Width, mm"></div>
-              <div class="cut-slide-row" title="How far the blade goes into the piece from the face you clicked (mm). Less than the piece is thick and it stops short of the far side."><span class="cut-slide-label">Depth</span>
-              <input type="range" id="cut-blade-depth-s" min="0.2" max="30" step="0.1" value="3" aria-label="Depth, mm">
-              <input type="number" id="cut-blade-depth" class="cut-no-spin" min="0.2" max="1000" step="0.1" value="3" aria-label="Depth, mm"></div>
-              <div class="cut-slide-row" title="The blade's thickness: the width of the slot it leaves (mm). The floor is 0.2."><span class="cut-slide-label">Kerf</span>
-              <input type="range" id="cut-blade-kerf-s" min="0.2" max="10" step="0.1" value="1" aria-label="Kerf, mm">
-              <input type="number" id="cut-blade-kerf" class="cut-no-spin" min="0.2" max="1000" step="0.1" value="1" aria-label="Kerf, mm"></div>
-                            <label class="cut-switch cut-follow" title="Follow strand: the blade takes only the strand under it (where its box holds several - the turns of a spiral - the others are left alone; the strand is outlined in yellow) and follows it. Click a cord and the blade turns to stand square across it right there, however it winds. Drag the blade or the slider and it slides along the cord, about 90 degrees of it at a time; Back and Forward step it a slice, and Cut cuts and moves on to the next slice - slicing a spiral like salami. Off: a plain sized blade, square to the piece, that takes everything in its box."><input type="checkbox" id="chk-cut-follow"><span>Follow strand</span></label>
+                            <label class="cut-switch cut-follow" title="Follow strand: click a cord and the blade turns to stand square across it right there, however it winds. Drag the blade or the slider and it slides along the cord, about 90 degrees of it at a time; Back and Forward step it a slice, and Cut cuts and moves on to the next slice - slicing a spiral like salami. Off: the blade stays square to the piece, and still cuts only the strand you click."><input type="checkbox" id="chk-cut-follow"><span>Follow strand</span></label>
               </div>
               <!-- Whole plate: one level blade across every piece (app-cut-plate.js, nso_cut_plate.js, docs/CUT-PLATE.md). -->
               <div class="cut-blade-sliders" id="cut-plate-fields" hidden>
@@ -1446,6 +1589,8 @@
               <div class="cut-slide-row" title="How far in from the strand's edge the nick goes (mm). Less than the strand is thick and it stops short of the far side."><span class="cut-slide-label">Notch depth</span>
               <input type="range" id="cut-notch-depth-s" min="0.2" max="10" step="0.1" value="1" aria-label="Notch depth, mm">
               <input type="number" id="cut-notch-depth" class="cut-no-spin" min="0.2" max="1000" step="0.1" value="1" aria-label="Notch depth, mm"></div>
+              <button id="btn-cut-notch-turn" class="btn btn-secondary cut-notch-turn" type="button" aria-pressed="false"
+                      title="Turn the notch 90 degrees on the face: its width runs across the face, centred where you clicked, and it runs the face's whole length - a pocket for tape down the back of a part, a groove along a rail. Off: the width runs along the blade's travel (From / To).">Turn 90&deg;</button>
               <div class="cut-slide-row cut-notch-span"><span class="cut-slide-label" id="cut-notch-span-label">From / to</span>
               <input type="number" id="cut-notch-from" class="cut-no-spin" step="0.01" aria-label="Notch from, mm">
               <input type="number" id="cut-notch-to" class="cut-no-spin" step="0.01" aria-label="Notch to, mm"></div>
@@ -3247,7 +3392,7 @@
   <script src="nso_skin.js?v=e0cfc361"></script>
   <script src="nso_skin_patch.js?v=4b2304fa"></script>
   <script src="nso_carve.js?v=c82241ec"></script>
-<script src="nso_notch.js?v=8e7debd0"></script>
+<script src="nso_notch.js?v=7307a5a2"></script>
 <script src="nso_strand.js?v=b0562762"></script>
 <script src="nso_cut_plate.js?v=0683b280"></script>
   <script src="nso_seat_surface.js?v=293d7ca2"></script>
@@ -3255,7 +3400,7 @@
   <script src="nso_hollow.js?v=9af04282"></script>
   <script src="nso_void.js"></script>
   <script src="nso_foam.js?v=9c2f6904"></script>
-  <script src="nso_foam_gun.js?v=72f19578"></script>
+  <script src="nso_foam_gun.js?v=1321870c"></script>
   <!-- Support beacons: the plan-grid detector detectOverhangs wraps. Before
        nso_support_aim.js so its beacons ride along on every detection. See
        docs/SUPPORT-BEACONS.md. -->
@@ -3263,6 +3408,7 @@
   <script src="nso_work.js?v=ff504301"></script>
   <script src="nso_csg.js?v=624d27a0"></script>
   <script src="nso_box_edges.js?v=77146d82"></script>
+  <script src="nso_mesh_edges.js?v=4de9bf08"></script>
   <script src="app-bool-busy.js?v=26c27885"></script>
   <script src="nso_edges.js?v=e13e4d2b"></script>
   <script src="nso_support_beacons.js?v=43f1a079"></script>
@@ -3293,7 +3439,7 @@
   <script src="nso_exif.js?v=22458ef3"></script>
   <script src="nso_photoset.js?v=0974faf1"></script>
   <script src="nso-cooling-profiles.js"></script>
-  <script src="nso-3mf.js?v=a333b53c"></script>
+  <script src="nso-3mf.js?v=e68cad99"></script>
   <script src="nso-3mf-read.js?v=f945827f"></script>
   <!-- Painted filament colours (Studio's paint_color): the decoder, headless. docs/MULTICOLOR.md. -->
   <script src="nso_paint.js?v=f16517b3"></script>
@@ -3303,7 +3449,7 @@
   <script src="nso-gcode-lines.js?v=fe0b823c"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=d0014c09"></script>
+  <script src="nso_slicer.js?v=5b0da451"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -3318,7 +3464,7 @@
   <script src="nso-helpers.js?v=9c476e39"></script>
   <script src="nso-recent.js?v=f03d6f13"></script>
   <script src="nso-bounds.js?v=85e73836"></script>
-  <script src="app-core.js?v=761245ad"></script>
+  <script src="app-core.js?v=2dd42263"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
   <script src="app-paint-view.js?v=60c6dc2c"></script>
   <!-- Up to six plates (beds): the active one is state.models / state.placed, the rest are kept beside it. docs/BEDS.md. -->
@@ -3328,17 +3474,17 @@
 
 
 
-  <script src="app-cut.js?v=80e84e38"></script>
+  <script src="app-cut.js?v=7df34f1b"></script>
   <!-- Cut card, Follow strand: the sized blade put square across a cord and walked along it (nso_strand.js, docs/CUT-FOLLOW.md). After app-cut.js. -->
   <!-- Cut card, Notch From / To: the notch set by its two ends. After app-cut.js. -->
-  <script src="app-cut-notch-span.js?v=ec0be9ba"></script>
-  <script src="app-cut-follow.js?v=350438ca"></script>
+  <script src="app-cut-notch-span.js?v=c62e150e"></script>
+  <script src="app-cut-follow.js?v=1b56cf39"></script>
   <!-- Cut card, Whole plate blade: one level blade across every piece. After app-cut.js, whose cutOneSide / cutOverlay
        it calls, and before the Crop card; it commits through app-sculpt.js's NSO_sculptCommitRaw at press time. docs/CUT-PLATE.md. -->
   <script src="app-cut-plate.js?v=187bdbdd"></script>
   <!-- Cut card, Plane blade: shave the nearer end off flat, no 1 mm minimum. After app-cut.js (cutSplitAt) and app-cut-plate.js. -->
   <script src="app-cut-plane.js?v=0aa7d315"></script>
-  <script src="app-finish.js?v=3a3036ca"></script>
+  <script src="app-finish.js?v=8bcf45d9"></script>
   <script src="app-sculpt.js?v=f522aee3"></script>
   <script src="app-extend.js?v=e24e3562"></script>
   <!-- Mirror: exact reflection across the cut plane. After app-extend.js,
@@ -3402,6 +3548,8 @@
   <script src="app-scale.js?v=68c344d3"></script>
   <script src="nso_feature_size.js?v=414e2b63"></script>
   <script src="app-scale-feature.js?v=98d953b3"></script>
+  <script src="nso_scale_zones.js?v=314b8c59"></script>
+  <script src="app-scale-zones.js?v=a4adfff2"></script>
   <script src="app-brush.js?v=2aff434b"></script>
   <!-- Pull: nso_densify.js is the shared subdivision (the gun will use it too), nso_pull.js the field and its guards, app-pull.js the pointer session. docs/PULL.md -->
   <script src="nso_densify.js?v=0b7748d1"></script>
@@ -3421,7 +3569,7 @@
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>
-  <script src="app-join.js?v=4a62abd7"></script>
+  <script src="app-join.js?v=6372c1a8"></script>
   <script src="app-center-lock.js?v=88c6bc06"></script>
   <script src="app-oversize-washer.js?v=a445c3ff"></script>
   <script src="app-join-triple.js?v=6798e389"></script>
@@ -3447,9 +3595,9 @@
   <script src="app-surftex-live.js?v=2fba4db4"></script>
   <script src="app-live-slider.js?v=9148b989"></script>
   <script src="app-hollow.js?v=f99c09ad"></script>
-  <script src="app-foam.js?v=cff08b4f"></script>
+  <script src="app-foam.js?v=f9a2c4b2"></script>
   <script src="app-thicken-live.js?v=4dc96b30"></script>
-  <script src="app-soften-live.js?v=d13157a0"></script>
+  <script src="app-soften-live.js?v=7f36bcfa"></script>
   <script src="app-seat-surface.js?v=4b0f2e5d"></script>
   <script src="app-asm-editor.js?v=bcc7534d"></script>
   <script src="nso_interlock.js?v=d3c3b968"></script>
@@ -3464,7 +3612,7 @@
   <script src="app-raster.js?v=2f85efde"></script>
   <script src="app-relief.js?v=1b21822a"></script>
   <script src="app-mold.js?v=c7052190"></script>
-  <script src="app-mask.js?v=70da24fa"></script>
+  <script src="app-mask.js?v=a218e5b2"></script>
   <script src="app-seat-grid.js?v=7e42f602"></script>
   <script src="app-paint-delete.js?v=e9d1ec70"></script>
   <script src="app-extract-sel.js?v=0590eee5"></script>
@@ -3521,7 +3669,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=b01359dc"></script>
+  <script src="app-supports-card.js?v=63cd3b47"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -3529,9 +3677,11 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=87d36c50"></script>
+  <script src="nso-print-planner.js?v=5c2cf990"></script>
   <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
-  <script src="app-print.js?v=86f9c446"></script>
+  <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
+  <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
+  <script src="app-print.js?v=786e2514"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

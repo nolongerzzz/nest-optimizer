@@ -41,7 +41,8 @@
    GUN, GAPS, section 18: armed, a plate with slits and a screw hole is scanned
    and every gap glows; a real tap on a dot picks it and again drops it; Pick
    all slivers leaves the screw hole out; a real hold fills the six as one
-   Undo; the rescan shows only the hole; Undo; Escape.
+   Undo; the rescan shows only the hole; Undo and the seven glow again; a hold
+   on the sealed sliver's dot fills it; Escape.
    Screenshots (box placed, mid-spray, set) go to tools/foam-gun-out/.
 */
 'use strict';
@@ -661,7 +662,7 @@ withApp(async (page, logs) => {
   /* The seam: the foam fills along it on screen, inside the piece, then it is set. */
   await page.evaluate(() => {
     window.__fl = { seen: 0, inside: true };
-    const go = window.nsoFoamFloat.floatAt({ point: [-12, -15.036, 5], normal: [0, -1, 0] }, { point: [-8, -15.09, -3], normal: [0, -1, 0] });
+    const go = window.nsoFoamFloat.floatAt({ point: [-12, -15.036, 5], normal: [0, -1, 0] }, { point: [-8, -15.09, 3], normal: [0, -1, 0] });
     (function watch() {
       const o = window.nsoFoamFloat.objects();
       if (o.fill && o.mesh) {
@@ -679,7 +680,7 @@ withApp(async (page, logs) => {
   check('the foam is shown filling along the seam, ghosted, before it is set - and it is on the piece, not somewhere else',
         fw.seen >= 2 && fw.inside, JSON.stringify({ frames: fw.seen, inside: fw.inside }));
   const afterF = await raw(page), stF = await statusOf(page);
-  check('the seam between the two welded fronts floats, in the engine\'s words', rF.ok && rF.changed && /^Floated - 1\.9 mm³ .* along the dip\./.test(stF), stF);
+  check('the seam between the two welded fronts floats, in the engine\'s words', rF.ok && rF.changed && /^Floated - 1\.9 mm³ .* along 3\d\.\d mm of the dip\./.test(stF), stF);
   check('...one undo entry, the piece closed, the readout the volume, the ghost gone', (await undoDepth(page)) === depthF + 1 && (await census(page, afterF)).closed &&
         (await page.evaluate(() => window.nsoFoamFloat.info().readout)) === '+1.9 mm³ floated' &&
         (await page.evaluate(() => cutMeshOf(getActiveModel()).material.opacity === 1 && !window.nsoFoamFloat.objects().fill)));
@@ -753,9 +754,26 @@ withApp(async (page, logs) => {
   await page.waitForFunction(() => { const g = window.nsoFoamGun.gaps(); return g.scanned && !g.scanning; }, null, { timeout: 60000 });
   const g2 = await page.evaluate(() => window.nsoFoamGun.gaps());
   check('...scanned again: only the screw hole is left glowing, nothing picked', g2.list.length === 1 && !g2.list[0].thin && g2.picks.length === 0, JSON.stringify(g2.list.map(g => g.thin)));
-  await page.click('#btn-undo');
+  await page.mouse.move(5, 300);
+  await page.keyboard.press('Control+z');
   await page.waitForTimeout(400);
+  const armedAfterUndo = await page.evaluate(() => window.nsoFoamGun.on());
   check('...Undo puts the piece back bit for bit', (await raw(page)).every((x, i) => Object.is(x, rawS[i])));
+  if (!armedAfterUndo) { await page.click('#btn-foam-gun'); }
+  await page.waitForFunction(() => { const g = window.nsoFoamGun.gaps(); return g.scanned && !g.scanning && g.list.length === 7; }, null, { timeout: 60000 }).catch(() => {});
+  check('...and the piece is scanned again' + (armedAfterUndo ? ' under the armed gun' : ' (Undo put the gun away; armed again)') + ': the seven gaps glow once more',
+        (await page.evaluate(() => window.nsoFoamGun.gaps().list.length)) === 7);
+  /* The sealed sliver: no ray reaches it, a hold on its dot fills it. */
+  const sealed = (await page.evaluate(() => window.nsoFoamGun.gaps().list)).find(g => g.thin && Math.abs(g.volume - 0.8) < 0.05);
+  const sdot = sealed && await page.evaluate(i => window.nsoFoamGun.dotAt(i), sealed.id);
+  const depthV = await undoDepth(page);
+  if (sdot) {
+    await hold(page, 600, sdot);
+    await page.waitForFunction(d => state.undoStack.length > d && !window.nsoFoamGun.info().spraying, depthV, { timeout: 60000 }).catch(() => {});
+  }
+  const stV = await statusOf(page);
+  check('a hold on the sealed sliver\'s dot, nothing picked, fills it - no ray reaches it', !!sdot && (await undoDepth(page)) === depthV + 1 &&
+        /^Foam sprayed - 0\.80 mm³ into 1 gap\.$/.test(stV) && (await census(page, await raw(page))).closed, stV);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
   check('Escape puts the gun away and the glow goes with it', await page.evaluate(() => !window.nsoFoamGun.on() && !window.nsoFoamGun.objects().gaps));

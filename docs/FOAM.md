@@ -17,11 +17,11 @@ npm run foam:test     headless, two files:
                       outside the box changes, 90 random boxes against exact oracles, timings
                       (161 gates, ~11 s; --vase also times the 1.44M-triangle vase)
                       nso_foam_gun_test.js - the GUN, Float, and the gaps scan / bulk fill
-                      (docs/FOAM-GUN.md, 114 gates)
+                      (docs/FOAM-GUN.md, 123 gates)
 npm run foam:drive    the real app in Chromium: click Foam, HOLD the mouse on the piece,
                       let go, the slider, Set, Undo, Fill it all, Cancel, choosing a hollow
                       by a click in the ghost view, the refusals, the box (sections 10-15), the GUN,
-                      Float and the GUN's glowing gaps (16-18) (108 gates)
+                      Float and the GUN's glowing gaps (16-18) (110 gates)
 ```
 
 Both are in `npm test`.

@@ -14,15 +14,17 @@ hole and along the hex boss, each a separate click-and-hold for the GUN. Two cha
   `sprayMany` fills a list of them in one union and one Undo. Both run in slices and stop when stale.
   The GUN scans on arming and after every set; every gap glows (dots through the piece, sliver
   outlines); a tap on a dot picks it, Pick all slivers / Clear picks / Fill picked in the panel, and
-  with anything picked a hold fills every pick. Taps are told from holds by the events' own
-  timestamps, and nothing ghosts or computes until a press has outlasted a tap.
+  with anything picked a hold fills every pick; a hold on a dot fills that gap too (sealed voids
+  included). A press on a dot is always the gaps', never the single spray's. Taps are told from
+  holds by the events' own timestamps, and nothing ghosts or computes until a press has outlasted
+  a tap. Undo puts the gun away (as before); if the piece changes under an armed gun it is rescanned.
 - **Files.** `nso_foam_gun.js` (sectionAtZ, gapsCached, slabArea, beyond, prismsOf, dropSpecks,
   scan, sprayMany, chunked; aimAt takes `aim.seed`), `app-foam.js` (GAPS section; gunDown / gunUp /
   gunHover / gunTick / gunPrepare / gunCancel hooks; `nsoFoamGun.gaps / rescan / pick /
   pickAllSlivers / clearPicks / fillPicked / dotAt`), `index.html` (the GUN panel's three buttons
   and `#foam-gun-gaps`), `styles.css`.
-- **Checks.** `foam:test` (gun test 86 -> 114: gates 12 Float across holes, 13 scan / sprayMany),
-  `foam:drive` 108 (section 18: real taps and a real hold in the page). The owner's coax plate:
+- **Checks.** `foam:test` (gun test 95 -> 123 after the merge with the countersink Float fix: gates 12 Float across holes, 13 scan / sprayMany),
+  `foam:drive` 110 (section 18: real taps, a real hold, a hold on a sealed void's dot). The owner's coax plate:
   157 slivers filled in one hold, one shell, `mesh_validate.py --gate` PASS.
 - **Not done.** No box-select of dots; scan and bulk fill take seconds on hundreds of slabs (sliced,
   not instant); `testStepWeights` `foam:drive` not re-measured.
