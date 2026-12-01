@@ -8,7 +8,8 @@ NSO, so the operation record, not the mesh, is what the Router is built around.
 - `nso_router.js` - headless: bit profiles, face picking, paths, the cutter solid, the operation list and its replay. Runs under node.
 - `app-router.js` - the card, the face and edges drawn on the piece, the live preview, Apply / Undo, the list.
 - Checks: `npm run router` (`tools/nso_router_test.js`, headless) and `npm run wire:router`
-  (`tools/nso_wire_router_test.js`, the real page; `--shot` writes `tools/router-out/*.png`).
+  (`tools/nso_wire_router_test.js`, the real page driven only by real clicks, drags and keys on the card and the
+  canvas; `--shot` writes `tools/router-out/*.png`).
 
 Step 1 of the build order: the bit library, flat-face picking, and edge profiling along a face's boundary edges.
 
@@ -24,10 +25,25 @@ Open **Router** on the bar with a piece selected.
    translucent orange ghost. Nothing on the plate has changed yet and there is no Undo step.
 5. **Apply** cuts it: one Undo step. **Cancel** or Escape puts the preview away.
 
-**Cuts on this piece** lists every operation in the order it is cut. Click one to edit it: pick another bit or move Depth,
-it previews, and **Update** rebuilds the piece from the mesh the Router started from, through every cut in order. **●/○**
-parks a cut (kept, cutting nothing), **↑ ↓** reorder, **✕** removes; each is one Undo step. The dot turns orange when a
-cut reaches no material and red when it could not be made (hover the row for why).
+**The selected cut.** After Apply the cut just made stays **selected**: its surface on the piece is tinted orange (flat
+or curved), its path is drawn orange, its row in the list is lit, and the card says *Editing cut n*. The controls keep
+driving it, and every change is one Undo step:
+
+- **a bit** swaps the cut's bit at once.
+- **Depth** previews while it is dragged and updates the cut on release.
+- **an edge**: the face the cut was made on is drawn white, with the cut's own edges orange. Click an edge to add it to
+  the cut or drop it. A cut keeps one edge at least; ✕ in the list removes a cut.
+
+**Selecting a cut.** Click its surface on the piece (a chamfer's bevel, a roundover's or cove's curve) or its row in the
+list. Only a click on an **uncut** flat face starts a new cut, as does **New cut**. **Escape** or **Done** deselects.
+
+**Cuts on this piece** lists every cut in the order it is made. **●/○** parks a cut (kept, cutting nothing), **↑ ↓**
+reorder, **✕** removes; each is one Undo step. The dot turns orange when a cut reaches no material and red when it could
+not be made (hover the row for why).
+
+A cut's surface is found from its cutter: Manifold keeps the cutter's vertices, so the faces a cut leaves lie on the
+cutter's surface (`NSO_routerOpAt`, `NSO_routerCutTris`). A cut's face is found again on the mesh as it was just before
+that cut (`NSO_routerFaceOfOp`), which is how its edges can be re-picked.
 
 **Undo** puts the triangles back by reference, and the cuts come back with them: the operation list is kept against the
 mesh it made, so the Router always shows the cuts that made the piece as it is now. If anything else changes the piece, the
@@ -112,7 +128,6 @@ loaded, `NSO_CSG.load()` falls back to jsDelivr once. three.js itself still come
 - Flat faces only, and only a face's boundary edges as paths. Grooves, pockets, drawn paths and offsets are Step 2.
 - Edge profiling is exact along convex edges, the normal case of a bearing riding the side of a piece. Where a path turns
   into the face (a concave corner of an L-shaped face), the cut at that corner approximates what a bearing would allow.
-- Editing a cut changes its bit, depth, on/off and order. Its edges are re-picked by removing it and cutting again.
 - The shank is not modelled.
 
 ## Lathe integration (Steps 3-4, planned)

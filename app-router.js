@@ -2,17 +2,25 @@
    Router - the card. (The geometry is nso_router.js; the bits are nso_router_bits.js.)
    docs/ROUTER.md.
 
-   Pick a bit, click a flat face of the selected piece, click the face's edges the bit runs
-   along, set the depth: the cut previews on the piece (the cutter a translucent orange ghost),
-   and Apply makes it - one Undo step.
+   A NEW CUT: pick a bit, click an uncut flat face of the selected piece, click the face's edges
+   the bit runs along, set the depth. The cut previews on the piece (the cutter a translucent
+   orange ghost); Apply makes it - one Undo step.
 
-   Every cut is an OPERATION kept with the piece, in the order they were made (the list at the
-   bottom of the card). Click one to edit it - another bit, another depth - and Apply rebuilds the
-   piece from the mesh the Router started from, through every operation in order. ● parks one,
-   ↑ ↓ reorder, ✕ removes; each of those is one Undo step too.
+   THE SELECTED CUT: after Apply the cut just made stays selected - its path is orange on the
+   piece and its row is lit in the list - and the card's controls keep driving it:
+     a bit            swaps the cut's bit                     (one Undo step)
+     Depth            previews while dragged, updates on release (one Undo step)
+     an edge          the cut's face is drawn white; click an edge to add it to or drop it from
+                      the cut                                  (one Undo step)
+   Click a cut's surface on the piece (flat or curved - a chamfer, a roundover, a cove) or its
+   row in the list to select it. Only a click on an UNCUT flat face starts a new cut; so does
+   New cut. Escape, or Done, deselects.
+
+   Every cut is an OPERATION kept with the piece; the piece is rebuilt from the mesh the Router
+   started from through every cut in order. ● parks one, ↑ ↓ reorder, ✕ removes.
 
    Like the Lathe, a preview never touches the piece: the placed mesh wears a throwaway geometry
-   and the original goes back when the preview ends (Escape, Cancel, or shutting the card).
+   and the original goes back when the preview ends.
    ============================================================ */
 (function () {
   'use strict';
@@ -24,9 +32,12 @@
   /* ------------------------------------------------------------ state
      S      the piece on the Router: { modelId, base, ops, soup } - soup is the mesh the Router
             last saw on the piece; base is the mesh it started from; ops the committed list
-     D      the cut being made or edited: { mode: 'new' | 'edit', index, bit, depth, face, picked }
+     D      what the controls drive:
+              { mode: 'new', bit, depth, face, picked }         a cut being set up (face may be null)
+              { mode: 'edit', index, bit, depth, face, picked } the selected committed cut; face is
+                                                                that cut's face as it was before it
      LIVE   the preview on the piece */
-  var S = null, D = null, LIVE = null, busy = false, seq = 0;
+  var S = null, D = null, LIVE = null, busy = false, seq = 0, again = false;
   var lastBuild = null;                // the committed ops' per-op states (the list's dots)
   var prefs = { bit: 'roundover-r4' };
 
@@ -53,11 +64,11 @@
     el.classList.toggle('carve-bad', !!bad);
   }
   function wake() { if (typeof nsoWakeRender === 'function') nsoWakeRender(300); }
+  function editing() { return !!(D && D.mode === 'edit' && S && S.ops[D.index]); }
 
   /* ------------------------------------------------------------ the piece on the Router
      The ops are kept against the triangles they made (NSO_routerMemoOf), so Undo, which puts an
-     older soup back by reference, brings that soup's ops back with it. Anything else that changes
-     the piece makes a soup with no memo: the Router starts again from it. */
+     older soup back by reference, brings that soup's ops back with it. */
   function adopt(m) {
     var memo = NSO_routerMemoOf(m.rawTris);
     S = memo ? { modelId: m.id, base: memo.base, ops: NSO_routerCloneOps(memo.ops), soup: m.rawTris }
@@ -75,10 +86,12 @@
       return false;
     }
     if (!S || S.modelId !== a.id || S.soup !== a.rawTris) {
-      var same = S && S.modelId === a.id;
+      var same = S && S.modelId === a.id, keep = D && D.mode === 'edit' ? D.index : -1;
       endPreview(); clearOverlay();
       adopt(a);
-      if (!same || (D && D.mode === 'edit')) D = null;
+      /* Undo / Redo on the same piece: a selected cut stays selected if it is still there */
+      if (same && keep >= 0 && S.ops[keep]) select(keep, true);
+      else if (!same || (D && D.mode === 'edit')) D = null;
       else if (D) { D.face = null; D.picked = {}; }
       paint();
       return true;
@@ -86,7 +99,7 @@
     return true;
   }
 
-  /* the dots on the list: what each committed op does now (async; the kernel) */
+  /* the dots on the list (and the cutters a click on the piece is matched against) */
   function rebuildStates() {
     var my = ++seq, s0 = S;
     NSO_routerBuild(S.base, S.ops).then(function (b) {
@@ -97,8 +110,7 @@
 
   /* ------------------------------------------------------------ raw frame <-> the mesh's own
      The placed mesh is rawResultToDisplayGeometry(rawTris): raw (x, y, z) Z-up -> (x, z, -y), less an
-     offset. The offset is read off the geometry itself (vertex 0, checked at a second vertex), and
-     falls back to the box centre the app centres on. */
+     offset, read off the geometry itself (vertex 0, checked at a second vertex), else the box centre. */
   function offsetOf(m, geo) {
     var raw = m.rawTris, pos = geo && geo.attributes && geo.attributes.position && geo.attributes.position.array;
     if (pos && pos.length === raw.length && raw.length >= 9) {
@@ -112,7 +124,7 @@
   function toLocal(p, off) { return new THREE.Vector3(p[0] - off[0], p[2] - off[1], -p[1] - off[2]); }
   function toRaw(v, off) { return [v.x + off[0], -(v.z + off[2]), v.y + off[1]]; }
 
-  /* ------------------------------------------------------------ the cut being made */
+  /* ------------------------------------------------------------ what the controls drive */
   function newDraft() {
     var b = NSO_routerBit(prefs.bit) || NSO_routerBits()[0];
     return { mode: 'new', index: -1, bit: b.id, depth: b.depth || 2, face: null, picked: {} };
@@ -124,6 +136,11 @@
       if (!o) return null;
       if (o.bit !== D.bit) { o.bit = D.bit; o.bitDef = null; o = NSO_routerNewOp(o); }
       o.depth = D.depth;
+      if (D.repath && D.face) {
+        var f0 = D.face.face;
+        o.target = { kind: 'face', origin: f0.frame.origin, n: f0.frame.n, u: f0.frame.u, v: f0.frame.v };
+        o.path = NSO_routerEdgePath(f0, Object.keys(D.picked));
+      }
       return o;
     }
     if (!D.face || !Object.keys(D.picked).length) return null;
@@ -138,6 +155,42 @@
     var ops = NSO_routerCloneOps(S.ops);
     if (D.mode === 'edit') ops[D.index] = op; else ops.push(op);
     return NSO_routerCloneOps(ops);
+  }
+
+  /* SELECT a committed cut: the controls drive it from here. Its face, as it was before the cut, is found
+     again (async - the ops before it are replayed) so its edges can be re-picked. */
+  function select(i, quiet) {
+    if (!S || !S.ops[i]) return;
+    var op = S.ops[i];
+    endPreview();
+    D = { mode: 'edit', index: i, bit: op.bit, depth: +op.depth, face: null, picked: {}, repath: false, opId: op.id };
+    prefs.bit = op.bit;
+    paint(); drawOverlay();
+    if (!quiet) readout('Selected: ' + NSO_routerDescribe(op) + '. Its bit, Depth and edges now change this cut.', false);
+    var s0 = S, id = op.id;
+    NSO_routerBuild(S.base, S.ops.slice(0, i)).then(function (b) {
+      if (S !== s0 || !D || D.mode !== 'edit' || D.opId !== id) return;
+      var r = NSO_routerFaceOfOp(b.soup, S.ops[i]);
+      if (!r.ok) return;
+      D.face = { face: r.face, soup: b.soup };
+      D.picked = r.picked;
+      drawOverlay(); paint();
+    });
+  }
+
+  function deselect() {
+    endPreview();
+    D = newDraft();
+    clearOverlay(); paint(); guide();
+  }
+
+  function startNew() {
+    endPreview();
+    var keep = D ? { bit: D.bit } : null;
+    D = newDraft();
+    if (keep) { D.bit = keep.bit; var b = NSO_routerBit(keep.bit); D.depth = b ? b.depth : D.depth; }
+    clearOverlay(); paint();
+    readout('New cut: click an uncut flat face of the piece.', false);
   }
 
   /* ------------------------------------------------------------ preview */
@@ -188,17 +241,14 @@
     var my = ++pvSeq;
     readout('Working out the cut…', false);
     return Promise.all([NSO_routerBuild(S.base, ops), NSO_routerCutterSoup(op)]).then(function (r) {
-      if (my !== pvSeq || !D || !S) return null;
+      if (my !== pvSeq || !D || !S || busy) return null;
       var b = r[0], c = r[1], idx = D.mode === 'edit' ? D.index : ops.length - 1, st = b.per[idx] || {};
-      D.last = b;
       showPreview(m, b.soup, c && c.ok ? c.soup : null);
       var line = 'Preview - ' + NSO_routerDescribe(op);
-      if (st.state === 'ok') line += ': removes ' + st.removed.toFixed(1) + ' mm³' + (st.note ? ' (' + st.note + ')' : '') + '. ' + (D.mode === 'edit' ? 'Apply to update it.' : 'Apply to cut it.');
+      if (st.state === 'ok') line += ': removes ' + st.removed.toFixed(1) + ' mm³' + (st.note ? ' (' + st.note + ')' : '') + '. ' + (D.mode === 'edit' ? 'Let go to update the cut.' : 'Apply to cut it.');
       else if (st.state === 'idle') line += ': reaches no material.';
       else line += ': ' + (st.note || 'cannot be cut');
-      var others = b.notes.filter(function (n, i) { return i !== idx; });
       readout(line, st.state !== 'ok');
-      if (others.length && st.state === 'ok') readout(line + ' Note: ' + others.join('; '), true);
       paint();
       return b;
     });
@@ -207,14 +257,15 @@
   /* ------------------------------------------------------------ commit: one Undo step */
   function commit(ops, line) {
     var m = model();
-    if (!S || !m || busy) return Promise.resolve({ ok: false, reason: busy ? 'busy' : 'nothing on the Router' });
+    if (!S || !m) return Promise.resolve({ ok: false, reason: 'nothing on the Router' });
+    if (busy) return Promise.resolve({ ok: false, reason: 'busy' });
     var n = painted(m);
     if (n > 0) {
       var why = 'Router stood down - ' + n + ' painted face(s); a cut rebuilds the surface and keeps none of them. Clear paint first.';
       say(why, true); readout(why, true);
       return Promise.resolve({ ok: false, reason: 'painted' });
     }
-    busy = true; paint();
+    busy = true; pvSeq++; paint();
     ops = NSO_routerCloneOps(ops);
     var base = S.base;
     var any = ops.some(function (o) { return o.on !== false; });
@@ -229,7 +280,7 @@
       S = { modelId: m.id, base: base, ops: ops, soup: m.rawTris };
       m.routerOps = S.ops;
       lastBuild = b;
-      D = null;
+      readout(line + (b.notes.length ? ' - ' + b.notes.join('; ') : ''), b.notes.length > 0);
       if (b.notes.length) say(line + ' - ' + b.notes.join('; '), true);
       paint(); drawOverlay();
       return { ok: true, per: b.per, notes: b.notes };
@@ -241,15 +292,31 @@
     });
   }
 
+  /* APPLY a new cut; the cut just made stays selected. */
   function apply() {
-    if (!D) return Promise.resolve({ ok: false, reason: 'nothing to apply' });
+    if (!D || D.mode !== 'new') return Promise.resolve({ ok: false, reason: 'nothing to apply' });
     var ops = opsWithDraft();
     if (!ops) return Promise.resolve({ ok: false, reason: 'pick a face and an edge first' });
-    var op = draftOp();
-    var line = (D.mode === 'edit' ? 'Router - updated: ' : 'Router - cut: ') + NSO_routerDescribe(op);
-    var keep = { bit: D.bit, depth: D.depth };
-    return commit(ops, line).then(function (r) {
-      if (r.ok) { D = newDraft(); D.bit = keep.bit; D.depth = keep.depth; paint(); drawOverlay(); readout('Done. Click a face for the next cut, or a cut in the list to edit it.', false); }
+    var op = draftOp(), i = ops.length - 1;
+    return commit(ops, 'Router - cut: ' + NSO_routerDescribe(op)).then(function (r) {
+      if (r.ok) {
+        select(i, true);
+        readout('Cut, and selected: ' + NSO_routerDescribe(S.ops[i]) + '. Its bit, Depth and edges still change it; New cut or another face for the next.', false);
+      }
+      return r;
+    });
+  }
+
+  /* UPDATE the selected cut from the controls. A change made while one is being written waits for it. */
+  function update() {
+    if (!editing()) return Promise.resolve({ ok: false, reason: 'no cut selected' });
+    if (busy) { again = true; return Promise.resolve({ ok: false, reason: 'busy' }); }
+    var ops = opsWithDraft(), op = draftOp(), i = D.index;
+    if (!ops) return Promise.resolve({ ok: false, reason: 'nothing to update' });
+    if (JSON.stringify(ops[i]) === JSON.stringify(NSO_routerCloneOps(S.ops)[i])) { endPreview(); paint(); return Promise.resolve({ ok: true, unchanged: true }); }
+    return commit(ops, 'Router - updated: ' + NSO_routerDescribe(op)).then(function (r) {
+      if (r.ok && D && D.mode === 'edit' && D.index === i) { D.repath = false; D.opId = S.ops[i].id; }
+      if (again) { again = false; return update(); }
       return r;
     });
   }
@@ -258,19 +325,21 @@
     if (!S || busy) return;
     var ops = NSO_routerCloneOps(S.ops), op = ops[i];
     if (!op) return;
-    var what;
+    var what, sel = editing() ? D.index : -1;
     if (act === 'toggle') { op.on = op.on === false; what = (op.on ? 'back on: ' : 'parked: ') + NSO_routerDescribe(op); }
-    else if (act === 'up' && i > 0) { ops.splice(i - 1, 0, ops.splice(i, 1)[0]); what = 'moved earlier: ' + NSO_routerDescribe(op); }
-    else if (act === 'down' && i < ops.length - 1) { ops.splice(i + 1, 0, ops.splice(i, 1)[0]); what = 'moved later: ' + NSO_routerDescribe(op); }
-    else if (act === 'del') { ops.splice(i, 1); what = 'removed: ' + NSO_routerDescribe(op); }
+    else if (act === 'up' && i > 0) { ops.splice(i - 1, 0, ops.splice(i, 1)[0]); what = 'moved earlier: ' + NSO_routerDescribe(op); if (sel === i) sel = i - 1; else if (sel === i - 1) sel = i; }
+    else if (act === 'down' && i < ops.length - 1) { ops.splice(i + 1, 0, ops.splice(i, 1)[0]); what = 'moved later: ' + NSO_routerDescribe(op); if (sel === i) sel = i + 1; else if (sel === i + 1) sel = i; }
+    else if (act === 'del') { ops.splice(i, 1); what = 'removed: ' + NSO_routerDescribe(op); if (sel === i) sel = -1; else if (sel > i) sel--; }
     else return;
-    if (D && D.mode === 'edit') D = null;
     endPreview();
-    return commit(ops, 'Router - ' + what);
+    return commit(ops, 'Router - ' + what).then(function (r) {
+      if (r.ok) { if (sel >= 0) select(sel, true); else deselect(); }
+      return r;
+    });
   }
 
   /* ------------------------------------------------------------ the face and its edges on the piece */
-  var OV = null;     // { group, mesh, sides: [{ key, a, b }] }  a/b in world space
+  var OV = null;     // { group, mesh, sides: [{ key, a, b }] }  a/b in the mesh's own frame
   function clearOverlay() {
     if (!OV) return;
     if (OV.group.parent) OV.group.parent.remove(OV.group);
@@ -279,48 +348,76 @@
     wake();
   }
 
+  function tube(a, b, rad, color) {
+    var dir = b.clone().sub(a), len = dir.length();
+    if (len < 1e-6) return null;
+    var cyl = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 8, 1),
+      new THREE.MeshBasicMaterial({ color: color, depthTest: false, transparent: true, opacity: 0.95 }));
+    cyl.position.copy(a).addScaledVector(dir, 0.5);
+    cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    cyl.renderOrder = 32; cyl.raycast = function () {};
+    return cyl;
+  }
+
   function drawOverlay() {
     clearOverlay();
-    if (!menuOpen() || !S || !D || !D.face || typeof THREE === 'undefined') return;
+    if (!menuOpen() || !S || !D || typeof THREE === 'undefined') return;
     var m = model(), e = entryOf(m);
     if (!m || !e || !e.mesh) return;
-    var f = D.face.face, off = offsetOf(m, LIVE ? LIVE.origGeo : e.mesh.geometry);
-    var group = new THREE.Group();
-    group.name = 'routerFace';
-    var raw = D.face.soup, pos = [];
-    f.tris.forEach(function (t) { for (var k = 0; k < 3; k++) { var o = t * 9 + k * 3; var v = toLocal([raw[o], raw[o + 1], raw[o + 2]], off); pos.push(v.x, v.y, v.z); } });
-    var fg = new THREE.BufferGeometry();
-    fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    var fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.18, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
-    fm.raycast = function () {}; fm.renderOrder = 18;
-    group.add(fm);
-    var O = f.frame.origin, U = f.frame.u, V = f.frame.v, nl = toLocal(f.frame.n, [0, 0, 0]).normalize();
-    function at(p) { return toLocal([O[0] + U[0] * p[0] + V[0] * p[1], O[1] + U[1] * p[0] + V[1] * p[1], O[2] + U[2] * p[0] + V[2] * p[1]], off).addScaledVector(nl, 0.02); }
+    var off = offsetOf(m, LIVE ? LIVE.origGeo : e.mesh.geometry);
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     var rad = Math.max(0.12, 0.006 * ((m.geometry.boundingSphere && m.geometry.boundingSphere.radius) || 20));
-    var sides = [];
-    f.loops.forEach(function (L, li) {
-      L.pts.forEach(function (p, si) {
-        var key = li + ':' + si, a = at(p), b = at(L.pts[(si + 1) % L.pts.length]), on = !!D.picked[key];
-        var lg = new THREE.BufferGeometry().setFromPoints([a, b]);
-        var ln = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: on ? 0xf97316 : 0xf8fafc, depthTest: false, transparent: true, opacity: on ? 1 : 0.85 }));
-        ln.renderOrder = 31; ln.raycast = function () {};
-        group.add(ln);
-        if (on) {
-          var dir = b.clone().sub(a), len = dir.length();
-          if (len > 1e-6) {
-            var cyl = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 8, 1),
-              new THREE.MeshBasicMaterial({ color: 0xf97316, depthTest: false, transparent: true, opacity: 0.95 }));
-            cyl.position.copy(a).addScaledVector(dir, 0.5);
-            cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
-            cyl.renderOrder = 32; cyl.raycast = function () {};
-            group.add(cyl);
-          }
-        }
-        sides.push({ key: key, a: a, b: b });
+    var group = new THREE.Group(), sides = [];
+    group.name = 'routerFace';
+    function frameAt(F) {
+      var nl = toLocal(F.n, [0, 0, 0]).normalize();
+      return function (p) { return toLocal([F.origin[0] + F.u[0] * p[0] + F.v[0] * p[1], F.origin[1] + F.u[1] * p[0] + F.v[1] * p[1], F.origin[2] + F.u[2] * p[0] + F.v[2] * p[1]], off).addScaledVector(nl, 0.02); };
+    }
+    /* the selected cut, always marked - its surface on the piece tinted orange, and its path - so it is clear what
+       the controls drive */
+    if (editing() && !LIVE) {
+      var ct = NSO_routerCutTris(m.rawTris, S.ops[D.index]), raw0 = m.rawTris, cp = [];
+      ct.forEach(function (t) { for (var k = 0; k < 3; k++) { var o = t * 9 + k * 3; var v = toLocal([raw0[o], raw0[o + 1], raw0[o + 2]], off); cp.push(v.x, v.y, v.z); } });
+      if (cp.length) {
+        var cg = new THREE.BufferGeometry();
+        cg.setAttribute('position', new THREE.Float32BufferAttribute(cp, 3));
+        var cm = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.55, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
+        cm.raycast = function () {}; cm.renderOrder = 19; cm.name = 'routerSelSurface';
+        group.add(cm);
+      }
+    }
+    if (editing()) {
+      var op = draftOp() || S.ops[D.index], atO = frameAt(op.target);
+      op.path.chains.forEach(function (c) {
+        var N = c.pts.length, segs = c.closed ? N : N - 1;
+        for (var i = 0; i < segs; i++) { var t = tube(atO(c.pts[i]), atO(c.pts[(i + 1) % N]), rad * 0.8, 0xf97316); if (t) { t.name = 'routerSelPath'; group.add(t); } }
       });
-    });
+    }
+    if (D.face) {
+      var f = D.face.face, raw = D.face.soup, at = frameAt(f.frame);
+      if (D.mode === 'new') {
+        var pos = [];
+        f.tris.forEach(function (t) { for (var k = 0; k < 3; k++) { var o = t * 9 + k * 3; var v = toLocal([raw[o], raw[o + 1], raw[o + 2]], off); pos.push(v.x, v.y, v.z); } });
+        var fg = new THREE.BufferGeometry();
+        fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        var fm = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.18, depthWrite: false,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide }));
+        fm.raycast = function () {}; fm.renderOrder = 18;
+        group.add(fm);
+      }
+      f.loops.forEach(function (L, li) {
+        L.pts.forEach(function (p, si) {
+          var key = li + ':' + si, a = at(p), b = at(L.pts[(si + 1) % L.pts.length]), on = !!D.picked[key];
+          var ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]),
+            new THREE.LineBasicMaterial({ color: on ? 0xf97316 : 0xf8fafc, depthTest: false, transparent: true, opacity: on ? 1 : 0.85 }));
+          ln.renderOrder = 31; ln.raycast = function () {};
+          group.add(ln);
+          if (on && D.mode === 'new') { var t = tube(a, b, rad, 0xf97316); if (t) group.add(t); }
+          sides.push({ key: key, a: a, b: b });
+        });
+      });
+    }
     e.mesh.add(group);
     OV = { group: group, mesh: e.mesh, sides: sides };
     wake();
@@ -346,8 +443,8 @@
     });
     return best;
   }
-  /* the triangle of the piece (as the Router sees it, not the preview) under the pointer */
-  function triUnder(ev) {
+  /* the point and triangle of the piece (as committed, not the preview) under the pointer: { tri, p } */
+  function hitUnder(ev) {
     var m = model(), e = entryOf(m);
     if (!m || !e || !e.mesh || !state.camera) return null;
     var geo = LIVE ? LIVE.origGeo : e.mesh.geometry;
@@ -364,70 +461,88 @@
     var off = offsetOf(m, geo), p = toRaw(e.mesh.worldToLocal(hit.point.clone()), off), raw = m.rawTris;
     function onTri(t) {
       var o = t * 9, A = [raw[o], raw[o + 1], raw[o + 2]], B = [raw[o + 3], raw[o + 4], raw[o + 5]], C = [raw[o + 6], raw[o + 7], raw[o + 8]];
-      var n = NSO_rvCross(NSO_rvSub(B, A), NSO_rvSub(C, A)), L = NSO_rvLen(n);
-      if (!(L > 0)) return Infinity;
-      return Math.abs(NSO_rvDot(NSO_rvSub(p, A), n)) / L + (inside(A, B, C, n) ? 0 : 1e3);
-    }
-    function inside(A, B, C, n) {
-      var s1 = NSO_rvDot(NSO_rvCross(NSO_rvSub(B, A), NSO_rvSub(p, A)), n), s2 = NSO_rvDot(NSO_rvCross(NSO_rvSub(C, B), NSO_rvSub(p, B)), n), s3 = NSO_rvDot(NSO_rvCross(NSO_rvSub(A, C), NSO_rvSub(p, C)), n);
-      var eps = -1e-6 * NSO_rvDot(n, n);
-      return s1 >= eps && s2 >= eps && s3 >= eps;
+      return NSO_routerPointTri(p, A, B, C);
     }
     var t0 = hit.faceIndex;
-    if (t0 != null && t0 * 9 < raw.length && onTri(t0) < 1e-2) return t0;
+    if (t0 != null && t0 * 9 < raw.length && onTri(t0) < 1e-2) return { tri: t0, p: p };
     var best = -1, bd = 1e-2;
     for (var t = 0; t < raw.length / 9; t++) { var d = onTri(t); if (d < bd) { bd = d; best = t; } }
-    return best >= 0 ? best : null;
+    return best >= 0 ? { tri: best, p: p } : null;
   }
 
   function pickFace(tri) {
     var m = model();
     if (!S || !m) return { ok: false, reason: 'nothing on the Router' };
-    if (!D || D.mode === 'edit') D = newDraft();
+    if (!D || D.mode === 'edit') { var bit = D ? D.bit : prefs.bit; D = newDraft(); D.bit = bit; var bb = NSO_routerBit(bit); if (bb) D.depth = bb.depth; }
     var f = NSO_routerFace(m.rawTris, tri);
+    endPreview();
     if (!f.ok) {
       D.face = null; D.picked = {};
-      endPreview(); clearOverlay();
+      clearOverlay();
       readout(f.reason.charAt(0).toUpperCase() + f.reason.slice(1) + '.', true);
       paint();
       return f;
     }
     D.face = { face: f, soup: m.rawTris, tri: tri };
     D.picked = {};
-    endPreview();
     drawOverlay();
     var n = 0; f.loops.forEach(function (L) { n += L.pts.length; });
-    readout('Face picked (' + n + ' edge' + (n === 1 ? '' : 's') + ', drawn white). Click the edges the bit runs along, or All edges.', false);
+    readout('New cut on this face (' + n + ' edge' + (n === 1 ? '' : 's') + ', drawn white). Click the edges the bit runs along, or All edges.', false);
     paint();
     return f;
   }
 
+  /* an edge clicked: on a new cut it is picked or dropped; on the selected cut the cut is updated at once */
   function toggleSide(key, on) {
     if (!D || !D.face) return;
     if (on === undefined) on = !D.picked[key];
+    var was = Object.assign({}, D.picked);
     if (on) D.picked[key] = 1; else delete D.picked[key];
+    if (D.mode === 'edit') {
+      if (!Object.keys(D.picked).length) {
+        D.picked = was;
+        readout('A cut runs along one edge at least - ✕ in the list removes it.', true);
+        return;
+      }
+      D.repath = true;
+      drawOverlay(); paint();
+      update();
+      return;
+    }
     drawOverlay(); paint();
     if (Object.keys(D.picked).length) preview();
     else { endPreview(); readout('Click the edges the bit runs along, or All edges.', false); }
+  }
+
+  /* A click on the piece: an edge of the face on show, else a cut's surface (selects it), else an uncut flat face
+     (a new cut). The same face a new cut is already on does nothing. */
+  function clickAt(ev) {
+    var s = sideNear(ev);
+    if (s) { toggleSide(s.key); return 'side'; }
+    var h = hitUnder(ev);
+    if (!h) return null;
+    var i = NSO_routerOpAt(S.ops, h.p, 0.01);
+    if (i >= 0) {
+      if (!(editing() && D.index === i)) select(i);
+      return 'cut';
+    }
+    if (D && D.mode === 'new' && D.face && D.face.soup === model().rawTris && D.face.face.tris.indexOf(h.tri) >= 0) return 'same';
+    pickFace(h.tri);
+    return 'face';
   }
 
   var press = null;
   function onDown(ev) {
     press = null;
     if (ev.button !== 0 || !menuOpen() || !S || busy) return;
-    if (!sideNear(ev) && triUnder(ev) == null) return;
-    press = { x: ev.clientX, y: ev.clientY, t: Date.now() };
+    if (!sideNear(ev) && !hitUnder(ev)) return;
+    press = { x: ev.clientX, y: ev.clientY };
   }
   function onUp(ev) {
     var p = press;
     press = null;
-    if (!p || ev.button !== 0 || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > 5) return;
-    var s = sideNear(ev);
-    if (s && D && D.mode === 'new') { toggleSide(s.key); return; }
-    var t = triUnder(ev);
-    if (t == null) return;
-    if (D && D.mode === 'new' && D.face && D.face.soup === model().rawTris && D.face.face.tris.indexOf(t) >= 0) return;   // the same face
-    pickFace(t);
+    if (!p || ev.button !== 0 || busy || Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > 5) return;
+    clickAt(ev);
   }
 
   /* app-core asks before it starts moving a piece: a press on the piece under the Router is ours */
@@ -435,7 +550,7 @@
     if (!ev || ev.button !== 0 || !menuOpen() || !S || busy) return false;
     var a = active();
     if (!a || a.id !== S.modelId) return false;
-    try { return !!sideNear(ev) || triUnder(ev) != null; } catch (e) { return false; }
+    try { return !!sideNear(ev) || !!hitUnder(ev); } catch (e) { return false; }
   };
 
   /* ------------------------------------------------------------ the card */
@@ -492,7 +607,7 @@
     var v = D ? D.depth : (b ? b.depth : 2);
     if (held !== el) el.value = String(v);
     if (out) out.textContent = (+el.value).toFixed(1) + ' mm';
-    el.disabled = !S || busy;
+    el.disabled = !S;
   }
 
   function paintList() {
@@ -510,7 +625,7 @@
     }
     var states = (lastBuild && lastBuild.per) || [];
     ops.forEach(function (op, i) {
-      var row = document.createElement('div'), st = states[i] || {}, sel = D && D.mode === 'edit' && D.index === i;
+      var row = document.createElement('div'), st = states[i] || {}, sel = editing() && D.index === i;
       row.className = 'lathe-pull router-op' + (sel ? ' sel' : '') + (op.on === false ? ' off' : '');
       row.dataset.index = String(i);
       row.setAttribute('role', 'option');
@@ -530,7 +645,7 @@
         if (busy || (t[0] === 'up' && i === 0) || (t[0] === 'down' && i === ops.length - 1)) bt.disabled = true;
         tools.appendChild(bt);
       });
-      row.title = 'Click to edit this cut: its bit and depth';
+      row.title = sel ? 'Selected: the bit, Depth and edges change this cut' : 'Click to select this cut: the bit, Depth and edges will change it';
       row.appendChild(dot); row.appendChild(name); row.appendChild(info); row.appendChild(tools);
       list.appendChild(row);
     });
@@ -547,28 +662,30 @@
 
   function paint() {
     paintBits(); paintDepth(); paintList();
-    var can = !!(S && D && !busy && (D.mode === 'edit' || (D.face && Object.keys(D.picked).length)));
-    var ap = $('btn-router-apply');
-    if (ap) { ap.disabled = !can; ap.textContent = D && D.mode === 'edit' ? 'Update' : 'Apply'; }
-    var cancel = $('btn-router-cancel');
-    if (cancel) cancel.disabled = !(D && (D.mode === 'edit' || D.face));
+    var ed = editing();
+    var ap = $('btn-router-apply'), nw = $('btn-router-new'), cn = $('btn-router-cancel');
+    if (ap) { ap.hidden = ed; ap.disabled = !(S && D && !busy && D.mode === 'new' && D.face && Object.keys(D.picked).length); }
+    if (nw) { nw.hidden = !ed; nw.disabled = busy; }
+    if (cn) { cn.textContent = ed ? 'Done' : 'Cancel'; cn.disabled = !(ed || (D && D.face)); }
     var all = $('btn-router-all'), clr = $('btn-router-clear');
     var hasFace = !!(D && D.mode === 'new' && D.face);
     if (all) all.disabled = !hasFace || busy;
     if (clr) clr.disabled = !hasFace || busy || !Object.keys(D.picked).length;
+    var tag = $('router-sel');
+    if (tag) { tag.hidden = !ed; if (ed) tag.textContent = 'Editing cut ' + (D.index + 1) + ': ' + NSO_routerDescribe(draftOp() || S.ops[D.index]); }
     var body = $('router-body');
-    if (body) { body.classList.toggle('router-idle', !S); body.classList.toggle('router-editing', !!(D && D.mode === 'edit')); }
+    if (body) { body.classList.toggle('router-idle', !S); body.classList.toggle('router-editing', ed); }
   }
 
   function guide() {
     if (!S) { readout('Select a piece, then click a flat face of it.', false); return; }
-    if (!D || (D.mode === 'new' && !D.face)) readout('Pick a bit, then click a flat face of the piece.', false);
+    if (!D || (D.mode === 'new' && !D.face)) readout('Pick a bit, then click an uncut flat face of the piece. Click a cut on the piece to change it.', false);
   }
 
   function cancel() {
+    if (editing()) { deselect(); return; }
     endPreview();
-    if (D && D.mode === 'edit') { D = newDraft(); clearOverlay(); }
-    else if (D) { D.face = null; D.picked = {}; clearOverlay(); }
+    if (D) { D.face = null; D.picked = {}; clearOverlay(); }
     paint(); guide();
   }
 
@@ -583,13 +700,12 @@
       if (!bit) return;
       prefs.bit = bit.id;
       if (!D) D = newDraft();
-      if (D.bit !== bit.id) {
-        D.bit = bit.id;
-        if (D.mode === 'new') D.depth = bit.depth || D.depth;
-        else D.depth = Math.min(D.depth, bit.cutLength || D.depth);
-      }
-      paint();
-      if (D.mode === 'edit' || Object.keys(D.picked || {}).length) preview();
+      if (D.bit === bit.id) return;
+      D.bit = bit.id;
+      if (D.mode === 'new') { D.depth = bit.depth || D.depth; paint(); if (Object.keys(D.picked || {}).length) preview(); return; }
+      D.depth = Math.min(D.depth, bit.cutLength || D.depth);
+      paint(); drawOverlay();
+      update();
     });
     var dep = $('rng-router-depth');
     if (dep) {
@@ -598,12 +714,18 @@
         if (!D) D = newDraft();
         D.depth = Math.round(parseFloat(dep.value) * 10) / 10;
         paintDepth();
-        if (D.mode === 'edit' || Object.keys(D.picked || {}).length) preview();
+        if (editing() || Object.keys(D.picked || {}).length) preview();
       });
-      dep.addEventListener('change', function () { held = null; });
+      dep.addEventListener('change', function () {
+        held = null;
+        if (D) D.depth = Math.round(parseFloat(dep.value) * 10) / 10;
+        if (editing()) { clearTimeout(pvTimer); update(); }
+      });
     }
     var ap = $('btn-router-apply');
     if (ap) ap.addEventListener('click', function () { apply(); });
+    var nw = $('btn-router-new');
+    if (nw) nw.addEventListener('click', startNew);
     var cn = $('btn-router-cancel');
     if (cn) cn.addEventListener('click', cancel);
     var all = $('btn-router-all');
@@ -620,27 +742,18 @@
       if (!r || busy) return;
       var i = parseInt(r.dataset.index, 10), b = ev.target.closest('button');
       if (b && b.dataset.act) { listAct(b.dataset.act, i); return; }
-      editOp(i);
+      if (!(editing() && D.index === i)) select(i);
     });
     menuEl().addEventListener('toggle', function () {
       if (!menuEl().open) { endPreview(); clearOverlay(); D = null; }
       else { watch(); paint(); guide(); }
     });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && menuOpen() && (LIVE || (D && D.face))) cancel();
+      if (ev.key !== 'Escape' || !menuOpen()) return;
+      if (editing() || LIVE || (D && D.face)) cancel();
     });
     setInterval(watch, 300);
     paint();
-  }
-
-  function editOp(i) {
-    if (!S || !S.ops[i]) return;
-    var op = S.ops[i];
-    D = { mode: 'edit', index: i, bit: op.bit, depth: +op.depth, face: null, picked: {} };
-    clearOverlay();
-    paint();
-    readout('Editing ' + NSO_routerDescribe(op) + ' - change its bit or depth; Update rebuilds the piece through every cut.', false);
-    preview();
   }
 
   var bound = false;
@@ -655,26 +768,28 @@
     var before = S;
     sync();
     if (!S) { paint(); guide(); return; }
-    if (before !== S) { paint(); guide(); }
+    if (before !== S) { paint(); guide(); drawOverlay(); }
   }
 
-  /* For the checks and the console. */
+  /* For the checks and the console (reading state; the checks drive the card by real clicks). */
   window.NSO_routerUI = {
     session: function () { return S; },
     ops: function () { return S ? NSO_routerCloneOps(S.ops) : null; },
     draft: function () { return D; },
-    sync: function () { return sync(); },
-    pickFace: function (tri) { sync(); return pickFace(tri); },
-    pickSides: function (keys) { keys.forEach(function (k) { toggleSide(k, true); }); },
-    setBit: function (id) { var b = document.querySelector('#router-bits .router-bit[data-bit="' + id + '"]'); if (b) b.click(); },
-    setDepth: function (v) { var el = $('rng-router-depth'); el.value = String(v); el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); },
-    preview: function () { clearTimeout(pvTimer); return runPreview(); },
+    selected: function () { return editing() ? D.index : -1; },
+    busy: function () { return busy; },
     previewing: function () { return !!LIVE; },
-    apply: apply,
-    edit: editOp,
-    act: listAct,
-    cancel: cancel,
-    sides: function () { return OV ? OV.sides.map(function (s) { var a = toScreen(s.a, OV.mesh), b = toScreen(s.b, OV.mesh); return { key: s.key, a: a, b: b }; }) : []; }
+    sides: function () { return OV ? OV.sides.map(function (s) { var a = toScreen(s.a, OV.mesh), b = toScreen(s.b, OV.mesh); return { key: s.key, a: a, b: b, on: !!(D && D.picked[s.key]) }; }) : []; },
+    markedPath: function () { return !!(OV && OV.group.getObjectByName('routerSelPath')); },
+    markedSurface: function () { var o = OV && OV.group.getObjectByName('routerSelSurface'); return o ? o.geometry.attributes.position.count / 3 : 0; },
+    /* screen point of a raw-frame point on the active piece, and whether the piece is the first thing a ray there hits */
+    screenOf: function (p) {
+      var m = model(), e = entryOf(m);
+      if (!m || !e) return null;
+      var off = offsetOf(m, LIVE ? LIVE.origGeo : e.mesh.geometry), loc = toLocal(p, off), s = toScreen(loc, e.mesh);
+      var h = hitUnder({ clientX: s.x, clientY: s.y });
+      return { x: s.x, y: s.y, onPiece: !!h && NSO_rvLen(NSO_rvSub(h.p, p)) < 0.2 };
+    }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);

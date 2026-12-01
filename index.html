@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=5384cdfd" />
+  <link rel="stylesheet" href="styles.css?v=e50b9af9" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -2782,7 +2782,7 @@
                flat face, click the edges it runs along, set the depth - the cut previews, Apply makes it. Every cut is kept as an
                operation on the piece and stays editable; each Apply is one Undo. -->
           <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-router" data-sec="router">
-            <summary class="vp-bar-btn" title="Router: run a router bit (straight, chamfer, roundover, cove, ball nose) along the edges of a flat face - previewed before it cuts. Every cut is kept on the piece and stays editable; each Apply is one Undo">Router</summary>
+            <summary class="vp-bar-btn" title="Router: run a router bit (straight, chamfer, roundover, cove, ball nose) along the edges of a flat face - previewed before it cuts. Every cut is kept on the piece: click a cut on the piece to change its bit, depth or edges. Each change is one Undo">Router</summary>
             <div class="vp-menu-body vp-finish vp-router" id="router-body">
               <p id="router-readout" class="carve-readout" aria-live="polite" title="What the Router is doing, or what the cut you are setting up would do. Nothing is cut until Apply.">Select a piece, then click a flat face of it.</p>
               <div class="router-bits" id="router-bits" role="group" aria-label="Router bit"></div>
@@ -2793,8 +2793,10 @@
               <div class="wh-slider" title="How deep the bit's tip goes below the face, in mm. A roundover at its radius is a full quarter-round; a chamfer is as wide as it is deep."><label for="rng-router-depth">Depth</label><input type="range" id="rng-router-depth" min="0.2" max="8" step="0.1" value="4" aria-label="Depth, mm"><span id="out-router-depth" class="wh-read">—</span></div>
               <div class="vp-row vp-row-pair">
                 <button id="btn-router-apply" class="btn btn-secondary router-apply" type="button" disabled title="Cut it: one Undo step. The cut is kept on the piece and stays editable in the list below.">Apply</button>
-                <button id="btn-router-cancel" class="btn btn-secondary" type="button" disabled title="Put the preview away and drop the picked face (Escape does the same). The piece is unchanged.">Cancel</button>
+                <button id="btn-router-new" class="btn btn-secondary" type="button" hidden title="Leave the selected cut as it is and start a new one: then click an uncut flat face">New cut</button>
+                <button id="btn-router-cancel" class="btn btn-secondary" type="button" disabled title="New cut: put the preview away and drop the picked face. Selected cut: deselect it (the cut stays). Escape does the same.">Cancel</button>
               </div>
+              <p id="router-sel" class="router-sel" hidden aria-live="polite"></p>
               <div class="lathe-head lathe-finish-head"><span class="lathe-h">Cuts on this piece <span id="router-count" class="lathe-count"></span></span></div>
               <div id="router-list" class="lathe-list router-list" role="listbox" aria-label="Cuts, made in this order"></div>
             </div>
@@ -4012,8 +4014,8 @@
   <script src="nso_lathe.js?v=04f5772f"></script>
   <script src="app-lathe.js?v=0846d90e"></script>
   <script src="nso_router_bits.js?v=54683969"></script>
-  <script src="nso_router.js?v=f9cf4934"></script>
-  <script src="app-router.js?v=ed330387"></script>
+  <script src="nso_router.js?v=19e6f894"></script>
+  <script src="app-router.js?v=25d662ce"></script>
   <script src="app-fit.js?v=94ef7252"></script>
   <script src="app-stock.js?v=04f0e346"></script>
   <script src="app-piece-preview.js?v=399ded2f"></script>

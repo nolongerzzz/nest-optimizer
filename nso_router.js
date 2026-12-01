@@ -502,6 +502,131 @@ async function NSO_routerCutterSoup(op) {
   return out;
 }
 
+/* The cutter of an op if it has been built (a click on the piece asks this, and cannot wait). */
+function NSO_routerCutterCached(op) {
+  var c = NSO_routerCutterCache.get(NSO_routerCutterKey(op));
+  return c && c.ok ? c : null;
+}
+
+/* Distance from p to the nearest triangle of a soup, within `tol` (else Infinity). A cut's surface on the
+   piece is the cutter's own surface - Manifold keeps the cutter's vertices - so a point on a cut lies on its
+   cutter, flat (a chamfer) or curved (a roundover, a cove). */
+function NSO_routerNearSoup(soup, p, tol) {
+  var best = Infinity;
+  for (var o = 0; o < soup.length; o += 9) {
+    var mnx = Math.min(soup[o], soup[o + 3], soup[o + 6]), mxx = Math.max(soup[o], soup[o + 3], soup[o + 6]);
+    if (p[0] < mnx - tol || p[0] > mxx + tol) continue;
+    var mny = Math.min(soup[o + 1], soup[o + 4], soup[o + 7]), mxy = Math.max(soup[o + 1], soup[o + 4], soup[o + 7]);
+    if (p[1] < mny - tol || p[1] > mxy + tol) continue;
+    var mnz = Math.min(soup[o + 2], soup[o + 5], soup[o + 8]), mxz = Math.max(soup[o + 2], soup[o + 5], soup[o + 8]);
+    if (p[2] < mnz - tol || p[2] > mxz + tol) continue;
+    var d = NSO_routerPointTri(p, [soup[o], soup[o + 1], soup[o + 2]], [soup[o + 3], soup[o + 4], soup[o + 5]], [soup[o + 6], soup[o + 7], soup[o + 8]]);
+    if (d < best) best = d;
+  }
+  return best <= tol ? best : Infinity;
+}
+
+/* point-triangle distance (Ericson, Real-Time Collision Detection 5.1.5) */
+function NSO_routerPointTri(p, a, b, c) {
+  var ab = NSO_rvSub(b, a), ac = NSO_rvSub(c, a), ap = NSO_rvSub(p, a);
+  var d1 = NSO_rvDot(ab, ap), d2 = NSO_rvDot(ac, ap), q;
+  if (d1 <= 0 && d2 <= 0) q = a;
+  else {
+    var bp = NSO_rvSub(p, b), d3 = NSO_rvDot(ab, bp), d4 = NSO_rvDot(ac, bp);
+    if (d3 >= 0 && d4 <= d3) q = b;
+    else {
+      var vc = d1 * d4 - d3 * d2;
+      if (vc <= 0 && d1 >= 0 && d3 <= 0) q = NSO_rvAdd(a, NSO_rvMul(ab, d1 / (d1 - d3)));
+      else {
+        var cp = NSO_rvSub(p, c), d5 = NSO_rvDot(ab, cp), d6 = NSO_rvDot(ac, cp);
+        if (d6 >= 0 && d5 <= d6) q = c;
+        else {
+          var vb = d5 * d2 - d1 * d6;
+          if (vb <= 0 && d2 >= 0 && d6 <= 0) q = NSO_rvAdd(a, NSO_rvMul(ac, d2 / (d2 - d6)));
+          else {
+            var va = d3 * d6 - d5 * d4;
+            if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) q = NSO_rvAdd(b, NSO_rvMul(NSO_rvSub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))));
+            else { var den = 1 / (va + vb + vc); q = NSO_rvAdd(a, NSO_rvAdd(NSO_rvMul(ab, vb * den), NSO_rvMul(ac, vc * den))); }
+          }
+        }
+      }
+    }
+  }
+  return NSO_rvLen(NSO_rvSub(p, q));
+}
+
+/* Which committed op made the surface at raw point p: the LAST op (on, cutter built) whose cutter's surface
+   passes through p, or -1. */
+function NSO_routerOpAt(ops, p, tol) {
+  tol = tol || 0.01;
+  for (var i = (ops || []).length - 1; i >= 0; i--) {
+    if (ops[i].on === false) continue;
+    var c = NSO_routerCutterCached(ops[i]);
+    if (c && NSO_routerNearSoup(c.soup, p, tol) < Infinity) return i;
+  }
+  return -1;
+}
+
+/* The triangles of `soup` that a committed op's cut made: those lying on its cutter's surface (centroid within
+   tol). Cheap on a big piece: only triangles inside the cutter's box are tested. -> [tri, ...] */
+function NSO_routerCutTris(soup, op, tol) {
+  tol = tol || 0.01;
+  var c = NSO_routerCutterCached(op);
+  if (!c) return [];
+  var cs = c.soup, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], k;
+  for (k = 0; k < cs.length; k += 3) for (var a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], cs[k + a]); hi[a] = Math.max(hi[a], cs[k + a]); }
+  var out = [];
+  for (var o = 0; o < soup.length; o += 9) {
+    var p = [(soup[o] + soup[o + 3] + soup[o + 6]) / 3, (soup[o + 1] + soup[o + 4] + soup[o + 7]) / 3, (soup[o + 2] + soup[o + 5] + soup[o + 8]) / 3];
+    if (p[0] < lo[0] - tol || p[0] > hi[0] + tol || p[1] < lo[1] - tol || p[1] > hi[1] + tol || p[2] < lo[2] - tol || p[2] > hi[2] + tol) continue;
+    if (NSO_routerNearSoup(cs, p, tol) < Infinity) out.push(o / 9);
+  }
+  return out;
+}
+
+/* The face an op was cut on, found again on the mesh as it was just before that op, and which of its sides the
+   op's path runs along - so a cut's edges can be re-picked after it is made.
+   -> { ok, face, picked: { 'loop:side': 1 } } or { ok: false, reason } */
+function NSO_routerFaceOfOp(soup, op) {
+  if (!op || !op.target || op.target.kind !== 'face' || !op.path) return { ok: false, reason: 'not a face cut' };
+  var T = op.target, n = T.n, d = NSO_rvDot(n, T.origin), tp = NSO_routerTopo(soup);
+  function to3(f, p) { return NSO_rvAdd(f.origin, NSO_rvAdd(NSO_rvMul(f.u, p[0]), NSO_rvMul(f.v, p[1]))); }
+  var ch = op.path.chains[0];
+  if (!ch || ch.pts.length < 2) return { ok: false, reason: 'the cut has no path' };
+  var mid = NSO_rvMul(NSO_rvAdd(to3(T, ch.pts[0]), to3(T, ch.pts[1])), 0.5);
+  var best = -1, bd = Infinity, cosT = Math.cos(NSO_ROUTER_FACE_DEG * Math.PI / 180);
+  for (var t = 0; t < tp.T; t++) {
+    if (!(tp.area[t] > 0)) continue;
+    if (tp.nrm[t * 3] * n[0] + tp.nrm[t * 3 + 1] * n[1] + tp.nrm[t * 3 + 2] * n[2] < cosT) continue;
+    var c = [0, 0, 0];
+    for (var k = 0; k < 3; k++) c = NSO_rvAdd(c, tp.pos[tp.vid[t * 3 + k]]);
+    c = NSO_rvMul(c, 1 / 3);
+    if (Math.abs(NSO_rvDot(n, c) - d) > 1e-3) continue;
+    var dd = NSO_rvLen(NSO_rvSub(c, mid));
+    if (dd < bd) { bd = dd; best = t; }
+  }
+  if (best < 0) return { ok: false, reason: 'the face this cut was made on is gone' };
+  var face = NSO_routerFace(soup, best);
+  if (!face.ok) return face;
+  function key3(p) { return Math.round(p[0] * 1e3) + ',' + Math.round(p[1] * 1e3) + ',' + Math.round(p[2] * 1e3); }
+  var segs = {};
+  op.path.chains.forEach(function (c2) {
+    var N = c2.pts.length, S2 = c2.closed ? N : N - 1;
+    for (var i = 0; i < S2; i++) {
+      var a = key3(to3(T, c2.pts[i])), b = key3(to3(T, c2.pts[(i + 1) % N]));
+      segs[a + '|' + b] = 1; segs[b + '|' + a] = 1;
+    }
+  });
+  var picked = {};
+  face.loops.forEach(function (L, li) {
+    L.pts.forEach(function (p, si) {
+      var a = key3(to3(face.frame, p)), b = key3(to3(face.frame, L.pts[(si + 1) % L.pts.length]));
+      if (segs[a + '|' + b]) picked[li + ':' + si] = 1;
+    });
+  });
+  return { ok: true, face: face, picked: picked };
+}
+
 /* ------------------------------------------------------------ E. the piece, from its operations
    -> { ok, soup, per: [{ state: 'off'|'ok'|'idle'|'refused', removed, note }], notes }
    'idle': the cut reaches no material. A refused op leaves the piece as the ops before it made it
@@ -549,6 +674,7 @@ if (typeof module !== 'undefined' && module.exports) {
     NSO_routerFace: NSO_routerFace, NSO_routerEdgePath: NSO_routerEdgePath,
     NSO_routerNewOp: NSO_routerNewOp, NSO_routerCloneOps: NSO_routerCloneOps, NSO_routerDescribe: NSO_routerDescribe,
     NSO_routerCutter: NSO_routerCutter, NSO_routerCutterSoup: NSO_routerCutterSoup, NSO_routerBuild: NSO_routerBuild,
-    NSO_routerMemoOf: NSO_routerMemoOf, NSO_routerRemember: NSO_routerRemember
+    NSO_routerMemoOf: NSO_routerMemoOf, NSO_routerRemember: NSO_routerRemember,
+    NSO_routerOpAt: NSO_routerOpAt, NSO_routerFaceOfOp: NSO_routerFaceOfOp, NSO_routerNearSoup: NSO_routerNearSoup
   };
 }

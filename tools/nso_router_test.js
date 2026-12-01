@@ -133,6 +133,15 @@ function sliceClean(soup) {
   }
   check('roundover: every vertex left in the corner is on the R4 arc, tangent to side and top', onArc >= 10 && offArc === 0, onArc + ' on, ' + offArc + ' off');
 
+  console.log('\n=== a click on a cut finds the cut; its face and edges are found again ===');
+  // the R4 arc's 45-degree point on the y = 0 edge, at mid-length: (L/2, 4 - 4 cos45, 6 + 4 sin45)
+  const onRound = [L / 2, 4 - 4 * Math.SQRT1_2, 6 + 4 * Math.SQRT1_2];
+  check('a point on the curved roundover surface belongs to the roundover op', R.NSO_routerOpAt([opR], onRound) === 0);
+  check('a point on the uncut top face belongs to no op', R.NSO_routerOpAt([opR], [L / 2, W / 2, Hh]) === -1);
+  check('...nor does one on the uncut side below the round', R.NSO_routerOpAt([opR], [L / 2, 0, 3]) === -1);
+  const fo = R.NSO_routerFaceOfOp(B, opR);
+  check('the op\'s face is found again on the mesh before it, with its one edge picked', fo.ok && Object.keys(fo.picked).length === 1 && fo.face.loops[0].pts.length === 4, JSON.stringify(fo.picked));
+
   console.log('\n=== the operation is stored, and editing it recomputes ===');
   const opsA = R.NSO_routerCloneOps([opC]);
   opsA[0].depth = 2;
