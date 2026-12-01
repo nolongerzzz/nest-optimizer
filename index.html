@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=41080a59" />
+  <link rel="stylesheet" href="styles.css?v=5384cdfd" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -178,6 +178,220 @@
                  and the Slice section's own (sup-*, slice-set-*): app-supports-card.js and app-print.js drive them as before. -->
             <div class="vp-menu-body vp-top-body sup-card print-card slice-card" id="supports-card" data-state="pick">
               <span id="slice-card" hidden></span>
+              <!-- PRINT / CALIBRATE: the card's two modes (app-calibrate.js setMode, docs/CALIBRATION.md). In Calibrate the print rows are hidden; the
+                   printer, its nozzle and the Slice / Preview / Export rows (.cal-keep) stay. -->
+              <div class="print-mode" role="group" aria-label="Print card mode">
+                <button id="print-mode-print" class="sup-seg is-on" type="button" aria-pressed="true" title="Everything a print is set by: the printer, the filament, the slice and the supports.">Print</button>
+                <button id="print-mode-cal" class="sup-seg" type="button" aria-pressed="false" title="Dial a filament in on this printer: short test prints, and what they show saved for this printer, nozzle, filament and spool.">Calibrate</button>
+              </div>
+              <div id="cal-panel" class="cal-panel" hidden>
+                <label class="vp-bend-field" for="cal-filament">Filament
+                  <select id="cal-filament" class="vp-select" autocomplete="off" title="The filament to dial in: the same choice as the Print side's Filament row."></select></label>
+                <label class="vp-bend-field" for="cal-spool">Spool
+                  <input type="text" id="cal-spool" list="cal-spools" placeholder="any" autocomplete="off"
+                         title="Which spool, in your words (PLA Glow, ELEGOO PETG black...). Each name keeps its own numbers. Empty: one set for the filament."></label>
+                <datalist id="cal-spools"></datalist>
+                <label class="vp-bend-field" for="cal-nozzle-material">Nozzle is
+                  <select id="cal-nozzle-material" class="vp-select" autocomplete="off"
+                          title="What this printer's nozzle is made of. Hardened steel (for glow, carbon fibre and other abrasive filaments) heats the filament more slowly than the stock stainless one, so it is dialed in on its own. Kept per printer.">
+                    <option value="stainless">Stainless (stock)</option><option value="hardened">Hardened steel</option></select></label>
+                <p id="cal-for" class="bend-readout cal-for">&nbsp;</p>
+                <p id="cal-record" class="slice-settings-note cal-record">&nbsp;</p>
+                <div class="sup-go-row print-two">
+                  <button id="cal-use" class="btn btn-secondary" type="button" disabled title="Put what was dialed in for this combination into the rows again.">Use these</button>
+                  <button id="cal-forget" class="btn btn-secondary" type="button" disabled title="Forget what was dialed in for this combination. The rows keep what they hold.">Forget</button>
+                </div>
+                <p id="cal-status" class="hint cal-status" role="status" hidden></p>
+                <details class="vp-sec cal-group" id="cal-group-quick" open>
+                  <summary class="vp-sec-head" title="Four short prints for a new filament or nozzle, a few minutes each.">Quick start</summary>
+                  <div class="vp-sec-body cal-body">
+                    <p class="hint">Start here with a new filament, spool or nozzle. Each print takes 10 - 20 minutes with the warm-up: put it on the plate, Slice, print, and pick what it shows. What you pick is saved and used from then on.</p>
+                      <div class="cal-test" id="cal-test-first">
+                        <p class="cal-test-head"><span class="cal-n">1</span> First layer <span class="cal-min">about 10 min</span></p>
+                        <p class="hint cal-fixes">Five small squares, two layers each, in the middle and at the four corners. It shows whether the first layer sticks, how squished it is, and whether the plate is even.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-first-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-first-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-first-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Peel them off and look at both sides. Pick what most of them show.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-first-result" class="vp-select" autocomplete="off" aria-label="First layer: what the print showed" title="What the print showed."></select>
+                          <button id="cal-first-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-first-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qtemp">
+                        <p class="cal-test-head"><span class="cal-n">2</span> Temperature <span class="cal-min">about 20 min</span></p>
+                        <p class="hint cal-fixes">A short tower of three bands, 5 °C apart around the filament's own temperature: bonding, bridges and strings.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtemp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qtemp-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qtemp-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-qtemp-result" class="vp-select" autocomplete="off" aria-label="Temperature: what the print showed" title="What the print showed."></select>
+                          <button id="cal-qtemp-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-qtemp-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qflow">
+                        <p class="cal-test-head"><span class="cal-n">3</span> Flow ratio <span class="cal-min">about 12 min</span></p>
+                        <p class="hint cal-fixes">Three 20 mm squares, 5 % less, as is, and 5 % more filament. The tops show too much or too little.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qflow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the square whose top is smooth and closed: no ridges, no gaps between lines.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-qflow-result" class="vp-select" autocomplete="off" aria-label="Flow ratio: what the print showed" title="What the print showed."></select>
+                          <button id="cal-qflow-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-qflow-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qfan">
+                        <p class="cal-test-head"><span class="cal-n">4</span> Cooling <span class="cal-min">about 20 min</span></p>
+                        <p class="hint cal-fixes">A short box of three bands, each with less or more part fan. Too much fan is what stops layers bonding.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qfan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qfan-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Squeeze and try to snap the walls band by band. Pick the most fan whose layers did not split.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-qfan-result" class="vp-select" autocomplete="off" aria-label="Cooling: what the print showed" title="What the print showed."></select>
+                          <button id="cal-qfan-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-qfan-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-wrong">
+                  <summary class="vp-sec-head" title="Pick what your prints are doing: the tests that settle it are marked.">What&rsquo;s wrong?</summary>
+                  <div class="vp-sec-body cal-body">
+                    <select id="cal-symptom" class="vp-select" autocomplete="off" aria-label="What is going wrong" title="Pick what the prints are doing: the tests that settle it are marked, with why."></select>
+                    <p id="cal-symptom-why" class="slice-settings-note cal-symptom-why" hidden></p>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-fine">
+                  <summary class="vp-sec-head" title="The full tests: more bands, your own numbers, and max flow and pressure advance.">Full tests</summary>
+                  <div class="vp-sec-body cal-body">
+                    <p class="hint">Taller prints with more bands, for narrowing a setting down or for what Quick start does not cover. Run them in order.</p>
+                      <div class="cal-test" id="cal-test-temp">
+                        <p class="cal-test-head"><span class="cal-n">1</span> Temperature</p>
+                        <p class="hint cal-fixes">Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.</p>
+                        <label class="vp-bend-field" for="cal-temp-start">Start
+                          <input type="number" id="cal-temp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>&deg;C</span></label>
+                        <label class="vp-bend-field" for="cal-temp-step">Step
+                          <input type="number" id="cal-temp-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>&deg;C</span></label>
+                        <label class="vp-bend-field" for="cal-temp-bands">Bands
+                          <input type="number" id="cal-temp-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-temp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-temp-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-temp-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-temp-result" class="vp-select" autocomplete="off" aria-label="Temperature: what the print showed" title="What the print showed."></select>
+                          <button id="cal-temp-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-temp-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-maxflow">
+                        <p class="cal-test-head"><span class="cal-n">2</span> Max flow</p>
+                        <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
+                        <label class="vp-bend-field" for="cal-maxflow-start">Start
+                          <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-step">Step
+                          <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-bands">Bands
+                          <input type="number" id="cal-maxflow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-maxflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-maxflow-result" class="vp-select" autocomplete="off" aria-label="Max flow: what the print showed" title="What the print showed."></select>
+                          <button id="cal-maxflow-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-maxflow-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-pa">
+                        <p class="cal-test-head"><span class="cal-n">3</span> Pressure advance</p>
+                        <p class="hint cal-fixes">Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.</p>
+                        <label class="vp-bend-field" for="cal-pa-start">Start
+                          <input type="number" id="cal-pa-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first band's value."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-pa-step">Step
+                          <input type="number" id="cal-pa-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-pa-bands">Bands
+                          <input type="number" id="cal-pa-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-pa-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-pa-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at the four corners: too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-pa-result" class="vp-select" autocomplete="off" aria-label="Pressure advance: what the print showed" title="What the print showed."></select>
+                          <button id="cal-pa-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-pa-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-flow">
+                        <p class="cal-test-head"><span class="cal-n">4</span> Flow ratio</p>
+                        <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
+                        <label class="vp-bend-field" for="cal-flow-start">Start
+                          <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-flow-step">Step
+                          <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-flow-bands">Squares
+                          <input type="number" id="cal-flow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many squares."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-flow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines. Pick it (0 keeps the ratio). Narrow it down with a second plate at a smaller step around it.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-flow-result" class="vp-select" autocomplete="off" aria-label="Flow ratio: what the print showed" title="What the print showed."></select>
+                          <button id="cal-flow-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-flow-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-fan">
+                        <p class="cal-test-head"><span class="cal-n">5</span> Cooling</p>
+                        <p class="hint cal-fixes">Layers that split, on some heights and not others. Each band has a fixed part fan; the most fan that still bonds becomes this filament's cap.</p>
+                        <label class="vp-bend-field" for="cal-fan-start">Start
+                          <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-fan-step">Step
+                          <input type="number" id="cal-fan-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-fan-bands">Bands
+                          <input type="number" id="cal-fan-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-fan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-fan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-fan-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Squeeze the long walls band by band, then try to snap them along a layer. Pick the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.</p>
+                        <div class="cal-result-row">
+                          <select id="cal-fan-result" class="vp-select" autocomplete="off" aria-label="Cooling: what the print showed" title="What the print showed."></select>
+                          <button id="cal-fan-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
+                        </div>
+                        <p id="cal-fan-done" class="slice-settings-note cal-done" hidden></p>
+                      </div>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-notes">
+                  <summary class="vp-sec-head" title="What this filament's fan does, and what the nozzle and spool mean for it.">About this filament and nozzle</summary>
+                  <div class="vp-sec-body cal-body"><div id="cal-advice" class="cal-advice"></div></div>
+                </details>
+                <button id="cal-done" class="btn btn-secondary" type="button" title="Turn every test row off (temperature steps, flow, PA and fan tests): the next Slice prints normally, with what was saved.">Done testing</button>
+              </div>
               <p id="sup-count" class="bend-readout sup-count">Click a piece to see where it needs holding.</p>
               <div id="sup-progress" class="sup-progress" role="progressbar" aria-label="Building supports" aria-valuemin="0" aria-valuemax="100" hidden><div class="sup-progress-fill"></div></div>
               <!-- SAVED SETTINGS (app-supports-card.js PRESETS): every lever of this card under a name, kept in this browser; Export / Import in Tree planner -->
@@ -189,10 +403,10 @@
                 <button id="sup-preset-save" class="sup-seg" type="button" title="Save the card's settings as they stand under a name (a name already there is replaced). Kept in this browser.">Save</button>
                 <button id="sup-preset-delete" class="sup-seg" type="button" disabled title="Take the picked saved settings away.">Delete</button>
               </div>
-              <label class="vp-bend-field print-printer" for="print-printer">Printer
+              <label class="cal-keep cal-keep-top vp-bend-field print-printer" for="print-printer">Printer
                 <select id="print-printer" class="vp-select" autocomplete="off"
                         title="The plate's printer and size: the same choice as the Plate panel's. The settings below start at this printer's profile."></select></label>
-              <label class="vp-bend-field print-printer print-nozzle" for="slice-set-nozzle">Nozzle
+              <label class="cal-keep cal-keep-top vp-bend-field print-printer print-nozzle" for="slice-set-nozzle">Nozzle
                 <select id="slice-set-nozzle" class="vp-select" autocomplete="off"
                         title="The nozzle on the printer: Bambu's printer preset for it (line widths, layer limits, retraction, the start's purge line). The A1 mini: 0.2 / 0.4 / 0.6 / 0.8; the P1S: 0.2 / 0.4 / 0.6. Picking one starts the rows at its standard quality.">
                     <option value="0.4" selected>0.4 mm</option>
@@ -213,13 +427,13 @@
                          title="The most filament the hotend is asked to melt, mm³ a second. Every speed is held under it (and the start's purge line follows it). Empty: the filament's own (a 0.2 nozzle holds it to Bambu's 1.6 for PLA, 1 for PETG). Raise it once a max flow test on the spool says the hotend melts more: on a big part it is what sets the time." autocomplete="off"><span>mm&sup3;/s</span></label>
               <label class="vp-check print-on print-first" for="sup-on" title="On: Slice builds the supports first (again, when a setting, the piece or its tips changed) and slices the plate with them - laid by the Supports section below. Off: Slice takes the plate's supports off and slices the pieces alone. One Undo puts them back.">
                 <input type="checkbox" id="sup-on" checked autocomplete="off"> Supports</label>
-              <p id="slice-profile" class="bend-readout slice-profile" title="The printer profile the plate is sliced for.">&nbsp;</p>
+              <p id="slice-profile" class="cal-keep bend-readout slice-profile" title="The printer profile the plate is sliced for.">&nbsp;</p>
               <div id="slice-project" class="slice-project" hidden>
                 <p id="slice-project-note" class="slice-settings-note"></p>
                 <button id="slice-project-use" type="button" class="btn btn-secondary" hidden
                         title="The rows to this Studio project's own settings - every process setting it changed, as Studio sliced it. Profile values goes back to the printer profile's.">Project settings</button>
               </div>
-              <div class="sup-go-row">
+              <div class="cal-keep sup-go-row">
                 <button id="btn-sup-all" class="btn btn-primary sup-go" type="button" disabled
                         title="Slice the plate for its printer. With Supports ticked the supports are built first - again when a setting, a piece or its tips changed - and the plate is sliced with them; unticked, the plate's supports come off and the pieces are sliced alone. One Undo puts the plate back.">Slice</button>
                 <button id="btn-sup-slice-cancel" class="btn btn-secondary" type="button" hidden
@@ -227,7 +441,7 @@
                 <button id="btn-slice-cancel" class="btn btn-secondary" type="button" hidden
                         title="Stop slicing. Nothing is kept.">Cancel</button>
               </div>
-              <div class="sup-go-row sup-slice-row print-two">
+              <div class="cal-keep sup-go-row sup-slice-row print-two">
                 <button id="btn-sup-slice" class="btn btn-secondary" type="button"
                         title="Open the plate's slice in G-scope. If the plate or a setting changed since the last Slice, it slices first.">Preview</button>
                 <button id="btn-slice-export" class="btn btn-secondary" type="button" disabled
@@ -240,10 +454,10 @@
                         title="Open the Printers window: add a printer, see its status, pause or stop a print, and the service tools. Desktop app only.">Printers&hellip;</button>
                 <p id="slice-printer-line" class="hint slice-printer-line" role="status" hidden style="grid-column: 1 / -1; margin: 0;"></p>
               </div>
-              <div id="slice-progress" class="sup-progress is-indeterminate" role="progressbar" aria-label="Slicing" hidden><div class="sup-progress-fill"></div></div>
-              <p id="slice-stage" class="bend-readout" hidden></p>
-              <p id="sup-slice-line" class="hint sup-slice-line" role="status" hidden></p>
-              <p id="slice-readout" class="bend-readout slice-readout" role="status">Press Slice to slice the plate.</p>
+              <div id="slice-progress" class="cal-keep sup-progress is-indeterminate" role="progressbar" aria-label="Slicing" hidden><div class="sup-progress-fill"></div></div>
+              <p id="slice-stage" class="cal-keep bend-readout" hidden></p>
+              <p id="sup-slice-line" class="cal-keep hint sup-slice-line" role="status" hidden></p>
+              <p id="slice-readout" class="cal-keep bend-readout slice-readout" role="status">Press Slice to slice the plate.</p>
               <ul id="sup-rows" class="sup-rows" hidden aria-label="Areas that need a look"></ul>
               <details class="vp-sec print-sec" id="print-sec-printer">
                 <summary class="vp-sec-head" title="The printer profile's nozzle, the filament and its temperatures. An empty temperature is the filament's own.">Printer and filament</summary>
@@ -313,116 +527,6 @@
                     <input type="number" id="slice-set-temp-band" value="10" min="1" max="100" step="1" inputmode="decimal"
                              title="The height of one temperature band, mm, counted from the plate." autocomplete="off"><span>mm</span></label>
                   <p class="slice-settings-note" id="slice-filament-note" hidden></p>
-                </div>
-              </details>
-              <details class="vp-sec print-sec" id="print-sec-calibrate">
-                <summary class="vp-sec-head" title="Tests to print for dialing a filament in on this printer: temperature, max flow, pressure advance, flow ratio and cooling. What a test shows is saved for this printer, nozzle, filament and spool, and fills the rows whenever they are picked again (docs/CALIBRATION.md).">Calibrate</summary>
-                <div class="vp-sec-body cal-body">
-                  <p id="cal-for" class="bend-readout cal-for">&nbsp;</p>
-                  <label class="vp-bend-field" for="cal-nozzle-material">Nozzle is
-                    <select id="cal-nozzle-material" class="vp-select" autocomplete="off"
-                            title="What this printer's nozzle is made of. Hardened steel (for glow, carbon fibre and other abrasive filaments) heats the filament more slowly than the stock stainless one, so it is dialed in on its own. Kept per printer.">
-                      <option value="stainless">Stainless (stock)</option><option value="hardened">Hardened steel</option></select></label>
-                  <label class="vp-bend-field" for="cal-spool">Spool
-                    <input type="text" id="cal-spool" list="cal-spools" placeholder="any" autocomplete="off"
-                           title="Which spool of this filament, in your words (PLA Glow, ELEGOO PETG black...). Two spools of one filament type can want different numbers: each name keeps its own. Empty: one set for the filament."></label>
-                  <datalist id="cal-spools"></datalist>
-                  <p id="cal-record" class="slice-settings-note cal-record">&nbsp;</p>
-                  <div class="sup-go-row print-two">
-                    <button id="cal-use" class="btn btn-secondary" type="button" disabled title="Put what was dialed in for this combination into the rows again.">Use these</button>
-                    <button id="cal-forget" class="btn btn-secondary" type="button" disabled title="Forget what was dialed in for this combination. The rows keep what they hold.">Forget</button>
-                  </div>
-                  <label class="vp-bend-field" for="cal-symptom">What&rsquo;s wrong?
-                    <select id="cal-symptom" class="vp-select" autocomplete="off" title="Pick what the prints are doing: the tests that settle it are marked, with why."></select></label>
-                  <p id="cal-symptom-why" class="slice-settings-note cal-symptom-why" hidden></p>
-                  <div id="cal-advice" class="cal-advice"></div>
-                  <p id="cal-status" class="hint cal-status" role="status" hidden></p>
-                  <div class="cal-test" id="cal-test-temp">
-                    <p class="cal-test-head"><span class="cal-n" id="cal-temp-n">1</span> Temperature</p>
-                    <p class="hint cal-fixes">Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.</p>
-                    <label class="vp-bend-field" for="cal-temp-start">Start
-                      <input type="number" id="cal-temp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>&deg;C</span></label>
-                    <label class="vp-bend-field" for="cal-temp-step">Step
-                      <input type="number" id="cal-temp-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>&deg;C</span></label>
-                    <label class="vp-bend-field" for="cal-temp-bands">Bands
-                      <input type="number" id="cal-temp-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
-                    <button id="cal-temp-put" class="btn btn-secondary cal-put" type="button" title="Put this test's model on the plate (one Undo takes it off) and set the rows to print it: the other tests off, supports off. Then Slice.">Put on plate</button>
-                    <p id="cal-temp-bands-list" class="bend-readout cal-bands" hidden></p>
-                    <p class="hint cal-read">Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.</p>
-                    <label class="vp-bend-field" for="cal-temp-result">Result
-                      <input type="number" id="cal-temp-result" step="1" inputmode="decimal" autocomplete="off" title="What the print showed."><span>&deg;C</span></label>
-                    <button id="cal-temp-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
-                    <p id="cal-temp-done" class="slice-settings-note cal-done" hidden></p>
-                  </div>
-                  <div class="cal-test" id="cal-test-maxflow">
-                    <p class="cal-test-head"><span class="cal-n" id="cal-maxflow-n">2</span> Max flow</p>
-                    <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
-                    <label class="vp-bend-field" for="cal-maxflow-start">Start
-                      <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
-                    <label class="vp-bend-field" for="cal-maxflow-step">Step
-                      <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
-                    <label class="vp-bend-field" for="cal-maxflow-bands">Bands
-                      <input type="number" id="cal-maxflow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
-                    <button id="cal-maxflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test's model on the plate (one Undo takes it off) and set the rows to print it: the other tests off, supports off. Then Slice.">Put on plate</button>
-                    <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
-                    <p class="hint cal-read">Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Enter the last clean band; 10 % under it is saved.</p>
-                    <label class="vp-bend-field" for="cal-maxflow-result">Result
-                      <input type="number" id="cal-maxflow-result" step="0.1" inputmode="decimal" autocomplete="off" title="What the print showed."><span>mm&sup3;/s</span></label>
-                    <button id="cal-maxflow-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
-                    <p id="cal-maxflow-done" class="slice-settings-note cal-done" hidden></p>
-                  </div>
-                  <div class="cal-test" id="cal-test-pa">
-                    <p class="cal-test-head"><span class="cal-n" id="cal-pa-n">3</span> Pressure advance</p>
-                    <p class="hint cal-fixes">Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.</p>
-                    <label class="vp-bend-field" for="cal-pa-start">Start
-                      <input type="number" id="cal-pa-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first band's value."><span>K</span></label>
-                    <label class="vp-bend-field" for="cal-pa-step">Step
-                      <input type="number" id="cal-pa-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>K</span></label>
-                    <label class="vp-bend-field" for="cal-pa-bands">Bands
-                      <input type="number" id="cal-pa-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
-                    <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test's model on the plate (one Undo takes it off) and set the rows to print it: the other tests off, supports off. Then Slice.">Put on plate</button>
-                    <p id="cal-pa-bands-list" class="bend-readout cal-bands" hidden></p>
-                    <p class="hint cal-read">Look at the four corners: too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Enter the band with the sharpest, fullest corners.</p>
-                    <label class="vp-bend-field" for="cal-pa-result">Result
-                      <input type="number" id="cal-pa-result" step="0.001" inputmode="decimal" autocomplete="off" title="What the print showed."><span>K</span></label>
-                    <button id="cal-pa-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
-                    <p id="cal-pa-done" class="slice-settings-note cal-done" hidden></p>
-                  </div>
-                  <div class="cal-test" id="cal-test-flow">
-                    <p class="cal-test-head"><span class="cal-n" id="cal-flow-n">4</span> Flow ratio</p>
-                    <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
-                    <label class="vp-bend-field" for="cal-flow-start">Start
-                      <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
-                    <label class="vp-bend-field" for="cal-flow-step">Step
-                      <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
-                    <label class="vp-bend-field" for="cal-flow-bands">Squares
-                      <input type="number" id="cal-flow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many squares."></label>
-                    <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test's model on the plate (one Undo takes it off) and set the rows to print it: the other tests off, supports off. Then Slice.">Put on plate</button>
-                    <p id="cal-flow-bands-list" class="bend-readout cal-bands" hidden></p>
-                    <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines. Enter its % (0 keeps the ratio). Narrow it down with a second plate at a smaller step around it.</p>
-                    <label class="vp-bend-field" for="cal-flow-result">Result
-                      <input type="number" id="cal-flow-result" step="0.5" inputmode="decimal" autocomplete="off" title="What the print showed."><span>%</span></label>
-                    <button id="cal-flow-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
-                    <p id="cal-flow-done" class="slice-settings-note cal-done" hidden></p>
-                  </div>
-                  <div class="cal-test" id="cal-test-fan">
-                    <p class="cal-test-head"><span class="cal-n" id="cal-fan-n">5</span> Cooling</p>
-                    <p class="hint cal-fixes">Layers that split, on some heights and not others. Each band has a fixed part fan; the most fan that still bonds becomes this filament's cap.</p>
-                    <label class="vp-bend-field" for="cal-fan-start">Start
-                      <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
-                    <label class="vp-bend-field" for="cal-fan-step">Step
-                      <input type="number" id="cal-fan-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
-                    <label class="vp-bend-field" for="cal-fan-bands">Bands
-                      <input type="number" id="cal-fan-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
-                    <button id="cal-fan-put" class="btn btn-secondary cal-put" type="button" title="Put this test's model on the plate (one Undo takes it off) and set the rows to print it: the other tests off, supports off. Then Slice.">Put on plate</button>
-                    <p id="cal-fan-bands-list" class="bend-readout cal-bands" hidden></p>
-                    <p class="hint cal-read">Squeeze the long walls band by band, then try to snap them along a layer. Enter the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.</p>
-                    <label class="vp-bend-field" for="cal-fan-result">Result
-                      <input type="number" id="cal-fan-result" step="1" inputmode="decimal" autocomplete="off" title="What the print showed."><span>%</span></label>
-                    <button id="cal-fan-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
-                    <p id="cal-fan-done" class="slice-settings-note cal-done" hidden></p>
-                  </div>
-                  <button id="cal-done" class="btn btn-secondary" type="button" title="Turn every test row off (temperature steps, flow, PA and fan tests): the next Slice prints normally, with what was saved.">Done testing</button>
                 </div>
               </details>
               <details class="vp-sec print-sec" id="print-sec-quality">
@@ -4034,7 +4138,7 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <script src="app-print.js?v=fb8f9ee5"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=00f74fed"></script>
+  <script src="app-calibrate.js?v=be15efd2"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

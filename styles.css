@@ -4840,23 +4840,40 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
 .sup-card.print-card .slice-subhead { margin: 8px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #9fb0c4; border-top: 1px solid rgba(255,255,255,.08); padding-top: 6px; }
 .sup-card.print-card .slice-settings-note { margin: 2px 0 0 0; font-size: 10.5px; color: #94a3b8; }
 .sup-card.print-card #slice-filament-note { color: #e2e8f0; }
-/* CALIBRATE (app-calibrate.js, docs/CALIBRATION.md): five tests, each a block with its numbers, Put on plate, what to read, and a Result to save */
+/* CALIBRATE (app-calibrate.js, docs/CALIBRATION.md): the card's second mode. In it every row of the card but the printer, its nozzle and the
+   slice rows (.cal-keep) is hidden; the panel holds Quick start, What's wrong?, the full tests and the notes */
+.sup-card.print-card .print-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 0; width: 100%; margin: 0 0 6px; }
+.sup-card.print-card .print-mode .sup-seg { padding: 8px 6px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.sup-card.print-card .print-mode .sup-seg.is-on { background: var(--accent, #3b82f6); border-color: var(--accent, #3b82f6); color: #fff; }
+.sup-card.print-card.is-cal > :not(.cal-keep):not(.print-mode):not(.cal-panel):not([hidden]) { display: none !important; }
+.sup-card.print-card .cal-panel { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+/* in Calibrate: the switch, then the printer and its nozzle, then the panel, then the slice rows (Slice / Preview / Export / Send) */
+.sup-card.print-card.is-cal > .print-mode { order: -3; }
+.sup-card.print-card.is-cal > .cal-keep-top { order: -2; }
+.sup-card.print-card.is-cal > .cal-panel { order: -1; }
+.sup-card.print-card .cal-put-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
+.sup-card.print-card .cal-panel[hidden] { display: none; }
+.sup-card.print-card .cal-panel > .vp-bend-field, .sup-card.print-card .cal-test > .vp-bend-field { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 36px; }
+.sup-card.print-card .cal-panel .vp-bend-field .vp-select { grid-column: 2 / 4; }
 .sup-card.print-card .cal-body { display: flex; flex-direction: column; gap: 4px; }
-.sup-card.print-card .cal-body > .vp-bend-field, .sup-card.print-card .cal-test > .vp-bend-field { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 36px; }
-.sup-card.print-card .cal-body .vp-bend-field .vp-select { grid-column: 2 / 4; }
+.sup-card.print-card .cal-body > .hint { margin: 0; font-size: 10.5px; line-height: 1.4; }
 .sup-card.print-card .cal-for { margin: 0; color: #e2e8f0; }
 .sup-card.print-card .cal-record { color: #e2e8f0; }
 .sup-card.print-card .cal-advice p { margin: 2px 0; line-height: 1.4; }
-.sup-card.print-card .cal-test .btn { padding: 7px 8px; font-size: 11px; }
 .sup-card.print-card .cal-status { margin: 2px 0; font-size: 11px; line-height: 1.4; color: #bfdbfe; }
 .sup-card.print-card .cal-status.is-bad { color: #fca5a5; }
-.sup-card.print-card .cal-test { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding: 6px 0 2px 8px; border-left: 2px solid rgba(148, 163, 184, 0.25); }
+.sup-card.print-card .cal-test { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; padding: 6px 0 2px 8px; border-left: 2px solid rgba(148, 163, 184, 0.25); }
+.sup-card.print-card .cal-test.is-done { border-left-color: rgba(134, 239, 172, 0.6); }
 .sup-card.print-card .cal-test.is-suggested { border-left-color: var(--warning, #f59e0b); }
 .sup-card.print-card .cal-test-head { margin: 0; font-size: 12px; font-weight: 600; color: #e8eef6; }
+.sup-card.print-card .cal-min { font-weight: 400; font-size: 10.5px; color: #94a3b8; }
 .sup-card.print-card .cal-n { display: inline-block; min-width: 16px; height: 16px; margin-right: 4px; border-radius: 8px; background: rgba(148, 163, 184, 0.25); font-size: 10.5px; line-height: 16px; text-align: center; }
+.sup-card.print-card .cal-test.is-done .cal-n { background: #86efac; color: #111; }
 .sup-card.print-card .cal-test.is-suggested .cal-n { background: var(--warning, #f59e0b); color: #111; }
-.sup-card.print-card .cal-fixes, .sup-card.print-card .cal-read { margin: 0; font-size: 10.5px; line-height: 1.4; }
-.sup-card.print-card .cal-bands { margin: 0; font-size: 10.5px; line-height: 1.4; }
+.sup-card.print-card .cal-fixes, .sup-card.print-card .cal-read, .sup-card.print-card .cal-bands { margin: 0; font-size: 10.5px; line-height: 1.4; }
+.sup-card.print-card .cal-test .btn { padding: 7px 8px; font-size: 11px; }
+.sup-card.print-card .cal-result-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
+.sup-card.print-card .cal-result-row .vp-select { width: 100%; min-width: 0; }
 .sup-card.print-card .cal-done { color: #86efac; }
 /* Bambu's Advanced rows and the Tree planner's: the names are long (Support/object first layer gap), so the name takes the row's wide half, as in Studio */
 .sup-card .sup-bambu-sec .vp-bend-field, .sup-card .sup-adv-sec .vp-bend-field, .sup-card .sup-tree-sec .vp-bend-field { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 22px; }

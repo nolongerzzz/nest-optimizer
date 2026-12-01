@@ -4,9 +4,10 @@
  *
  *   node tools/nso_calibrate_drive_check.mjs      (screenshots in tools/calibrate-out/)
  *
- * The section opens with what the card is set to; Put on plate drops the temperature tower and sets the rows (supports off); Slice prints
- * it with its bands; a result saved goes into the rows and the record; another filament and back brings the record into the rows again; a
- * spool is its own record; the flow squares slice with their own extrusion; Done testing turns the test rows off. No page error.
+ * Print / Calibrate at the top of the card: Calibrate hides the print rows and keeps the printer and Slice. "The first layers fail" marks
+ * the first layer print; it slices to two layers and its outcome moves the bed and first layer; the short tower replaces it on the plate,
+ * slices with its bands and is read from a list; the filament picked in the panel is the card's; the record comes back with its spool; a
+ * full test; Done testing; the mode is remembered. No page error.
  */
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
@@ -28,12 +29,12 @@ async function main() {
   await page.goto(served.base + '/index.html', { waitUntil: 'load' });
   await page.waitForFunction('window.state && window.state.ready', null, { timeout: 30000 });
   await page.waitForFunction(() => !!window.NSO_Calibrate && !!window.NSO_Print && !!window.NSO_Print.card, null, { timeout: 30000 });
-  await page.evaluate(() => { localStorage.removeItem('nso.calibration.v1'); state.plate = 'a1mini'; const ps = document.getElementById('plate-select'); if (ps) { ps.value = 'a1mini'; ps.dispatchEvent(new Event('change', { bubbles: true })); } });
+  await page.evaluate(() => { localStorage.removeItem('nso.calibration.v1'); localStorage.removeItem('nso.print.mode'); localStorage.removeItem('nso.calibration.nozzle'); localStorage.removeItem('nso.calibration.spool'); state.plate = 'a1mini'; const ps = document.getElementById('plate-select'); if (ps) { ps.value = 'a1mini'; ps.dispatchEvent(new Event('change', { bubbles: true })); } });
   await page.evaluate(() => { const m = document.getElementById('menu-supports'); m.open = true; m.dispatchEvent(new Event('toggle')); });
   await page.waitForFunction(() => window.NSO_Print.card.state().template, null, { timeout: 30000 });
-  await page.evaluate(() => { const s = document.getElementById('print-sec-calibrate'); s.open = true; s.dispatchEvent(new Event('toggle')); });
   const val = (id) => page.evaluate((i) => { const e = document.getElementById(i); return e ? (e.type === 'checkbox' ? e.checked : e.value) : null; }, id);
   const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent || '', id);
+  const shown = (id) => page.evaluate((i) => { const e = document.getElementById(i); return !!e && !!(e.offsetWidth || e.offsetHeight); }, id);
   const set = (id, v) => page.evaluate(([i, x]) => { const e = document.getElementById(i); e.value = String(x); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
   const sliceNow = async () => {
     await page.click('#btn-sup-all');
@@ -42,60 +43,84 @@ async function main() {
     return text('slice-readout');
   };
 
-  console.log('-- the section');
+  console.log('-- the switch');
+  check('the card opens on Print: the print rows shown, the panel hidden', [await shown('slice-set-filament'), await shown('cal-panel'), await shown('print-mode-cal')], [true, false, true]);
+  await page.click('#print-mode-cal');
+  check('Calibrate: the panel; the printer, its nozzle and Slice stay; the print rows and sections go',
+    [await shown('cal-panel'), await shown('print-printer'), await shown('slice-set-nozzle'), await shown('btn-sup-all'), await shown('slice-readout'),
+     await shown('slice-set-filament'), await shown('sup-on'), await shown('print-sec-printer'), await shown('sup-preset')], [true, true, true, true, true, false, false, false, false]);
   check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, the profile\'s PLA', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Profile (PLA).');
-  check('nothing dialed in yet', /Nothing dialed in yet/.test(await text('cal-record')), true);
-  check('five tests, numbered', await page.evaluate(() => [...document.querySelectorAll('.cal-test .cal-n')].map((e) => e.textContent).join('')), '12345');
-  check('the tower starts at 230 C (PLA\'s 220 + 10), 5 C a band', [await val('cal-temp-start'), await val('cal-temp-step')], ['230', '-5']);
+  check('Quick start is open; What\'s wrong?, Full tests and the notes are shut',
+    await page.evaluate(() => ['quick', 'wrong', 'fine', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false, false]);
+  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['profile', 'cr-tpu', 'elegoo-petg']);
   await set('cal-nozzle-material', 'hardened');
-  check('hardened steel: the tower starts 10 C hotter, and the section says why', [await val('cal-temp-start'), /Hardened steel moves heat/.test(await text('cal-advice'))], ['240', true]);
-  await page.locator('#print-sec-calibrate').screenshot({ path: join(SHOTS, 'section.png') });
-
-  console.log('-- the temperature tower');
-  await set('cal-temp-bands', 3);
-  await page.click('#cal-temp-put');
-  check('Put on plate: one piece, the tower', await page.evaluate(() => state.placed.length), 1);
-  check('...the rows set to print it (240, -5 a band of 8 mm) and supports off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band'), await val('sup-on')], ['240', '-5', '8', false]);
-  check('...its bands listed', await text('cal-temp-bands-list'), '0-8 mm: 240 °C · 8-16 mm: 235 °C · 16-24 mm: 230 °C');
-  const ro = await sliceNow();
-  check('Slice: it prints with its temperature bands', /240/.test(ro) && /230/.test(ro), true);
-  console.log('   ' + ro);
-  await page.fill('#cal-temp-result', '235');
-  await page.click('#cal-temp-save');
-  check('Save: the rows hold 235 (first layer too: the profile prints its first layer at the nozzle\'s), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-first-temp'), await val('slice-set-temp-step')], ['235', '235', '0']);
-  check('...and the record says so', await text('cal-record'), 'Dialed in: 235 °C.');
-  await page.selectOption('#slice-set-filament', 'elegoo-petg');
-  await page.waitForTimeout(100);
-  check('another filament: its own rows, nothing dialed in', [await val('slice-set-nozzle-temp'), /Nothing dialed in/.test(await text('cal-record'))], ['245', true]);
-  check('...and PETG\'s fan swing is spelled out', /40 % on layers that take more than 30 s, rising to 90 %/.test(await text('cal-advice')), true);
-  await page.selectOption('#cal-symptom', 'bonding');
-  check('"Layers split" marks Temperature and Cooling', await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id)), ['cal-test-temp', 'cal-test-fan']);
-  await page.selectOption('#slice-set-filament', 'profile');
-  await page.waitForTimeout(100);
-  check('back to the PLA: the record fills the row again', await val('slice-set-nozzle-temp'), '235');
   await set('cal-spool', 'PLA Glow');
-  check('a named spool is its own record (nothing dialed in for it yet)', /Nothing dialed in/.test(await text('cal-record')), true);
-  check('...and a glow spool gets its line', /glow and carbon fibre also wear/.test(await text('cal-advice')), true);
-  await page.locator('#print-sec-calibrate').screenshot({ path: join(SHOTS, 'section-saved.png') });
+  check('hardened steel and a glow spool: their notes', [/Hardened steel moves heat/.test(await text('cal-advice')), /glow and carbon fibre also wear/.test(await text('cal-advice'))], [true, true]);
+  await page.locator('#supports-card').screenshot({ path: join(SHOTS, 'calibrate.png') });
 
-  console.log('-- the flow squares');
-  await page.evaluate(() => { document.getElementById('btn-clear-plate').click(); });
-  await page.evaluate(() => { const m = document.getElementById('menu-supports'); m.open = true; m.dispatchEvent(new Event('toggle')); const s = document.getElementById('print-sec-calibrate'); s.open = true; });
+  console.log('-- What\'s wrong? -> the first layer');
+  await page.evaluate(() => { document.getElementById('cal-group-wrong').open = true; });
+  await page.selectOption('#cal-symptom', 'firstlayer');
+  check('"The first layers fail" marks First layer, then the short Temperature and Flow ratio', await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id)),
+    ['cal-test-first', 'cal-test-qtemp', 'cal-test-qflow']);
+  await page.click('#cal-first-put');
+  check('First layer: five squares on the plate', await page.evaluate(() => state.models.filter((m) => /^First layer test/.test(m.name)).length), 5);
+  const above = await page.evaluate(() => { const y = (id) => document.getElementById(id).getBoundingClientRect().top; return [y('print-printer') < y('cal-filament'), y('cal-filament') < y('btn-sup-all')]; });
+  check('in Calibrate the printer is above the panel, the slice rows under it', above, [true, true]);
+  await page.click('#cal-first-slice');
+  await page.waitForFunction(() => /^Sliced: /.test(document.getElementById('cal-status').textContent), null, { timeout: 180000 });
+  const ro = await text('slice-readout');
+  check('the test\'s own Slice: two layers, and it says so in the panel', [/^2 layers/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true]);
+  console.log('   ' + ro);
+  check('its result is a list of what it can look like', await page.evaluate(() => [...document.getElementById('cal-first-result').options].map((o) => o.value)), ['', 'good', 'gaps', 'rough', 'lift', 'nostick', 'uneven']);
+  await page.selectOption('#cal-first-result', 'nostick');
+  await page.click('#cal-first-save');
+  check('"Did not stick": the bed and the first layer 5 C warmer, in the rows (PLA: 65 -> 70, 220 -> 225)', [await val('slice-set-bed-temp'), await val('slice-set-first-temp')], ['70', '225']);
+  check('...and it says what to do (wash the plate)', /dish soap/.test(await text('cal-status')), true);
+  check('...the test is marked done', [await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-done')], [true, 'Done: Did not stick, or came loose']);
+
+  console.log('-- the short temperature tower');
+  await page.click('#cal-qtemp-put');
+  check('the first layer squares come off, the tower goes on', await page.evaluate(() => state.models.map((m) => m.name)), ['Temperature tower 230-220']);
+  check('...the rows set (230, -5 a 5 mm band), supports off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band'), await val('sup-on')], ['230', '-5', '5', false]);
+  const ro2 = await sliceNow();
+  check('Slice: 15 mm, its three temperatures', /75 layers/.test(ro2) && /230, 225, 220/.test(ro2), true);
+  console.log('   ' + ro2);
+  check('pick a band from the list', await page.evaluate(() => [...document.getElementById('cal-qtemp-result').options].map((o) => o.textContent)), ['Which looked best?', '230 °C', '225 °C', '220 °C']);
+  await page.selectOption('#cal-qtemp-result', '225');
+  await page.click('#cal-qtemp-save');
+  check('Save: 225 in the rows, the steps off; the first layer keeps the 5 C the first test gave it', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
+  check('the record', await text('cal-record'), 'Dialed in: 225 °C, bed 70 °C.');
+
+  console.log('-- another filament and back');
+  await page.selectOption('#cal-filament', 'elegoo-petg');
+  await page.waitForTimeout(100);
+  check('PETG from the panel: the Print side follows, its own rows, nothing dialed in', [await val('slice-set-filament'), await val('slice-set-nozzle-temp'), /Nothing dialed in/.test(await text('cal-record'))], ['elegoo-petg', '245', true]);
+  check('...PETG\'s fan swing in the notes', /40 % on layers that take more than 30 s, rising to 90 %/.test(await text('cal-advice')), true);
+  await page.selectOption('#cal-filament', 'profile');
+  await page.waitForTimeout(100);
+  await set('cal-spool', 'PLA Glow');
+  check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-bed-temp')], ['225', '70']);
+
+  console.log('-- a full test, and Done testing');
+  await page.evaluate(() => { document.getElementById('cal-group-fine').open = true; });
   await set('cal-flow-bands', 3);
   await page.click('#cal-flow-put');
-  check('three squares on the plate, named for their share', await page.evaluate(() => state.models.filter((m) => /^Flow ratio test/.test(m.name)).map((m) => m.name)), ['Flow ratio test -10 %', 'Flow ratio test -5 %', 'Flow ratio test 0 %']);
-  const ro2 = await sliceNow();
-  check('Slice: the readout counts the squares with their own flow', /flow squares 2/.test(ro2), true);
-  console.log('   ' + ro2);
-  await page.fill('#cal-flow-result', '-5');
+  check('the full flow squares, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10 %', 'Flow ratio test -5 %', 'Flow ratio test 0 %']);
+  await page.selectOption('#cal-flow-result', '-5');
   await page.click('#cal-flow-save');
   check('Save -5 %: the flow ratio row is 0.98 x 0.95', await val('slice-set-flow-ratio'), '0.931');
   await set('slice-set-fan-test', '0, 20, 5');
   await page.click('#cal-done');
   check('Done testing: the test rows off', [await val('slice-set-fan-test'), await val('slice-set-flow-test'), await val('slice-set-pa-test'), await val('slice-set-temp-step')], ['', '', '', '0']);
-  check('the record is in localStorage, one per combination', await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nso.calibration.v1') || '{}')).sort()),
-    ['a1mini|0.4|hardened|profile|', 'a1mini|0.4|hardened|profile|pla glow']);
-  await page.screenshot({ path: join(SHOTS, 'page.png') });
+  check('the record is in localStorage under its combination', await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nso.calibration.v1') || '{}')).sort()),
+    ['a1mini|0.4|hardened|profile|pla glow']);
+  await page.locator('#supports-card').screenshot({ path: join(SHOTS, 'calibrate-done.png') });
+  await page.click('#print-mode-print');
+  check('back to Print: the print rows, the panel hidden', [await shown('slice-set-filament'), await shown('cal-panel')], [true, false]);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => !!window.NSO_Calibrate && !!window.NSO_Calibrate.card, null, { timeout: 30000 });
+  check('the mode is remembered (Print)', await page.evaluate(() => window.NSO_Calibrate.card.mode()), 'print');
 
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();

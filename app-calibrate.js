@@ -14,6 +14,9 @@
  *   4  Flow ratio       squares side by side, each its own share more or less filament (a piece named "Flow ratio test +4 %")
  *   5  Cooling          a long hollow box, the part fan fixed band by band (the card's Fan test row): snap it to find where layers split
  *
+ * QUICK START first (the owner, 2026-12-01): First layer, then three-band Temperature, Flow ratio and Cooling - a few minutes each, read by
+ * picking what they show. The five above are the full tests after it.
+ *
  * TWO HALVES, ONE FILE (as app-print.js). The pure half - the test models, the bands, what a result writes, the advice - has no DOM and
  * loads in Node (tools/nso_calibrate_test.js). The card half is guarded by `document`.
  */
@@ -122,7 +125,7 @@
         return { start: start, step: -5, bands: bands };
       },
       plan: function (ctx, p) {
-        var B = 8, n = clamp(Math.round(p.bands), 2, 10), b = ctx.base || {};
+        var B = p.bandMm || 8, n = clamp(Math.round(p.bands), 2, 10), b = ctx.base || {};
         var temps = [];
         for (var k = 0; k < n; k++) temps.push(p.start + k * p.step);
         var lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity), off = temps.filter(function (t) { return t < lo || t > hi; });
@@ -159,7 +162,7 @@
           words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
         };
       },
-      read: 'Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Enter the last clean band; 10 % under it is saved.',
+      read: 'Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.',
       unit: 'mm³/s', step: 0.5,
       result: function (ctx, v) { return { maxFlow: round(v * 0.9, 1) }; },
       resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
@@ -181,7 +184,7 @@
           words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
-      read: 'Look at the four corners: too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Enter the band with the sharpest, fullest corners.',
+      read: 'Look at the four corners: too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
       unit: 'K', step: 0.005,
       result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
@@ -197,7 +200,7 @@
         mods.forEach(function (m, k) {
           var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
           var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + G) / 2 : -(S + G) / 2) : 0;
-          pieces.push({ name: 'Flow ratio test ' + (m > 0 ? '+' : '') + m + ' %', soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, 3), at: [x, y] });
+          pieces.push({ name: 'Flow ratio test ' + (m > 0 ? '+' : '') + m + ' %', soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, p.h || 3), at: [x, y] });
         });
         return {
           pieces: pieces,
@@ -207,7 +210,7 @@
           words: n + ' squares, ' + mods.map(function (m) { return (m > 0 ? '+' : '') + m; }).join(', ') + ' % on the flow ratio ' + ratio + '. Each square\'s name says its share.'
         };
       },
-      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines. Enter its % (0 keeps the ratio). Narrow it down with a second plate at a smaller step around it.',
+      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines. Pick it (0 keeps the ratio). Narrow it down with a second plate at a smaller step around it.',
       unit: '%', step: 1,
       result: function (ctx, v, pending) {
         var base = num(pending && pending.flowRatio, num(ctx.rows && ctx.rows.flowRatio, num(ctx.base && ctx.base.flowRatio, 1)));
@@ -223,7 +226,7 @@
         return soft ? { start: 0, step: 10, bands: 8 } : { start: 20, step: 10, bands: 9 };
       },
       plan: function (ctx, p) {
-        var B = 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
+        var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
         for (var k = 0; k < n; k++) fans.push(clamp(Math.round(p.start + k * p.step), 0, 100));
         return {
           pieces: [{ name: 'Cooling box ' + fans[0] + '-' + fans[n - 1] + ' %', soup: cup(60, 12, n * B, 1.2, 0.6), at: [0, 0] }],
@@ -232,17 +235,105 @@
           words: n + ' bands of ' + B + ' mm, the part fan at ' + fans.join(', ') + ' %. Overhang and bridge fan follow the band too.'
         };
       },
-      read: 'Squeeze the long walls band by band, then try to snap them along a layer. Enter the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.',
+      read: 'Squeeze the long walls band by band, then try to snap them along a layer. Pick the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.',
       unit: '%', step: 10,
       result: function (ctx, v) { return { fanMax: Math.round(clamp(v, 0, 100)) }; },
       resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
     }
   ];
+  TESTS.forEach(function (t) { t.group = 'fine'; });
   var TEST_BY_ID = {};
   TESTS.forEach(function (t) { TEST_BY_ID[t.id] = t; });
 
+  /**
+   * QUICK START (the owner, 2026-12-01: "I selected first layers fail, and it wants me to print an entire tower"). Four short prints for a
+   * new filament or nozzle, before the full tests: the first layer, then three-band versions of Temperature, Flow ratio and Cooling. Each is
+   * a few minutes and is read by picking what it shows.
+   */
+  var FIRST_OUTCOMES = [
+    { value: 'good', label: 'Stuck flat, lines joined, smooth',
+      say: 'A good first layer. Go on to Temperature.' },
+    { value: 'gaps', label: 'Gaps between lines, or see-through',
+      say: 'The first layer is now 5 °C hotter, which melts it into the lines beside it. If the gaps stay, print Flow ratio next: the bottoms of its squares are first layers too.' },
+    { value: 'rough', label: 'Ridged or rough, the nozzle scraped it',
+      say: 'Too much plastic for the room under the nozzle: the flow ratio is now 3 % lower. Print Flow ratio to settle it.' },
+    { value: 'lift', label: 'Stuck, but corners or edges lifted',
+      say: 'The bed is now 5 °C warmer. Wash the plate with dish soap and water (fingerprints are the usual cause), and use a brim on parts with sharp corners.' },
+    { value: 'nostick', label: 'Did not stick, or came loose',
+      say: 'The bed and the first layer are now 5 °C warmer. Wash the plate with dish soap and water, rinse and dry it, and check the plate type picked in Bambu Studio and on the printer is the one on the bed.' },
+    { value: 'uneven', label: 'Good in some squares, bad in others',
+      say: 'Nothing changed: the plate is not the same height everywhere. Turn on bed levelling when you send the print, make sure the plate sits flat with nothing under it, and clean both the plate and the bed under it.' }
+  ];
+  var curr = function (ctx, k, d) { return num(ctx.rows && ctx.rows[k], num(ctx.base && ctx.base[k], d)); };
+  var round5 = function (v) { return Math.round(v / 5) * 5; };
+  function quick(id, baseId, o) { return Object.assign({}, TEST_BY_ID[baseId], { id: id, group: 'quick', base: baseId }, o); }
+  var QUICK = [
+    {
+      id: 'first', group: 'quick', title: 'First layer', minutes: 10,
+      fixes: 'Five small squares, two layers each, in the middle and at the four corners. It shows whether the first layer sticks, how squished it is, and whether the plate is even.',
+      params: function () { return {}; },
+      plan: function (ctx) {
+        var off = (ctx.bedMm || 180) / 2 - 28, S = 25, spots = [[0, 0], [-off, -off], [off, -off], [-off, off], [off, off]];
+        return {
+          pieces: spots.map(function (at, k) { return { name: 'First layer test ' + (k + 1), soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, 0.4), at: at }; }),
+          rows: Object.assign({}, TEST_ROWS), bands: [],
+          words: 'Five 25 mm squares, two layers, in the middle and the corners of the plate.'
+        };
+      },
+      read: 'Peel them off and look at both sides. Pick what most of them show.',
+      choices: function () { return FIRST_OUTCOMES.map(function (o) { return { value: o.value, label: o.label }; }); },
+      result: function (ctx, v) {
+        var t = curr(ctx, 'firstTemp', 220), bed = curr(ctx, 'bedTemp', 60), fr = curr(ctx, 'flowRatio', 1);
+        if (v === 'gaps') return { firstTemp: t + 5 };
+        if (v === 'rough') return { flowRatio: round(clamp(fr * 0.97, 0.8, 1.2), 3) };
+        if (v === 'lift') return { bedTemp: Math.min(110, bed + 5) };
+        if (v === 'nostick') return { bedTemp: Math.min(110, bed + 5), firstTemp: t + 5 };
+        return {};
+      },
+      outcome: function (v) { return FIRST_OUTCOMES.filter(function (o) { return o.value === v; })[0] || null; },
+      resultWords: function (r) {
+        var p = [];
+        if (r.firstTemp != null) p.push('first layer ' + r.firstTemp + ' °C');
+        if (r.bedTemp != null) p.push('bed ' + r.bedTemp + ' °C');
+        if (r.flowRatio != null) p.push('flow ratio ' + r.flowRatio);
+        return p.length ? p.join(', ') : 'no change';
+      }
+    },
+    quick('qtemp', 'temp', {
+      title: 'Temperature', minutes: 20,
+      fixes: 'A short tower of three bands, 5 °C apart around the filament\'s own temperature: bonding, bridges and strings.',
+      params: function (ctx) {
+        var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
+        var start = clamp(round5(num(b.nozzleTemp, 220) + 5 + (hardened(ctx) ? 5 : 0)), lo + 10, hi);
+        return { start: start, step: -5, bands: 3, bandMm: 5 };
+      },
+      read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
+    }),
+    quick('qflow', 'flow', {
+      title: 'Flow ratio', minutes: 12,
+      fixes: 'Three 20 mm squares, 5 % less, as is, and 5 % more filament. The tops show too much or too little.',
+      params: function () { return { start: -5, step: 5, bands: 3, h: 2 }; },
+      read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
+    }),
+    quick('qfan', 'fan', {
+      title: 'Cooling', minutes: 20,
+      fixes: 'A short box of three bands, each with less or more part fan. Too much fan is what stops layers bonding.',
+      params: function (ctx) { return /petg|tpu/i.test(ctx.filament || '') ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
+      read: 'Squeeze and try to snap the walls band by band. Pick the most fan whose layers did not split.'
+    })
+  ];
+  var ALL = QUICK.concat(TESTS);
+  QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
+
+  /** What a test's Result offers: its own choices (the first layer's outcomes), else the bands it prints with these numbers. */
+  function choicesOf(test, ctx, p) {
+    if (test.choices) return test.choices(ctx);
+    var plan = test.plan(ctx, p || test.params(ctx));
+    return plan.bands.map(function (b) { return { value: b.value, label: b.label }; });
+  }
+
   /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
-  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
+  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
@@ -256,6 +347,7 @@
     if (!rec) return '';
     var p = [];
     if (rec.nozzleTemp != null) p.push(rec.nozzleTemp + ' °C' + (rec.firstTemp != null && rec.firstTemp !== rec.nozzleTemp ? ' (first layer ' + rec.firstTemp + ')' : ''));
+    if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
     if (rec.maxFlow != null) p.push('max flow ' + rec.maxFlow + ' mm³/s');
     if (rec.pa != null) p.push('K ' + rec.pa);
     if (rec.flowRatio != null) p.push('flow ratio ' + rec.flowRatio);
@@ -288,7 +380,7 @@
     } else if (cw) out.push({ kind: 'cooling', text: cw.text });
     if (hardened(ctx)) {
       out.push({ kind: 'nozzle', text: 'Hardened steel moves heat into the filament more slowly than the stock stainless nozzle. Most filaments want 5 - 15 °C more ' +
-        'and melt less per second, so the Temperature tower starts 10 °C hotter, and Max flow is worth printing again. If the first layers fail, start with Temperature.' });
+        'and melt less per second, so the Temperature tower starts 10 °C hotter, and Max flow is worth printing again. If the first layers fail, start with First layer, then Temperature.' });
     }
     if (/glow|cf\b|carbon|wood|metal|marble|silk|matte/i.test(ctx.spool || '')) {
       out.push({ kind: 'spool', text: 'Filled filaments (glow, carbon fibre, wood, metal, silk, matte) are thicker in the melt than plain ones and often want a hotter, slower ' +
@@ -303,18 +395,18 @@
    * WHAT IS GOING WRONG -> which test. The card's "What's going wrong?" choice: the tests to run (ids) and why, in a line.
    */
   var SYMPTOMS = [
-    { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['temp', 'fan'],
-      text: 'Layer bonding is heat: the nozzle\'s temperature and how hard the fan cools each layer. Find the temperature first, then the most fan that still bonds.' },
-    { id: 'firstlayer', label: 'The first layers fail', tests: ['temp', 'flow'],
-      text: 'Wash the plate (dish soap and water) and check its bed temperature first. Then the nozzle\'s temperature, then the flow: the bottoms of the flow ratio squares are first layers too, so pick the one that is smooth and fully joined underneath as well as on top.' },
-    { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'flow'],
+    { id: 'firstlayer', label: 'The first layers fail', tests: ['first', 'qtemp', 'qflow'],
+      text: 'Start with the First layer print: two layers, about ten minutes with the warm-up, and it says what to change from what you see. Then the short Temperature and Flow ratio prints.' },
+    { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['qtemp', 'qfan', 'temp', 'fan'],
+      text: 'Layer bonding is heat: the nozzle\'s temperature and how hard the fan cools each layer. The short Temperature and Cooling prints first; the full ones if it is still unclear.' },
+    { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'qflow', 'flow'],
       text: 'Once a line asks for more filament than the hotend can melt, the flow ratio stops mattering: lines come out thin anyway, more so on fast, long moves. Find the max flow, then the flow ratio under it.' },
     { id: 'speed', label: 'Quality changes with speed', tests: ['maxflow', 'pa'],
       text: 'Every speed is held under the max flow, so the right max flow is what lets a print go fast cleanly. Pressure advance keeps corners and seams the same at every speed.' },
     { id: 'corners', label: 'Bulging corners or gaps after them', tests: ['pa'], text: 'That is pressure advance.' },
-    { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['flow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
-    { id: 'strings', label: 'Strings and blobs', tests: ['temp'],
-      text: 'Cooler strings less; find the coolest band that still bonds. Then retraction length and Z hop, under Printer and filament.' }
+    { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['qflow', 'flow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
+    { id: 'strings', label: 'Strings and blobs', tests: ['qtemp', 'temp'],
+      text: 'Cooler strings less; find the coolest band that still bonds. Then retraction length and Z hop, under Printer and filament (Print).' }
   ];
 
   /** One record store over a storage object (localStorage on the page; a plain object in a test). */
@@ -355,15 +447,21 @@
   }
 
   var api = {
-    TESTS: TESTS, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, FIRST_OUTCOMES: FIRST_OUTCOMES, choicesOf: choicesOf, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     box: box, ring: ring, cup: cup, tempTower: tempTower,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
+
   // ===========================================================================
-  // The card: the Calibrate section of the Print card (#print-sec-calibrate)
+  // The card: Calibrate, the Print card's second mode (#print-mode-cal, #cal-panel)
   // ===========================================================================
+  //
+  // The owner (2026-12-01): "move this to the top of the print card as its own toggle ... right there when you enter the card so it doesn't
+  // get mixed into the print controls", and a beginner's way in: pick the filament, a few short prints, then "What's wrong?". The card has
+  // two modes, Print and Calibrate (the switch at its top, remembered). In Calibrate the print rows are hidden; the printer, its nozzle and
+  // the Slice / Preview / Export rows stay (.cal-keep), since a test is sliced and sent like any plate.
 
   if (typeof document === 'undefined' || !document.getElementById) return api;
 
@@ -371,17 +469,19 @@
   var storage = null;
   try { storage = root.localStorage; } catch (e) { storage = null; }
   var store = makeStore(storage);
-  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool';
-  var C = { pending: {}, symptom: '' };
+  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
+  var C = { pending: {}, symptom: '', mode: 'print' };
+  /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
+  var TEST_PIECE = /^(First layer test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
 
   function prefs(key) { try { var t = storage && storage.getItem(key); var o = t ? JSON.parse(t) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
   function savePref(key, field, value) { var o = prefs(key); o[field] = value; try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
+  function safe(fn) { try { return fn(); } catch (e) { return null; } }
 
   function P() { return root.NSO_Print || null; }
-  function printerId() { return typeof root.state !== 'undefined' && root.state ? root.state.plate : (typeof state !== 'undefined' && state ? state.plate : null); }   // eslint-disable-line no-undef
+  function st() { return typeof state !== 'undefined' && state ? state : null; }   // eslint-disable-line no-undef
+  function printerId() { var s = st(); return s ? s.plate : null; }
   function rowVal(id) { var el = $(id); return el ? el.value : ''; }
-
-  /** The card's config (the printer template as the card has it), through app-print.js. */
   function config() { var pr = P(); return pr && pr.card && typeof pr.card.config === 'function' ? pr.card.config() : null; }
 
   /** The calibration context: what the card is set to now. */
@@ -389,19 +489,23 @@
     var pr = P(), cfg = config(), fil = rowVal('slice-set-filament') || 'profile', printer = printerId();
     var mat = prefs(MAT_KEY)[printer || '-'] || 'stainless';
     var spoolEl = $('cal-spool'), spool = spoolEl ? spoolEl.value : '';
-    var base = pr && cfg ? pr.filamentBase(cfg, fil) : null;
+    var base = pr && cfg ? safe(function () { return pr.filamentBase(cfg, fil); }) : null;
     var settings = pr && pr.card && typeof pr.card.settings === 'function' ? pr.card.settings() : null;
     var ex = pr && cfg && settings && pr.plannerExtras ? safe(function () { return pr.plannerExtras(cfg, Object.assign({}, settings, { fanMax: null })); }) : null;
-    var closeFirst = cfg ? num(Array.isArray(cfg.close_fan_the_first_x_layers) ? cfg.close_fan_the_first_x_layers[0] : cfg.close_fan_the_first_x_layers, 1) : 1;
+    var raw = function (k) { var v = cfg ? cfg[k] : null; return Array.isArray(v) ? v[0] : v; };
+    var closeFirst = num(raw('close_fan_the_first_x_layers'), 1);
     if (pr && cfg && fil !== 'profile') { var fk = pr.filamentKeys(cfg, fil); if (fk.close_fan_the_first_x_layers != null) closeFirst = num(fk.close_fan_the_first_x_layers, closeFirst); }
-    var label = (pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil);
+    var prof = pr && printer ? pr.profileFor(printer) : null;
     return {
-      printer: printer, printerLabel: pr && pr.profileFor(printer) ? pr.profileFor(printer).short : printer || 'no printer',
-      nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil, filamentLabel: label, spool: spool,
+      printer: printer, printerLabel: prof ? prof.short : printer || 'no printer', bedMm: printer === 'p1s' ? 256 : 180,
+      nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
+      filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       base: base, rows: settings, cooling: ex ? ex.cooling : null, closeFirst: closeFirst
     };
   }
-  function safe(fn) { try { return fn(); } catch (e) { return null; } }
+  function who(ctx) {
+    return ctx.printerLabel + ', ' + ctx.nozzle + ' mm ' + (ctx.nozzleMaterial === 'hardened' ? 'hardened steel' : 'stainless') + ', ' + ctx.filamentLabel + (ctx.spool ? ' (' + ctx.spool + ')' : '');
+  }
 
   function say(text, bad) {
     var el = $('cal-status');
@@ -423,22 +527,46 @@
   }
   var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
+  function applyRows(rows) { Object.keys(rows).forEach(function (id) { setRow(id, rows[id]); }); }
+
+  /** The test's own numbers: a full test's boxes (else its defaults for this filament); a quick test has none to change. */
+  function paramsOf(test, ctx) {
+    var d = test.params(ctx);
+    if (test.group === 'quick') return d;
+    var g = function (k) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d[k]; };
+    return Object.assign({}, d, { start: g('start'), step: g('step'), bands: g('bands') });
+  }
+
+  /** The earlier test pieces off the plate (each its own Undo), so a test prints alone. How many went. */
+  function takeOffTests() {
+    var s = st();
+    if (!s || typeof deleteSelectedPlaced !== 'function') return 0;   // eslint-disable-line no-undef
+    var n = 0;
+    for (var i = s.placed.length - 1; i >= 0; i--) {
+      var p = s.placed[i], m = p && s.models.find(function (x) { return x && x.id === p.sourceId; });
+      if (!TEST_PIECE.test((m && m.name) || (p && p.name) || '')) continue;
+      s.multiSel = null; s.selectedIndex = i;
+      deleteSelectedPlaced();   // eslint-disable-line no-undef
+      n++;
+    }
+    return n;
+  }
 
   /** The test's model onto the plate, as one Undo, and its rows set. */
   function putOnPlate(test) {
-    var ctx = context();
+    var ctx = context(), s = st();
     if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return { ok: false }; }
-    if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function') { say('The tests need the viewport.', true); return { ok: false }; }   // eslint-disable-line no-undef
-    var p = readParams(test, ctx), plan = test.plan(ctx, p);
+    if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return { ok: false }; }   // eslint-disable-line no-undef
+    var p = paramsOf(test, ctx), plan = test.plan(ctx, p);
     if (plan.refused) { say(plan.refused, true); return { ok: false, reason: plan.refused }; }
-    var others = (state.placed || []).length;   // eslint-disable-line no-undef
-    var ids = [], editBefore = state.editId, cutBefore = state.cutT;   // eslint-disable-line no-undef
+    var gone = takeOffTests(), others = s.placed.length;
+    var ids = [], editBefore = s.editId, cutBefore = s.cutT;
     plan.pieces.forEach(function (pc) {
       var g = new THREE.BufferGeometry();   // eslint-disable-line no-undef
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pc.soup), 3));   // eslint-disable-line no-undef
       var id = addModelFromZUpGeometry(pc.name, g, { keepSelection: true, silent: true });   // eslint-disable-line no-undef
       if (id == null) return;
-      var made = state.models.find(function (x) { return x && x.id === id; });   // eslint-disable-line no-undef
+      var made = s.models.find(function (x) { return x && x.id === id; });
       /* the plate's display frame is Y up: a piece's plate Y is the display's -Z */
       if (made && typeof placeModelMovable === 'function') placeModelMovable(made, pc.at[0], -pc.at[1]);   // eslint-disable-line no-undef
       ids.push(id);
@@ -449,94 +577,137 @@
     /* one test at a time: the other tests' rows off, this one's on; no supports (the bridges are the test) */
     Object.keys(plan.rows).forEach(function (k) { if (ROW_OF[k]) setRow(ROW_OF[k], plan.rows[k]); });
     setRow('sup-on', false);
-    C.pending[test.id] = Object.assign({ at: Date.now() }, plan.pending || {});
+    C.pending[test.id] = Object.assign({ at: Date.now(), params: p }, plan.pending || {});
     showBands(test, plan);
-    say('Put on the plate: ' + plan.words + (others ? ' The plate already had ' + others + ' piece' + (others === 1 ? '' : 's') + ': they print with these settings too - take them off for a clean test.' : '') +
-        ' Supports are off. Slice, print it, then enter what it shows under ' + test.title + '.', false);
+    fillChoices(test, ctx, p);
+    say('On the plate: ' + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
+        (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
+        ' Press Slice beside it, print it, then pick what it shows.', false);
     return { ok: true, ids: ids, plan: plan };
-  }
-
-  /** The test's own numbers, from its boxes (else its defaults for this filament). */
-  function readParams(test, ctx) {
-    var d = test.params(ctx);
-    var g = function (k) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d[k]; };
-    return { start: g('start'), step: g('step'), bands: g('bands') };
   }
 
   function showBands(test, plan) {
     var el = $('cal-' + test.id + '-bands-list');
     if (!el) return;
-    el.textContent = plan.bands.map(function (b) { return b.fromZ != null ? b.fromZ + '-' + b.toZ + ' mm: ' + b.label : b.label; }).join(' · ');
-    el.hidden = false;
+    var withZ = plan.bands.filter(function (b) { return b.fromZ != null; });
+    el.textContent = withZ.length ? withZ.map(function (b) { return b.fromZ + '-' + b.toZ + ' mm: ' + b.label; }).join(' · ') : '';
+    el.hidden = !withZ.length;
+  }
+
+  /** The Result list: what the test can show, from the numbers it is (or was) printed with. */
+  function fillChoices(test, ctx, p) {
+    var el = $('cal-' + test.id + '-result');
+    if (!el) return;
+    var was = el.value, list = choicesOf(test, ctx, p || (C.pending[test.id] && C.pending[test.id].params) || paramsOf(test, ctx));
+    el.innerHTML = '<option value="">' + (test.choices ? 'What did it look like?' : 'Which looked best?') + '</option>' +
+      list.map(function (c) { return '<option value="' + String(c.value).replace(/"/g, '&quot;') + '">' + c.label + '</option>'; }).join('');
+    if (list.some(function (c) { return String(c.value) === was; })) el.value = was;
+  }
+
+  /** The test's own Slice: the card's Slice (the plate as it is), and its line here when it is done - the slice rows are under the tests. */
+  function sliceTest(test) {
+    var go = $('btn-sup-all'), pr = P();
+    if (!go || go.disabled || !pr || !pr.card) { say('Nothing to slice yet: put the test on the plate first.', true); return { ok: false }; }
+    say('Slicing the ' + test.title.toLowerCase() + ' test\u2026', false);
+    go.click();
+    var t0 = Date.now(), started = false;
+    var timer = setInterval(function () {
+      var stt = pr.card.state();
+      if (stt.busy) { started = true; return; }
+      if (!started && Date.now() - t0 < 3000) return;
+      clearInterval(timer);
+      var ro = $('slice-readout');
+      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then pick what it shows.'
+                    : 'The slice did not finish: ' + (ro ? ro.textContent : ''), !stt.fresh);
+    }, 250);
+    return { ok: true };
   }
 
   /** What the print said, saved for this printer, nozzle, filament and spool, and put in the rows. */
   function saveResult(test) {
-    var ctx = context(), el = $('cal-' + test.id + '-result'), v = el ? parseFloat(el.value) : NaN;
-    if (!isFinite(v)) { say('Enter what the ' + test.title.toLowerCase() + ' print showed first.', true); return { ok: false }; }
+    var ctx = context(), el = $('cal-' + test.id + '-result'), raw = el ? el.value : '';
+    if (raw === '') { say('Pick what the ' + test.title.toLowerCase() + ' print showed first.', true); return { ok: false }; }
+    var v = test.choices ? raw : parseFloat(raw);
     var patch = test.result(ctx, v, C.pending[test.id]);
-    var rec = store.put(ctx, patch);
+    var label = el.options[el.selectedIndex] ? el.options[el.selectedIndex].textContent : raw;
+    var prev = store.get(ctx) || {};
+    var rec = store.put(ctx, Object.assign({}, patch, { done: Object.assign({}, prev.done || {}, (function () { var d = {}; d[test.id] = label; return d; })()) }));
     /* the test's own rows off again, the found values in */
-    var off = {};
-    if (test.id === 'temp') off.tempStep = 0;
-    if (test.id === 'maxflow') off.flowTest = '';
-    if (test.id === 'pa') off.paTest = '';
-    if (test.id === 'fan') off.fanTest = '';
-    Object.keys(off).forEach(function (k) { setRow(ROW_OF[k], off[k]); });
+    var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest' }[test.base || test.id];
+    if (off) setRow(ROW_OF[off], TEST_ROWS[off]);
     applyRows(recordRows(patch));
     delete C.pending[test.id];
     render();
-    say('Saved for ' + who(ctx) + ': ' + test.resultWords(patch) + '. ' + (rec ? 'This combination now prints with ' + recordWords(rec) + '.' : ''), false);
+    var o = test.outcome ? test.outcome(v) : null;
+    say((o ? o.say + ' ' : 'Saved for ' + who(ctx) + ': ' + test.resultWords(patch) + '. ') + (rec && recordWords(rec) ? 'This combination now prints with ' + recordWords(rec) + '.' : ''), false);
     return { ok: true, record: rec };
-  }
-  function applyRows(rows) { Object.keys(rows).forEach(function (id) { setRow(id, rows[id]); }); }
-
-  function who(ctx) {
-    return ctx.printerLabel + ', ' + ctx.nozzle + ' mm ' + (ctx.nozzleMaterial === 'hardened' ? 'hardened steel' : 'stainless') + ', ' + ctx.filamentLabel + (ctx.spool ? ' (' + ctx.spool + ')' : '');
   }
 
   /** app-print.js asks this when it fills the filament rows: the record's values for what the card is set to now (they win over the filament's own). */
   root.nsoCalibrationRows = function () { return recordRows(store.get(context())); };
 
+  /** The two modes: Print (the print rows) and Calibrate (this panel, with the printer and the slice rows). */
+  function setMode(mode) {
+    C.mode = mode === 'cal' ? 'cal' : 'print';
+    try { if (storage) storage.setItem(MODE_KEY, C.mode); } catch (e) { /* private window */ }
+    var card = $('supports-card'), panel = $('cal-panel');
+    if (card) card.classList.toggle('is-cal', C.mode === 'cal');
+    if (panel) panel.hidden = C.mode !== 'cal';
+    [['print-mode-print', 'print'], ['print-mode-cal', 'cal']].forEach(function (b) {
+      var el = $(b[0]);
+      if (el) { el.classList.toggle('is-on', C.mode === b[1]); el.setAttribute('aria-pressed', C.mode === b[1] ? 'true' : 'false'); }
+    });
+    if (C.mode === 'cal') render();
+  }
+
   function render() {
     var ctx = context();
     var head = $('cal-for');
     if (head) head.textContent = 'For ' + who(ctx) + '.';
+    var fil = $('cal-filament');
+    if (fil && fil.value !== ctx.filament) fil.value = ctx.filament;
     var mat = $('cal-nozzle-material');
     if (mat && mat.value !== ctx.nozzleMaterial) mat.value = ctx.nozzleMaterial;
     var dl = $('cal-spools');
-    if (dl) dl.innerHTML = store.spools(ctx.filament).map(function (s) { return '<option value="' + s.replace(/"/g, '&quot;') + '"></option>'; }).join('');
+    if (dl) dl.innerHTML = store.spools(ctx.filament).map(function (x) { return '<option value="' + x.replace(/"/g, '&quot;') + '"></option>'; }).join('');
     var rec = store.get(ctx), line = $('cal-record');
-    if (line) line.textContent = rec ? 'Dialed in: ' + recordWords(rec) + '.' : 'Nothing dialed in yet for this combination: the rows are the filament\'s own.';
+    if (line) line.textContent = rec && recordWords(rec) ? 'Dialed in: ' + recordWords(rec) + '.' : 'Nothing dialed in yet for this combination: it prints with the filament\'s own settings.';
     ['cal-use', 'cal-forget'].forEach(function (id) { var b = $(id); if (b) b.disabled = !rec; });
     var adv = $('cal-advice');
     if (adv) {
       adv.innerHTML = '';
       advice(ctx).forEach(function (a) { var p = document.createElement('p'); p.className = 'slice-settings-note cal-advice-' + a.kind; p.textContent = a.text; adv.appendChild(p); });
     }
-    var sy = SYMPTOMS.filter(function (s) { return s.id === C.symptom; })[0], why = $('cal-symptom-why');
-    if (why) { why.textContent = sy ? sy.text + ' Run: ' + sy.tests.map(function (id) { return TEST_BY_ID[id].title; }).join(', then ') + '.' : ''; why.hidden = !sy; }
-    TESTS.forEach(function (t, i) {
+    var sy = SYMPTOMS.filter(function (x) { return x.id === C.symptom; })[0], why = $('cal-symptom-why');
+    if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return (t.group === 'quick' ? 'Quick start, ' : 'Full tests, ') + t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
+    var done = rec && rec.done ? rec.done : {};
+    ALL.forEach(function (t) {
       var sec = $('cal-test-' + t.id);
       if (!sec) return;
       sec.classList.toggle('is-suggested', !!(sy && sy.tests.indexOf(t.id) >= 0));
-      var d = t.params(ctx);
-      ['start', 'step', 'bands'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(d[k]); });
-      var done = $('cal-' + t.id + '-done');
-      if (done) {
-        var r = rec ? t.result && Object.keys(t.result(ctx, 0, null)).filter(function (f) { return rec[f] != null; }) : [];
-        done.textContent = r && r.length ? 'Saved: ' + t.resultWords(rec) : '';
-        done.hidden = !(r && r.length);
+      sec.classList.toggle('is-done', !!done[t.id]);
+      if (t.group !== 'quick') {
+        var d = t.params(ctx);
+        ['start', 'step', 'bands'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(d[k]); });
       }
-      var n = $('cal-' + t.id + '-n');
-      if (n) n.textContent = String(i + 1);
+      if (!C.pending[t.id]) fillChoices(t, ctx);
+      var dn = $('cal-' + t.id + '-done');
+      if (dn) { dn.textContent = done[t.id] ? 'Done: ' + done[t.id] : ''; dn.hidden = !done[t.id]; }
     });
+    /* a symptom opens the groups holding its tests */
+    if (sy) ['quick', 'fine'].forEach(function (g) { var det = $('cal-group-' + g); if (det && sy.tests.some(function (id) { return TEST_BY_ID[id].group === g; })) det.open = true; });
   }
 
   function mount() {
-    var sec = $('print-sec-calibrate');
-    if (!sec) return;
-    /* the spool box: remembered per filament */
+    var panel = $('cal-panel');
+    if (!panel) return;
+    /* the filament: the Print card's own row, picked from here too (one choice) */
+    var fil = $('cal-filament'), src = $('slice-set-filament');
+    if (fil && src) {
+      fil.innerHTML = src.innerHTML;
+      fil.value = src.value;
+      fil.addEventListener('change', function () { setRow('slice-set-filament', fil.value); });
+    }
     var spool = $('cal-spool');
     var spoolFor = function () { var f = rowVal('slice-set-filament') || 'profile'; return prefs(SPOOL_KEY)[f] || ''; };
     if (spool) {
@@ -547,14 +718,19 @@
     if (mat) mat.addEventListener('change', function () { savePref(MAT_KEY, printerId() || '-', mat.value); render(); offerRecord(); });
     var sym = $('cal-symptom');
     if (sym) {
-      sym.innerHTML = '<option value="">Pick one…</option>' + SYMPTOMS.map(function (s) { return '<option value="' + s.id + '">' + s.label + '</option>'; }).join('');
+      sym.innerHTML = '<option value="">Pick one…</option>' + SYMPTOMS.map(function (x) { return '<option value="' + x.id + '">' + x.label + '</option>'; }).join('');
       sym.addEventListener('change', function () { C.symptom = sym.value; render(); });
     }
-    TESTS.forEach(function (t) {
+    ALL.forEach(function (t) {
       var put = $('cal-' + t.id + '-put'), save = $('cal-' + t.id + '-save');
       if (put) put.addEventListener('click', function () { putOnPlate(t); });
       if (save) save.addEventListener('click', function () { saveResult(t); });
-      ['start', 'step', 'bands'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; }); });
+      var sl = $('cal-' + t.id + '-slice');
+      if (sl) sl.addEventListener('click', function () { sliceTest(t); });
+      ['start', 'step', 'bands'].forEach(function (k) {
+        var el = $('cal-' + t.id + '-' + k);
+        if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; if (!C.pending[t.id]) fillChoices(t, context()); });
+      });
     });
     var use = $('cal-use');
     if (use) use.addEventListener('click', function () { var rec = store.get(context()); if (rec) { applyRows(recordRows(rec)); say('The rows now hold ' + recordWords(rec) + '.', false); } });
@@ -562,26 +738,33 @@
     if (forget) forget.addEventListener('click', function () {
       var ctx = context();
       if (typeof confirm === 'function' && !confirm('Forget what was dialed in for ' + who(ctx) + '?')) return;
-      store.forget(ctx); render(); say('Forgotten. The rows keep what they hold; Profile values puts the filament\'s own back.', false);
+      store.forget(ctx); render(); say('Forgotten. The rows keep what they hold; Profile values (Print) puts the filament\'s own back.', false);
     });
     var done = $('cal-done');
-    if (done) done.addEventListener('click', function () { Object.keys(TEST_ROWS).forEach(function (k) { setRow(ROW_OF[k], TEST_ROWS[k]); }); say('Test rows off: the next Slice prints normally.', false); });
-    /* what the card is set to: the printer, its nozzle, the filament - the section follows */
+    if (done) done.addEventListener('click', function () { Object.keys(TEST_ROWS).forEach(function (k) { setRow(ROW_OF[k], TEST_ROWS[k]); }); say('Test rows off: the next Slice prints normally, with what was saved.', false); });
+    var mp = $('print-mode-print'), mc = $('print-mode-cal');
+    if (mp) mp.addEventListener('click', function () { setMode('print'); });
+    if (mc) mc.addEventListener('click', function () { setMode('cal'); });
+    /* what the card is set to: the printer, its nozzle, the filament - the panel follows */
     ['slice-set-filament', 'slice-set-nozzle', 'plate-select', 'print-printer'].forEach(function (id) {
       var el = $(id);
-      if (el) el.addEventListener('change', function () { if (id === 'slice-set-filament' && spool) spool.value = spoolFor(); setTimeout(render, 0); });
+      if (el) el.addEventListener('change', function () { if (id === 'slice-set-filament' && spool) spool.value = spoolFor(); setTimeout(function () { if (C.mode === 'cal') render(); }, 0); });
     });
-    sec.addEventListener('toggle', function () { if (sec.open) render(); });
-    render();
+    var menu = $('menu-supports');
+    if (menu) menu.addEventListener('toggle', function () { if (menu.open && C.mode === 'cal') render(); });
+    var saved = null;
+    try { saved = storage && storage.getItem(MODE_KEY); } catch (e) { saved = null; }
+    setMode(saved === 'cal' ? 'cal' : 'print');
   }
 
   /** The spool or the nozzle changed: the record for the new combination goes into the rows (app-print.js does it when the filament changes). */
   function offerRecord() {
     var rec = store.get(context());
-    if (rec) { applyRows(recordRows(rec)); say('Dialed in for ' + who(context()) + ': ' + recordWords(rec) + '. The rows hold it.', false); }
+    if (rec && recordWords(rec)) { applyRows(recordRows(rec)); say('Dialed in for ' + who(context()) + ': ' + recordWords(rec) + '. The rows hold it.', false); }
   }
 
-  api.card = { context: context, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); }, saveResult: function (id) { return saveResult(TEST_BY_ID[id]); }, render: render, store: store };
+  api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
+               saveResult: function (id) { return saveResult(TEST_BY_ID[id]); }, render: render, store: store };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();

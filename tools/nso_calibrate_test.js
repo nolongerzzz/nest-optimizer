@@ -12,7 +12,8 @@
  *   5  the advice: the fan's swing in words (ELEGOO PETG's 40 - 90 %), hardened steel, a filled spool
  *   6  the planner, through app-print.js build(): a fan test, a PA test, a dialed-in K, the fan cap, the flow squares - and an untouched card
  *      still slices without any of it
- *   7  the markup: the section, its five tests, the four rows, the script after app-print.js
+ *   2b the quick start: the first layer print and its outcomes, the three-band temperature, flow ratio and cooling prints
+ *   7  the markup: Print / Calibrate at the top of the card, the panel's groups and tests, the four rows, the script after app-print.js
  */
 'use strict';
 
@@ -111,6 +112,38 @@ async function main() {
     check('cooling: the Fan test row from 0 % for PETG, 5 mm bands, the fan cap emptied while it prints', fan.rows.fanTest === '0, 10, 5' && fan.rows.fanMax === '', JSON.stringify(fan.rows));
   }
 
+  section('2b. Quick start');
+  {
+    const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
+    check('four quick prints, first layer first, then temperature, flow ratio, cooling', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
+    const f = CAL.test('first').plan(Object.assign({ bedMm: 180 }, pla), {});
+    const reach = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5, Math.abs(p.at[1]) + 12.5), 0);
+    let top = 0; f.pieces.forEach(p => { for (let i = 2; i < p.soup.length; i += 3) top = Math.max(top, p.soup[i]); });
+    check('first layer: five 25 mm squares, two layers (0.4 mm), the middle and four corners, on the A1 mini\'s plate', f.pieces.length === 5 && Math.abs(top - 0.4) < 1e-9 && reach <= 90 && reach > 70, 'reach ' + reach);
+    check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '' }));
+    const ch = CAL.choicesOf(CAL.test('first'), pla).map(c => c.value).join(',');
+    check('...read by picking what it shows', ch === 'good,gaps,rough,lift,nostick,uneven', ch);
+    const fr = v => JSON.stringify(CAL.test('first').result(pla, v));
+    check('...gaps: the first layer 5 C hotter; lifting: the bed 5 C warmer; no stick: both; rough: 3 % less flow; good and uneven: nothing',
+      fr('gaps') === '{"firstTemp":225}' && fr('lift') === '{"bedTemp":70}' && fr('nostick') === '{"bedTemp":70,"firstTemp":225}' && fr('rough') === '{"flowRatio":0.951}' && fr('good') === '{}' && fr('uneven') === '{}',
+      ['gaps', 'lift', 'nostick', 'rough'].map(fr).join(' '));
+    check('...each outcome says what to do next', CAL.FIRST_OUTCOMES.every(o => o.say && o.say.length > 20));
+    const qt = CAL.test('qtemp'), qp = qt.params(pla), qplan = qt.plan(pla, qp);
+    check('quick temperature: three 5 mm bands, 225 / 220 / 215 around PLA\'s 220', JSON.stringify(qplan.bands.map(b => b.value)) === '[225,220,215]' && qplan.rows.tempBand === 5, JSON.stringify(qplan.bands.map(b => b.value)));
+    let qtop = 0; qplan.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) qtop = Math.max(qtop, v); });
+    check('...15 mm tall', Math.abs(qtop - 15) < 1e-9, qtop);
+    check('...hardened steel: 5 C hotter', JSON.stringify(qt.plan(Object.assign({}, pla, { nozzleMaterial: 'hardened' }), qt.params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }))).bands.map(b => b.value)) === '[230,225,220]');
+    check('...its result is the full test\'s (the nozzle, the first layer with it)', JSON.stringify(qt.result(pla, 215)) === '{"nozzleTemp":215,"firstTemp":215}');
+    const qf = CAL.test('qflow').plan(pla, CAL.test('qflow').params(pla));
+    let ftop = 0; qf.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) ftop = Math.max(ftop, v); });
+    check('quick flow ratio: three 2 mm squares at -5, 0, +5 %', qf.pieces.map(p => p.name).join('|') === 'Flow ratio test -5 %|Flow ratio test 0 %|Flow ratio test +5 %' && Math.abs(ftop - 2) < 1e-9);
+    check('...picked from its squares', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.value).join(',') === '-5,0,5');
+    const qc = CAL.test('qfan').plan(petg, CAL.test('qfan').params(petg));
+    check('quick cooling: three 5 mm bands, PETG at 20 / 50 / 80 % fan', qc.rows.fanTest === '20, 30, 5' && qc.bands.map(b => b.value).join(',') === '20,50,80', qc.rows.fanTest);
+    check('the symptoms name tests that exist; "first layers fail" starts with the first layer print', CAL.SYMPTOMS.every(x => x.tests.every(id => CAL.test(id))) &&
+      CAL.SYMPTOMS.find(x => x.id === 'firstlayer').tests[0] === 'first');
+  }
+
   section('3. What a result writes');
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
@@ -138,8 +171,8 @@ async function main() {
     check('the spools a filament has records for', JSON.stringify(st.spools('profile')) === '["pla glow"]', JSON.stringify(st.spools('profile')));
     st.put(a, { maxFlow: null });
     check('a null field is taken away', st.get(a).maxFlow === undefined && st.get(a).nozzleTemp === 230);
-    check('the rows a record fills', JSON.stringify(CAL.recordRows({ nozzleTemp: 230, pa: 0.03, fanMax: 50, updated: 'x' })) ===
-      JSON.stringify({ 'slice-set-nozzle-temp': 230, 'slice-set-pa': 0.03, 'slice-set-fan-max': 50 }));
+    check('the rows a record fills (not its stamps or the tests it has done)', JSON.stringify(CAL.recordRows({ nozzleTemp: 230, bedTemp: 70, pa: 0.03, fanMax: 50, updated: 'x', done: { first: 'ok' } })) ===
+      JSON.stringify({ 'slice-set-nozzle-temp': 230, 'slice-set-bed-temp': 70, 'slice-set-pa': 0.03, 'slice-set-fan-max': 50 }));
     check('...in words', CAL.recordWords({ nozzleTemp: 230, firstTemp: 235, maxFlow: 9, flowRatio: 0.97, pa: 0.03, fanMax: 50 }) ===
       '230 °C (first layer 235), max flow 9 mm³/s, K 0.03, flow ratio 0.97, fan at most 50 %');
     st.forget(a);
@@ -157,7 +190,6 @@ async function main() {
     const h = CAL.advice(Object.assign(ctxFor('profile'), { nozzleMaterial: 'hardened', spool: 'PLA Glow' }));
     check('hardened steel and a glow spool each get their line', h.some(a => a.kind === 'nozzle') && h.some(a => a.kind === 'spool'));
     check('and every combination is told the order', adv.some(a => a.kind === 'order') && h.some(a => a.kind === 'order'));
-    check('the symptoms each name tests that exist', CAL.SYMPTOMS.every(s => s.tests.length && s.tests.every(id => CAL.test(id))));
   }
 
   section('6. The planner');
@@ -245,16 +277,24 @@ async function main() {
   section('7. The markup');
   {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    const secAt = html.indexOf('id="print-sec-calibrate"'), qAt = html.indexOf('id="print-sec-quality"'), pAt = html.indexOf('id="print-sec-printer"');
-    check('the Calibrate section is in the Print card, after Printer and filament and before Quality', secAt > pAt && secAt < qAt && pAt > 0);
-    const ids = ['cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done'];
-    CAL.TESTS.forEach(t => ['start', 'step', 'bands', 'put', 'bands-list', 'result', 'save', 'done', 'n'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    const cardAt = html.indexOf('id="supports-card"'), modeAt = html.indexOf('id="print-mode-cal"'), panelAt = html.indexOf('id="cal-panel"'), printerAt = html.indexOf('for="print-printer"');
+    check('Print / Calibrate is the first thing in the Print card, the panel under it, before the Printer row', cardAt > 0 && modeAt > cardAt && panelAt > modeAt && printerAt > panelAt);
+    check('no Calibrate section left among the print rows', html.indexOf('id="print-sec-calibrate"') < 0);
+    const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
+      'cal-group-quick', 'cal-group-wrong', 'cal-group-fine', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done'];
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'result', 'save', 'done'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    CAL.TESTS.forEach(t => ['start', 'step', 'bands'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
     const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
     check('every id the section reads is on the page, once', !missing.length, missing.join(', '));
     Object.values(CAL.RECORD_ROWS).forEach(id => check('the record\'s row ' + id + ' is on the page', html.includes('id="' + id + '"')));
     const sA = html.indexOf('<script src="app-print.js'), sC = html.indexOf('<script src="app-calibrate.js');
     check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
+    const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"'), fineAt = html.indexOf('id="cal-group-fine"');
+    check('Quick start first and open, then What\'s wrong?, then the full tests', quickAt > 0 && wrongAt > quickAt && fineAt > wrongAt && /id="cal-group-quick" open/.test(html));
+    check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
+    const keep = (html.match(/class="cal-keep /g) || []).length;
+    check('what stays in Calibrate: the printer, its nozzle, the profile line and the slice rows (9; the first two at the top)', keep === 9 && (html.match(/cal-keep cal-keep-top /g) || []).length === 2, keep);
     check('app-calibrate.js is not one of the slice worker\'s files (no DOM half in a worker)', PRINT.ENGINE.indexOf('app-calibrate.js') < 0);
   }
 
