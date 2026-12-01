@@ -1,7 +1,7 @@
 # The desktop app: the same site in its own window, with the printer link
 
 `desktop/` (Electron). Mac first, then Linux. The web version is unchanged and stays the live preview.
-Checks: `cd desktop && npm test` (115, no display needed) and `npm run smoke` (30, the real app against a mock printer).
+Checks: `cd desktop && npm test` (115, no display needed) and `npm run smoke` (32, the real app against a mock printer).
 
 ## Why
 
@@ -39,8 +39,7 @@ test on the web preview (claude-wip)  ->  merge to main  ->  the desktop app say
 ```
 
 - It looks 8 seconds after it starts and every 6 hours, and from **Update > Check for Updates...**
-- When there is something, an **Update ready (n)** button appears in the window (bottom right, beside
-  **Printers**) and a dialog lists the changes. **Update and restart** applies them; **Later** leaves it,
+- When there is something, an **Update ready (n)** button appears in the window (bottom right) and a dialog lists the changes. **Update and restart** applies them; **Later** leaves it,
   and the button stays.
 - The window's title says what is running: `Nest Optimizer - main @ 1a2b3c4 (2026-11-28)`.
 - **Update > Go Back to the Previous Version...** undoes the last update (once). The update is offered again.
@@ -90,6 +89,9 @@ owner's test (2026-10-23) showed both can be switched on and off during a paused
   are several), connects if it has to, refuses a busy or locked printer, and then asks *Start "<file>" on <printer>?* with **Cancel**
   as the default and one tick, *Feed from the AMS (slot 1)*. Bed levelling and vibration calibration are on, flow calibration and
   timelapse off; the Printers window has every option. The card's readout shows the upload and the printer's answer.
+- **Printers, on the Print card too** (2026-11-30): the **Printers...** button sits beside Send to printer, and a line under them
+  says what each saved printer is doing. Nothing floats over the plate any more; the menu (Printer > Printers..., Cmd/Ctrl+Shift+P)
+  still opens the same window. The line is words only: the page is never given an address, a serial or a code.
 - **Export from the site** of a `.gcode.3mf` still asks *Send to a printer / Save to disk* (the shell catches the download).
 
 ### The certificate pin

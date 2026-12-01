@@ -1399,7 +1399,11 @@ async function main() {
         /* G-scope sets nothing: its Slice switch is a view */
         !/id="ms-slice-set-/.test(html) && html.includes('id="ms-slice-settings-note"'); })());
   check('Send to printer is the desktop app\'s: in the markup it is hidden and off, under Save as; the card shows it only when the desktop bridge is there, and hands it the fresh file and nothing else',
-    /<button id="btn-slice-send" class="btn btn-primary" type="button" disabled hidden /.test(html) && html.indexOf('id="btn-slice-saveas"') < html.indexOf('id="btn-slice-send"') && html.indexOf('id="btn-slice-send"') < html.indexOf('id="slice-progress"') &&
+    /<button id="btn-slice-send" class="btn btn-primary" type="button" disabled hidden\s/.test(html) && html.indexOf('id="btn-slice-saveas"') < html.indexOf('id="btn-slice-send"') && html.indexOf('id="btn-slice-send"') < html.indexOf('id="slice-progress"') &&
+    /* ...and Printers beside it (the owner, 2026-11-30: in the Print card, not floating over the plate), with the printer's state under them */
+    /<button id="btn-slice-printers" class="btn btn-secondary" type="button" hidden\s/.test(html) && /<p id="slice-printer-line"[^>]* hidden /.test(html) &&
+    html.indexOf('id="btn-slice-send"') < html.indexOf('id="btn-slice-printers"') && html.indexOf('id="btn-slice-printers"') < html.indexOf('id="slice-printer-line"') && html.indexOf('id="slice-printer-line"') < html.indexOf('id="slice-progress"') &&
+    /prBtn\.hidden = !dsk/.test(read('app-print.js')) &&
     /sendBtn\.hidden = !dsk/.test(read('app-print.js')) && /d\.sendToPrinter\(f\.name, f\.bytes\)/.test(read('app-print.js')) && (read('app-print.js').match(/nsoDesktop/g) || []).length === 1);
   check('the Print card\'s markup closes what it opens (a stray </div></details> ends the left column early: the buttons under Print fall out of the bar)',
     (() => { const m = /<details class="vp-menu vp-shell-menu vp-col-menu" id="menu-supports">[\s\S]*?<\/details>\s*<!-- ADD/.exec(html);

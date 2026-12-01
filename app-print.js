@@ -2017,6 +2017,13 @@
     };
     return d.sendToPrinter(f.name, f.bytes).then(done, function (e) { return done({ ok: false, message: 'Not sent: ' + ((e && e.message) || e) }); });
   }
+  /** The desktop app's word on its printers, under the two buttons: '' hides the line. */
+  function printerLine(text) {
+    var el = $('slice-printer-line');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
   function sendProgress(sent, total) { if (S.sending && total) readout('Sending to the printer... ' + Math.round(100 * sent / total) + ' %', false); }
 
   function exportFile() {
@@ -2204,9 +2211,12 @@
     bind('btn-slice-export', exportFile);
     bind('btn-slice-saveas', exportFileAs);
     bind('btn-slice-send', function () { sendToPrinter(); });
-    var sendBtn = $('btn-slice-send'), dsk = desktop();
-    if (sendBtn) sendBtn.hidden = !dsk;                       // the web version has no printer to reach: the button is not shown there
+    var sendBtn = $('btn-slice-send'), prBtn = $('btn-slice-printers'), dsk = desktop();
+    if (sendBtn) sendBtn.hidden = !dsk;                       // the web version has no printer to reach: neither button is shown there
+    if (prBtn) prBtn.hidden = !dsk;
+    bind('btn-slice-printers', function () { var d = desktop(); if (d && typeof d.openPrinters === 'function') d.openPrinters(); });
     if (dsk && typeof dsk.onSendProgress === 'function') dsk.onSendProgress(sendProgress);
+    if (dsk && typeof dsk.onPrinterState === 'function') dsk.onPrinterState(printerLine);
     bind('btn-slice-preview', previewInGscope);
     bind('slice-settings-toggle', function () { var box = $('slice-settings'); setSettingsOpen(!!(box && box.hidden)); });
     bind('slice-settings-reset', function () { seedSettings(profileFor(plateId()), true); refresh(); });
