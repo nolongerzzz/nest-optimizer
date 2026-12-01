@@ -158,6 +158,13 @@ Smart build-plate packing for 3D printing.
   conserved, and balls on the piece itself to drag it into shape - and a
   live clay budget and the nozzle-safety wall floor enforced on every update
   ([docs/POTTERY-WHEEL.md](docs/POTTERY-WHEEL.md))
+- **Lathe**: turn any round piece - one the wheel threw, a re-imported vase, a
+  spindle - with as many pulls as you like, each its own shape (Smooth, Round,
+  Bell, Bead, V), reach, flat top and lean, and its own wall rule on a vessel;
+  park, duplicate, reorder or remove any of them, drag their balls on the piece,
+  double-click the piece to add one; plus a trimmed foot, Rim + and facets.
+  Nothing is baked: every pull stays editable and each Set is one Undo
+  ([docs/LATHE.md](docs/LATHE.md))
 - **Build-volume warning**: a live check against the selected printer's bed
   and build height, per-printer profiles any tool can query
   ([docs/BUILD-VOLUME.md](docs/BUILD-VOLUME.md))

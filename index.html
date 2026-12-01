@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=f5e6b9c7" />
+  <link rel="stylesheet" href="styles.css?v=c25a9341" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -807,9 +807,7 @@
               <details class="vp-menu vp-wheel-menu">
               <summary>Wheel</summary>
               <div class="vp-menu-body vp-wheel">
-              <div class="vp-row vp-row-full wh-top">
-              <button id="btn-wheel-load" class="btn btn-secondary" type="button"
-              title="Put the selected piece on the wheel to shape it again. A piece the wheel threw keeps its whole recipe (every slider comes back); any other piece that is a solid of revolution - one saved and re-imported, say - is read from its mesh by cutting it through its axis, and Pull, Trim and Rim + work on it. A piece that is not round, or has an overhang, says so and stays as it is. Nothing changes until you move a slider.">Edit on wheel</button>
+              <div class="vp-row vp-row-full">
               <button id="btn-wheel-ball" class="btn btn-secondary" type="button"
               title="Drop a ball of clay on the plate as a piece of its own - nothing to select. Scale sets its size (the standard ball is 25 mm radius): press it into a plate or open it into a bowl. Every slider below then shapes THIS piece, live and for as long as you like - nothing is baked.">Starter Ball</button>
               </div>
@@ -2508,6 +2506,52 @@
             </div>
             </div>
           </details>
+          <!-- LATHE (app-lathe.js; the geometry is nso_lathe.js on app-wheel.js's profile engine; docs/LATHE.md): turn a round piece.
+               Open it with a solid of revolution selected and the piece is on the Lathe - read from its mesh, or with every pull it had if
+               the Lathe turned it before. As many pulls as you like, each with its own shape; nothing is baked, every Set is one Undo. -->
+          <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-lathe" data-sec="lathe">
+            <summary class="vp-bar-btn" title="Turn a round piece - a vase, a bowl, a spindle: as many pulls as you like (beads, coves, bellies, necks, V grooves, flat bands), each one shaped and placed on its own, plus a trimmed foot and a taller rim. Every pull stays editable; each Set is one Undo">Lathe</summary>
+            <div class="vp-menu-body vp-finish vp-lathe" id="lathe-body">
+              <p id="lathe-readout" class="carve-readout" aria-live="polite" title="What is on the Lathe, or what the control you are moving would make. Nothing is set until you let go.">Select a round piece - a vase, a bowl, a spindle - and it goes on the Lathe.</p>
+              <div class="lathe-head">
+                <span class="lathe-h">Pulls <span id="lathe-count" class="lathe-count"></span></span>
+                <button id="btn-lathe-add" class="btn btn-secondary" type="button" disabled title="Add a pull just after the one selected (double-click the piece to add one at that height). There is no limit.">+ Add pull</button>
+              </div>
+              <div id="lathe-list" class="lathe-list" role="listbox" aria-label="Pulls, cut in this order"></div>
+              <div id="lathe-editor" class="lathe-editor" hidden>
+                <div class="lathe-edhead"><span id="lathe-editor-title" class="lathe-h">Pull 1</span>
+                  <input type="text" id="inp-lathe-name" maxlength="32" placeholder="Pull 1" aria-label="Name this pull" title="Name this pull (blank: Pull n)"></div>
+              <div class="wh-slider" data-wh="pull" title="Where the pull is, as a percentage of the piece&#39;s height: 0 the foot, 100 the rim. Its ball on the piece drags up and down for this."><label for="rng-lathe-z">At</label><input type="range" id="rng-lathe-z" min="0" max="100" step="0.5" value="50" aria-label="At, percent of height"><span id="out-lathe-z" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="How far the wall goes out (+) or in (-) at the centre of the pull. It stops where the wall would go under the nozzle floor, and says so. Its ball on the piece drags out and in for this."><label for="rng-lathe-dr">Amount</label><input type="range" id="rng-lathe-dr" min="-20" max="20" step="0.1" value="0" aria-label="Amount, mm"><span id="out-lathe-dr" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="How far the pull reaches either side of its centre before it fades to nothing, as a percentage of the height. Small is a ring, large is a gentle belly."><label for="rng-lathe-wide">Reach</label><input type="range" id="rng-lathe-wide" min="1" max="100" step="0.5" value="20" aria-label="Reach, percent of height"><span id="out-lathe-wide" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="A flat top: the full Amount held this far either side of the centre (percentage of the height) before the fade starts - a band, a collar, a straight waist."><label for="rng-lathe-flat">Flat</label><input type="range" id="rng-lathe-flat" min="0" max="50" step="0.5" value="0" aria-label="Flat top, percent of height"><span id="out-lathe-flat" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="Lopsided: the reach moves above the centre (up) or below it (down) - a belly that sits low, a shoulder under a neck."><label for="rng-lathe-lean">Lean</label><input type="range" id="rng-lathe-lean" min="-100" max="100" step="1" value="0" aria-label="Lean, percent"><span id="out-lathe-lean" class="wh-read">—</span></div>
+                <div class="lathe-seg" id="lathe-shape-row" role="group" aria-label="Shape of the pull"><span class="lathe-lab">Shape</span>
+                  <button type="button" class="btn btn-secondary" data-shape="smooth" title="Smooth: a cosine - leaves the wall tangent and rounds over the top (the Wheel&#39;s own pull)">Smooth</button>
+                  <button type="button" class="btn btn-secondary" data-shape="round" title="Round: fuller than Smooth - more of the reach is near the full Amount">Round</button>
+                  <button type="button" class="btn btn-secondary" data-shape="bell" title="Bell: a Gaussian - a narrow crown on long soft flanks">Bell</button>
+                  <button type="button" class="btn btn-secondary" data-shape="bead" title="Bead: a half-round - out it is a bead, in it is a cove; it meets the wall square">Bead</button>
+                  <button type="button" class="btn btn-secondary" data-shape="vee" title="V: straight flanks - in it is a V groove, out a crisp ridge">V</button>
+                </div>
+                <div class="lathe-seg" id="lathe-wall-row" role="group" aria-label="What the wall does"><span class="lathe-lab">Wall</span>
+                  <button type="button" class="btn btn-secondary" data-wall="follow" data-tip="Follow: the inside moves with the outside, so the wall keeps its thickness.">Follow</button>
+                  <button type="button" class="btn btn-secondary" data-wall="outside" data-tip="Outside only: only the outside moves - the wall gets thicker or thinner there (a groove cut into it, a band proud of it), held by the nozzle floor.">Outside</button>
+                  <button type="button" class="btn btn-secondary" data-wall="rebuild" data-tip="Rebuild: the inside is rebuilt from the new outside at the piece&#39;s wall thickness.">Rebuild</button>
+                </div>
+              </div>
+              <div class="lathe-head lathe-finish-head"><span class="lathe-h">Whole piece</span></div>
+              <div class="lathe-seg" id="lathe-keep-row" role="group" aria-label="What the pulls keep"><span class="lathe-lab">Keep</span>
+                <button type="button" class="btn btn-secondary" data-keep="height" title="Keep height: the pulls move the wall and the piece stays as tall as it is - material comes and goes, as on a lathe.">Height</button>
+                <button type="button" class="btn btn-secondary" data-keep="clay" title="Keep clay: the Wheel&#39;s rule - the volume is conserved, so pulling the wall out makes the piece a little shorter and pushing it in a little taller.">Clay</button>
+              </div>
+              <div class="wh-slider" data-wh="trim" title="Take this much off the base, leaving a flat foot. It stops short of the cavity floor."><label for="rng-lathe-trim">Trim</label><input type="range" id="rng-lathe-trim" min="0" max="10" step="0.1" value="0" aria-label="Trim, mm"><span id="out-lathe-trim" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="open" title="Add this much height at the rim - Extend, on the straightest band of the wall. A wall with no straight band says so."><label for="rng-lathe-rim">Rim +</label><input type="range" id="rng-lathe-rim" min="0" max="60" step="0.5" value="0" aria-label="Rim plus, mm"><span id="out-lathe-rim" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="shape" title="How many flats the piece is turned with round its axis. 96 is the Wheel&#39;s; more is smoother and heavier."><label for="rng-lathe-seg">Facets</label><input type="range" id="rng-lathe-seg" min="24" max="256" step="4" value="96" aria-label="Facets round the axis"><span id="out-lathe-seg" class="wh-read">—</span></div>
+              <div class="vp-row vp-row-full">
+                <button id="btn-lathe-reset" class="btn btn-secondary" type="button" disabled title="Take every pull, the trim and the rim off - the piece goes back to what the Lathe read. One Undo.">Reset all</button>
+              </div>
+            </div>
+          </details>
           <!-- TEXT (app-text.js, nso_text.js; docs/TEXT.md): type a word, click a face, and it is
                stamped into the surface - any depth, any size, a font from the list or one loaded
                from a file. The menu is the card: open it and a click on a piece places the text
@@ -3621,7 +3665,7 @@
   <script src="nso-helpers.js?v=9c476e39"></script>
   <script src="nso-recent.js?v=f03d6f13"></script>
   <script src="nso-bounds.js?v=85e73836"></script>
-  <script src="app-core.js?v=2dd42263"></script>
+  <script src="app-core.js?v=2c09c1b2"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
   <script src="app-paint-view.js?v=60c6dc2c"></script>
   <!-- Up to six plates (beds): the active one is state.models / state.placed, the rest are kept beside it. docs/BEDS.md. -->
@@ -3716,8 +3760,10 @@
   <!-- Limb: nso_limb.js is the tree, the limb and the move (headless, tools/nso_limb_test.js); app-limb.js the pointer session. docs/LIMB.md -->
   <script src="nso_limb.js?v=07938197"></script>
   <script src="app-limb.js?v=9ca0b82c"></script>
-  <script src="app-wheel.js?v=82790461"></script>
+  <script src="app-wheel.js?v=debd9a4e"></script>
   <script src="app-wheel-live.js?v=a6612e99"></script>
+  <script src="nso_lathe.js?v=04f5772f"></script>
+  <script src="app-lathe.js?v=0846d90e"></script>
   <script src="app-fit.js?v=94ef7252"></script>
   <script src="app-stock.js?v=04f0e346"></script>
   <script src="app-piece-preview.js?v=399ded2f"></script>
@@ -3791,7 +3837,7 @@
   <!-- After app-defects.js, whose hooks and scan it uses. -->
   <script src="app-findings.js?v=2c020284"></script>
   <script src="app-patch.js?v=c837fc2d"></script>
-  <script src="app-measure.js?v=ba82793a"></script>
+  <script src="app-measure.js?v=2252fb03"></script>
   <!-- After app-measure.js: the ruler reads its anchors and unit through NSO_MeasureBridge. -->
   <script src="app-ruler.js?v=a42aae05"></script>
   <!-- The library write features. access first: it holds the gate, the

@@ -483,7 +483,6 @@ takes effect.
 
 | control | does |
 |---|---|
-| **Edit on wheel** | puts the **selected piece** back on the wheel to shape it again ([Putting a piece back on the wheel](#putting-a-piece-back-on-the-wheel)) |
 | **Starter Ball** | drops the ball (standard 25 mm unless H / R say otherwise) as a piece of its own and starts a recipe on it |
 | **Scale** | the size of the ball (its radius; the standard ball is 25 mm, shown as Ø50). Live at any time, under everything else. It replaced H and R: a target height (Pappus) is still `NSO_wheelBall({ height })` in the API, but the card has one size slider |
 | **W** | the wall: how thin the disc may press and how thin the walls open. A thicker W opens a shorter, thicker-walled piece from the same clay |
@@ -643,7 +642,10 @@ the clay to 1e-6 (the vase is under the canonical mesh checker).
 
 ### Putting a piece back on the wheel
 
-**Edit on wheel** (next to Starter Ball) takes the selected piece — not a new one — back onto the wheel. There are two ways in, and it says which:
+> **Moved to the Lathe.** The card's *Edit on wheel* button became a tool of its own, the **Lathe** ([LATHE.md](LATHE.md)): it reads a round piece the same way
+> (`NSO_wheelRelathe`, below) and turns it with as many pulls as you like. `NSO_wheelPutOn` stays as API (no button calls it); what follows describes it.
+
+`NSO_wheelPutOn(model)` takes the selected piece — not a new one — back onto the wheel. There are two ways in, and it says which:
 
 1. **The wheel threw it and it still wears its memo.** Every piece the wheel writes carries its recipe and the triangles it wrote (`m.wheelMemo`,
    checked by identity: `memo.soup === m.rawTris`). Put it back after the menu was closed or another ball took the wheel and **every slider

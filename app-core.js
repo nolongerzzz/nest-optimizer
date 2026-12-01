@@ -302,6 +302,7 @@ const UNDO_REPLACE_LABEL = {
   plateCutReplace: 'Undo: Whole-plate cut reverted',
   cropMove: 'Undo: Move reverted',
   wheelReplace: 'Undo: Pottery Wheel reverted',
+  latheReplace: 'Undo: Lathe reverted',
   hollowReplace: 'Undo: Hollow reverted',
   fillReplace: 'Undo: Fill reverted',
   fattenReplace: 'Undo: Fatten reverted',
@@ -4318,6 +4319,11 @@ function onCanvasPointerDown(event) {
      The wheel's own handler runs first on this canvas (capture), so by the time it is
      asked here the drag has begun. */
   if (typeof window.nsoWheelTakesPointer === 'function' && window.nsoWheelTakesPointer(event)) {
+    setOrbitFromPlate(false);
+    return;
+  }
+  /* The Lathe's pull balls (app-lathe.js), on the same terms as the Wheel's. */
+  if (typeof window.nsoLatheTakesPointer === 'function' && window.nsoLatheTakesPointer(event)) {
     setOrbitFromPlate(false);
     return;
   }
