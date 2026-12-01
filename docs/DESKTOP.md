@@ -137,7 +137,7 @@ Each rule is a print the owner lost on 2026-11-18.
   print went through.
 
 - **Linux install** (owner's machine, 2026-11-30): install Git, clone, `bash desktop/install.sh`, open from the
-  applications menu. No problems. Connecting a printer from Linux has not been reported yet.
+  applications menu. No problems. The printer was added there and the Print card send above was made from the Linux app.
 
 Tests 1 to 3 below are therefore done for the A1 mini; 4 to 6 are open, and the P1S has not been tried.
 
