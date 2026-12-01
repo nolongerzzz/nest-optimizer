@@ -1264,6 +1264,8 @@ var NSO_SUPPORTS_CARD = (function () {
     'slice-set-filament', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow', 'slice-set-temp-step', 'slice-set-temp-band',
     /* tuning: the bridge's speed and flow, the filament's flow ratio, retraction and z-hop (docs/FILAMENTS.md "Bridges and stringing") */
     'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop', 'slice-set-cool-wait', 'slice-set-cool-pillar', 'slice-set-sup-exact', 'slice-set-sup-iface-wait',
+    /* what Calibrate finds that is not a filament key of Studio's: the pressure advance and the fan cap (docs/CALIBRATION.md) */
+    'slice-set-pa', 'slice-set-fan-max',
     /* Bambu's Advanced rows */
     'slice-set-sup-density', 'slice-set-sup-expand', 'slice-set-sup-walls', 'slice-set-sup-topz', 'slice-set-sup-bottomz', 'slice-set-sup-base', 'slice-set-sup-base-spacing',
     'slice-set-sup-angle', 'slice-set-sup-iface-pattern', 'slice-set-sup-iface-spacing', 'slice-set-sup-expansion', 'slice-set-sup-xy', 'slice-set-sup-zover',

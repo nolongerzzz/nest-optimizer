@@ -441,6 +441,12 @@ NSO's gate on the same piece (`npm run support:gate-petg`, docs/SUPPORT-FLOW.md 
 air under all of the contact; at the profile's 0.2 most of it had one, which PETG welds to. A filament's `tune` may now hold support rows
 (`FILAMENT_SUP_ROWS`, the Top Z distance so far): picking the filament puts its value in the row, and a number typed there afterwards wins.
 
+## Calibrate (2026-12-01)
+
+The Print card's Calibrate section prints a test for each setting in turn and keeps what it found per printer, nozzle (size and material),
+filament and spool, filling the rows as the filament's own would ([CALIBRATION.md](CALIBRATION.md)). A value that holds for every spool of a
+filament still belongs in its entry here, with the print it came from.
+
 ## Adding a filament
 
 One entry in `FILAMENTS` (`app-print.js`) and one `<option>` in `#slice-set-filament`

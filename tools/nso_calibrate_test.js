@@ -1,0 +1,265 @@
+#!/usr/bin/env node
+/*
+ * print:calibrate - the Print card's Calibrate section (app-calibrate.js, docs/CALIBRATION.md) and what the planner does for it.
+ *
+ *   node tools/nso_calibrate_test.js
+ *
+ *   1  the test models are closed shells, facing out
+ *   2  each test's plan: its bands, its rows, one test at a time; hardened steel starts the tower hotter; a band outside the filament's range
+ *      is refused
+ *   3  each result: what it writes into the record (the flow ratio from the ratio the squares were printed at)
+ *   4  the store: one record per printer x nozzle x material x filament x spool; spools listed; forget
+ *   5  the advice: the fan's swing in words (ELEGOO PETG's 40 - 90 %), hardened steel, a filled spool
+ *   6  the planner, through app-print.js build(): a fan test, a PA test, a dialed-in K, the fan cap, the flow squares - and an untouched card
+ *      still slices without any of it
+ *   7  the markup: the section, its five tests, the four rows, the script after app-print.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const L = require('./print-planner/lib.js');
+const { ROOT } = L;
+const PRINT = require(path.join(ROOT, 'app-print.js'));
+const CAL = require(path.join(ROOT, 'app-calibrate.js'));
+
+let pass = 0, fail = 0;
+function check(label, ok, detail) {
+  if (ok) pass++; else fail++;
+  console.log('  ' + (ok ? 'ok    ' : 'FAIL  ') + label + (detail !== undefined && (!ok || process.env.VERBOSE) ? '\n          ' + detail : ''));
+}
+function section(t) { console.log('\n== ' + t); }
+
+/** Closed and facing out: every edge used once each way, and a positive volume. */
+function shellCheck(soup) {
+  const key = (i) => soup[i].toFixed(4) + ',' + soup[i + 1].toFixed(4) + ',' + soup[i + 2].toFixed(4);
+  const edges = new Map();
+  let vol = 0;
+  for (let t = 0; t < soup.length; t += 9) {
+    const v = [key(t), key(t + 3), key(t + 6)];
+    for (let k = 0; k < 3; k++) {
+      const e = v[k] + '>' + v[(k + 1) % 3];
+      edges.set(e, (edges.get(e) || 0) + 1);
+    }
+    const a = [soup[t], soup[t + 1], soup[t + 2]], b = [soup[t + 3], soup[t + 4], soup[t + 5]], c = [soup[t + 6], soup[t + 7], soup[t + 8]];
+    vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  }
+  let open = 0;
+  for (const [e, n] of edges) { const [p, q] = e.split('>'); if (n !== 1 || edges.get(q + '>' + p) !== 1) open++; }
+  return { open, vol };
+}
+
+/** A memory storage, as localStorage. */
+function memStorage() { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; }
+
+async function main() {
+  const tpl = PRINT.nsoBaseline(await L.a1Template());
+  const a1 = L.printer('a1mini-0.4');
+  const ctxFor = (filament, more) => Object.assign({ printer: 'a1mini', nozzle: 0.4, nozzleMaterial: 'stainless', filament, spool: '',
+    base: PRINT.filamentBase(tpl, filament), rows: PRINT.cleanSettings(Object.assign(PRINT.settingsFromConfig(tpl), { filament })) }, more || {});
+
+  section('1. The test models are closed shells, facing out');
+  {
+    const b = shellCheck(CAL.box(0, 0, 0, 10, 20, 3));
+    check('a box: closed, volume 600 mm3', b.open === 0 && Math.abs(b.vol - 600) < 1e-6, JSON.stringify(b));
+    const r = shellCheck(CAL.ring(40, 40, 1.2, 0.6, 10));
+    check('a ring: closed, the wall\'s volume', r.open === 0 && Math.abs(r.vol - (40 * 40 - 37.6 * 37.6) * 9.4) < 1e-3, JSON.stringify(r));
+    const c = shellCheck(CAL.cup(100, 14, 30, 1.2, 0.6));
+    check('the max flow bar (a floor and a ring on it): closed', c.open === 0 && c.vol > 0, JSON.stringify(c));
+    const cv = shellCheck(CAL.cup(40, 40, 10, 1.2, 0.6));
+    check('...its volume: the floor and the walls over it', Math.abs(cv.vol - (40 * 40 * 0.6 + (40 * 40 - 37.6 * 37.6) * 9.4)) < 1e-3, JSON.stringify(cv));
+    /* the tower is boxes stacked face to face (as app-print.js's brace is prisms): each box closed on its own, 12 triangles */
+    const tw = CAL.tempTower(6, 8), boxes = [];
+    for (let i = 0; i < tw.length; i += 108) boxes.push(shellCheck(tw.slice(i, i + 108)));
+    check('the temperature tower: 18 boxes (two posts and a slab a band), each closed, facing out', boxes.length === 18 && boxes.every(b => b.open === 0 && b.vol > 0),
+      JSON.stringify(boxes.filter(b => b.open || b.vol <= 0)));
+    let top = 0; for (let i = 2; i < tw.length; i += 3) top = Math.max(top, tw[i]);
+    check('...48 mm tall: 6 bands of 8', Math.abs(top - 48) < 1e-9);
+  }
+
+  section('2. Each test\'s plan');
+  {
+    const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
+    const T = id => CAL.test(id);
+    check('five tests, in the order they are run: temperature, max flow, pressure advance, flow ratio, cooling',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,flow,fan');
+    const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
+    check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
+      p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
+    check('...and 10 C hotter again on hardened steel', pH.start === 240, JSON.stringify(pH));
+    const tp = T('temp').plan(pla, p0);
+    check('its rows: the temperature steps from the start, 8 mm bands; every other test off',
+      tp.rows.nozzleTemp === 230 && tp.rows.tempStep === -5 && tp.rows.tempBand === 8 && tp.rows.flowTest === '' && tp.rows.paTest === '' && tp.rows.fanTest === '', JSON.stringify(tp.rows));
+    check('its bands: one per 8 mm, each named for its temperature', tp.bands.length === p0.bands && tp.bands[1].fromZ === 8 && tp.bands[1].value === 225, JSON.stringify(tp.bands.slice(0, 2)));
+    const bad = T('temp').plan(pla, { start: 300, step: -5, bands: 3 });
+    check('a band outside the filament\'s range is refused in words', !!bad.refused && /prints between/.test(bad.refused), bad.refused);
+    const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
+    check('max flow: the card\'s Flow test row, 3 mm bands', /^\d+(\.\d+)?, \d+(\.\d+)?, 3$/.test(mf.rows.flowTest) && mf.pieces.length === 1, mf.rows.flowTest);
+    const pa = T('pa').plan(pla, T('pa').params(pla));
+    check('pressure advance: the PA test row, 2 mm bands, and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.005, 2' && pa.rows.pa === '', JSON.stringify(pa.rows));
+    const fp = T('flow').plan(pla, { start: -10, step: 5, bands: 5 });
+    check('flow ratio: five squares named for their share, as app-print.js reads them',
+      fp.pieces.map(p => p.name).join('|') === 'Flow ratio test -10 %|Flow ratio test -5 %|Flow ratio test 0 %|Flow ratio test +5 %|Flow ratio test +10 %' &&
+      JSON.stringify(PRINT.objectFlowOf(fp.pieces.map(p => ({ name: p.name })))) === JSON.stringify([0.9, 0.95, 1, 1.05, 1.1]), fp.pieces.map(p => p.name).join('|'));
+    const xs = fp.pieces.map(p => p.at[0]);
+    check('...side by side, 6 mm apart, about the plate\'s centre', Math.abs(xs[0] + xs[4]) < 1e-9 && Math.abs(xs[1] - xs[0] - 26) < 1e-9, xs.join(','));
+    const fp9 = T('flow').plan(pla, { start: -4, step: 1, bands: 9 });
+    const ext = fp9.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 10, Math.abs(p.at[1]) + 10), 0);
+    check('...nine squares go in two rows and stay on an A1 mini\'s 180 mm plate', ext < 90, 'reach ' + ext);
+    check('...and the flow ratio they are printed at is kept for the result', fp.pending.flowRatio === pla.base.flowRatio, JSON.stringify(fp.pending));
+    const fan = T('fan').plan(petg, T('fan').params(petg));
+    check('cooling: the Fan test row from 0 % for PETG, 5 mm bands, the fan cap emptied while it prints', fan.rows.fanTest === '0, 10, 5' && fan.rows.fanMax === '', JSON.stringify(fan.rows));
+  }
+
+  section('3. What a result writes');
+  {
+    const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
+    const T = id => CAL.test(id);
+    check('temperature: the nozzle, and the first layer as far over it as the filament\'s own is', JSON.stringify(T('temp').result(pla, 215)) === JSON.stringify({ nozzleTemp: 215, firstTemp: 215 }),
+      JSON.stringify(T('temp').result(pla, 215)));
+    const tpu = ctxFor('cr-tpu');
+    check('...CR-TPU (215, first layer 235): 225 -> first layer 245', JSON.stringify(T('temp').result(tpu, 225)) === JSON.stringify({ nozzleTemp: 225, firstTemp: 245 }));
+    check('max flow: 10 % under the last clean band', T('maxflow').result(petg, 20).maxFlow === 18);
+    check('pressure advance: the band\'s K', T('pa').result(petg, 0.045).pa === 0.045);
+    check('flow ratio: the square\'s share of the ratio it was printed at', T('flow').result(pla, 4, { flowRatio: 0.98 }).flowRatio === 1.019);
+    check('cooling: the fan cap', T('fan').result(petg, 40).fanMax === 40);
+  }
+
+  section('4. The store');
+  {
+    const st = CAL.makeStore(memStorage());
+    const a = { printer: 'a1mini', nozzle: 0.4, nozzleMaterial: 'hardened', filament: 'profile', spool: ' PLA  Glow ' };
+    st.put(a, { nozzleTemp: 230 });
+    st.put(Object.assign({}, a, { spool: 'pla glow' }), { maxFlow: 9 });
+    const rec = st.get(Object.assign({}, a, { spool: 'Pla Glow' }));
+    check('one record per spool, whatever its case or spaces: the two saves together', rec && rec.nozzleTemp === 230 && rec.maxFlow === 9 && !!rec.updated, JSON.stringify(rec));
+    check('another nozzle material is another record', st.get(Object.assign({}, a, { nozzleMaterial: 'stainless' })) === null);
+    check('another printer is another record', st.get(Object.assign({}, a, { printer: 'p1s' })) === null);
+    check('the spools a filament has records for', JSON.stringify(st.spools('profile')) === '["pla glow"]', JSON.stringify(st.spools('profile')));
+    st.put(a, { maxFlow: null });
+    check('a null field is taken away', st.get(a).maxFlow === undefined && st.get(a).nozzleTemp === 230);
+    check('the rows a record fills', JSON.stringify(CAL.recordRows({ nozzleTemp: 230, pa: 0.03, fanMax: 50, updated: 'x' })) ===
+      JSON.stringify({ 'slice-set-nozzle-temp': 230, 'slice-set-pa': 0.03, 'slice-set-fan-max': 50 }));
+    check('...in words', CAL.recordWords({ nozzleTemp: 230, firstTemp: 235, maxFlow: 9, flowRatio: 0.97, pa: 0.03, fanMax: 50 }) ===
+      '230 °C (first layer 235), max flow 9 mm³/s, K 0.03, flow ratio 0.97, fan at most 50 %');
+    st.forget(a);
+    check('forget', st.get(a) === null);
+  }
+
+  section('5. The advice');
+  {
+    const petgSet = Object.assign(PRINT.settingsFromConfig(tpl), { filament: 'elegoo-petg' });
+    const cool = PRINT.plannerExtras(tpl, PRINT.cleanSettings(petgSet)).cooling;
+    const adv = CAL.advice(Object.assign(ctxFor('elegoo-petg'), { cooling: cool, closeFirst: 3 }));
+    const c = adv.find(a => a.kind === 'cooling');
+    check('PETG: the fan\'s swing in words - 40 % on slow layers, 90 % on quick ones and on any overhang past 10 %, off for 3 layers',
+      c && /40 %/.test(c.text) && /90 %/.test(c.text) && /past 10%/.test(c.text) && /first 3 layers/.test(c.text) && /Cooling/.test(c.text), c && c.text);
+    const h = CAL.advice(Object.assign(ctxFor('profile'), { nozzleMaterial: 'hardened', spool: 'PLA Glow' }));
+    check('hardened steel and a glow spool each get their line', h.some(a => a.kind === 'nozzle') && h.some(a => a.kind === 'spool'));
+    check('and every combination is told the order', adv.some(a => a.kind === 'order') && h.some(a => a.kind === 'order'));
+    check('the symptoms each name tests that exist', CAL.SYMPTOMS.every(s => s.tests.length && s.tests.every(id => CAL.test(id))));
+  }
+
+  section('6. The planner');
+  {
+    const cupObj = (name, x, h) => {
+      const s = CAL.cup(20, 20, h || 4, 1.2, 0.6), soup = new Float32Array(s.length);
+      for (let i = 0; i < s.length; i += 3) { soup[i] = s[i] + x; soup[i + 1] = s[i + 1]; soup[i + 2] = s[i + 2]; }
+      return { name, soup, sourceId: name };
+    };
+    const sq = (name, x) => {
+      const s = CAL.box(-10, -10, 0, 10, 10, 1.4), soup = new Float32Array(s);
+      for (let i = 0; i < soup.length; i += 3) soup[i] += x;
+      return { name, soup, sourceId: name };
+    };
+    const gcodeOf = async r => L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode'));
+    const body = g => g.slice(g.indexOf('; CHANGE_LAYER'));
+    const slice = async (pieces, extra) => {
+      const r = await PRINT.build(PRINT.pieceObjects(pieces, a1.bed), { config: tpl, printer: a1 },
+        { settings: Object.assign(PRINT.settingsFromConfig(tpl), { brim: 'none' }, extra || {}) });
+      if (!r.ok) throw new Error(r.reason);
+      return { r, g: await gcodeOf(r) };
+    };
+    {
+      const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
+      const tower = await slice([{ name: 'Temperature tower', soup: tsoup, sourceId: 't' }], { nozzleTemp: 230, tempStep: -5, tempBand: 8 });
+      check('the temperature tower slices: 16 mm, a bridge over the gap, 230 then 225', tower.r.ok && Math.abs(tower.r.stats.maxZ - 16) < 1e-6 &&
+        tower.r.features.indexOf('Bridge') >= 0 && /M104 S225 ; NSO temperature step/.test(body(tower.g)), tower.r.stats.maxZ + ' ' + tower.r.features.join(','));
+    }
+    const one = [cupObj('cup', 0, 6)];
+    const plain = await slice(one);
+    const bp = body(plain.g);
+    check('an untouched card: no M900 of NSO\'s, no test marks', !/M900/.test(bp) && !/NSO (fan|PA) test/.test(bp) && plain.r.stats.pressureAdvance === null && plain.r.stats.fanTest === null);
+
+    const fan = await slice(one, { fanTest: '0, 50, 2' });
+    const bf = body(fan.g);
+    check('a fan test: each band marked, and its fan set at the band', /; NSO fan test: 0 % from z/.test(bf) && /; NSO fan test: 50 % from z 2/.test(bf) && /; NSO fan test: 100 % from z 4/.test(bf),
+      (bf.match(/; NSO fan test.*/g) || []).join(' | '));
+    const at = bf.indexOf('; NSO fan test: 50 %'), next = bf.slice(at, at + 400);
+    check('...M106 S127.5 right after the 50 % mark', /\nM106 S127\.5\n/.test(next), next.slice(0, 200));
+    const fanS = (bf.match(/^M106 S[\d.]+/gm) || []).map(l => +l.slice(6));
+    check('...and nothing else sets the part fan: no overhang or layer-time fan between bands', fanS.every(v => [0, 127.5, 255].includes(v)), fanS.join(','));
+    check('...the readout\'s bands', fan.r.stats.fanTest && fan.r.stats.fanTest.map(b => b.value).join(',') === '0,50,100', JSON.stringify(fan.r.stats.fanTest));
+
+    const pa = await slice(one, { paTest: '0.01, 0.01, 2' });
+    const bpa = body(pa.g), paL = bpa.match(/^M900 .*/gm) || [];
+    check('a PA test: an M900 at each band, Bambu\'s form', paL.length === 3 && paL[0] === 'M900 K0.01 L1000 M10 ; NSO PA test: K 0.01 from z 0.2' && /^M900 K0\.02 L1000 M10/.test(paL[1]) && /^M900 K0\.03 L1000 M10/.test(paL[2]), paL.join(' | '));
+
+    const k = await slice(one, { pa: 0.035 });
+    const bk = body(k.g).match(/^M900 .*/gm) || [];
+    check('a dialed-in K: one M900 at the first layer', bk.length === 1 && bk[0] === 'M900 K0.035 L1000 M10 ; NSO pressure advance' && k.r.stats.pressureAdvance === 0.035, bk.join(' | '));
+    const kFirst = body(k.g).indexOf('M900'), firstMove = body(k.g).search(/\nG1 X[\d.]+ Y[\d.]+ E/);
+    check('...before the first line is laid', kFirst > 0 && kFirst < firstMove, kFirst + ' / ' + firstMove);
+
+    const petg = { filament: 'elegoo-petg' };
+    const free = await slice([cupObj('cup', 0, 8)], petg);
+    const capped = await slice([cupObj('cup', 0, 8)], Object.assign({ fanMax: 30 }, petg));
+    const maxS = g => Math.max(0, ...(body(g).match(/^M106 S[\d.]+/gm) || []).map(l => +l.slice(6)));
+    check('PETG on a small cup runs its fan past 30 % (the quick layers)', maxS(free.g) > 76.5, 'max S' + maxS(free.g));
+    check('...the fan cap holds every layer, overhangs too, to 30 % (S76.5)', maxS(capped.g) <= 76.5 + 1e-9 && maxS(capped.g) > 0, 'max S' + maxS(capped.g));
+    check('PRINT.fanCap leaves a cooling with no cap alone, and caps only what is over it',
+      PRINT.fanCap({ fan_max_speed: '90' }, null).fan_max_speed === '90' && JSON.stringify(PRINT.fanCap({ fan_min_speed: '40', fan_max_speed: '90', overhang_fan_speed: '90' }, 50)) ===
+      JSON.stringify({ fan_min_speed: '40', fan_max_speed: '50', overhang_fan_speed: '50' }));
+
+    /* the flow squares: two the same, one at -10 % and one at +10 % - the extrusion of each, from its own object block (M624) */
+    const eOf = g => {
+      const per = {}; let cur = null;
+      body(g).split('\n').forEach(l => {
+        const m = /^M624 (\S+)/.exec(l);
+        if (m) cur = m[1];
+        if (/^M625/.test(l)) cur = null;
+        const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l);
+        if (e && cur) per[cur] = (per[cur] || 0) + +e[1];
+      });
+      return Object.values(per);
+    };
+    const sqs = await slice([sq('Flow ratio test -10 %', -15), sq('Flow ratio test +10 %', 15)]);
+    const ref = await slice([sq('plain a', -15), sq('plain b', 15)]);
+    const e1 = eOf(sqs.g), e0 = eOf(ref.g);
+    check('flow squares: each square\'s own extrusion is 0.9 and 1.1 of the plain one\'s', e1.length === 2 && e0.length === 2 &&
+      Math.abs(e1[0] / e0[0] - 0.9) < 0.01 && Math.abs(e1[1] / e0[1] - 1.1) < 0.01, e1.map((v, i) => (v / e0[i]).toFixed(4)).join(' / '));
+    check('...and the readout counts them', JSON.stringify(sqs.r.stats.objectFlow) === '[0.9,1.1]', JSON.stringify(sqs.r.stats.objectFlow));
+    check('...plain pieces get no multiplier', ref.r.stats.objectFlow === null);
+  }
+
+  section('7. The markup');
+  {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const secAt = html.indexOf('id="print-sec-calibrate"'), qAt = html.indexOf('id="print-sec-quality"'), pAt = html.indexOf('id="print-sec-printer"');
+    check('the Calibrate section is in the Print card, after Printer and filament and before Quality', secAt > pAt && secAt < qAt && pAt > 0);
+    const ids = ['cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done'];
+    CAL.TESTS.forEach(t => ['start', 'step', 'bands', 'put', 'bands-list', 'result', 'save', 'done', 'n'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
+    const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
+    check('every id the section reads is on the page, once', !missing.length, missing.join(', '));
+    Object.values(CAL.RECORD_ROWS).forEach(id => check('the record\'s row ' + id + ' is on the page', html.includes('id="' + id + '"')));
+    const sA = html.indexOf('<script src="app-print.js'), sC = html.indexOf('<script src="app-calibrate.js');
+    check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
+    check('app-calibrate.js is not one of the slice worker\'s files (no DOM half in a worker)', PRINT.ENGINE.indexOf('app-calibrate.js') < 0);
+  }
+
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });
