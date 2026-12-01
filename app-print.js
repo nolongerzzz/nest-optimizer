@@ -1611,16 +1611,18 @@
     S.seedForce = !!reset;
     try { showSettings(known ? settingsFromConfig(S.project ? withOverlay(known.config, projectOverlay(known.config)) : known.config) : SETTINGS_DEFAULT); } finally { S.seedForce = false; }
     seeded(!!reset);
-    if (known && S.project) relayProject(known.config);
+    if (known && S.project) relayProject(known);
     projectLine();
   }
   /**
    * WHO WINS. A project stands where the printer profile stood: the saved setting the card shows lays its rows over it as over the profile
    * (seeded) - and then the rows the project itself changed are the project's again. What the owner set in Studio is what a slice to
-   * compare with Studio's must have; the saved setting keeps every other row.
+   * compare with Studio's must have; the saved setting keeps every other row. "Changed" is against Bambu's STOCK template, as Studio's own
+   * list is (different_settings_to_system): a project's support_top_z_distance 0.33 is its own change though NSO's baseline is 0.33 too.
    */
-  function relayProject(config) {
-    if (!S.project) return;
+  function relayProject(asset) {
+    if (!S.project || !asset) return;
+    var config = asset.stock || asset.config;
     var plain = settingsFromConfig(config), mine = settingsFromConfig(withOverlay(config, projectOverlay(config))), st = readSettings(), moved = 0;
     Object.keys(mine).forEach(function (k) {
       if (k === 'project' || JSON.stringify(mine[k]) === JSON.stringify(plain[k])) return;
@@ -1666,7 +1668,7 @@
       S.seedForce = true;
       try { showSettings(settingsFromConfig(S.project ? withOverlay(a.config, projectOverlay(a.config)) : a.config)); } finally { S.seedForce = false; }
       seeded(false);                       /* the saved setting shown lays its rows over the project's... */
-      relayProject(a.config);              /* ...and what the project changed is the project's again */
+      relayProject(a);                     /* ...and what the project changed is the project's again */
       S.touched = true;
       projectLine(); filamentNote(); bridgeNote(); refresh();
     }, function () { if (S.projectPending === done) S.projectPending = null; /* not served: Slice says which file is missing */ });
@@ -1774,7 +1776,7 @@
     if (S.assets[profile.id]) return Promise.resolve(S.assets[profile.id]);
     return Promise.all([fetchAsset(profile.frozen, 'json'), fetchAsset(profile.template, 'bytes')]).then(function (a) {
       return readTemplate(new Uint8Array(a[1])).then(function (config) {
-        return (S.assets[profile.id] = { printer: a[0], config: nsoBaseline(config) });
+        return (S.assets[profile.id] = { printer: a[0], config: nsoBaseline(config), stock: config });   /* stock: Bambu's own, what a project's changes are from */
       });
     });
   }

@@ -65,7 +65,7 @@ async function main() {
   check('Bambu\'s rows open at the printer profile\'s values - the project\'s where Supporttest.3mf changed them - in Bambu\'s order', await page.evaluate(() => [...document.querySelectorAll('#sup-bambu-sec input, #sup-bambu-sec select')].map((e) => e.id + '=' + (e.type === 'checkbox' ? e.checked : e.value))),
     ['slice-set-sup-density=90', 'slice-set-sup-expand=-1', 'slice-set-sup-walls=-1', 'slice-set-sup-topz=0.33', 'slice-set-sup-bottomz=0.2', 'slice-set-sup-base=default', 'slice-set-sup-base-spacing=2.5', 'slice-set-sup-angle=20',
       'sup-interface=3', 'slice-set-sup-iface-pattern=default', 'slice-set-sup-iface-spacing=0.1', 'slice-set-sup-expansion=0', 'slice-set-sup-xy=0.35', 'slice-set-sup-zover=false', 'slice-set-sup-first-gap=0.2',
-      'slice-set-sup-bridge=0', 'slice-set-sup-indep=true']);
+      'slice-set-sup-bridge=0', 'slice-set-sup-indep=true', 'slice-set-sup-exact=false', 'slice-set-sup-iface-wait=']);
   await set('sup-angle', 46); await set('sup-rest', true); await set('sup-adv-tipdrop', 2.4); await set('sup-tree-distance', 4.5);
   await set('slice-set-sup-iface-pattern', 'concentric'); await set('slice-set-sup-base', 'rectilinear'); await set('slice-set-sup-topz', 0.25); await set('slice-set-sup-zover', true);
   check('a changed Advanced number is counted, and Defaults comes on', [await page.evaluate(() => document.getElementById('sup-adv-note').textContent), await page.evaluate(() => document.getElementById('sup-adv-defaults').disabled)], ['1 changed from the defaults', false]);
@@ -98,7 +98,8 @@ async function main() {
   console.log('       ' + head);
   /* the plate's slice (Generate slices it with the Slice settings, these rows among them): the interface is rings, the tree is crossed by lines */
   const sl = await page.evaluate(() => { const st = window.NSO_Print && NSO_Print.card ? NSO_Print.card.state() : null, r = st && st.result; return r ? { ok: !!r.ok, changed: r.changed || null } : null; });
-  check('the slice Generate made carries the rows that were changed, by Bambu\'s keys', !!sl && sl.ok && ['support_interface_pattern', 'support_base_pattern', 'support_top_z_distance', 'top_z_overrides_xy_distance'].every((k) => (sl.changed || []).indexOf(k) >= 0), true);
+  /* (not support_top_z_distance: the row is the project's 0.33 again, which is NSO's baseline in the template - no change to list) */
+  check('the slice Generate made carries the rows that were changed, by Bambu\'s keys', !!sl && sl.ok && ['support_interface_pattern', 'support_base_pattern', 'top_z_overrides_xy_distance'].every((k) => (sl.changed || []).indexOf(k) >= 0), true);
   await page.evaluate(() => { const d = document.getElementById('sup-bambu-sec'); if (d) d.open = true; });
   await page.screenshot({ path: join(SHOTS, 'card-and-plate.png') });
 
