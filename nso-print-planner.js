@@ -40,14 +40,14 @@
  * change. A step outside the filament's nozzle_temperature_range is refused.
  *
  * BRIDGE TEMPERATURE (opts.bridgeTemp, docs/FILAMENTS.md). A layer's bridges are
- * printed at their own nozzle temperature. A hotend takes tens of seconds to
- * change, so the change is made off the part: the filament is retracted, the nozzle is lifted and parked where the printer
- * purges (PARK), M109 waits there, a little is primed and wiped off, and the
- * nozzle comes back. It is done at a layer change, for a whole stretch: a layer
+ * printed at their own nozzle temperature, changed on the fly (M104, no stop -
+ * as the printer's touchscreen changes it), the change into a stretch written
+ * BRIDGE_TEMP_LEAD layers early so the hotend has cooled by the bridges (until
+ * 2026-11-30 it parked off the part and waited, M109). It is done at a layer change, for a whole stretch: a layer
  * with bridges over open air (BRIDGE_TEMP_MIN_MM or more: one over sparse infill is held from below) prints whole at the bridge
- * temperature, and so does the layer over it; the layer after that the same
- * park brings the layer's own temperature back. One change in and one out a
- * stretch. The park is each printer's own moves: the A1 mini's only, so far.
+ * temperature, and so does the layer over it; at the layer after that an
+ * M104 brings the layer's own temperature back. One change in and one out a
+ * stretch, on any printer.
  *
  * HOW A SPEED IS CHOSEN (measured on the owner's A1 mini and P1S slices)
  *   v = min(feature speed, filament_max_volumetric_speed / bead area)
@@ -83,8 +83,7 @@
   var BRIDGE_TEMP_MIN_MM = 10;         // a layer with less bridge than this is not a bridge layer
   var BRIDGE_TEMP_COVER = 1;           // layers over a bridge layer that stay at the bridge temperature (laid straight onto the bridge)
   var BRIDGE_TEMP_JOIN = 2;            // warm layers between two cold stretches that are not worth coming up for
-  var BRIDGE_TEMP_LIFT = 0.4;          // mm the nozzle is lifted to leave for the park (the timelapse hook's own)
-  var BRIDGE_TEMP_PRIME = 1;           // mm of filament primed at the park once the temperature is reached, beyond the retraction
+  var BRIDGE_TEMP_LEAD = 1;            // layers before a cold stretch its M104 is written, so the hotend is cooling as it reaches the bridges
   /* COOL WAIT (opts.coolWait, s): a layer that, slowed to slow_down_min_speed, still prints faster than this is followed by a wait off the part -
      lifted, moved aside, the fan on - for the rest of it, so the next layer goes down on plastic that has set. The owner's CR-TPU capsule
      (A1 mini, 2026-11-25): necks 1.5 mm across printed in 2 s a layer at 10 mm/s, the tip stayed soft, bent under the nozzle and wound into a knot
@@ -92,7 +91,6 @@
   var COOL_WAIT_LIFT = 1;              // mm above the layer just printed
   var COOL_WAIT_AWAY = 10;             // mm off the layer's own outline, in X
   var COOL_WAIT_MIN = 0.5;             // s: a shorter wait is not worth the moves
-  var BRIDGE_TEMP_SECONDS = 15;        // what one change is counted as in the print's time: the owner timed the wait at 10-12 s (A1 mini, 235 <-> 215), plus the moves
   /* Where a printer waits for a nozzle temperature in the middle of a print, by its frozen id: its own moves, off its own G-code.
      A1 mini: the purge position at the left end of the gantry (the start block purges at X-13.5; the timelapse hook goes there every
      layer by "G1 X0 Y{CY} F18000" then "G1 X-13.0 F3000"), and the wipe is the start block's "wipe and shake", all three passes of it
@@ -2125,7 +2123,6 @@
     };
     var bridgeT = opts.bridgeTemp != null && isFinite(+opts.bridgeTemp) ? +opts.bridgeTemp : null;
     if (bridgeT != null) {
-      if (!PARK[Pr.id]) return { ok: false, reason: 'a bridge temperature needs the printer\'s own park and wipe moves, and they are written for the A1 mini only so far. Clear Bridge temp to slice for the ' + Pr.printer + '.' };
       if (bridgeT < S.temp.rangeLow || bridgeT > S.temp.rangeHigh) {
         return { ok: false, reason: 'the bridge temperature is ' + bridgeT + ' \u00b0C; this filament prints between ' + S.temp.rangeLow + ' and ' + S.temp.rangeHigh + ' \u00b0C.' };
       }
@@ -2735,37 +2732,28 @@
         if (!steps) st.nozzleT = S.temp.nozzle;
         if (S.temp.bed !== S.temp.bedInitial) put('M140 S' + fmt(S.temp.bed, 0));
       }
-      /* (a nozzle still at the bridge temperature of the layer before is brought back at the park, not here) */
+      /* (a nozzle still at the bridge temperature of the layer before is brought back by the bridge temperature's own M104 below, not here) */
       if (steps && pj >= 1 && !st.bridgeCold) {
         var wantT = layerTemp(pl);
         if (wantT !== st.nozzleT) { put('M104 S' + fmt(wantT, 0) + ' ; NSO temperature step'); st.nozzleT = wantT; }
       }
       // ----- the bridge temperature: this layer's own, cold through a whole stretch of bridge layers (coldLayer)
       var layerT = pj === 0 ? S.temp.nozzleInitial : layerTemp(pl);
-      /** The temperature the layer prints at, when the nozzle has to go to the park for it: asked before the layer's first path only. */
-      var parkFor = function (k) {
-        if (bridgeT == null || k !== 0) return null;
-        var want = coldLayer[pj] ? bridgeT : layerT;
-        return want !== st.nozzleT && (want === bridgeT || st.bridgeCold) ? want : null;
-      };
-      /** Retracted, lifted, to the park; wait for `temp`; prime and wipe. Ends retracted, lifted, at the park's last move. */
-      var parkAt = function (temp) {
-        if (!st.retracted && R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; }
-        var subP = function (l) { return l.replace(/\{CY\}/g, tnum(vals.cy)); };
-        put('; NSO bridge temperature: ' + fmt(temp, 0) + (temp === bridgeT ? ' for the bridges' : ' after the bridges'));
-        accel(S.accel.travel);
-        put('G1 Z' + fx(z + Math.max(R.hop, BRIDGE_TEMP_LIFT)));
-        PARK[Pr.id].go.forEach(function (l) { put(subP(l)); });
-        put('M109 S' + fmt(temp, 0));
-        var prime = (st.retracted ? R.length : 0) + BRIDGE_TEMP_PRIME;
-        put('G1 E' + fe(prime) + ' F' + gnum(F.flushVolumetric / 2.4053 * 60));
-        st.extruded += BRIDGE_TEMP_PRIME;
-        if (R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; } else st.retracted = false;
-        PARK[Pr.id].wipe.forEach(function (l) { put(subP(l)); });
-        st.nozzleT = temp; st.bridgeCold = temp === bridgeT;
-        bridgeStat.changes++;
-      };
       rec.nozzle = pj === 0 ? S.temp.nozzleInitial : layerTemp(pl);
+      /* THE BRIDGE TEMPERATURE, ON THE FLY (the owner, 2026-11-30: "Any temp changes should happen realtime, rather than stop -> change temp
+         -> continue. That's how it works when you change temps on the printer touchscreen"): an M104 at the layer change, never a stop. A
+         hotend takes 10 - 12 s to swing 20 C, so the change into a stretch is made BRIDGE_TEMP_LEAD layers early, the nozzle cooling while it
+         prints the layers under it; the change back is made at the stretch's end. Outside any object's skip block (st.objId is -1 here). */
+      if (bridgeT != null && pj >= 1) {
+        var tempHere = coldLayer[pj] ? bridgeT : layerT, tempGo = tempHere;
+        for (var lead = 1; lead <= BRIDGE_TEMP_LEAD && pj + lead < printing.length; lead++) if (coldLayer[pj + lead] && !coldLayer[pj]) { tempGo = bridgeT; break; }
+        if (tempGo !== st.nozzleT && (tempGo === bridgeT || st.bridgeCold)) {
+          put('; NSO bridge temperature: ' + fmt(tempGo, 0) + (tempGo === bridgeT ? ' for the bridges' : ' after the bridges'));
+          put('M104 S' + fmt(tempGo, 0));
+          st.nozzleT = tempGo; st.bridgeCold = tempGo === bridgeT;
+          bridgeStat.changes++;
+        }
+      }
       if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
@@ -2780,13 +2768,11 @@
         var pt = it.pts[0];
         var tFirst = first;
         var prev = k ? items[k - 1] : null;
-        var parkT = parkFor(k);
         // ----- the boundary and the travel to this path
         if (k === 0 && hookAtStart) {
           /* STUDIO'S CORE-XY LAYER CHANGE (the P1S): lift - on the first layer straight up from the bed, after it the spiral - then the
              timelapse, then a filament change if the layer starts on another, then the object, the travel (its F dropped when the lift's is
              in force, as Studio's cooling buffer drops it) and down to the layer */
-          if (parkT != null) parkAt(parkT);
           var liftF = travelV(first) * 60;
           accel(first ? S.accel.firstTravel : S.accel.travel);
           var lifted = R.hop > 0 && (first || R.onLayerChange);
@@ -2810,7 +2796,6 @@
           put('G1 Z' + fx(z));
           deretract();
         } else if (k === 0) {
-          if (parkT != null) parkAt(parkT);
           var changed0 = MC && it.slot !== st.slot ? changeFilament(it.slot, z, first) : false;
           openObject(it.obj);
           if (first) {
@@ -2844,10 +2829,8 @@
           deretract();
         } else if (MC && it.slot !== st.slot) {
           /* a change between two paths of a layer (two objects of different filaments): closed out, changed, and back down to the layer */
-          if (parkT != null) prev.retractAfter = true;
           flushRetract();
           closeObject();
-          if (parkT != null) parkAt(parkT);
           changeFilament(it.slot, z, first);
           openObject(it.obj);
           accel(travelA(first));
@@ -2855,7 +2838,6 @@
           put('G1 Z' + fx(z));
           deretract();
         } else {
-          if (parkT != null) prev.retractAfter = true;          // the path before a park ends as a travel's does: wiped and retracted
           flushRetract();
           var atHop = false;
           if (k - 1 === hookAt) {
@@ -2871,8 +2853,6 @@
             closeObject();
             openObject(it.obj);
           }
-          /* the park is no object's: a skipped object must not take the temperature change with it */
-          if (parkT != null) { closeObject(); parkAt(parkT); openObject(it.obj); atHop = true; }
           if (t.retract || atHop) {
             accel(travelA(first));
             if (atHop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
@@ -2939,7 +2919,7 @@
     var bodyTo = W.lines.length;
     // the time, from the lines themselves
     var est = estimateLines(W.lines.slice(bodyFrom, bodyTo), { jerk: S.jerk, accel: S.accel.def });
-    var bodySeconds = est.seconds + bridgeStat.changes * BRIDGE_TEMP_SECONDS;   // each change at the park, counted, not measured
+    var bodySeconds = est.seconds;   // the bridge temperature changes on the fly: no time of its own
     /* THE START ROUTINE'S TIME, FOR THIS FILAMENT (the owner, 2026-11-15: Studio read NSO's TPU string test as 6 m 54 s of preparation, NSO
        had counted 5 m 40 s). Pr.timing.startSeconds is measured on the Studio slice the block was frozen from, a PLA one; the block's purges run
        at the filament's own flush speed (3.2 mm^3/s for TPU, 12 for PLA), so the same block takes longer. The difference is the block's own
@@ -3047,7 +3027,7 @@
         speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
         speedRamp: rampStat,
         coolWait: coolWait ? { seconds: coolWait, layers: waitStat.layers, total: +waitStat.total.toFixed(1) } : null,
-        bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, secondsEach: BRIDGE_TEMP_SECONDS, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
+        bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
         tempBands: steps ? bands : null,                       // the temperature steps as written: [{ temp, fromZ, layer }]
         seconds: { start: startS, body: bodySeconds, end: Pr.timing.endSeconds, total: totalSeconds }
       }

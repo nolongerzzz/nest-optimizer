@@ -274,7 +274,7 @@
          filament, so picking it is all a job needs. The nozzle prints at 215 (the first layer at 235, for the bed): the owner's A1 mini prints
          of 2026-11-14/15 - the string test clean at 210-220 once the cones were printed one at a time, where 235 strung top to bottom, and the
          tower level's roof flat at a flat 215 once a bridge reached onto its pillars and filled its gap wall to wall. 215 is also the bridge
-         temperature that had held the roof at 235, so the filament asks for no bridge temperature of its own: no stop at the park. */
+         temperature that had held the roof at 235, so the filament asks for no bridge temperature of its own. */
       /* No Hanging wall speed of its own: 10 mm/s on those walls (the window's lip) was tried on the owner's 215 level of 2026-11-15 and
          made the lip no better and the bridges worse, so they print at the bridge's speed, as Studio's do. */
       /* (UNTIL 2026-11-30, see KEEP MOVING below) COOL WAIT 8 s (its slow_down_layer_time): a layer still faster than that at 10 mm/s waits the rest out off the part - the capsule's necks
@@ -1235,14 +1235,13 @@
     return 'bridges ' + r1(bridgeSpeedOf(S)) + ' mm/s (flow ' + S.filament.bridgeFlow + ')' + (hang > 0 && hang < bridgeSpeedOf(S) ? ', hanging walls ' + r1(hang) + ' mm/s' : '') + ', flow ratio ' + S.filament.flow + ', retract ' + S.retract.length + ' mm at ' + S.retract.speed +
       ' mm/s, z-hop ' + S.retract.hop + ' mm';
   }
-  /** The bridge temperature as written, for the readout: "bridges at 212 °C on 3 layers: 6 nozzle temperature changes at the park, about 3 min". */
+  /** The bridge temperature as written, for the readout: "bridges at 212 °C on 3 layers: 6 nozzle temperature changes while printing". */
   function bridgeTempWords(b) {
     if (!b) return '';
     if (!b.changes) return 'bridge temp ' + b.temp + ' \u00b0C set, but no layer has enough bridge for it';
-    if (b.fromLayer) return b.temp + ' \u00b0C from layer ' + b.fromLayer + ' to the top' + (b.layers ? ' (bridges on ' + b.layers + ' layer' + (b.layers === 1 ? '' : 's') + ')' : '') +
-      ': ' + b.changes + ' nozzle temperature change' + (b.changes === 1 ? '' : 's') + ' at the park, about ' + fmtTime(b.changes * b.secondsEach);
-    return 'bridges at ' + b.temp + ' \u00b0C on ' + b.layers + ' layer' + (b.layers === 1 ? '' : 's') + ': ' + b.changes + ' nozzle temperature change' + (b.changes === 1 ? '' : 's') +
-      ' at the park, about ' + fmtTime(b.changes * b.secondsEach);
+    var ch = b.changes + ' nozzle temperature change' + (b.changes === 1 ? '' : 's') + ' while printing';
+    if (b.fromLayer) return b.temp + ' \u00b0C from layer ' + b.fromLayer + ' to the top' + (b.layers ? ' (bridges on ' + b.layers + ' layer' + (b.layers === 1 ? '' : 's') + ')' : '') + ': ' + ch;
+    return 'bridges at ' + b.temp + ' \u00b0C on ' + b.layers + ' layer' + (b.layers === 1 ? '' : 's') + ': ' + ch;
   }
   /** The speed a bridge over open air prints at: bridge_speed, never over what the max flow allows its bead. */
   function bridgeSpeedOf(S) {
@@ -1463,7 +1462,7 @@
     var st = readSettings(), f = filamentOf(st.filament), base = filamentBase(knownConfig(), st.filament), parts = [];
     if (f.external) parts.push(f.label + ': external spool only, not the AMS. When sending, untick the AMS and flow dynamics calibration.');
     if (f.tune && base) parts.push(base.bridgeTemp ? 'It brings its own bridge temperature (' + base.bridgeTemp + ' \u00b0C, under Quality; 0 there turns it off).'
-      : 'Its bridges print at its own nozzle temperature: no stop at the park. A Bridge temp typed under Quality changes that for this job.');
+      : 'Its bridges print at its own nozzle temperature. A Bridge temp typed under Quality changes it while printing, for this job.');
     if (st.tempStep) {
       var t0 = st.nozzleTemp != null ? st.nozzleTemp : base ? base.nozzleTemp : null, t1 = st.firstTemp != null ? st.firstTemp : base ? base.firstTemp : null;
       if (t0 != null) {

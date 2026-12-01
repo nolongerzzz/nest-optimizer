@@ -748,8 +748,8 @@ async function main() {
         const gf = fr.ok ? L.text(await L.R.openZip(fr.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
         const pk = gf.map((l, i) => /^; NSO bridge temperature/.test(l) ? i : -1).filter(i => i >= 0);
         const zOf = i => { for (let j = i; j >= 0; j--) if (/^; Z_HEIGHT: /.test(gf[j])) return +gf[j].slice(11); return null; };
-        check('Bridge temp from layer 5: one change at the park, to 212, before layer 5 (z 1.0), and none after it; the readout says so',
-          fr.ok && pk.length === 1 && gf[pk[0]] === '; NSO bridge temperature: 212 for the bridges' && Math.abs(zOf(pk[0]) - 1.0) < 1e-6 &&
+        check('Bridge temp from layer 5: one change while printing, to 212, a layer early (at layer 4, z 0.8) so the nozzle has cooled by layer 5, and none after it; the readout says so',
+          fr.ok && pk.length === 1 && gf[pk[0]] === '; NSO bridge temperature: 212 for the bridges' && gf[pk[0] + 1] === 'M104 S212' && Math.abs(zOf(pk[0]) - 0.8) < 1e-6 &&
             fr.stats.bridgeTemp.fromLayer === 5 && /^212 \u00b0C from layer 5 to the top/.test(PRINT.bridgeTempWords(fr.stats.bridgeTemp)) &&
             PRINT.cleanSettings({ bridgeTempFrom: '1' }).bridgeTempFrom === null && PRINT.cleanSettings({ bridgeTempFrom: '36' }).bridgeTempFrom === 36,
           JSON.stringify([fr.reason, pk.map(i => gf[i] + ' @' + zOf(i)), fr.stats && fr.stats.bridgeTemp]));
@@ -762,14 +762,10 @@ async function main() {
         check('...the coupon has bridges over open air on ' + bt.layers + ' layers, in stretches: ' + bt.changes + ' changes, 212 going in and the layer\'s 235 coming out, in turn',
           bt.layers >= 1 && bt.changes >= 2 && bt.changes % 2 === 0 && bt.changes <= 2 * bt.layers && parks.length === bt.changes &&
             parks.every((i, n) => body[i] === (n % 2 === 0 ? '; NSO bridge temperature: 212 for the bridges' : '; NSO bridge temperature: 235 after the bridges')), JSON.stringify(bt));
-        const blockOk = parks.every((i, n) => {
-          const b = body.slice(i + 1, i + 14), t = n % 2 === 0 ? 212 : 235;
-          return /^M204 S\d+$/.test(b[0]) ? /^G1 Z[\d.]+$/.test(b[1]) && b[2] === 'G1 X0 Y90 F18000' && b[3] === 'G1 X-13.5 F3000' && b[4] === 'M109 S' + t && b[5] === 'G1 E1.4 F79.8237' &&
-            b[6] === 'G1 E-.4 F1800' && b[7] === 'G1 X0 F30000 ;wipe and shake' && b[8] === 'G1 X-13.5 F3000' && b[9] === 'G1 X0 F30000 ;wipe and shake' && b[10] === 'G1 X-13.5 F3000' && b[11] === 'G1 X0 F12000 ;wipe and shake'
-            : /^G1 Z[\d.]+$/.test(b[0]) && b[1] === 'G1 X0 Y90 F18000' && b[2] === 'G1 X-13.5 F3000' && b[3] === 'M109 S' + t && b[4] === 'G1 E1.4 F79.8237' &&
-            b[5] === 'G1 E-.4 F1800' && b[6] === 'G1 X0 F30000 ;wipe and shake' && b[7] === 'G1 X-13.5 F3000' && b[8] === 'G1 X0 F30000 ;wipe and shake' && b[9] === 'G1 X-13.5 F3000' && b[10] === 'G1 X0 F12000 ;wipe and shake';
-        });
-        check('...each is the A1 mini\'s own park: lift, X0 Y90, X-13.5, M109, prime the retraction and 1 mm at the flush speed, retract, wipe and shake three times', blockOk, body.slice(parks[0], parks[0] + 14).join(' / '));
+        /* ON THE FLY (the owner, 2026-11-30: "no stopping, just nozzle temp changes while it's printing"): each change is the marker and an M104,
+           at the layer change, outside any object - no park, no wait, no prime */
+        const blockOk = parks.every((i, n) => body[i + 1] === 'M104 S' + (n % 2 === 0 ? 212 : 235) && /^; OBJECT_ID: /.test(body[i + 2]));
+        check('...each is an M104 at the layer change, the print going straight on: no park, no M109, no prime', blockOk, body.slice(parks[0] - 2, parks[0] + 5).join(' / '));
         // what is extruded between a park in and the park out is a bridge; the nozzle is retracted when it leaves and primed when it is back
         let feat = '', cold = false, coldOther = 0, coldBridge = 0, lifted = true, lastE = 0, leftRetracted = true;
         body.forEach((l, i) => {
@@ -780,11 +776,11 @@ async function main() {
           if ((m = /^G1 (?:X[-\d.]+ Y[-\d.]+ )?E(-?\.?[\d.]+)/.exec(l))) { lastE = +m[1]; if (cold && +m[1] > 0 && /^G1 X/.test(l)) { if (feat === 'Bridge') coldBridge++; else coldOther++; } }
         });
         const bridgesAll = body.filter((l, i) => l === '; FEATURE: Bridge').length;
-        check('...the open-air bridges are laid at 212 (' + coldBridge + ' bridge moves in the cold stretches) and the nozzle is retracted whenever it leaves for the park', coldBridge > 20 && leftRetracted, JSON.stringify({ coldBridge, coldOther, leftRetracted, bridgesAll }));
-        check('...the only M109 in the body are the parks\', and the file without a bridge temperature has none', body.filter(l => /^M109 /.test(l)).length === bt.changes &&
+        check('...the open-air bridges are laid at 212 (' + coldBridge + ' bridge moves in the cold stretches)', coldBridge > 20, JSON.stringify({ coldBridge, coldOther, bridgesAll }));
+        check('...no M109 in the body, and the file without a bridge temperature has no change either', body.filter(l => /^M109 /.test(l)).length === 0 &&
           !g0.slice(g0.indexOf('; MACHINE_START_GCODE_END'), g0.indexOf('; MACHINE_END_GCODE_START')).some(l => /^M109 |NSO bridge/.test(l)));
-        check('...the time counts 15 s a change, and the readout says so', Math.abs((on.stats.seconds - off.stats.seconds) - 15 * bt.changes) < 20 &&
-          PRINT.bridgeTempWords(bt) === 'bridges at 212 \u00b0C on ' + bt.layers + ' layers: ' + bt.changes + ' nozzle temperature changes at the park, about ' + PRINT.fmtTime(15 * bt.changes),
+        check('...the changes cost no time, and the readout says so', Math.abs(on.stats.seconds - off.stats.seconds) < 5 &&
+          PRINT.bridgeTempWords(bt) === 'bridges at 212 \u00b0C on ' + bt.layers + ' layers: ' + bt.changes + ' nozzle temperature changes while printing',
           PRINT.bridgeTempWords(bt) + ' / +' + Math.round(on.stats.seconds - off.stats.seconds) + ' s');
       }
       // a plate of labelled objects: the park is no object's
@@ -860,8 +856,8 @@ async function main() {
             typed.walls.every(f => f === 1200) && PRINT.hangSpeedOf(tpl, { filament: 'profile', hangSpeed: null }) === null && PRINT.hangSpeedOf(tpl, { filament: 'cr-tpu', hangSpeed: null }) === null && PRINT.hangSpeedOf(tpl, { filament: 'cr-tpu', hangSpeed: 10 }) === 10,
           JSON.stringify({ tpu: tw, pla: pw, typed: typed.walls }));
         const zs = [...coldZ].sort((a, b) => a - b);
-        check('...one change in and one out: 215 at the bridge layer\'s layer change, 235 two layers on - the bridge layer and the one over it print whole at 215, walls and fill too',
-          ev.length === 2 && ev[0][0] === 215 && ev[1][0] === 235 && zs.length === 2 && Math.abs(zs[1] - zs[0] - 0.2) < 1e-6 && Math.abs(ev[1][1] - zs[1] - 0.2) < 1e-6 && Object.keys(hotFeat).length === 0 &&
+        check('...one change in and one out: 215 a layer before the bridge layer (cooling while it prints the layer under), 235 after the layer over it - the bridge layer and the one over it print whole at 215, walls and fill too',
+          ev.length === 2 && ev[0][0] === 215 && ev[1][0] === 235 && zs.length === 3 && Math.abs(zs[1] - z0) < 1e-6 && Math.abs(zs[0] - (z0 - 0.2)) < 1e-6 && Math.abs(zs[2] - zs[1] - 0.2) < 1e-6 && Math.abs(ev[1][1] - zs[2] - 0.2) < 1e-6 && Object.keys(hotFeat).length === 0 &&
             dr.stats.bridgeTemp.changes === 2 && dr.stats.bridgeTemp.layers === 1, JSON.stringify({ ev, zs, hot: Object.keys(hotFeat), bt: dr.stats.bridgeTemp }));
       }
     }
@@ -1009,7 +1005,7 @@ async function main() {
     check('...and so is the filament\'s own start G-code after it (M106 P3 S180 at a 35 C bed)', JSON.stringify(wantAfter) === JSON.stringify(gotAfter), JSON.stringify([wantAfter, gotAfter]));
     const p1sBt = await PRINT.build(PRINT.pieceObjects(asViewportPieces(plate.objs.slice(0, 1), a1.bed), p1sPrinter.bed), { config: p1sCfg, printer: p1sPrinter },
       { settings: Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { filament: 'cr-tpu', bridgeTemp: 212 }) });
-    check('a bridge temperature on the P1S is refused: its park and wipe moves are not written yet', !p1sBt.ok && /written for the A1 mini only so far/.test(p1sBt.reason), p1sBt.reason);
+    check('a bridge temperature on the P1S slices too: changed while printing, it needs no park', p1sBt.ok && p1sBt.stats.bridgeTemp && p1sBt.stats.bridgeTemp.temp === 212, p1sBt.reason);
     check('...the card\'s CR-TPU on the P1S is the owner\'s own P1S preset (fixtures/print-planner/p1s-0.4/studio-owner-cr-tpu-squishy): 220 C, first layer too, bed 30, 3 mm^3/s', JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')) === JSON.stringify({ nozzleTemp: 220, firstTemp: 220, bedTemp: 30, maxFlow: 3, rangeLow: 200, rangeHigh: 250,
       flowRatio: 1, retractLen: 0.4, retractSpeed: 30, retractBefore: 0, zHop: 0, bridgeSpeed: 50, bridgeFlow: 1, hangSpeed: null, bridgeTemp: null, coolWait: null, coolPillar: null, speedRamp: 10, supTopZ: 0.2 }), JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')));
     const p1sOwn = await PRINT.build(PRINT.pieceObjects(asViewportPieces(plate.objs.slice(0, 1), a1.bed), p1sPrinter.bed), { config: p1sCfg, printer: p1sPrinter },

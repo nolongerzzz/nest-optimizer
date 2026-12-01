@@ -192,51 +192,44 @@ Not built: "avoid crossing walls" on travels, and wipe distance as a row.
 
 ## Bridge temperature
 
-**Bridge temp** (Quality; empty: off) prints a layer's bridges at their own nozzle temperature.
-A hotend takes tens of seconds to move 25 C, so the change is made off the part
-(`nso-print-planner.js` `parkAt`, `opts.bridgeTemp`):
+**Bridge temp** (Quality; empty: off) prints a layer's bridges at their own nozzle temperature,
+**changed while printing** - an M104 at the layer change, no stop - as the printer's touchscreen
+changes it (the owner, 2026-11-30: "Any temp changes should happen realtime, rather than stop ->
+change temp -> continue"). A hotend takes 10-12 s to swing 20 C, so the change into a stretch is
+written `BRIDGE_TEMP_LEAD` (1) layer early, the nozzle cooling while it prints the layer under the
+bridges (`opts.bridgeTemp`):
 
     ; NSO bridge temperature: 212 for the bridges
-    G1 Z2.6                           lift 0.4 (or the z-hop, if more)
-    G1 X0 Y90 F18000                  the printer's park: the A1 mini's purge position,
-    G1 X-13.5 F3000                   by the moves its timelapse hook makes every layer
-    M109 S212                         wait there
-    G1 E1.4 F79.8237                  the retraction back and 1 mm more, at the flush speed
-    G1 E-.4 F1800                     retract
-    G1 X0 F30000 ;wipe and shake      the start block's own wipe, all three passes
-    G1 X-13.5 F3000                   (two left a tail of TPU on the part)
-    G1 X0 F30000 ;wipe and shake
-    G1 X-13.5 F3000
-    G1 X0 F12000 ;wipe and shake
+    M104 S212
 
-then the travel to the layer's first path, the nozzle down, and the filament forward.
+Until 2026-11-30 the change was made off the part: lifted, parked at the A1 mini's purge spot,
+M109, primed and wiped - a stop on every change, the same ooze-and-drag the cool wait gave TPU, and
+the A1 mini only. Now any printer.
 
 - **A whole stretch, one change in and one out** (the owner's first print with it, 2026-11-14,
   cooled for the bridge lines and came back up for the fill beside and over them, layer after
   layer: six changes on one tower level). A layer with bridges prints whole at the bridge
   temperature - its walls over the gap and its fill too - and so does the layer over it, which is
-  laid straight onto the bridge. The layer after that the same block brings the layer's own
+  laid straight onto the bridge. The layer after that an M104 brings the layer's own
   temperature back (`... 235 after the bridges`). Both changes are made at a layer change.
   Stretches two layers apart or less are one.
 - **Only a bridge over open air counts** (the slicer's `path.free`), 10 mm of it or more in the
   layer. A bridge over sparse infill is held from below every few millimetres and prints well hot;
   it used to cost a pair of waits near the top of every part.
-- The park is outside every object's M624 / M625, so skipping an object does not skip the change.
+- The change is outside every object's M624 / M625, so skipping an object does not skip it.
 - With temperature steps, "after the bridges" is the band's temperature.
 - **From a layer on** (the card's **Bridge temp from layer**, `opts.bridgeTempFrom`; the preview's
   layer numbers, the first is 1): every layer from that one to the top prints at the bridge
-  temperature - one change at the park going in, none coming out. For a part whose walls want it
+  temperature - one change going in (a layer early), none coming out. For a part whose walls want it
   hot and whose roof wants it cool: the owner's CR-TPU tower level of 2026-11-15, 235 C (240 the
   first layer) for the walls under the roof and 215 from layer 36, the layer after the cone's tip,
   through the bridge and the roof. Empty: only the bridges' own stretches. It needs a Bridge temp.
-- Refused, in words: a bridge temperature outside the filament's range; any printer but the A1 mini
-  (`PARK` holds each printer's own moves, and the P1S's chute, behind the bed, is not written).
-- The print's time counts 15 s a change: the owner timed the wait at 10-12 s on the A1 mini (235 to 215 and back), and the moves are added.
-- The readout: `bridges at 215 °C on 1 layer: 2 nozzle temperature changes at the park, about 1 min`.
+- Refused, in words: a bridge temperature outside the filament's range.
+- The changes cost no time. The readout: `bridges at 215 °C on 1 layer: 2 nozzle temperature changes while printing`.
 - The owner's tower level: two changes a level (in at the roof's bridge layer, out two layers on).
 
-Not printed yet. What a print has to show: that the strand starts clean after the wait (the prime
-and wipe are a first guess), and how long the mini really takes for 235 to 212 and back.
+Not printed on the fly yet. What a print has to show: whether one layer's lead is enough for the
+nozzle to have cooled by the bridge (on a small layer it may not be).
 
 ## Stringing: what the string test said (2026-11-14)
 
@@ -255,7 +248,7 @@ The roof was not anchored: its bridge lines stopped at the gap's edge, and a str
 the front wall (docs/SLICER.md "A bridge reaches onto what holds it", "A bridge fills its gap wall to
 wall"). With both fixed the same level at a flat 215 printed the owner's best bridge so far, the
 window's inside clean; a little sag on the front lip. So CR-TPU prints at 215 (first layer 235) and
-asks for no bridge temperature: no stop at the park. Bridge temp stays on the card for a job that
+asks for no bridge temperature of its own. Bridge temp stays on the card for a job that
 wants it.
 
 ### No fill piece under 1 mm (2026-11-15)
