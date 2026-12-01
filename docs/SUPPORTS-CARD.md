@@ -14,9 +14,9 @@ npm run support:workflow    tools/nso_support_workflow_drive_check.mjs, headless
 npm run support:custom      tools/nso_support_custom_drive_check.mjs - Auto / Assisted / Custom (section 6)
 ```
 
-`support:card` (`tools/nso_support_card_drive_check.mjs`) drives the previous
-card - All / None, region badges, dots - and is superseded by `support:workflow`.
-It is out of `testSteps`; the file stays until someone deletes it.
+`support:card` (`tools/nso_support_card_drive_check.mjs`) drove the previous
+card - All / None, region badges, dots - and was superseded by `support:workflow`.
+Deleted 2026-12-01: every check in it was of controls the Print card no longer has.
 
 **Supports Blockers** (ghost boxes no support is made in) and **Slice and Preview** (the card's last button) are in
 [SUPPORT-BLOCKERS.md](SUPPORT-BLOCKERS.md).
