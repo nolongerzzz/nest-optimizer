@@ -303,6 +303,7 @@ const UNDO_REPLACE_LABEL = {
   cropMove: 'Undo: Move reverted',
   wheelReplace: 'Undo: Pottery Wheel reverted',
   latheReplace: 'Undo: Lathe reverted',
+  routerReplace: 'Undo: Router cut reverted',
   hollowReplace: 'Undo: Hollow reverted',
   fillReplace: 'Undo: Fill reverted',
   fattenReplace: 'Undo: Fatten reverted',
@@ -4324,6 +4325,12 @@ function onCanvasPointerDown(event) {
   }
   /* The Lathe's pull balls (app-lathe.js), on the same terms as the Wheel's. */
   if (typeof window.nsoLatheTakesPointer === 'function' && window.nsoLatheTakesPointer(event)) {
+    setOrbitFromPlate(false);
+    return;
+  }
+  /* The Router (app-router.js) owns a press on the piece it is working on while its card is open: the press is a
+     click that picks a face or an edge, and a fall-through would start a move drag under it. */
+  if (typeof window.nsoRouterTakesPointer === 'function' && window.nsoRouterTakesPointer(event)) {
     setOrbitFromPlate(false);
     return;
   }

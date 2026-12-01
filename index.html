@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=67daea56" />
+  <link rel="stylesheet" href="styles.css?v=41080a59" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -2674,6 +2674,27 @@
               </div>
             </div>
           </details>
+          <!-- ROUTER (app-router.js; the geometry is nso_router.js, the bits nso_router_bits.js; docs/ROUTER.md): pick a bit, click a
+               flat face, click the edges it runs along, set the depth - the cut previews, Apply makes it. Every cut is kept as an
+               operation on the piece and stays editable; each Apply is one Undo. -->
+          <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-router" data-sec="router">
+            <summary class="vp-bar-btn" title="Router: run a router bit (straight, chamfer, roundover, cove, ball nose) along the edges of a flat face - previewed before it cuts. Every cut is kept on the piece and stays editable; each Apply is one Undo">Router</summary>
+            <div class="vp-menu-body vp-finish vp-router" id="router-body">
+              <p id="router-readout" class="carve-readout" aria-live="polite" title="What the Router is doing, or what the cut you are setting up would do. Nothing is cut until Apply.">Select a piece, then click a flat face of it.</p>
+              <div class="router-bits" id="router-bits" role="group" aria-label="Router bit"></div>
+              <div class="vp-row vp-row-pair router-edge-row">
+                <button id="btn-router-all" class="btn btn-secondary" type="button" disabled title="Run the bit round every edge of the picked face">All edges</button>
+                <button id="btn-router-clear" class="btn btn-secondary" type="button" disabled title="Drop the picked edges (the face stays picked)">Clear edges</button>
+              </div>
+              <div class="wh-slider" title="How deep the bit's tip goes below the face, in mm. A roundover at its radius is a full quarter-round; a chamfer is as wide as it is deep."><label for="rng-router-depth">Depth</label><input type="range" id="rng-router-depth" min="0.2" max="8" step="0.1" value="4" aria-label="Depth, mm"><span id="out-router-depth" class="wh-read">—</span></div>
+              <div class="vp-row vp-row-pair">
+                <button id="btn-router-apply" class="btn btn-secondary router-apply" type="button" disabled title="Cut it: one Undo step. The cut is kept on the piece and stays editable in the list below.">Apply</button>
+                <button id="btn-router-cancel" class="btn btn-secondary" type="button" disabled title="Put the preview away and drop the picked face (Escape does the same). The piece is unchanged.">Cancel</button>
+              </div>
+              <div class="lathe-head lathe-finish-head"><span class="lathe-h">Cuts on this piece <span id="router-count" class="lathe-count"></span></span></div>
+              <div id="router-list" class="lathe-list router-list" role="listbox" aria-label="Cuts, made in this order"></div>
+            </div>
+          </details>
           <!-- TEXT (app-text.js, nso_text.js; docs/TEXT.md): type a word, click a face, and it is
                stamped into the surface - any depth, any size, a font from the list or one loaded
                from a file. The menu is the card: open it and a click on a piece places the text
@@ -3728,8 +3749,8 @@
        nso_support_aim.js so its beacons ride along on every detection. See
        docs/SUPPORT-BEACONS.md. -->
   <script src="nso_bvh.js?v=bfafc20d"></script>
-  <script src="nso_work.js?v=ff504301"></script>
-  <script src="nso_csg.js?v=624d27a0"></script>
+  <script src="nso_work.js?v=403300ec"></script>
+  <script src="nso_csg.js?v=90f17dab"></script>
   <script src="nso_box_edges.js?v=77146d82"></script>
   <script src="nso_mesh_edges.js?v=4de9bf08"></script>
   <script src="app-bool-busy.js?v=26c27885"></script>
@@ -3787,7 +3808,7 @@
   <script src="nso-helpers.js?v=9c476e39"></script>
   <script src="nso-recent.js?v=f03d6f13"></script>
   <script src="nso-bounds.js?v=85e73836"></script>
-  <script src="app-core.js?v=2c09c1b2"></script>
+  <script src="app-core.js?v=b605473c"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
   <script src="app-paint-view.js?v=60c6dc2c"></script>
   <!-- Up to six plates (beds): the active one is state.models / state.placed, the rest are kept beside it. docs/BEDS.md. -->
@@ -3886,6 +3907,9 @@
   <script src="app-wheel-live.js?v=a6612e99"></script>
   <script src="nso_lathe.js?v=04f5772f"></script>
   <script src="app-lathe.js?v=0846d90e"></script>
+  <script src="nso_router_bits.js?v=54683969"></script>
+  <script src="nso_router.js?v=f9cf4934"></script>
+  <script src="app-router.js?v=ed330387"></script>
   <script src="app-fit.js?v=94ef7252"></script>
   <script src="app-stock.js?v=04f0e346"></script>
   <script src="app-piece-preview.js?v=399ded2f"></script>
@@ -3959,7 +3983,7 @@
   <!-- After app-defects.js, whose hooks and scan it uses. -->
   <script src="app-findings.js?v=2c020284"></script>
   <script src="app-patch.js?v=c837fc2d"></script>
-  <script src="app-measure.js?v=2252fb03"></script>
+  <script src="app-measure.js?v=8520a5b7"></script>
   <!-- After app-measure.js: the ruler reads its anchors and unit through NSO_MeasureBridge. -->
   <script src="app-ruler.js?v=a42aae05"></script>
   <!-- The library write features. access first: it holds the gate, the

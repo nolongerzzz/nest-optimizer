@@ -434,6 +434,7 @@
     "watch:test": {"weight":98100,"note":""},
     "wheel": {"weight":2300,"note":""},
     "lathe": {"weight":1500,"note":"estimate: local run ~1.2 s"},
+    "router": {"weight":3000,"note":"estimate: local run ~2 s"},
     "wheel:canonical": {"weight":7950,"note":""},
     "wire:assemble": {"weight":13550,"note":""},
     "wire:brush": {"weight":45850,"note":""},
@@ -472,6 +473,7 @@
     "wire:stock": {"weight":29800,"note":""},
     "wire:wheel": {"weight":26700,"note":""},
     "wire:lathe": {"weight":20000,"note":"estimate: local run ~18 s"},
+    "wire:router": {"weight":25000,"note":"estimate: local run ~20 s"},
     "zoom:drive-far": {"weight":115000,"note":"estimate (ci-shard-split-2): zoom:drive's CI 245 s apportioned by each step's local time (59 of 126 s, uncontended, CI=1); less ~80 s for 2 wheel steps each way, not 3 (a third of section 1, ~74 percent of the step)"},
     "zoom:drive-near": {"weight":130000,"note":"estimate (ci-shard-split-2): zoom:drive's CI 245 s apportioned by each step's local time (67 of 126 s, uncontended, CI=1); less ~80 s for 2 wheel steps each way, not 3 (a third of section 1, ~74 percent of the step)"}
   }

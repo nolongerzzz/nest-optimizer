@@ -55,7 +55,20 @@ function NSO_soupLen(s) { return (s && s.length) ? (s.length / 9) | 0 : 0; }
    The rest of this adapter is unchanged either way.
    ===================================================================== */
 
-var NSO_CSG_URL = 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.3/manifold.js';
+/* The kernel is the repo's own copy (vendor/manifold/, manifold-3d 3.5.3), found next to this file, so the desktop app
+   cuts with no network. In a worker (nso_work.js) this file was loaded by importScripts from a Blob, so its own URL
+   is read from the list of engine files the worker was handed. If the copy cannot be loaded (a page that does not
+   ship vendor/), load() falls back to jsDelivr once. */
+var NSO_CSG_CDN_URL = 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.3/manifold.js';
+function NSO_csgLocalUrl(rel) {
+  try {
+    if (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) return new URL(rel, document.currentScript.src).href;
+    var urls = (typeof self !== 'undefined' && self.NSO_WORK_URLS) || [];
+    for (var i = 0; i < urls.length; i++) if (/nso_csg\.js(\?|$)/.test(urls[i])) return new URL(rel, urls[i]).href;
+  } catch (e) { /* no base to resolve against */ }
+  return NSO_CSG_CDN_URL;
+}
+var NSO_CSG_URL = NSO_csgLocalUrl('vendor/manifold/manifold.js');
 
 var NSO_CSG = (function () {
   var _wasmPromise = null;
@@ -65,6 +78,10 @@ var NSO_CSG = (function () {
     if (!_wasmPromise) {
       _loading = true;
       _wasmPromise = import(NSO_CSG_URL)
+        .catch(function (err) {
+          if (typeof NSO_CSG_CDN_URL === 'undefined' || NSO_CSG_URL === NSO_CSG_CDN_URL) throw err;
+          return import(NSO_CSG_CDN_URL);        // the local copy is not there: the CDN, as before
+        })
         .then(function (mod) { return (mod.default || mod)(); })
         .then(function (wasm) { wasm.setup(); _loading = false; return wasm; })
         .catch(function (err) {
