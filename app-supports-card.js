@@ -1289,7 +1289,10 @@ var NSO_SUPPORTS_CARD = (function () {
   }
   function presetApply(vals) {
     if (!vals || S.busy) return false;
-    PRESET_FIELDS.forEach(function (id) {
+    /* the nozzle and the quality first: a change to either reseeds every slice row (and the card's angle) from Bambu's preset
+       (app-print.js reseedQuality), so they go before the values saved with them, not over them */
+    var FIRST = ['slice-set-nozzle', 'slice-set-quality'];
+    FIRST.concat(PRESET_FIELDS.filter(function (id) { return FIRST.indexOf(id) < 0; })).forEach(function (id) {
       var e = $(id);
       if (!e || vals[id] === undefined) return;
       if (e.type === 'checkbox') e.checked = !!vals[id]; else e.value = String(vals[id]);
