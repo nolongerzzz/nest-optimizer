@@ -654,18 +654,7 @@ async function NSO_routerBuild(base, ops, opts) {
   return { ok: true, soup: soup, per: per, notes: notes };
 }
 
-/* ------------------------------------------------------------ the operations kept on the piece
-   The memo belongs to the TRIANGLES the Router wrote, not to the piece: Undo puts an older soup
-   back by reference and that soup's own memo (or none) comes back with it; anything else that
-   changes the piece makes a new soup with no memo, and the Router reads it as a fresh base. */
-var NSO_routerMemos = (typeof WeakMap === 'function') ? new WeakMap() : null;
-function NSO_routerMemoOf(soup) { return (NSO_routerMemos && soup && NSO_routerMemos.get(soup)) || null; }
-function NSO_routerRemember(soup, base, ops) {
-  if (!NSO_routerMemos || !soup) return null;
-  var memo = { base: base, ops: NSO_routerCloneOps(ops), soup: soup };
-  NSO_routerMemos.set(soup, memo);
-  return memo;
-}
+/* The operations are kept on the piece in its one history (nso_history.js), with the Lathe's. */
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
@@ -674,7 +663,7 @@ if (typeof module !== 'undefined' && module.exports) {
     NSO_routerFace: NSO_routerFace, NSO_routerEdgePath: NSO_routerEdgePath,
     NSO_routerNewOp: NSO_routerNewOp, NSO_routerCloneOps: NSO_routerCloneOps, NSO_routerDescribe: NSO_routerDescribe,
     NSO_routerCutter: NSO_routerCutter, NSO_routerCutterSoup: NSO_routerCutterSoup, NSO_routerBuild: NSO_routerBuild,
-    NSO_routerMemoOf: NSO_routerMemoOf, NSO_routerRemember: NSO_routerRemember,
+    NSO_routerCutterKey: NSO_routerCutterKey, NSO_routerCutTris: NSO_routerCutTris,
     NSO_routerOpAt: NSO_routerOpAt, NSO_routerFaceOfOp: NSO_routerFaceOfOp, NSO_routerNearSoup: NSO_routerNearSoup
   };
 }

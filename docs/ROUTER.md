@@ -45,9 +45,9 @@ A cut's surface is found from its cutter: Manifold keeps the cutter's vertices, 
 cutter's surface (`NSO_routerOpAt`, `NSO_routerCutTris`). A cut's face is found again on the mesh as it was just before
 that cut (`NSO_routerFaceOfOp`), which is how its edges can be re-picked.
 
-**Undo** puts the triangles back by reference, and the cuts come back with them: the operation list is kept against the
-mesh it made, so the Router always shows the cuts that made the piece as it is now. If anything else changes the piece, the
-Router starts again from that mesh, with no cuts.
+**The cuts live in the piece's one history**, shared with the Lathe (docs/HISTORY.md). Undo restores them with the
+mesh. Turning the piece (Rotate, Tip, a baked pose, the Cut card's yaw) turns them with it, and they stay editable.
+Another tool that rewrites the mesh bakes them in, and the status line says so.
 
 A painted piece is refused, as the Lathe refuses one: a cut rebuilds the surface and keeps none of the paint.
 
@@ -68,9 +68,9 @@ end of a board; at an end that is not convex the bit stops and leaves its own ro
 
 The record holds machining intent in plain numbers - which bit, which plane, which path, how deep - and nothing about
 triangles. That is what lets the same records become toolpaths and G-code later, and lets a solid kernel replace the mesh
-step, without the data model or the card changing. The piece's `routerOps` is the current list.
+step, without the data model or the card changing. The piece's `history` holds the list.
 
-The list is kept for the session. It is **not yet written into a saved project or 3MF**; that is a separate step.
+
 
 ## The cutter, exactly
 

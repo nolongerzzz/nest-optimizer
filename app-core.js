@@ -248,6 +248,12 @@ function pushUndo(entry) {
     const ms = state.models.find(x => x.id === entry.modelId);
     if (ms) entry.prevSkin = ms.skin || null;
   }
+  // And the piece's editable history (app-history.js, the Lathe and the Router): one Undo puts back the mesh and
+  // the steps that made it. Histories are never edited in place, so the reference is the history as it was.
+  if (entry.prevHistory === undefined && entry.modelId != null) {
+    const mh = state.models.find(x => x.id === entry.modelId);
+    if (mh) entry.prevHistory = mh.history || null;
+  }
   state.undoStack.push(entry);
   if (state.undoStack.length > UNDO_MAX) leaving.push(...nsoLeavingGeometries([state.undoStack.shift()]));
   nsoReleaseGeometries(leaving);
@@ -531,7 +537,18 @@ function redoLast() {
   if (typeof nsoPaintSelLook === 'function') nsoPaintSelLook();
 }
 
+/* Every Undo branch puts back a piece's geometry its own way; the history that made that geometry
+   (entry.prevHistory, taken by pushUndo) comes back with it here, once, for all of them. */
 function undoLastStep() {
+  const top = state.undoStack[state.undoStack.length - 1];
+  const r = undoLastStepCore();
+  if (top && top.prevHistory !== undefined && top.modelId != null) {
+    const m = state.models.find(x => x.id === top.modelId);
+    if (m) m.history = top.prevHistory;
+  }
+  return r;
+}
+function undoLastStepCore() {
   if (typeof removeFaceHelper === 'function') removeFaceHelper();
   const entry = state.undoStack.pop();
   updateUndoBtn();
@@ -5222,6 +5239,7 @@ function nsoBakePlacedPose(p, opts) {
     p.poseHome = { chain: new WeakSet(), geometry: geo0, rawTris: m ? m.rawTris : null, rawAxis: m ? m.rawAxis : null,
                    centerOffset: m ? m.centerOffset : null, size: m && m.size ? { x: m.size.x, y: m.size.y, z: m.size.z } : null,
                    mask: m && typeof nsoMaskSnapshot === 'function' ? nsoMaskSnapshot(m) : undefined,
+                   history: m ? m.history || null : null,
                    bakedQ: p.bakedQ ? p.bakedQ.slice() : null };
   }
 
@@ -5250,6 +5268,8 @@ function nsoBakePlacedPose(p, opts) {
     m.rawAxis = 'zup';
     if (typeof computeCenterOffsetFromRaw === 'function') m.centerOffset = computeCenterOffsetFromRaw(newRaw);
     nsoTurnMaskPlanes(m, R);
+    // the Lathe / Router history turns with the soup, as the paint does: a turn is not an edit
+    if (typeof nsoHistoryTurn === 'function') nsoHistoryTurn(m, raw, newRaw, { R: R, t: [0, 0, 0] });
   } else {
     newGeo = geo0.clone();
     newGeo.applyQuaternion(q);
@@ -5316,6 +5336,7 @@ function nsoPoseHome(p) {
       m.geometry = h.geometry; m.rawTris = h.rawTris; m.rawAxis = h.rawAxis; m.centerOffset = h.centerOffset;
       if (h.size) m.size = { x: h.size.x, y: h.size.y, z: h.size.z };
       if (h.mask !== undefined && typeof nsoMaskRestore === 'function') nsoMaskRestore(m, h.mask);
+      if (h.history !== undefined) m.history = h.history;
     }
     p.geometry = h.geometry;
     p.mesh.geometry = h.geometry;

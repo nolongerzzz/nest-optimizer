@@ -33,9 +33,11 @@
   function say(msg, bad) { if (typeof setStatus === 'function') setStatus(msg, !!bad); }
 
   /* ------------------------------------------------------------ the session
-     S = { modelId, name, base, recipe, history: [{ recipe, soup }], how }
-     history: what the Lathe wrote after each Set, oldest first. Undo puts triangles back by
-     reference, so "is the piece still what the Lathe last wrote?" is an identity test. */
+     S = { modelId, name, base, recipe, frame, h, soup, how }
+     The Lathe's step lives in the piece's one history (nso_history.js, app-history.js), with the Router's
+     cuts after it: base is the profile it read, frame where the turned piece sits in the raw frame, h the
+     history, soup the mesh it last saw. Undo puts the history back with the mesh; anything that changes the
+     mesh puts the piece on the Lathe again, from its history. */
   var S = null;
   var draft = null;          // the recipe being edited between a drag and its release
   var sel = 0;               // the pull the editor shows
@@ -65,29 +67,31 @@
 
   function painted(m) { return (typeof nsoMaskCount === 'function') ? nsoMaskCount(m) : 0; }
 
-  function remember(m) {
-    if (!m || !S) return;
-    m.latheMemo = { base: S.base, recipe: NSO_latheCloneRecipe(S.recipe), soup: m.rawTris };
-  }
+  function cuts() { return S && S.h ? NSO_historyRouterOps(S.h).length : 0; }
 
-  /* PUT A PIECE ON THE LATHE. Its memo if the Lathe turned it and nothing has touched it since,
-     else read from its mesh. Nothing on the plate changes. */
+  /* PUT A PIECE ON THE LATHE. Its Lathe step if its history has one (every pull it had), else read from the
+     mesh its history starts from - before any Router cut, which stays after the Lathe's step. Nothing on the
+     plate changes. */
   function putOn(m, quiet) {
     endPreview();
     if (!m) { S = null; return { ok: false, reason: 'nothing selected' }; }
     tried = { id: m.id, raw: m.rawTris };
     if (!m.rawTris || !m.rawTris.length) return refuse(m, 'it has no triangle data to read', quiet);
-    var memo = m.latheMemo, base, recipe, how;
-    if (memo && memo.soup === m.rawTris && memo.base && memo.recipe) {
-      base = memo.base; recipe = NSO_latheCloneRecipe(memo.recipe); how = 'every pull it had, remembered';
+    var h = nsoHistoryOf(m), ls = NSO_historyLathe(h), base, recipe, frame, how;
+    if (ls) {
+      base = ls.piece; recipe = NSO_latheCloneRecipe(ls.recipe); frame = ls.frame; how = 'every pull it had';
     } else {
       var rl;
-      try { rl = NSO_wheelRelathe(m.rawTris); } catch (err) { rl = { ok: false, reason: (err && err.message) || String(err) }; }
+      try { rl = NSO_wheelRelathe(h.base); } catch (err) { rl = { ok: false, reason: (err && err.message) || String(err) }; }
       if (!rl.ok) return refuse(m, rl.reason, quiet);
       base = rl.piece; recipe = NSO_latheNewRecipe();
+      frame = { R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], t: [rl.report.axis.x, rl.report.axis.y, 0] };
       how = 'read from its mesh, round to ' + rl.report.deviation.toFixed(2) + ' mm' + (rl.notes.length ? ' - ' + rl.notes.join('; ') : '');
     }
-    S = { modelId: m.id, name: m.name, base: base, recipe: recipe, history: [{ recipe: NSO_latheCloneRecipe(recipe), soup: m.rawTris }], how: how };
+    var nc = NSO_historyRouterOps(h).length;
+    if (nc) how += ' - its ' + nc + ' Router cut' + (nc === 1 ? ' is' : 's are') + ' kept, and cut again after the turning';
+    if (h.baked) how += ' (' + h.baked.by + ' baked in its earlier steps)';
+    S = { modelId: m.id, name: m.name, base: base, recipe: recipe, frame: frame, h: h, soup: m.rawTris, how: how };
     var b0 = build(recipe);
     S.piece = b0.ok ? b0.piece : base;
     draft = null;
@@ -106,26 +110,15 @@
     return { ok: false, reason: why };
   }
 
-  /* Is the piece still what the Lathe last wrote? Undo rewinds the session with it; anything
-     else that changed the piece ends the session (and the card reads the piece afresh). */
+  /* Is the piece still what the Lathe last saw? If anything changed it (an Undo, a Router cut, another tool) the
+     session ends and the card puts the piece on the Lathe again, from its history. */
   function sync() {
     if (!S) return { ok: false, reason: 'Nothing on the Lathe - select a round piece' };
     var m = model();
     if (!m) { S = null; return { ok: false, reason: 'The piece on the Lathe is gone' }; }
-    var h = S.history;
-    if (h[h.length - 1].soup !== m.rawTris) {
-      var i = h.length - 2;
-      while (i >= 0 && h[i].soup !== m.rawTris) i--;
-      if (i < 0) {
-        S = null; draft = null;
-        return { ok: false, changed: true, reason: (m.name || 'The piece') + ' was changed by something other than the Lathe - read it again' };
-      }
-      S.history = h.slice(0, i + 1);
-      S.recipe = NSO_latheCloneRecipe(h[i].recipe);
-      var bu = build(S.recipe);
-      S.piece = bu.ok ? bu.piece : S.base;
-      draft = null;
-      remember(m);
+    if (S.soup !== m.rawTris || m.history !== S.h) {
+      S = null; draft = null;
+      return { ok: false, changed: true, reason: (m.name || 'The piece') + ' changed - putting it on the Lathe again' };
     }
     return { ok: true, model: m };
   }
@@ -147,9 +140,10 @@
     if (!e || !e.mesh || typeof rawResultToDisplayGeometry !== 'function') return;
     if (LIVE && LIVE.mesh !== e.mesh) endPreview();
     if (!LIVE) LIVE = { mesh: e.mesh, entry: e, origGeo: e.mesh.geometry, geo: null, origH: m.size.y };
-    var geo = rawResultToDisplayGeometry(NSO_wheelRevolve(piece));
-    var bb = geo.boundingBox;
-    geo.translate(0, ((bb.max.y - bb.min.y) - LIVE.origH) / 2, 0);     // the bottom stays where the piece's bottom is
+    /* the turned piece where its history puts it (the Lathe step's frame), in the placed mesh's own frame. A preview
+       is the turning alone: the Router's cuts are cut again when it is set. */
+    var off = nsoRawOffsetOf(m, LIVE.origGeo);
+    var geo = rawResultToDisplayGeometry(NSO_frameSoup(S.frame, NSO_wheelRevolve(piece)), { x: off[0], y: off[1], z: off[2] });
     geo.computeBoundingBox(); geo.computeBoundingSphere();
     if (typeof NSO_wheelWear === 'function') NSO_wheelWear(geo, piece);
     var old = LIVE.geo;
@@ -184,8 +178,10 @@
   }
 
   /* SET: build the draft, put it on the piece as one Undo step, keep the recipe. */
+  var setAgain = false;
   function set() {
     if (!S) return;
+    if (busy) { setAgain = true; return { ok: false, reason: 'busy' }; }      // set again when the cuts are in
     var r = draft ? NSO_latheCloneRecipe(draft) : NSO_latheCloneRecipe(S.recipe);
     draft = null;
     endPreview();
@@ -203,24 +199,42 @@
     if (!b.ok) { say(b.reason, true); refresh(); return b; }
     /* A change that leaves the shape as it was (a pull added at 0 mm, one moved while it cuts nothing, a name) is not an
        edit of the piece: the recipe is kept, and the piece and its Undo history are left alone. */
+    var ops = NSO_historyRouterOps(S.h);
+    var step = NSO_latheIsEmpty(r) ? null : { kind: 'lathe', piece: S.base, recipe: NSO_latheCloneRecipe(r), frame: S.frame };
+    var nh = NSO_historyWith(S.h, step, ops);
     if (typeof NSO_wheelSameProfile === 'function' && NSO_wheelSameProfile(S.piece, b.piece) && (S.piece.segments || 96) === (b.piece.segments || 96)) {
-      S.recipe = r;
-      S.history[S.history.length - 1].recipe = NSO_latheCloneRecipe(r);
-      remember(m);
+      nsoHistoryKeep(m, nh);
+      S.recipe = r; S.h = m.history;
       refresh();
       return { ok: true, unchanged: true };
     }
-    /* a recipe that is back to nothing puts the very mesh the Lathe read back, not its re-turn */
-    var soup = NSO_latheIsEmpty(r) && S.history[0].soup ? S.history[0].soup : NSO_wheelRevolve(b.piece);
     var line = 'Lathe - ' + NSO_latheDescribe(b) + (b.notes.length ? ' - ' + b.notes.join('; ') : '');
-    var done = typeof NSO_sculptCommitRaw === 'function' ? NSO_sculptCommitRaw(m, soup, 'latheReplace', line) : false;
-    if (done === false) { say('The Lathe could not update the piece - unchanged', true); refresh(); return { ok: false, reason: 'commit failed' }; }
-    S.recipe = r; S.piece = b.piece;
-    S.history.push({ recipe: NSO_latheCloneRecipe(r), soup: m.rawTris });
-    remember(m);
-    if (typeof NSO_wheelOutline === 'function') NSO_wheelOutline(m, b.piece);
-    refresh();
-    return { ok: true, piece: b.piece, notes: b.notes };
+    var finish = function (soup, hist, extra) {
+      var done = nsoHistoryCommit(m, soup, hist, 'latheReplace', line + (extra || ''));
+      if (done === false) { say('The Lathe could not update the piece - unchanged', true); refresh(); return { ok: false, reason: 'commit failed' }; }
+      S.recipe = r; S.piece = b.piece; S.h = m.history; S.soup = m.rawTris;
+      if (typeof NSO_wheelOutline === 'function' && !ops.length && NSO_frameIsIdentity2(S.frame)) NSO_wheelOutline(m, b.piece);
+      refresh();
+      return { ok: true, piece: b.piece, notes: b.notes };
+    };
+    /* no Router cuts: the turning alone, at once. A recipe back to nothing puts the very mesh the Lathe read back */
+    if (!ops.length) return finish(NSO_historyStartSoup(nh), nh);
+    /* Router cuts after it: they are cut again on the new turning (the kernel - async) */
+    busy = true;
+    readout('Cutting the Router\'s ' + ops.length + ' cut' + (ops.length === 1 ? '' : 's') + ' again on the new turning…', false);
+    var h0 = S.h;
+    return NSO_historyReplay(nh).then(function (rb) {
+      busy = false;
+      if (!S || model() !== m || S.h !== h0) return { ok: false, reason: 'the piece changed' };
+      var moved = rb.per.filter(function (p) { return p.drift; }).length;
+      if (setAgain) { setAgain = false; setTimeout(set, 0); }
+      return finish(rb.soup, rb.history, ' - ' + ops.length + ' Router cut' + (ops.length === 1 ? '' : 's') + ' cut again' +
+        (moved ? ' (' + moved + ' now remove' + (moved === 1 ? 's' : '') + ' a different amount: see the Router)' : ''));
+    }, function (err) { busy = false; say('Lathe: ' + ((err && err.message) || err), true); refresh(); return { ok: false }; });
+  }
+  var busy = false;
+  function NSO_frameIsIdentity2(F) {
+    return !F || (F.R[0][0] === 1 && F.R[1][1] === 1 && F.R[2][2] === 1 && F.R[0][1] === 0 && F.R[0][2] === 0 && F.R[1][0] === 0 && F.R[1][2] === 0 && F.R[2][0] === 0 && F.R[2][1] === 0);
   }
 
   /* ------------------------------------------------------------ the card */
@@ -464,6 +478,8 @@
       var m = model();
       var piece = (LIVE && LIVE.piece) || (last && last.piece);
       if (!menuOpen() || !S || !m || !piece || !state.camera || !cv() || !entryOf(m)) { removeHandles(); return; }
+      /* the balls ride the piece upright; a piece turned on its side since (a baked pose) is edited with the sliders */
+      if (!NSO_frameIsIdentity2(S.frame)) { removeHandles(); return; }
       var F = frame(m);
       if (!F) { removeHandles(); return; }
       removeHandles();
@@ -637,7 +653,8 @@
     var a = active();
     if (S) {
       var m = model();
-      if (!m || m.rawTris !== S.history[S.history.length - 1].soup) {
+      if (busy) return;
+      if (!m || m.rawTris !== S.soup || m.history !== S.h) {
         var sy = sync();
         if (!sy.ok && sy.changed && a) { putOn(a, true); return; }
         refresh();

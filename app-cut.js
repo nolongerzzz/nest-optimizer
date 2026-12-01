@@ -36,8 +36,13 @@ function rotateActiveModelY(deg) {
       t[i] = px + x * c - y * s;
       t[i + 1] = py + x * s + y * c;
     }
+    const was = m.rawTris;
     m.rawTris = t;
     m.centerOffset = { x: off.x + shift.x, y: off.y + shift.y, z: off.z + shift.z };
+    // a yaw is a rigid turn about (px, py): the Lathe / Router history turns with the soup
+    if (typeof nsoHistoryTurn === 'function') {
+      nsoHistoryTurn(m, was, t, { R: [[c, -s, 0], [s, c, 0], [0, 0, 1]], t: [px - (c * px - s * py), py - (s * px + c * py), 0] });
+    }
   }
   // The old geometry's GPU buffers go (three uploads them again if a
   // snapshot's copy is ever drawn); a yaw drag would otherwise leave one

@@ -67,15 +67,15 @@
   function editing() { return !!(D && D.mode === 'edit' && S && S.ops[D.index]); }
 
   /* ------------------------------------------------------------ the piece on the Router
-     The ops are kept against the triangles they made (NSO_routerMemoOf), so Undo, which puts an
-     older soup back by reference, brings that soup's ops back with it. */
+     The cuts are the Router steps of the piece's one history (nso_history.js, app-history.js), which it
+     shares with the Lathe: S.start is the mesh they are cut from (the base, turned by the Lathe step if
+     there is one). Undo puts the history back with the mesh, so the cuts come back with it. */
   function adopt(m) {
-    var memo = NSO_routerMemoOf(m.rawTris);
-    S = memo ? { modelId: m.id, base: memo.base, ops: NSO_routerCloneOps(memo.ops), soup: m.rawTris }
-             : { modelId: m.id, base: m.rawTris, ops: [], soup: m.rawTris };
-    m.routerOps = S.ops;
+    var h = nsoHistoryOf(m);
+    S = { modelId: m.id, h: h, start: NSO_historyStartSoup(h), ops: NSO_routerCloneOps(NSO_historyRouterOps(h)), soup: m.rawTris };
     lastBuild = null;
     if (S.ops.length) rebuildStates();
+    if (h.baked && !S.ops.length) readout(h.baked.by + ' rewrote this piece: ' + h.baked.words + ' baked in and no longer editable. New cuts start from it as it is.', true);
   }
 
   function sync() {
@@ -102,8 +102,9 @@
   /* the dots on the list (and the cutters a click on the piece is matched against) */
   function rebuildStates() {
     var my = ++seq, s0 = S;
-    NSO_routerBuild(S.base, S.ops).then(function (b) {
+    NSO_routerBuild(S.start, S.ops).then(function (b) {
       if (S !== s0 || my !== seq) return;
+      b.per.forEach(function (st, i) { if (S.ops[i] && S.ops[i].drift) st.drift = S.ops[i].drift; });
       lastBuild = b; paintList();
     });
   }
@@ -111,16 +112,7 @@
   /* ------------------------------------------------------------ raw frame <-> the mesh's own
      The placed mesh is rawResultToDisplayGeometry(rawTris): raw (x, y, z) Z-up -> (x, z, -y), less an
      offset, read off the geometry itself (vertex 0, checked at a second vertex), else the box centre. */
-  function offsetOf(m, geo) {
-    var raw = m.rawTris, pos = geo && geo.attributes && geo.attributes.position && geo.attributes.position.array;
-    if (pos && pos.length === raw.length && raw.length >= 9) {
-      var off = [raw[0] - pos[0], raw[2] - pos[1], -raw[1] - pos[2]];
-      var k = Math.floor(raw.length / 6) * 3;
-      if (Math.abs(raw[k] - off[0] - pos[k]) < 1e-3 && Math.abs(raw[k + 2] - off[1] - pos[k + 1]) < 1e-3 && Math.abs(-raw[k + 1] - off[2] - pos[k + 2]) < 1e-3) return off;
-    }
-    var co = typeof computeCenterOffsetFromRaw === 'function' ? computeCenterOffsetFromRaw(raw) : { x: 0, y: 0, z: 0 };
-    return [co.x, co.y, co.z];
-  }
+  function offsetOf(m, geo) { return nsoRawOffsetOf(m, geo); }
   function toLocal(p, off) { return new THREE.Vector3(p[0] - off[0], p[2] - off[1], -p[1] - off[2]); }
   function toRaw(v, off) { return [v.x + off[0], -(v.z + off[2]), v.y + off[1]]; }
 
@@ -168,7 +160,7 @@
     paint(); drawOverlay();
     if (!quiet) readout('Selected: ' + NSO_routerDescribe(op) + '. Its bit, Depth and edges now change this cut.', false);
     var s0 = S, id = op.id;
-    NSO_routerBuild(S.base, S.ops.slice(0, i)).then(function (b) {
+    NSO_routerBuild(S.start, S.ops.slice(0, i)).then(function (b) {
       if (S !== s0 || !D || D.mode !== 'edit' || D.opId !== id) return;
       var r = NSO_routerFaceOfOp(b.soup, S.ops[i]);
       if (!r.ok) return;
@@ -240,7 +232,7 @@
     if (!m || !ops) { endPreview(); paint(); return Promise.resolve(null); }
     var my = ++pvSeq;
     readout('Working out the cut…', false);
-    return Promise.all([NSO_routerBuild(S.base, ops), NSO_routerCutterSoup(op)]).then(function (r) {
+    return Promise.all([NSO_routerBuild(S.start, ops), NSO_routerCutterSoup(op)]).then(function (r) {
       if (my !== pvSeq || !D || !S || busy) return null;
       var b = r[0], c = r[1], idx = D.mode === 'edit' ? D.index : ops.length - 1, st = b.per[idx] || {};
       showPreview(m, b.soup, c && c.ok ? c.soup : null);
@@ -267,18 +259,14 @@
     }
     busy = true; pvSeq++; paint();
     ops = NSO_routerCloneOps(ops);
-    var base = S.base;
-    var any = ops.some(function (o) { return o.on !== false; });
-    var p = any ? NSO_routerBuild(base, ops) : Promise.resolve({ ok: true, soup: base, per: ops.map(function () { return { state: 'off' }; }), notes: [] });
-    return p.then(function (b) {
+    var h0 = S.h;
+    return NSO_historyReplay(NSO_historyWith(h0, NSO_historyLathe(h0), ops)).then(function (b) {
       busy = false;
       endPreview();
-      if (!S || model() !== m) return { ok: false, reason: 'the piece changed' };
-      var done = typeof NSO_sculptCommitRaw === 'function' ? NSO_sculptCommitRaw(m, b.soup, 'routerReplace', line) : false;
+      if (!S || model() !== m || S.h !== h0) return { ok: false, reason: 'the piece changed' };
+      var done = nsoHistoryCommit(m, b.soup, b.history, 'routerReplace', line);
       if (done === false) { say('The Router could not update the piece - unchanged', true); paint(); return { ok: false, reason: 'commit failed' }; }
-      NSO_routerRemember(m.rawTris, base, ops);
-      S = { modelId: m.id, base: base, ops: ops, soup: m.rawTris };
-      m.routerOps = S.ops;
+      S = { modelId: m.id, h: m.history, start: S.start, ops: NSO_routerCloneOps(NSO_historyRouterOps(m.history)), soup: m.rawTris };
       lastBuild = b;
       readout(line + (b.notes.length ? ' - ' + b.notes.join('; ') : ''), b.notes.length > 0);
       if (b.notes.length) say(line + ' - ' + b.notes.join('; '), true);
@@ -630,7 +618,8 @@
       row.dataset.index = String(i);
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', sel ? 'true' : 'false');
-      var dot = mk('button', 'lathe-dot' + (st.state === 'idle' ? ' warn' : st.state === 'refused' ? ' bad' : ''), op.on === false ? '○' : '●',
+      var drift = op.drift || st.drift;
+      var dot = mk('button', 'lathe-dot' + ((st.state === 'idle' || drift) ? ' warn' : st.state === 'refused' ? ' bad' : ''), op.on === false ? '○' : '●',
         op.on === false ? 'Parked - click to put it back to work' : 'Cutting - click to park it (kept in the list, cutting nothing)');
       dot.dataset.act = 'toggle';
       var b = NSO_routerBitOf(op);
@@ -638,6 +627,12 @@
       var n = NSO_routerSideCount(op);
       var info = mk('span', 'lathe-info', (+op.depth).toFixed(1) + ' mm · ' + n + ' edge' + (n === 1 ? '' : 's'));
       if (st.note) info.title = st.note;
+      if (drift) {
+        info.title = 'This cut now removes ' + drift.now.toFixed(1) + ' mm³ - it removed ' + drift.was.toFixed(1) + ' mm³ before a change under it ' +
+          '(the Lathe moved the surface it cuts). Check it; editing it clears this.';
+        row.classList.add('router-drift');
+        dot.title = info.title;
+      }
       var tools = mk('span', 'lathe-tools', '');
       [['up', '↑', 'Cut it earlier: cuts are made in list order'], ['down', '↓', 'Cut it later'], ['del', '✕', 'Remove this cut']].forEach(function (t) {
         var bt = mk('button', 'lathe-tool', t[1], t[2]);

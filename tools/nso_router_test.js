@@ -151,9 +151,7 @@ function sliceClean(soup) {
   opsA[0].bit = 'roundover-r4'; opsA[0].bitDef = null; opsA[0].depth = 4;
   const bSw = await R.NSO_routerBuild(B, opsA);
   check('changing the bit on the stored op recomputes as a roundover', Math.abs((V0 - volume(bSw.soup)) - want) / want < 0.02);
-  const memo = R.NSO_routerRemember(bSw.soup, B, opsA);
-  check('the ops are kept against the soup they made (and not against any other)', R.NSO_routerMemoOf(bSw.soup) === memo && R.NSO_routerMemoOf(bC.soup) === null && memo.base === B);
-  check('the stored op carries bit, path, depth, target and order', ['bit', 'path', 'depth', 'target', 'order'].every(k => k in memo.ops[0]) && memo.ops[0].order === 0);
+  check('the stored op carries bit, path, depth, target and order', ['bit', 'path', 'depth', 'target', 'order'].every(k => k in opsA[0]) && opsA[0].order === 0);
 
   console.log('\n=== several ops, in order ===');
   const all = R.NSO_routerEdgePath(face, loop.pts.map((_, i) => '0:' + i));

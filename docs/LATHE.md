@@ -45,8 +45,10 @@ no Undo step). Letting go is Set: one Undo step (`latheReplace`). The buttons Se
 was (a pull added at 0 mm, one moved while it cuts nothing, a name) keeps the recipe and makes no Undo step. Escape puts a
 preview away; shutting the card does too.
 
-**Undo** puts the triangles back by reference, and the Lathe rewinds with them to the recipe that made them. If anything else
-changes the piece (another tool, a Scale), the Lathe lets go of its recipe and reads the piece afresh.
+**The Lathe's step lives in the piece's one history**, shared with the Router (docs/HISTORY.md). It is always first, and
+any Router cuts come after it and are cut again when a pull is set. Undo puts the history back with the mesh. A turn of the
+piece turns the step's frame (the balls are hidden on a piece no longer upright; the sliders still work). Another tool that
+rewrites the mesh bakes the steps in, and the status line says so.
 
 **A limit is not a refusal.** A pull that would take the wall under the nozzle floor (`NSO_Thickness.floorFor`) — or, in
 Keep clay, need clay there is not — is held to as much as fits (bisection, `NSO_wheelPullClamped`) and the read-out says
