@@ -764,16 +764,23 @@
    * to slow_down_layer_time, or null when it needs none.
    */
   var layerSeconds = layerSecondsOf;
-  function coolLayer(items, S, first, extraSeconds) {
+  function coolLayer(items, S, first, extraSeconds, rampCap) {
     var c = S.cooling, ex = extraSeconds || 0;
     /* a filament change on the layer counts towards its time, as Studio's cooling buffer counts the whole layer's G-code: the owner's
        3-colour pyramid's change layers print at full speed where the layers beside them slow down */
     var layerSeconds = function (it, S0, logic, cap) { return layerSecondsOf(it, S0, logic, cap) + ex; };
     var t0 = layerSeconds(items, S, c.cooling_slowdown_logic, null);
     var out = { seconds: t0, cap: null, mode: c.cooling_slowdown_logic };
-    if (first || !c.slow_down_for_layer_cooling || !(t0 < c.slow_down_layer_time) || !items.length) return out;
+    if (first || !c.slow_down_for_layer_cooling || !items.length) return out;
     var quality = c.cooling_slowdown_logic === 'quality_first';
     var lo = quality ? 0 : c.slow_down_min_speed, hi = quality ? 1 : Math.max.apply(null, items.map(function (i) { return i.v; }));
+    /* SPEED RAMP (rampCap, the speed - or quality_first's factor - its neighbours allow it): never faster than that, never under the floor */
+    var floor = lo, top = hi;   /* (the search below moves lo and hi) */
+    var ramp = function (o) {
+      if (rampCap != null && rampCap < (o.cap != null ? o.cap : top)) { o.cap = Math.max(floor, rampCap); o.ramped = true; }
+      return o;
+    };
+    if (!(t0 < c.slow_down_layer_time)) return ramp(out);
     // the layer at its slowest allowed: if even that is too fast, that is the cap
     if (layerSeconds(items, S, c.cooling_slowdown_logic, lo) <= c.slow_down_layer_time) { out.cap = lo; return out; }
     for (var n = 0; n < 40; n++) {
@@ -781,7 +788,7 @@
       if (layerSeconds(items, S, c.cooling_slowdown_logic, mid) > c.slow_down_layer_time) lo = mid; else hi = mid;
     }
     out.cap = hi;
-    return out;
+    return ramp(out);
   }
 
   /** The part-cooling fan for a layer, 0-255 (Bambu: between fan_min_speed at
@@ -2050,6 +2057,21 @@
        the owner's steady chuck, set over a thin stem by hand; the layer's own travel brings the nozzle back down */
     var pauseAt = (opts.pauseAt || []).map(Number).filter(function (h) { return h > 0; }).sort(function (a, b) { return a - b; }), pauseK = 0, pauseStat = [];
     var pillarObj = opts.coolPillarObj != null && opts.coolPillarObj >= 0 ? +opts.coolPillarObj : -1;
+    /* PRINT SPEED (opts.speedPct, %): every line of every layer but the first at this share of its own speed, the filament's max flow still
+       holding it, before the layer's cooling slowdown - the whole print faster or slower in one row */
+    var speedK = opts.speedPct > 0 && Math.abs(opts.speedPct - 100) > 1e-9 ? Math.max(0.1, Math.min(3, opts.speedPct / 100)) : 1;
+    /* SPEED RAMP (opts.speedRamp, % a layer): the cooling slowdown eased in and out - no layer's speed cap more than this over its
+       neighbour's, so the print slows down over the layers before a small one and speeds up again over the layers after, rather than dropping
+       to a crawl on one layer and jumping back. The owner's small CR-TPU prints, 2026-11-30: the cool waits and the pillar ruined them - the filament
+       oozing while the nozzle hung still; the print has to keep moving, slower or faster, in increments. */
+    var speedRamp = opts.speedRamp > 0 ? Math.min(1, +opts.speedRamp / 100) : 0;
+    function scaleSpeeds(items, first) {
+      if (speedK === 1 || first) return;
+      items.forEach(function (it) {
+        var vCap = S.filament.maxVolumetric > 0 && it.bead && it.bead.area > 0 ? S.filament.maxVolumetric / it.bead.area : Infinity;
+        it.v = speedK > 1 ? Math.min(it.v * speedK, Math.max(it.v, vCap)) : it.v * speedK;
+      });
+    }
     S.speed.hang = opts.hangSpeed > 0 ? Math.min(+opts.hangSpeed, S.speed.bridge) : S.speed.bridge;
     var F = S.filament, R = S.retract;
     var filA = Math.PI * F.diameter * F.diameter / 4;
@@ -2574,6 +2596,24 @@
       return n > 1 ? 0 : -1;
     }
 
+    /* the speed ramp's cap on each layer: each layer's own cooling slowdown (its speed cap; quality_first's factor), then none more than its
+       neighbour's x (1 + ramp) - forwards and backwards, so the speed climbs back geometrically from a slow layer either way. The first layer
+       is left alone (its own speeds) and holds nothing back. */
+    var rampOf = null, rampStat = null;
+    if (speedRamp && !flowTest && S.cooling.slow_down_for_layer_cooling) {
+      rampOf = printing.map(function (li0, k) {
+        if (k === 0) return Infinity;
+        var its = layerItems(res, li0, S);
+        if (!its.length) return Infinity;
+        its.forEach(function (it) { if (!it.travel) it.travel = { d: 0 }; });   /* the travels are planned in the layer's own pass; counted as none here */
+        scaleSpeeds(its, false);
+        var c0 = coolLayer(its, S, false, 0);
+        return c0.cap != null ? c0.cap : Infinity;
+      });
+      for (var rk = 2; rk < rampOf.length; rk++) rampOf[rk] = Math.min(rampOf[rk], rampOf[rk - 1] * (1 + speedRamp));
+      for (var rb = rampOf.length - 2; rb >= 1; rb--) rampOf[rb] = Math.min(rampOf[rb], rampOf[rb + 1] * (1 + speedRamp));
+      rampStat = { pct: +(speedRamp * 100).toFixed(1), layers: 0 };
+    }
     for (var pj = 0; pj < printing.length; pj++) {
       var li = printing[pj];
       var pl = res.planes[li];
@@ -2581,6 +2621,7 @@
       var lastLayer = pj === printing.length - 1;
       layerNo = pj + 1;
       var items = layerItems(res, li, S);
+      scaleSpeeds(items, first);
       if (MC) {
         /* a layer's filaments: the one loaded first, then the others in slot order (Studio's tool ordering keeps the last of a layer for the
            start of the next); a path before a change ends wiped and retracted */
@@ -2613,7 +2654,8 @@
           cs = it.slot;
         });
       }
-      var cool = coolLayer(items, S, first, changeSec);
+      var cool = coolLayer(items, S, first, changeSec, rampOf && isFinite(rampOf[pj]) ? rampOf[pj] : null);
+      if (cool.ramped) rampStat.layers++;
       var fan = fanFor(S, pj, cool.seconds);
       // reduce_fan_stop_start_freq: a layer keeps the fan it has unless the new one is 2 % or more away
       if (st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
@@ -2653,6 +2695,7 @@
         } else flowNow = null;
       }
       var rec = { index: li, number: layerNo, z: pl.printZ, h: pl.h, seconds: cool.seconds, slowdownCap: cool.cap, fan: fan,
+                  printSeconds: +(layerSecondsOf(items, S, cool.mode, null) + changeSec).toFixed(3),   /* at the speeds it prints at (slowed, ramped) */
                   features: [], items: items.length, lineFrom: W.lines.length };
       layers.push(rec);
       var z = pl.printZ;
@@ -3001,6 +3044,8 @@
         pauses: pauseStat.length ? pauseStat : null,
         flowTest: flowTest ? flowBands : null,
         interfaceWait: ifaceWait ? { seconds: ifaceWait, layers: ifaceStat } : null,
+        speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
+        speedRamp: rampStat,
         coolWait: coolWait ? { seconds: coolWait, layers: waitStat.layers, total: +waitStat.total.toFixed(1) } : null,
         bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, secondsEach: BRIDGE_TEMP_SECONDS, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
         tempBands: steps ? bands : null,                       // the temperature steps as written: [{ temp, fromZ, layer }]

@@ -227,7 +227,7 @@ async function main() {
     check('the settings start at the A1 mini template\'s values: 0.4 nozzle, 0.2 mm layers, 2 walls, 15 % grid, support below 30°, auto brim, no raft (0.1 contact)',
       JSON.stringify(base) === JSON.stringify({ nozzle: 0.4, quality: '0.20mm Standard @BBL A1M', layer: 0.2, walls: 2, density: 15, pattern: 'grid', surface: 'zigzag', angle: 30, brim: 'auto', raft: 0, raftGap: 0.1, ifaceAngle: 'studio36', interfaceRule: null,
         filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
-        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0,   /* the filament's own */
+        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null,   /* the filament's own */
         /* Bambu's Advanced support rows start at the template's own values (docs/PRINT-CARD.md "Starting values"): first layer 90 %, top Z 0.2, every bridge held */
         supDensity: 90, supExpand: -1, supWalls: -1, supTopZ: 0.2, supBottomZ: 0.2, supBase: 'default', supBaseSpacing: 2.5, supAngle: 0, supIfacePattern: 'default', supIfaceSpacing: 0.5,
         supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true,
@@ -533,8 +533,8 @@ async function main() {
     // BRIDGES AND STRINGING (docs/FILAMENTS.md): the bridge's speed and flow (Quality), the filament's flow ratio, retraction and z-hop
     {
       const tb2 = PRINT.filamentBase(tpl, 'cr-tpu'), pb2 = PRINT.filamentBase(tpl, 'profile');
-      check('the filament\'s own tuning: PLA flow ratio 0.98, retract 0.8 mm at 30 mm/s, z-hop 0.4; CR-TPU flow ratio 1, retract 0.4 mm at 30 mm/s, no z-hop (it prints straight up, the capsule of 2026-11-25), a cool wait of 8 s',
-        pb2.flowRatio === 0.98 && pb2.retractLen === 0.8 && pb2.retractSpeed === 30 && pb2.zHop === 0.4 && pb2.coolWait == null && tb2.flowRatio === 1 && tb2.retractLen === 0.4 && tb2.retractSpeed === 30 && tb2.zHop === 0 && tb2.coolWait === 8, JSON.stringify([pb2, tb2]));
+      check('the filament\'s own tuning: PLA flow ratio 0.98, retract 0.8 mm at 30 mm/s, z-hop 0.4; CR-TPU flow ratio 1, retract 0.4 mm at 30 mm/s, no z-hop (it prints straight up, the capsule of 2026-11-25), no cool wait but a speed ramp of 10 %/layer (2026-11-30)',
+        pb2.flowRatio === 0.98 && pb2.retractLen === 0.8 && pb2.retractSpeed === 30 && pb2.zHop === 0.4 && pb2.coolWait == null && tb2.flowRatio === 1 && tb2.retractLen === 0.4 && tb2.retractSpeed === 30 && tb2.zHop === 0 && tb2.coolWait == null && tb2.coolPillar == null && tb2.speedRamp === 10, JSON.stringify([pb2, tb2]));
       check('...those rows at the filament\'s own values, and the bridge rows at the profile\'s 50 mm/s and 1, change nothing',
         Object.keys(PRINT.configOverlay(tpl, Object.assign({}, base, { bridgeSpeed: 50, bridgeFlow: 1, flowRatio: 0.98, retractLen: 0.8, retractSpeed: 30, zHop: 0.4 }))).length === 0);
       const ov = PRINT.configOverlay(tpl, Object.assign({}, base, { bridgeSpeed: 12, bridgeFlow: 0.9, flowRatio: 0.95, retractLen: 1.2, retractSpeed: 20, zHop: 0 }));
@@ -600,8 +600,10 @@ async function main() {
         for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; q(P(i, 0), P(j, 0), P(j, h), P(i, h)); }
         return Float32Array.from(t); };
       const pObjs = PRINT.pieceObjects([{ name: 'pillar', file: 'pillar.stl', soup: pillar(1.5, 12), sourceId: 9 }], a1.bed);
-      const w0 = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu', coolPillar: false }) });
-      const wPil = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu' }) });
+      /* CR-TPU brings neither since 2026-11-30 (its speed ramp instead): the rows turn them on, here at 16 s, which its layers still lack at its 3 mm/s floor */
+      const tpuOld = { filament: 'cr-tpu', speedRamp: 0 };
+      const w0 = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, tpuOld, { coolWait: 16, coolPillar: false }) });
+      const wPil = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, tpuOld, { coolWait: 16, coolPillar: true }) });
       const w1 = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu', coolWait: 0 }) });
       const wP = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
       check('a thin CR-TPU pillar slices with its cool wait, without it, and in the profile\'s PLA', w0.ok && w1.ok && wP.ok && wPil.ok, w0.reason || w1.reason || wP.reason || wPil.reason);
@@ -613,10 +615,10 @@ async function main() {
         const zOf = l => +(/Z([\d.]+)/.exec(l) || [0, NaN])[1];
         const zBefore = (() => { for (let i = k; i > 0; i--) { const m = /^; Z_HEIGHT: ([\d.]+)/.exec(g0[i]); if (m) { for (let j = i - 1; j > 0; j--) { const m2 = /^; Z_HEIGHT: ([\d.]+)/.exec(g0[j]); if (m2) return +m2[1]; } } } return NaN; })();
         check('CR-TPU: every layer of it but the first and the last is followed by a wait (' + i0.length + ' of ' + w0.stats.layers + ' layers), and the readout says so',
-          i0.length === w0.stats.layers - 2 && w0.stats.coolWait && w0.stats.coolWait.layers === i0.length && w0.stats.coolWait.seconds === 8, JSON.stringify(w0.stats.coolWait));
-        check('...each one retracted, 1 mm up, 10 mm off the pillar in X, then G4 for what the layer lacks of 8 s - no filament spent',
+          i0.length === w0.stats.layers - 2 && w0.stats.coolWait && w0.stats.coolWait.layers === i0.length && w0.stats.coolWait.seconds === 16, JSON.stringify(w0.stats.coolWait));
+        check('...each one retracted, 1 mm up, 10 mm off the pillar in X, then G4 for what the layer lacks of 16 s - no filament spent',
           /^G1 E-/.test(g0[k - 1]) && /^M204/.test(g0[k + 1]) && Math.abs(zOf(g0[k + 2]) - (zBefore + 1)) < 1e-6 && /^G1 X[\d.]+ Y[\d.]+ F/.test(g0[k + 3]) && /^G4 P\d+$/.test(g0[k + 4]) &&
-          +/P(\d+)/.exec(g0[k + 4])[1] > 3000 && +/P(\d+)/.exec(g0[k + 4])[1] < 8000 && Math.abs(w0.stats.grams - w1.stats.grams) < 1e-6, g0.slice(k - 1, k + 6).join(' | '));
+          +/P(\d+)/.exec(g0[k + 4])[1] > 3000 && +/P(\d+)/.exec(g0[k + 4])[1] < 16000 && Math.abs(w0.stats.grams - w1.stats.grams) < 1e-6, g0.slice(k - 1, k + 6).join(' | '));
         check('...the print\'s time counts the waits (' + Math.round(w1.stats.seconds) + ' s -> ' + Math.round(w0.stats.seconds) + ' s)', w0.stats.seconds - w1.stats.seconds > w0.stats.coolWait.total * 0.95);
         check('...Cool wait 0 turns it off, and the profile\'s PLA has none', waits(g1).length === 0 && waits(gP).length === 0 && !w1.stats.coolWait && !wP.stats.coolWait && !w1.stats.coolPillar && !wP.stats.coolPillar);
         /* THE COOL PILLAR (CR-TPU's own): beside the part, printed first on each layer, the wait spent over it */
@@ -629,7 +631,7 @@ async function main() {
         check('...every wait is over the pillar and the pillar is what prints next (' + wq.length + ' waits), its layers first, then the part\'s',
           wq.length > 0 && wq.every(i => / over the cool pillar$/.test(gq[i]) && nextOpen(i) === '1002'), gq.slice(wq[0], wq[0] + 12).join(' | '));
         check('...the waits are shorter for it (' + w0.stats.coolWait.total.toFixed(0) + ' s off the part -> ' + wPil.stats.coolWait.total.toFixed(0) + ' s over the pillar), for ' + (wPil.stats.grams - w0.stats.grams).toFixed(2) + ' g of pillar',
-          wPil.stats.coolWait.total < w0.stats.coolWait.total / 2 && wPil.stats.grams > w0.stats.grams);
+          wPil.stats.coolWait.total < w0.stats.coolWait.total && wPil.stats.grams > w0.stats.grams);
         /* PAUSE AT: the steady chuck's pauses */
         const wz = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { pauseAt: '8, 5,abc' }) });
         const gz = wz.ok ? await g(wz) : [];
@@ -679,6 +681,51 @@ async function main() {
             gp && gp.m === 0 && gq && gq.m === 0 && Object.values(zf).every(ok8) && Object.values(zp).every(ok8), JSON.stringify([gp, gq]));
         }
         check('...Cool pillar off keeps the wait off the part, as above', w0.stats.coolPillar == null && waits(g0).every(i => !/pillar/.test(g0[i])));
+      }
+    }
+
+    // SPEED RAMP and PRINT SPEED (docs/FILAMENTS.md "Keep moving"): the layer-time slowdown eased in and out; the whole print faster or slower
+    {
+      /* an hourglass: a 20 mm block, a 3 mm neck 4 mm tall, a 20 mm block - the neck's layers slow hard, the blocks' do not */
+      const box = (s0, z0, z1) => { const c = [[-s0, -s0], [s0, -s0], [s0, s0], [-s0, s0]], t = []; const q = (a, b, cc, d) => t.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+        const P = (i, z) => [c[i][0], c[i][1], z];
+        q(P(0, z0), P(3, z0), P(2, z0), P(1, z0)); q(P(0, z1), P(1, z1), P(2, z1), P(3, z1));
+        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; q(P(i, z0), P(j, z0), P(j, z1), P(i, z1)); }
+        return t; };
+      const hg = Float32Array.from([...box(10, 0, 4), ...box(1.5, 4, 8), ...box(10, 8, 12)]);
+      const hObjs = PRINT.pieceObjects([{ name: 'hourglass', file: 'hourglass.stl', soup: hg, sourceId: 11 }], a1.bed);
+      const rOwn = await PRINT.build(hObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu' }) });
+      const rOff = await PRINT.build(hObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu', speedRamp: 0 }) });
+      const r25 = await PRINT.build(hObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu', speedRamp: 25 }) });
+      /* the print speed on a 40 mm slab, whose layers are long enough not to slow for their time */
+      const sObjs = PRINT.pieceObjects([{ name: 'slab', file: 'slab.stl', soup: Float32Array.from(box(20, 0, 1.2)), sourceId: 12 }], a1.bed);
+      const rP50 = await PRINT.build(sObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { speedPct: 50 }) });
+      const rP100 = await PRINT.build(sObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      check('an hourglass slices in CR-TPU with its own speed ramp, with the ramp off and at 25 %; a slab in PLA at 50 % and 100 % speed', [rOwn, rOff, r25, rP50, rP100].every(r => r.ok), [rOwn, rOff, r25, rP50, rP100].map(r => r.reason).join(' | '));
+      if ([rOwn, rOff, r25, rP50, rP100].every(r => r.ok)) {
+        const g = async r => L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n');
+        /* each layer's fastest extruding line (a bridge keeps its own speed, so not those), mm/s, from the second layer */
+        const layerF = gl => { const out = []; let k = -1, feat = '', on = false, cf = 0; gl.forEach(l => { let m;
+          if (l === '; MACHINE_START_GCODE_END') on = true;
+          if (on && /^; CHANGE_LAYER/.test(l)) { k++; out[k] = 0; }
+          if ((m = /^; FEATURE: (.*)/.exec(l))) feat = m[1];
+          if ((m = /^G1 [^;]*F([\d.]+)/.exec(l))) cf = +m[1];
+          if (k >= 0 && !/Bridge|Overhang/i.test(feat) && /^G1 X[\d.]+ Y[\d.]+ E\d*\.?\d+/.test(l)) out[k] = Math.max(out[k], cf / 60); });
+          return out.slice(1).filter(v => v > 0); };
+        /* the biggest change from one layer to the next, where both print under 30 mm/s (over it the layers' own features differ, ramp or none) */
+        const up = a => Math.max(...a.slice(1).map((v, i) => v < 30 || a[i] < 30 ? Math.max(v / a[i], a[i] / v) : 1));
+        const fOwn = layerF(await g(rOwn)), fOff = layerF(await g(rOff)), f25 = layerF(await g(r25));
+        check('CR-TPU brings a 10 %/layer ramp and no cool wait: the readout says how many layers it eased (' + JSON.stringify(rOwn.stats.speedRamp) + '), and there are no waits or pillar',
+          rOwn.stats.speedRamp && rOwn.stats.speedRamp.pct === 10 && rOwn.stats.speedRamp.layers > 4 && !rOwn.stats.coolWait && !rOwn.stats.coolPillar && rOff.stats.speedRamp === null, JSON.stringify([rOwn.stats.speedRamp, rOff.stats.speedRamp]));
+        check('...without it the speed jumps at the neck (x' + up(fOff).toFixed(2) + ' from one layer to the next); with it no layer is more than 10 % faster or slower than the one before (x' + up(fOwn).toFixed(2) + '), at 25 % no more than 25 % (x' + up(f25).toFixed(2) + ')',
+          up(fOff) > 2 && up(fOwn) < 1.105 && up(f25) < 1.255 && up(f25) > up(fOwn), JSON.stringify([fOff, fOwn].map(a => a.map(x => +x.toFixed(1)))));
+        check('...the ramp only slows: no layer prints faster than without it, and the print takes longer (' + Math.round(rOff.stats.seconds) + ' s -> ' + Math.round(rOwn.stats.seconds) + ' s, at 25 % ' + Math.round(r25.stats.seconds) + ' s)',
+          fOwn.length === fOff.length && fOwn.every((v, i) => v <= fOff[i] + 0.01) && rOwn.stats.seconds > r25.stats.seconds && r25.stats.seconds > rOff.stats.seconds, JSON.stringify([fOwn.length, fOff.length]));
+        const topF = gl => { let on = false, z = 0, mx = 0, cf = 0; gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) { z = +m[1]; on = z > 0.3; }
+          if ((m = /^G1 [^;]*F([\d.]+)/.exec(l))) cf = +m[1]; if (on && /^G1 X[\d.]+ Y[\d.]+ E\d*\.?\d+/.test(l)) mx = Math.max(mx, cf); }); return Math.round(mx); };
+        const f50 = topF(await g(rP50)), f100 = topF(await g(rP100));
+        check('Print speed 50 %: every layer but the first at half its speed (the fastest extruding line ' + f100 + ' -> ' + f50 + ' mm/min), the readout says so, the print longer',
+          Math.abs(f50 / f100 - 0.5) < 0.02 && rP50.stats.speedPct === 50 && rP100.stats.speedPct === null && rP50.stats.seconds > rP100.stats.seconds, JSON.stringify([f50, f100, rP50.stats.speedPct, rP100.stats.speedPct, rP50.stats.seconds, rP100.stats.seconds]));
       }
     }
 
@@ -964,7 +1011,7 @@ async function main() {
       { settings: Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { filament: 'cr-tpu', bridgeTemp: 212 }) });
     check('a bridge temperature on the P1S is refused: its park and wipe moves are not written yet', !p1sBt.ok && /written for the A1 mini only so far/.test(p1sBt.reason), p1sBt.reason);
     check('...the card\'s CR-TPU on the P1S is the owner\'s own P1S preset (fixtures/print-planner/p1s-0.4/studio-owner-cr-tpu-squishy): 220 C, first layer too, bed 30, 3 mm^3/s', JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')) === JSON.stringify({ nozzleTemp: 220, firstTemp: 220, bedTemp: 30, maxFlow: 3, rangeLow: 200, rangeHigh: 250,
-      flowRatio: 1, retractLen: 0.4, retractSpeed: 30, retractBefore: 0, zHop: 0, bridgeSpeed: 50, bridgeFlow: 1, hangSpeed: null, bridgeTemp: null, coolWait: 8, coolPillar: true, supTopZ: 0.2 }), JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')));
+      flowRatio: 1, retractLen: 0.4, retractSpeed: 30, retractBefore: 0, zHop: 0, bridgeSpeed: 50, bridgeFlow: 1, hangSpeed: null, bridgeTemp: null, coolWait: null, coolPillar: null, speedRamp: 10, supTopZ: 0.2 }), JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')));
     const p1sOwn = await PRINT.build(PRINT.pieceObjects(asViewportPieces(plate.objs.slice(0, 1), a1.bed), p1sPrinter.bed), { config: p1sCfg, printer: p1sPrinter },
       { settings: Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { filament: 'cr-tpu' }) });
     check('...and CR-TPU with every row empty slices for the P1S: the filament asks for no bridge temperature where the printer has no park (only a number typed in the row is refused)', p1sOwn.ok && p1sOwn.stats.bridgeTemp === null, p1sOwn.reason);
@@ -990,7 +1037,9 @@ async function main() {
       check(label + ': every Studio key NSO writes is the owner\'s preset\'s value (' + Object.keys(keys).length + ' keys), and the file names that preset (' + keys.filament_settings_id + ')',
         badK.length === 0 && keys.filament_settings_id === one('filament_settings_id'), JSON.stringify(badK.map(k => [k, keys[k], one(k)])));
       const cool = Object.assign({}, CP.resolveValues(CP.DEFAULT_PROFILE_ID), typeof f.cooling === 'function' ? f.cooling(cfgT) : f.cooling);
-      const badC = CK.filter(k => String(cool[k]) !== String(one(k)));
+      /* NSO's own departure: CR-TPU slows a small layer to 3 mm/s, not the preset's 10 (the speed ramp, 2026-11-30) */
+      const OWNC = fid === 'cr-tpu' ? ['slow_down_min_speed'] : [];
+      const badC = CK.filter(k => OWNC.indexOf(k) < 0 && String(cool[k]) !== String(one(k)));
       check('...its fans and layer-time slowdown are the preset\'s (' + CK.map(k => one(k)).join(', ') + ')', badC.length === 0, JSON.stringify(badC.map(k => [k, cool[k], one(k)])));
       const sl = st.gcode.split('\n'), noM73 = a => a.filter(l => !/^@?M73 /.test(l));
       const iE = sl.indexOf('; EXECUTABLE_BLOCK_START'), iM = sl.indexOf('; MACHINE_START_GCODE_END'), iL = sl.indexOf('; CHANGE_LAYER');

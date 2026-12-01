@@ -14,8 +14,10 @@ The Slice card now has a filament and the numbers a filament is tuned by.
 | **bed** | the plate type's bed temperature, both layers | the filament's own |
 | **max flow** | `filament_max_volumetric_speed`, mm^3/s: every speed is held under it | the filament's own |
 | **temp step** / **every** | change the nozzle temperature by this much at every band of height | 0: off |
-| **cool wait** | a minimum layer time, s, kept by waiting off the part when slowing down cannot reach it ("CR-TPU prints straight up") | the filament's own (CR-TPU 8; else off) |
-| **cool pillar** | with a cool wait: a 6 mm pillar beside the part, printed first on each layer, the wait spent over it | the filament's own (CR-TPU on; else off) |
+| **print speed** | every line of every layer but the first at this % of its speed, the max flow still holding it, before the slowing for layer time ("Keep moving") | 100 |
+| **speed ramp** | no layer's speed more than this % over or under the layer beside it: the slowing for layer time eased in and out over the layers around a small one ("Keep moving") | the filament's own (CR-TPU 10; else off) |
+| **cool wait** | a minimum layer time, s, kept by waiting off the part when slowing down cannot reach it ("CR-TPU prints straight up") | the filament's own (none since 2026-11-30); off |
+| **cool pillar** | with a cool wait: a 6 mm pillar beside the part, printed first on each layer, the wait spent over it | the filament's own (none since 2026-11-30); off |
 
 Picking a filament fills the four number rows with that filament's values; they stay editable.
 `Profile values` puts everything back to the printer profile, the filament included. An untouched
@@ -412,6 +414,24 @@ On the capsule rebuilt from Studio's G-code, the necks print in about 1 s and wa
   runs a support ring 0.3 mm past its own start (`SUPPORT_RING_OVERLAP_MM`); `npm run support:exact-gap` checks it. Filaments that wipe are unchanged.
 - With no z hop, the timelapse hook's way back is now always a travel of its own: a top run's glide after the hook had gone at the hook's
   F18000 (found on the pillar's top).
+
+### Keep moving: no waits, a speed ramp (2026-11-30)
+
+The owner, on small CR-TPU prints: *"The cooling waits and towers are ultimately ruining prints. We can't just hold off of a print while the
+filament oozes. There's gotta be a way to speed up and slow down an entire print in increments."* So CR-TPU no longer brings a cool wait or a
+cool pillar (both stay as rows, off unless typed), and:
+
+- **Slower floor.** CR-TPU's `slow_down_min_speed` is 3 mm/s (its Studio preset's is 10, NSO's one departure from it): a small layer slows
+  further instead of stopping. A 3 mm neck now takes about 7.5 s a layer at 3 mm/s, where at 10 it took 2 s and waited out the rest. A layer
+  too small for even that keeps moving and prints short of 8 s - no wait.
+- **Speed ramp** (`speedRamp`, % a layer; CR-TPU's `tune`: 10). Each layer's own slowdown is worked out first (its speed cap, or
+  quality_first's factor), then no layer is allowed more than (1 + ramp) x the cap of the layer beside it, both ways: the print slows down
+  over the layers before a small section and speeds up again over the layers after, rather than crawling for one layer and jumping back. The
+  floor still holds, bridges keep their own speed, the first layer is its own. At 10 % a layer the climb from 3 mm/s back to 40 mm/s takes
+  about 27 layers (5.4 mm at 0.2): the price is time - the test hourglass (20 mm blocks, a 3 mm neck 4 mm tall) goes from 21 min to 63 min
+  at 10 %, 42 min at 25 %. The readout says how many layers were eased. `npm run print:slice` checks the speeds layer to layer.
+- **Print speed** (`speedPct`, %): the whole print faster or slower in one row - every line but the first layer's at that share of its speed,
+  never over the max flow - before the slowing for layer time, so a small layer still slows to the same floor.
 
 ### Next: bridges instead of supports (the owner, 2026-11-25, for a session of its own)
 
