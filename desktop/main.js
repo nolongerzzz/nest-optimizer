@@ -83,14 +83,39 @@ function linkFor(id) {
   const code = store.code(id);
   if (!code) throw Object.assign(new Error('Enter this printer\'s access code again: it could not be read from the keychain.'), { code: 'NO_CODE' });
   const link = new PrinterLink({ host: p.host, serial: p.serial, accessCode: code, model: p.model, pins: p.pins, locked: p.locked });
-  link.on('status', (s) => toUi('link:status', id, s));
-  link.on('state', (s, detail) => toUi('link:status', id, Object.assign(link.status(), { detail })));
+  link.on('status', (s) => { toUi('link:status', id, s); pushPrinterLine(); });
+  link.on('state', (s, detail) => { toUi('link:status', id, Object.assign(link.status(), { detail })); pushPrinterLine(); });
   link.on('sent', (m) => toUi('link:sent', id, m.payload));
   link.on('error', () => {});
   links.set(id, link);
   return link;
 }
-function dropLink(id) { const l = links.get(id); if (l) { l.close(); l.removeAllListeners(); links.delete(id); } }
+function dropLink(id) { const l = links.get(id); if (l) { l.close(); l.removeAllListeners(); links.delete(id); } pushPrinterLine(); }
+
+/** One line about the printers for the Print card: each saved printer's name and what it is doing. Words only, no address or serial. */
+function printerLine() {
+  const ps = store ? store.list() : [];
+  if (!ps.length) return 'No printer added yet. Printers... adds one.';
+  return ps.map((p) => {
+    const l = links.get(p.id), s = l ? l.status() : null;
+    if (!s || s.link === 'offline') return p.name + ': not connected';
+    if (s.link !== 'online') return p.name + ': ' + s.link;
+    const words = { RUNNING: 'printing', PAUSE: 'paused', PREPARE: 'starting', FINISH: 'finished', IDLE: 'idle', FAILED: 'failed', SLICING: 'starting' };
+    let t = p.name + ': ' + (words[s.gcodeState] || (s.gcodeState ? s.gcodeState.toLowerCase() : 'connected'));
+    if (s.jobActive && s.percent !== null) t += ', ' + s.percent + ' %' + (s.remainingMin ? ', ' + s.remainingMin + ' min left' : '');
+    if (s.locked) t += ' (service lock on)';
+    if (s.printError) t += ' - error ' + s.printError;
+    return t;
+  }).join('  |  ');
+}
+let lastPrinterLine = null;
+function pushPrinterLine(force) {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  const t = printerLine();
+  if (!force && t === lastPrinterLine) return;
+  lastPrinterLine = t;
+  mainWin.webContents.send('site:printer-state', t);
+}
 
 // ---------------------------------------------------------------- updates
 function logFile() { return path.join(app.getPath('userData'), 'last-update.json'); }
@@ -207,6 +232,7 @@ function wireIpc() {
     try { return await sendFromSite(name, bytes); } catch (err) { return { ok: false, message: 'Not sent: ' + ((err && err.message) || err) }; }
   });
   ipcMain.on('site:open-printers', (e) => { if (mainWin && e.sender === mainWin.webContents) openPrinters(); });
+  ipcMain.on('site:printer-state-please', (e) => { if (mainWin && e.sender === mainWin.webContents) pushPrinterLine(true); });
   ipcMain.on('site:check-updates', (e) => { if (mainWin && e.sender === mainWin.webContents) checkForUpdates(true); });
 
   handle('app:info', () => ({ version: app.getVersion(), platform: process.platform, canKeep: store.canKeep(), models: Object.keys(MODELS).map((k) => ({ id: k, label: MODELS[k].label })) }));
@@ -219,8 +245,8 @@ function wireIpc() {
     try { ftp = await probe(host, FTPS_PORT); } catch (err) { ftpError = err.message; }
     return { mqtt, ftp, ftpError };
   });
-  handle('printers:save', (rec) => { const saved = store.save(rec); dropLink(saved.id); return saved; });
-  handle('printers:remove', (id) => { dropLink(id); store.remove(id); return true; });
+  handle('printers:save', (rec) => { const saved = store.save(rec); dropLink(saved.id); pushPrinterLine(); return saved; });
+  handle('printers:remove', (id) => { dropLink(id); store.remove(id); pushPrinterLine(); return true; });
 
   handle('link:connect', async (id) => { const l = linkFor(id); if (l.state !== 'online') await l.connect(); return l.status(); });
   handle('link:disconnect', (id) => { dropLink(id); return true; });
