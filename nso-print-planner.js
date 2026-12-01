@@ -2045,6 +2045,32 @@
     var flowTest = opts.flowTest && +opts.flowTest.start > 0 && +opts.flowTest.bandMm > 0
       ? { start: +opts.flowTest.start, step: +opts.flowTest.step || 0, bandMm: +opts.flowTest.bandMm } : null;
     var flowBands = [];
+    /* CALIBRATION (docs/CALIBRATION.md; the Print card's Calibrate section). Each is off unless asked for:
+         fanTest { start, step, bandMm } (%): the part fan of every layer from the first the filament lets it run on, fixed at start + step x
+                  (its band) - overhangs and bridges included, whatever the layer's time says. Where the walls stop bonding (snap the tower by
+                  hand) is too much fan for this filament.
+         paTest { start, step, bandMm } (K): the pressure advance of every layer after the first at start + step x (its band), an M900 at the
+                  layer change. The band whose corners are sharpest and fullest is the filament's K.
+         pressureAdvance (K): one M900 at the first layer, the filament's dialed-in value, over the printer's own flow dynamics calibration.
+         objectFlow [multiplier per object]: an object's extrusion times its own multiplier on top of the flow ratio - the flow-ratio squares. */
+    var bandOf = function (t, lo, hi, dp) {
+      return t && +t.bandMm > 0 && isFinite(+t.start) ? { start: +t.start, step: +t.step || 0, bandMm: +t.bandMm, lo: lo, hi: hi, dp: dp } : null;
+    };
+    var fanTest = bandOf(opts.fanTest, 0, 100, 0), paTest = bandOf(opts.paTest, 0, 2, 4);
+    var bandValue = function (t, pl) {
+      var v = t.start + t.step * Math.floor((pl.printZ - pl.h + 1e-6) / t.bandMm);
+      return +Math.max(t.lo, Math.min(t.hi, v)).toFixed(t.dp);
+    };
+    var fanBands = [], paBands = [];
+    var notePush = function (list, v, pl, n) {
+      var lb = list[list.length - 1];
+      if (!lb || lb.value !== v) list.push({ value: v, fromZ: +(pl.printZ - pl.h).toFixed(3), toZ: +pl.printZ.toFixed(3), layerFrom: n });
+      else lb.toZ = +pl.printZ.toFixed(3);
+      return !lb || lb.value !== v;
+    };
+    var paK = opts.pressureAdvance != null && isFinite(+opts.pressureAdvance) && +opts.pressureAdvance >= 0 ? Math.min(2, +opts.pressureAdvance) : null;
+    var paLine = function (k) { return 'M900 K' + (+k).toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') + ' L1000 M10'; };
+    var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
        is easy at every gap; the question is how clean). One wait at each such layer, whatever the number of supports under it. */
@@ -2654,8 +2680,11 @@
       var cool = coolLayer(items, S, first, changeSec, rampOf && isFinite(rampOf[pj]) ? rampOf[pj] : null);
       if (cool.ramped) rampStat.layers++;
       var fan = fanFor(S, pj, cool.seconds);
+      /* FAN TEST: the band's fan, fixed (the layers the filament keeps the fan off stay off: the first one has to stick) */
+      var fanTestNow = fanTest && pj >= S.fan.closeFirst ? bandValue(fanTest, pl) : null;
+      if (fanTestNow != null) fan = Math.round(fanTestNow * 255) / 100;
       // reduce_fan_stop_start_freq: a layer keeps the fan it has unless the new one is 2 % or more away
-      if (st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
+      if (fanTestNow == null && st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
       st.layerFan = fan;
       var aux = auxFanFor(S, pj);
       if (cool.cap != null) {
@@ -2754,6 +2783,13 @@
           bridgeStat.changes++;
         }
       }
+      /* CALIBRATION: the dialed-in pressure advance at the first layer; a PA test's or a fan test's band, marked where it starts */
+      if (first && paK != null && !paTest) put(paLine(paK) + ' ; NSO pressure advance');
+      if (paTest && !first) {
+        var paNow = bandValue(paTest, pl);
+        if (notePush(paBands, paNow, pl, layerNo)) put(paLine(paNow) + ' ; NSO PA test: K ' + paNow + ' from z ' + fc(pl.printZ - pl.h, 4));
+      }
+      if (fanTestNow != null && notePush(fanBands, fanTestNow, pl, layerNo)) put('; NSO fan test: ' + fanTestNow + ' % from z ' + fc(pl.printZ - pl.h, 4));
       if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
@@ -2878,7 +2914,7 @@
         if (Math.abs(st.lh - it.bead.h) > 1e-9) { put('; LAYER_HEIGHT: ' + fc(it.bead.h, 6)); st.lh = it.bead.h; }
         if (st.lw !== it.bead.w) { put('; LINE_WIDTH: ' + fc(it.bead.w, 6)); st.lw = it.bead.w; }
         featuresSeen[it.feature] = 1;
-        var bridgeFan = (it.feature === 'Bridge' || it.feature === 'Overhang wall') &&
+        var bridgeFan = fanTestNow == null && (it.feature === 'Bridge' || it.feature === 'Overhang wall') &&
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
@@ -2891,7 +2927,7 @@
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
-          var e = it.bead.area * d / filA * F.flow;
+          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1);
           put('G1 X' + gx(tx) + ' Y' + gy(ty) + ' E' + fe(e));
           st.extruded += e;
           st.bySlot[it.slot] = (st.bySlot[it.slot] || 0) + e;
@@ -3023,6 +3059,10 @@
         towerNote: towerNote,
         pauses: pauseStat.length ? pauseStat : null,
         flowTest: flowTest ? flowBands : null,
+        fanTest: fanTest ? fanBands : null,                    // [{ value (%), fromZ, toZ, layerFrom }]
+        paTest: paTest ? paBands : null,                       // [{ value (K), fromZ, toZ, layerFrom }]
+        pressureAdvance: paK != null && !paTest ? paK : null,
+        objectFlow: objFlow,
         interfaceWait: ifaceWait ? { seconds: ifaceWait, layers: ifaceStat } : null,
         speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
         speedRamp: rampStat,

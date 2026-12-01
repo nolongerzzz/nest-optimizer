@@ -4840,6 +4840,24 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
 .sup-card.print-card .slice-subhead { margin: 8px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #9fb0c4; border-top: 1px solid rgba(255,255,255,.08); padding-top: 6px; }
 .sup-card.print-card .slice-settings-note { margin: 2px 0 0 0; font-size: 10.5px; color: #94a3b8; }
 .sup-card.print-card #slice-filament-note { color: #e2e8f0; }
+/* CALIBRATE (app-calibrate.js, docs/CALIBRATION.md): five tests, each a block with its numbers, Put on plate, what to read, and a Result to save */
+.sup-card.print-card .cal-body { display: flex; flex-direction: column; gap: 4px; }
+.sup-card.print-card .cal-body > .vp-bend-field, .sup-card.print-card .cal-test > .vp-bend-field { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 36px; }
+.sup-card.print-card .cal-body .vp-bend-field .vp-select { grid-column: 2 / 4; }
+.sup-card.print-card .cal-for { margin: 0; color: #e2e8f0; }
+.sup-card.print-card .cal-record { color: #e2e8f0; }
+.sup-card.print-card .cal-advice p { margin: 2px 0; line-height: 1.4; }
+.sup-card.print-card .cal-test .btn { padding: 7px 8px; font-size: 11px; }
+.sup-card.print-card .cal-status { margin: 2px 0; font-size: 11px; line-height: 1.4; color: #bfdbfe; }
+.sup-card.print-card .cal-status.is-bad { color: #fca5a5; }
+.sup-card.print-card .cal-test { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding: 6px 0 2px 8px; border-left: 2px solid rgba(148, 163, 184, 0.25); }
+.sup-card.print-card .cal-test.is-suggested { border-left-color: var(--warning, #f59e0b); }
+.sup-card.print-card .cal-test-head { margin: 0; font-size: 12px; font-weight: 600; color: #e8eef6; }
+.sup-card.print-card .cal-n { display: inline-block; min-width: 16px; height: 16px; margin-right: 4px; border-radius: 8px; background: rgba(148, 163, 184, 0.25); font-size: 10.5px; line-height: 16px; text-align: center; }
+.sup-card.print-card .cal-test.is-suggested .cal-n { background: var(--warning, #f59e0b); color: #111; }
+.sup-card.print-card .cal-fixes, .sup-card.print-card .cal-read { margin: 0; font-size: 10.5px; line-height: 1.4; }
+.sup-card.print-card .cal-bands { margin: 0; font-size: 10.5px; line-height: 1.4; }
+.sup-card.print-card .cal-done { color: #86efac; }
 /* Bambu's Advanced rows and the Tree planner's: the names are long (Support/object first layer gap), so the name takes the row's wide half, as in Studio */
 .sup-card .sup-bambu-sec .vp-bend-field, .sup-card .sup-adv-sec .vp-bend-field, .sup-card .sup-tree-sec .vp-bend-field { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 22px; }
 .sup-card .sup-bambu-sec .vp-bend-field .vp-select { grid-column: 2 / 4; }
