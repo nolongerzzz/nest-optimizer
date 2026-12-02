@@ -153,7 +153,8 @@
   }
 
   var CACHE = { key: null, F: null };
-  function buildField(soups, plateZ, o, rB, tanT, tanA, lo, hi, zTipMax) {
+  function buildField(soups, plateZ, o, rB, tanT, tanA, lo, hi, zTipMax, prog) {
+    prog = prog || function () {};
     var dz = o.dzMm, m = dz * tanA;
     /* the box: the part, the margin and the thickest base more */
     var rBase = rB + tanT * Math.max(0, zTipMax - plateZ) + o.flareTan * o.flareMm, pad = o.marginMm + rBase * o.leanAllow + o.xyMm;
@@ -175,6 +176,7 @@
     var dist = new Array(nLev), blk = new Uint8Array(N), tmp = { f: new Float64Array(Math.max(nx, ny)), v: new Int32Array(Math.max(nx, ny)), z: new Float64Array(Math.max(nx, ny) + 1), d: new Float64Array(Math.max(nx, ny)) };
     var d2 = new Float64Array(N), FAR = 1e3, k, i;
     for (k = 0; k < nLev; k++) {
+      prog(0.25 * k / nLev);
       var zc = zOf(k), any = slabBlocked(S, N, zc - dz * 0.5, zc + dz * 0.5 + o.zGapMm, blk), D = new Float32Array(N);
       if (!any) D.fill(FAR);
       else { edt(blk, nx, ny, d2, tmp); for (i = 0; i < N; i++) D[i] = Math.sqrt(d2[i]) * c; }
@@ -200,6 +202,7 @@
     for (k = 0; k < nLev; k++) free[k] = new Uint8Array(N);
     var cur = new Uint8Array(N), prev = new Uint8Array(N), dil = new Uint8Array(N);
     for (var ci = 0; ci < nCls; ci++) {
+      prog(0.25 + 0.25 * ci / nCls);
       var zvC = plateZ + ci * o.binMm, alive = true;
       for (k = 0; k < nLev && alive; k++) {
         var need = rAt(zvC, zOf(k)) * o.leanAllow + o.xyMm, Dk = dist[k], Fk = free[k], Lk = land ? land[k] : null, cnt = 0, x, y, idx;
@@ -229,6 +232,10 @@
 
   function plan(input) {
     var o = Object.assign({}, DEF, input.opts || {}), K = Object.assign({}, KNOBS, input.knobs || {});
+    /* PROGRESS (input.onProgress, optional): the share of the plan done, 0 - 1, at most every 150 ms - the field to 0.5, the spots' ways down
+       to 0.6, the descent level by level to 1. It says how far the plan is; it changes nothing the plan does. */
+    var onProg = typeof input.onProgress === 'function' ? input.onProgress : null, progAt = 0;
+    function prog(f) { if (!onProg) return; var now = Date.now(); if (now - progAt < 150) return; progAt = now; try { onProg(Math.max(0, Math.min(1, f))); } catch (err) { /* a listener must not stop the plan */ } }
     var soups = (input.soups || []).filter(function (s) { return s && s.length >= 9; }), plateZ = +input.plateZ || 0, tipsIn = input.tips || [];
     /* input.candidates + input.pick: every spot that may stand a tip is asked first whether it has a way down (the same start a tip of it would
        take); pick(ids with none) answers with the tips to grow - the caller thins its spots knowing which cannot stand */
@@ -251,7 +258,7 @@
     zTipMax = plateZ + Math.ceil((zTipMax - plateZ) / o.binMm + 1e-9) * o.binMm;
     var key = outside ? null : sig + '|' + plateZ + '|' + zTipMax.toFixed(3) + '|' + JSON.stringify(K) + '|' + JSON.stringify(o), F = key && CACHE.key === key ? CACHE.F : null;
     if (!F) {
-      F = buildField(soups, plateZ, o, rB, tanT, tanA, lo, hi, zTipMax);
+      F = buildField(soups, plateZ, o, rB, tanT, tanA, lo, hi, zTipMax, prog);
       if (key) { CACHE.key = key; CACHE.F = F; }
     }
     var dz = F.dz, m = F.m, c = F.c, G = F.G, nx = G.nx, ny = G.ny, N = nx * ny, S = F.S, nLev = F.nLev, nCls = F.nCls, free = F.free, land = F.land, k;
@@ -309,7 +316,7 @@
       return found;
     }
     if (cands) {
-      cands.forEach(function (cd) { if (!startOf(cd.p, !!cd.twig)) candUnreachable.push(cd.id); });
+      cands.forEach(function (cd, ci) { prog(0.5 + 0.1 * ci / cands.length); if (!startOf(cd.p, !!cd.twig)) candUnreachable.push(cd.id); });
       if (typeof input.pick === 'function') tipsIn = input.pick(candUnreachable.slice()) || [];
     }
     tipsIn.forEach(function (t, ti) {
@@ -325,6 +332,7 @@
     /* THE DESCENT */
     var live = [], merges = 0, stuck = 0, rested = {};
     for (k = nLev - 1; k >= 0; k--) {
+      prog(0.6 + 0.4 * (nLev - 1 - k) / nLev);
       (startsAt[k] || []).forEach(function (nd) { live.push(nd); });
       if (!live.length) continue;
       var zk = zOf(k), a, b, i2, j2;

@@ -2075,7 +2075,9 @@
      its segments, so a bend is not a bead), meshed on a grid of `h` mm by SURFACE NETS (a vertex in each cell the surface crosses, the average of its
      edge crossings; a quad over each edge that changes sign), every vertex then walked onto the surface along the field's gradient. Closed and outward-wound.
      prims: [{ pts: [[x, y, z]...], r: [radius at each point], clip: { p, n } (optional: cut flat at the plane through p, nothing on the side n points to) }]; k: the blend, mm. Float32Array soup, empty if there is nothing. */
-  function blobSoup(prims, k, h, cut) {
+  function blobSoup(prims, k, h, cut, prog) {
+    /* prog (optional): how far the mesher is, 0 - 1, as it goes through the grid's layers - it says, it changes nothing */
+    prog = typeof prog === 'function' ? prog : function () {};
     /* cut: { zMax, zMin (the plate: no body stands under it), away: function (x, y, z) -> the distance to what the body keeps off, keep } - the body is cut flat at zMax and carved back from `away` by `keep` */
     if (!prims.length) return new Float32Array(0);
     /* the cell is no finer than the body's size allows: its surface, as the capsules' (a path's length x its girth, its ends), at 2 triangles a cell, is held to
@@ -2154,11 +2156,11 @@
        surface than its own diagonal (the field is 1-Lipschitz) is inside or outside throughout and is not sampled - only the blocks the surface crosses are. */
     var BLK = 4, cnx = Math.ceil((nx - 1) / BLK) + 1, cny = Math.ceil((ny - 1) / BLK) + 1, cnz = Math.ceil((nz - 1) / BLK) + 1;
     var CF = new Float32Array(cnx * cny * cnz), i, j, l, ci, cj, cl;
-    for (cl = 0; cl < cnz; cl++) for (cj = 0; cj < cny; cj++) for (ci = 0; ci < cnx; ci++)
+    for (cl = 0; cl < cnz; cl++, prog(0.3 * cl / cnz)) for (cj = 0; cj < cny; cj++) for (ci = 0; ci < cnx; ci++)
       CF[(cl * cny + cj) * cnx + ci] = field(lo[0] + Math.min(ci * BLK, nx - 1) * h, lo[1] + Math.min(cj * BLK, ny - 1) * h, lo[2] + Math.min(cl * BLK, nz - 1) * h);
     var F = new Float32Array(nx * ny * nz), have = new Uint8Array(nx * ny * nz), act = new Uint8Array((cnx - 1) * (cny - 1) * (cnz - 1)), reachB = BLK * h * 0.87 + 0.05;
     function blockCorner(bi, bj, bl, q) { return CF[((bl + ((q >> 2) & 1)) * cny + bj + ((q >> 1) & 1)) * cnx + bi + (q & 1)]; }
-    for (cl = 0; cl < cnz - 1; cl++) for (cj = 0; cj < cny - 1; cj++) for (ci = 0; ci < cnx - 1; ci++) {
+    for (cl = 0; cl < cnz - 1; cl++, prog(0.3 + 0.3 * cl / cnz)) for (cj = 0; cj < cny - 1; cj++) for (ci = 0; ci < cnx - 1; ci++) {
       var mn = Infinity, pos = 0;
       for (var q0 = 0; q0 < 8; q0++) { var cfv = blockCorner(ci, cj, cl, q0); if (Math.abs(cfv) < mn) mn = Math.abs(cfv); if (cfv > 0) pos++; }
       if (mn > reachB && (pos === 0 || pos === 8)) continue;
@@ -2169,7 +2171,7 @@
         have[ni0] = 1; F[ni0] = field(lo[0] + i * h, lo[1] + j * h, lo[2] + l * h);
       }
     }
-    for (cl = 0; cl < cnz - 1; cl++) for (cj = 0; cj < cny - 1; cj++) for (ci = 0; ci < cnx - 1; ci++) {
+    for (cl = 0; cl < cnz - 1; cl++, prog(0.6 + 0.3 * cl / cnz)) for (cj = 0; cj < cny - 1; cj++) for (ci = 0; ci < cnx - 1; ci++) {
       if (act[(cl * (cny - 1) + cj) * (cnx - 1) + ci]) continue;
       var sgn = blockCorner(ci, cj, cl, 0) > 0 ? 1 : -1;
       for (l = cl * BLK; l <= Math.min((cl + 1) * BLK, nz - 1); l++) for (j = cj * BLK; j <= Math.min((cj + 1) * BLK, ny - 1); j++) for (i = ci * BLK; i <= Math.min((ci + 1) * BLK, nx - 1); i++) {
@@ -2278,6 +2280,7 @@
       }
       verts = nv;
     }
+    prog(0.9);
     verts.forEach(function (v) { walk(v, 2); });          /* ...every vertex onto the surface, along the field's gradient */
     /* cut.flat: the body stands on the plate - the cut's vertices (those of the cells the plane crosses, left a few hundredths off it by the
        smoothing) are put exactly on it, so the foot is flat and nothing of the body is under the plate */
@@ -3314,6 +3317,8 @@
      a side tip) - sheet() tells them off as it goes (its opts.progress). */
   function buildUnits(p, opts) {
     if (!p || !p.ok || !p.trunks || !p.trunks.length) return 0;
+    /* the flow tree: FLOW_BUILD_STEPS for each tree flowParts meshes (a branch that runs into none is a tree's root), as it counts them */
+    if (p.flow && p.flow.branches) return p.flow.branches.filter(function (br) { return br.into < 0; }).length * FLOW_BUILD_STEPS;
     if (!(opts && opts.interface)) return p.trunks.length;
     return p.trunks.length + sheetStations(p).sts.filter(function (st) { return !st.side; }).length;
   }
@@ -5550,6 +5555,9 @@
      The plan is the planner's own shape (beacons, trunks, unreachable, oneTrunk's counts), so the card, the worker and the gates read it as
      any other; plan.flow carries the tree.
      ===================================================================== */
+  /* a flow tree's building, counted in steps of its mesher (blobSoup's prog): a tree is one body, so counted whole the bar would sit still
+     through all of it and then jump */
+  var FLOW_BUILD_STEPS = 20;
   function flowOf(opts) { return (opts && opts.supportFlow) || (root && root.NSO_SupportFlow) || null; }
   var FLOW = { oneSupportMm: 12, blendMm: 0.18, cellMm: 0.3, awayCellMm: 0.5, bottomGapMm: 0.2, keepMm: TRUNK_KEEP_MM + 0.05, padGrowMm: 0.6, twigOneMm: 1.5,
                twigCover: { xyMm: 4.1, downMm: 1.5, upMm: 0.3 } };   /* a step this near an overhang's own spot is in its interface's stack: no twig (the Oblique's steps, as Bambu lays them) */
@@ -5576,7 +5584,7 @@
     var bc = F ? feedBeacons(rawTris, opts, F) : beaconsFor(rawTris, opts), custom = !!F && F.mode === 'custom';
     if (F && !bc.ok && /^no tips to plan/.test(bc.reason || '')) return { ok: false, stage: 'feed', reason: bc.reason, feed: bc.feed };
     if (!bc.ok || !bc.beacons.length) return null;
-    var say = progressOf(opts);
+    var say = progressOf(opts), nPlan = bc.beacons.length;           /* the spots given: planning counts in them, as plan() does */
     say('detecting', null, null, true);
     var ck = Object.assign({}, ONE, COLUMN_ONE, (opts.oneTrunk && typeof opts.oneTrunk === 'object') ? opts.oneTrunk : {}), CCK = columnCrownOf(opts.treeKnobs);
     /* ADVANCED (opts.flowKnobs, the card's Advanced section): the planner's own numbers, each held to a range a tree can be grown in */
@@ -5613,12 +5621,14 @@
     var byArea = {}, order = [];
     pool.forEach(function (b) { var k = b.regionId == null ? -1 : b.regionId; if (!byArea[k]) { byArea[k] = []; order.push(k); } byArea[k].push(b); });
     var chosen = [], covered = [], fl = null, soups = [rawTris].concat(opts.occluders || []);
-    say('planning', 0, 1, true);
+    say('planning', 0, nPlan, true);
     /* every spot is asked for its way down first (a spot with none stands no tip, and is not covered by one beside it: the middle of a tunnel's
        ceiling has a neighbour by the mouth whose column reaches the plate, but nothing is under the spot for that); the rest are thinned */
     /* May rest on the part (opts.restOnModel): the tree may land on the part's own top faces, as Bambu's does with On build plate only off */
     var flowOpts = Object.assign({}, AK.flow, opts.flow || {}, { rest: !!opts.restOnModel });
     fl = FL.plan({ soups: soups, plateZ: plateZ, knobs: CCK.k, opts: flowOpts,
+      /* the flow plan's share done, as spots settled (the last is counted when the plan is): the bar moves through it, not 0 then 50 % */
+      onProgress: function (f) { say('planning', Math.min(nPlan - 1, Math.floor(f * nPlan)), nPlan); },
       candidates: pool.map(function (b) { return { id: b.id, p: b.p }; }).concat(twigs.map(function (b) { return { id: b.id, p: b.p, twig: true }; })),
       pick: function (noWay) {
         noWay.forEach(function (id) { lost[id] = true; });
@@ -5729,8 +5739,8 @@
       var c01 = awayAt(ix, iy, iz + 1) * (1 - tx) + awayAt(ix + 1, iy, iz + 1) * tx, c11 = awayAt(ix, iy + 1, iz + 1) * (1 - tx) + awayAt(ix + 1, iy + 1, iz + 1) * tx;
       return (c00 * (1 - ty) + c10 * ty) * (1 - tz) + (c01 * (1 - ty) + c11 * ty) * tz;
     }
-    var parts = [], n = roots.length;
-    say('building', 0, n, true);
+    var parts = [], n = roots.length, N = n * FLOW_BUILD_STEPS;
+    say('building', 0, N, true);
     for (var t = 0; t < n; t++) {
       var pr = byRoot[roots[t]], h = FLOW.cellMm, blob = null;
       /* the mesher's grid holds 12 million nodes: a tree too wide for that at this cell is meshed coarser, never left out */
@@ -5738,10 +5748,11 @@
       pr.forEach(function (q) { q.pts.forEach(function (v, i) { for (var d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], v[d] - q.r[i]); hi[d] = Math.max(hi[d], v[d] + q.r[i]); } }); });
       var vol = (hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1);
       h = Math.max(h, Math.cbrt(vol / 10e6));
-      for (var tries = 0; tries < 4 && !(blob && blob.length); tries++) { blob = blobSoup(pr.map(function (q) { return q.clip ? { pts: q.pts, r: q.r, clip: q.clip } : { pts: q.pts, r: q.r }; }), FLOW.blendMm, h, cutB); h *= 1.3; }
+      for (var tries = 0; tries < 4 && !(blob && blob.length); tries++) { blob = blobSoup(pr.map(function (q) { return q.clip ? { pts: q.pts, r: q.r, clip: q.clip } : { pts: q.pts, r: q.r }; }), FLOW.blendMm, h, cutB,
+        function (f) { say('building', t * FLOW_BUILD_STEPS + Math.min(FLOW_BUILD_STEPS - 1, Math.floor(f * FLOW_BUILD_STEPS)), N); }); h *= 1.3; }
       if (!blob || !blob.length) return { ok: false, reason: 'the tree\'s body could not be meshed closed (tree ' + (t + 1) + ' of ' + n + ')' };
       parts.push({ soup: blob, smooth: true, root: roots[t] });
-      say('building', t + 1, n, t + 1 === n);
+      say('building', (t + 1) * FLOW_BUILD_STEPS, N, t + 1 === n);
     }
     var feet = p.flow.trunks.map(function (tr, i) { return { key: i, trunk: 0, c: tr.c.slice(), r: tr.r, padGrowMm: ADV.padGrowMm, root: tr.branch }; });
     return { ok: true, flow: true, trunks: [{ trunk: 0, parts: parts, fingerParts: [], fingers: 0 }], fingersDropped: 0,
