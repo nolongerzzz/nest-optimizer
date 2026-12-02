@@ -2083,7 +2083,7 @@
       try { showRaftView(r.raft); } catch (err) { console.error('[slice] raft view', err); }
       setBusy(false);
       var sup = pieces.filter(function (p) { return p.support && !p.brim; }).length;
-      var procChanged = (r.changed || []).filter(function (k) { return !FILAMENT_KEY.test(k); }), filChanged = (r.changed || []).length > procChanged.length;
+      var procChanged = (r.changed || []).filter(function (k) { return !FILAMENT_KEY.test(k) && !PRINTER_KEY.test(k); }), filChanged = (r.changed || []).some(function (k) { return FILAMENT_KEY.test(k); });
       var steps = bandWords(r.stats.tempBands, settings.tempBand);
       /* the bridge and retraction numbers, when a filament other than the profile's prints or one of those rows was changed */
       var tuned = (r.changed || []).some(function (k) { return /^(bridge_|filament_(flow_ratio|retraction_|deretraction_|z_hop))/.test(k); });

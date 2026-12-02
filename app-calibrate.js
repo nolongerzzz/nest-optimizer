@@ -241,6 +241,7 @@
         /* each square at a flow ratio of two decimals - the number on its tag and in the Flow ratio row - its share of the ratio in its name */
         var targets = [];
         for (var k = 0; k < n; k++) targets.push(round(clamp(ratio * (1 + (p.start + k * p.step) / 100), 0.8, 1.2), 2));
+        if (p.values && p.values.length) { targets = p.values.map(function (v) { return round(clamp(v, 0.8, 1.2), 2); }).slice(0, 10); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
         targets.forEach(function (t, k) {
           var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
           var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0;
@@ -310,6 +311,8 @@
           var t0 = Math.round(clamp(cur * (1 + (p.start + k * p.step) / 100), 50, 150));
           if (targets.indexOf(t0) < 0) targets.push(t0);
         }
+        /* a narrowed round (narrow()): the values it asks for, as they are */
+        if (p.values && p.values.length) targets = p.values.map(function (v) { return Math.round(clamp(v, 50, 150)); }).slice(0, 10);
         /* five to a row, the lowest values in front (the printer's front, -y): the row each square's tab faces */
         var perRow = 5, rows = Math.ceil(targets.length / perRow);
         return {
@@ -353,6 +356,61 @@
   ];
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
+
+  /**
+   * ROUNDS (the owner, 2026-12-02: "110, 115, 120 are the finalists. What I'd like is the app to ask which are best, and produce a second set
+   * with choices to pick a final winner. The winner gets locked and taken into the next calibration phase."). A test's plate is picked from
+   * - one or more finalists - and narrow() makes the next round's plate: the finalists' span, in the finest step that keeps it to ten values
+   * or fewer, reaching two of the plate's steps past a finalist at either end of it (the answer may lie beyond). One winner is locked.
+   *   cat   the setting a test settles (the quick and the full test of it share one)
+   *   step  the finest step worth printing; dp its decimals; lims(ctx) the range a value is held to; down: the values run high to low
+   */
+  var ROUND_RULES = {
+    first: { step: 1, dp: 0, lims: function () { return [50, 150]; } },
+    temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), num(b.rangeHigh, 300)]; } },
+    flow: { step: 0.01, dp: 2, lims: function () { return [0.8, 1.2]; } },
+    fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
+    maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
+    pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } }
+  };
+  function catOf(test) { return test.base || test.id; }
+  /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
+  var DIAL = [{ cat: 'first', test: 'first' }, { cat: 'temp', test: 'qtemp' }, { cat: 'flow', test: 'qflow' }, { cat: 'fan', test: 'qfan' }];
+
+  /**
+   * The next round from the plate's values and the finalists picked of them: { values, params, words } - or { reason } when the finalists are
+   * already as close as the test prints (lock one).
+   */
+  function narrow(test, ctx, plate, picked) {
+    var R = ROUND_RULES[catOf(test)];
+    if (!R) return { reason: 'This test has no rounds.' };
+    picked = (picked || []).map(Number).filter(isFinite);
+    if (!picked.length) return { reason: 'Tick the finalists first.' };
+    var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
+    var ps = Infinity;
+    for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
+    if (!isFinite(ps)) ps = R.step;
+    var lo = Math.min.apply(null, picked), hi = Math.max.apply(null, picked), L = R.lims(ctx);
+    if (pl.length && lo <= pl[0] + 1e-9) lo -= 2 * ps;                    /* the plate's lowest picked: the answer may be under it */
+    if (pl.length && hi >= pl[pl.length - 1] - 1e-9) hi += 2 * ps;       /* ...its highest: over it */
+    lo = clamp(lo, L[0], L[1]); hi = clamp(hi, L[0], L[1]);
+    if (hi - lo < 2 * R.step - 1e-9) return { reason: 'These are as close as this test prints: lock one.' };
+    var sN = R.step * Math.ceil((hi - lo) / 9 / R.step - 1e-9), n = Math.floor((hi - lo) / sN + 1e-9) + 1;
+    if (lo + (n - 1) * sN < hi - 1e-9) n++;
+    while (n > 10) { sN += R.step; n = Math.floor((hi - lo) / sN + 1e-9) + 1; if (lo + (n - 1) * sN < hi - 1e-9) n++; }
+    /* even steps (a tower's bands are): a run that would pass the top of the range slides down whole; one that then passes the bottom loses
+       its lowest */
+    var top = lo + (n - 1) * sN;
+    if (top > L[1] + 1e-9) lo -= top - L[1];
+    var values = [];
+    for (var k = 0; k < n; k++) { var v = round(lo + k * sN, R.dp); if (v >= L[0] - 1e-9) values.push(v); }
+    if (values.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
+    if (R.down) values.reverse();
+    var d = test.params(ctx), params;
+    if (catOf(test) === 'first' || catOf(test) === 'flow') params = Object.assign({}, d, { values: values });
+    else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
+    return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
+  }
 
   /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
   function choicesOf(test, ctx, p) {
@@ -477,7 +535,7 @@
   }
 
   var api = {
-    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
@@ -500,7 +558,7 @@
   try { storage = root.localStorage; } catch (e) { storage = null; }
   var store = makeStore(storage);
   var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
-  var C = { pending: {}, symptom: '', mode: 'print' };
+  var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
   var TEST_PIECE = /^(First layer (flow )?test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
 
@@ -583,12 +641,25 @@
     return n;
   }
 
-  /** The test's model onto the plate, as one Undo, and its rows set. */
-  function putOnPlate(test) {
+  /** What is kept of a test's rounds for this combination: { round, params } of the plate it last put down, or null. */
+  function progressOf(ctx, test) { var rec = store.get(ctx); return rec && rec.progress && rec.progress[test.id] ? rec.progress[test.id] : null; }
+  function keepProgress(ctx, test, value) {
+    var rec = store.get(ctx) || {}, pr = Object.assign({}, rec.progress || {});
+    if (value) pr[test.id] = value; else delete pr[test.id];
+    store.put(ctx, { progress: pr });
+  }
+  /** The plate a test's picks are read from: the round on the plate (kept), else what Put on plate would put down now. */
+  function plateParams(test, ctx) { var pg = progressOf(ctx, test); return pg && pg.params ? pg.params : paramsOf(test, ctx); }
+
+  /**
+   * The test's model onto the plate, as one Undo, and its rows set. `params` and `round`: a narrowed round (narrowRound); none, round 1 from
+   * the test's own numbers. The round is kept with the combination, so the picks after the print are read off the plate that was printed.
+   */
+  function putOnPlate(test, params, round) {
     var ctx = context(), s = st();
     if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return { ok: false }; }
     if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return { ok: false }; }   // eslint-disable-line no-undef
-    var p = paramsOf(test, ctx), plan = test.plan(ctx, p);
+    var p = params || paramsOf(test, ctx), plan = test.plan(ctx, p);
     if (plan.refused) { say(plan.refused, true); return { ok: false, reason: plan.refused }; }
     var gone = takeOffTests(), others = s.placed.length;
     var ids = [], editBefore = s.editId, cutBefore = s.cutT;
@@ -608,13 +679,13 @@
     /* one test at a time: the other tests' rows off, this one's on; no supports (the bridges are the test) */
     Object.keys(plan.rows).forEach(function (k) { if (ROW_OF[k]) setRow(ROW_OF[k], plan.rows[k]); });
     setRow('sup-on', false);
-    C.pending[test.id] = Object.assign({ at: Date.now(), params: p }, plan.pending || {});
-    showBands(test, plan);
-    fillChoices(test, ctx, p);
-    say('On the plate: ' + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
+    var r = round || 1;
+    keepProgress(ctx, test, { round: r, params: p, at: new Date().toISOString() });
+    render();
+    say((r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
-        ' Press Slice beside it, print it, then pick what it shows.', false);
-    return { ok: true, ids: ids, plan: plan };
+        ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.', false);
+    return { ok: true, ids: ids, plan: plan, round: r };
   }
 
   function showBands(test, plan) {
@@ -625,21 +696,49 @@
     el.hidden = !withZ.length;
   }
 
-  /** The Result list: what the test can show, from the numbers it is (or was) printed with. */
-  function fillChoices(test, ctx, p) {
-    var el = $('cal-' + test.id + '-result');
+  /** The finalists to tick: every square or band of the plate (the round on it, else what Put on plate would put down), as it is tagged. */
+  function fillPick(test, ctx) {
+    var el = $('cal-' + test.id + '-pick');
     if (!el) return;
-    var was = el.value, list = choicesOf(test, ctx, p || (C.pending[test.id] && C.pending[test.id].params) || paramsOf(test, ctx));
-    el.innerHTML = '<option value="">' + (test.choices ? 'What did it look like?' : 'Which looked best?') + '</option>' +
-      list.map(function (c) { return '<option value="' + String(c.value).replace(/"/g, '&quot;') + '">' + c.label + '</option>'; }).join('');
-    if (list.some(function (c) { return String(c.value) === was; })) el.value = was;
+    var p = plateParams(test, ctx), list = choicesOf(test, ctx, p), was = picks(test).map(String);
+    el.innerHTML = '';
+    list.forEach(function (c) {
+      var lab = document.createElement('label'), box = document.createElement('input');
+      lab.className = 'cal-chip';
+      box.type = 'checkbox'; box.value = String(c.value); box.checked = was.indexOf(String(c.value)) >= 0;
+      box.addEventListener('change', function () { pickButtons(test); });
+      lab.appendChild(box); lab.appendChild(document.createTextNode(' ' + c.label));
+      el.appendChild(lab);
+    });
+    showBands(test, test.plan(ctx, p));
+    pickButtons(test);
+  }
+  function picks(test) {
+    var el = $('cal-' + test.id + '-pick');
+    return el ? Array.prototype.filter.call(el.querySelectorAll('input[type=checkbox]'), function (b) { return b.checked; }).map(function (b) { return b.value; }) : [];
+  }
+  /** Narrow down: two or more ticked, or one at an end of the plate (the answer may lie past it). Lock: exactly one. */
+  function pickButtons(test) {
+    var n = picks(test), nb = $('cal-' + test.id + '-narrow'), lb = $('cal-' + test.id + '-lock');
+    var ctx = context(), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
+    var can = n.length >= 1 && !narrow(test, ctx, plate, n.map(Number)).reason;
+    if (nb) nb.disabled = !can;
+    if (lb) lb.disabled = n.length !== 1;
+  }
+
+  /** The next round from the finalists ticked: put on the plate at once. */
+  function narrowRound(test) {
+    var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
+    var r = narrow(test, ctx, plate, picks(test).map(Number));
+    if (r.reason) { say(r.reason, true); return { ok: false, reason: r.reason }; }
+    return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
   }
 
   /** The test's own Slice: the card's Slice (the plate as it is), and its line here when it is done - the slice rows are under the tests. */
   function sliceTest(test) {
     var go = $('btn-sup-all'), pr = P();
     if (!go || go.disabled || !pr || !pr.card) { say('Nothing to slice yet: put the test on the plate first.', true); return { ok: false }; }
-    say('Slicing the ' + test.title.toLowerCase() + ' test\u2026', false);
+    say('Slicing the ' + test.title.toLowerCase() + ' test…', false);
     go.click();
     var t0 = Date.now(), started = false;
     var timer = setInterval(function () {
@@ -648,30 +747,48 @@
       if (!started && Date.now() - t0 < 3000) return;
       clearInterval(timer);
       var ro = $('slice-readout');
-      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then pick what it shows.'
+      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then tick the finalists.'
                     : 'The slice did not finish: ' + (ro ? ro.textContent : ''), !stt.fresh);
     }, 250);
     return { ok: true };
   }
 
-  /** What the print said, saved for this printer, nozzle, filament and spool, and put in the rows. */
-  function saveResult(test) {
-    var ctx = context(), el = $('cal-' + test.id + '-result'), raw = el ? el.value : '';
-    if (raw === '') { say('Pick what the ' + test.title.toLowerCase() + ' print showed first.', true); return { ok: false }; }
-    var v = test.choices ? raw : parseFloat(raw);
-    var patch = test.result(ctx, v, C.pending[test.id]);
-    var label = el.options[el.selectedIndex] ? el.options[el.selectedIndex].textContent : raw;
-    var prev = store.get(ctx) || {};
-    var rec = store.put(ctx, Object.assign({}, patch, { done: Object.assign({}, prev.done || {}, (function () { var d = {}; d[test.id] = label; return d; })()) }));
+  /**
+   * LOCK: the one winner ticked is saved for this printer, nozzle, filament and spool, goes into the rows, and is what every later print starts
+   * from. The dial-in moves on to the next setting; with all four locked the combination is a verified default.
+   */
+  function lockWinner(test, value) {
+    var ctx = context(), p = picks(test);
+    if (value == null) {
+      if (p.length !== 1) { say('Tick exactly one winner to lock.', true); return { ok: false }; }
+      value = p[0];
+    }
+    var v = parseFloat(value), choice = choicesOf(test, ctx, plateParams(test, ctx)).filter(function (c) { return String(c.value) === String(value); })[0];
+    var patch = test.result(ctx, v), pg = progressOf(ctx, test), cat = catOf(test), prev = store.get(ctx) || {};
+    var locked = Object.assign({}, prev.locked || {});
+    locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
+    var pr = Object.assign({}, prev.progress || {}); delete pr[test.id];
+    var all = DIAL.every(function (d) { return locked[d.cat]; });
+    var rec = store.put(ctx, Object.assign({}, patch, { locked: locked, progress: pr, verified: all ? (prev.verified || new Date().toISOString()) : null }));
+    /* its ticks go: the next plate of it is read afresh */
+    var pk = $('cal-' + test.id + '-pick');
+    if (pk) pk.querySelectorAll('input[type=checkbox]').forEach(function (b) { b.checked = false; });
     /* the test's own rows off again, the found values in */
-    var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest' }[test.base || test.id];
+    var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest' }[cat];
     if (off) setRow(ROW_OF[off], TEST_ROWS[off]);
     applyRows(recordRows(patch));
-    delete C.pending[test.id];
     render();
-    var o = test.outcome ? test.outcome(v) : null;
-    say((o ? o.say + ' ' : 'Saved for ' + who(ctx) + ': ' + test.resultWords(patch) + '. ') + (rec && recordWords(rec) ? 'This combination now prints with ' + recordWords(rec) + '.' : ''), false);
-    return { ok: true, record: rec };
+    var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0];
+    say('Locked: ' + test.resultWords(patch) + ' for ' + who(ctx) + '. ' + (all ? 'All four are locked: this combination is a verified default, and every print of it starts there.'
+      : 'Next: ' + TEST_BY_ID[next.test].title + ' - Put on plate.'), false);
+    return { ok: true, record: rec, verified: all };
+  }
+  function unlock(test) {
+    var ctx = context(), prev = store.get(ctx) || {}, locked = Object.assign({}, prev.locked || {});
+    delete locked[catOf(test)];
+    store.put(ctx, { locked: locked, verified: null });
+    render();
+    say(test.title + ' unlocked: its value stays in the rows until another is locked. The combination is not verified until it is locked again.', false);
   }
 
   /** app-print.js asks this when it fills the filament rows: the record's values for what the card is set to now (they win over the filament's own). */
@@ -711,19 +828,36 @@
     }
     var sy = SYMPTOMS.filter(function (x) { return x.id === C.symptom; })[0], why = $('cal-symptom-why');
     if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return (t.group === 'quick' ? 'Quick start, ' : 'Full tests, ') + t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
-    var done = rec && rec.done ? rec.done : {};
+    /* THE DIAL-IN: which settings are locked, the next one, and the verified default once all four are */
+    var locked = rec && rec.locked ? rec.locked : {}, progress = rec && rec.progress ? rec.progress : {};
+    var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0], nLocked = DIAL.filter(function (d) { return locked[d.cat]; }).length;
+    var ver = $('cal-verified');
+    if (ver) {
+      ver.textContent = !next ? 'Verified default' + (rec.verified ? ' (' + String(rec.verified).slice(0, 10) + ')' : '') + ': ' + DIAL.map(function (d) { return locked[d.cat].words; }).join(', ') + '. Every print of this combination starts here; What\'s wrong? is for anything left.'
+        : 'Dial-in: ' + nLocked + ' of ' + DIAL.length + ' locked. Next: ' + TEST_BY_ID[next.test].title + '.';
+      ver.classList.toggle('is-verified', !next);
+    }
     ALL.forEach(function (t) {
       var sec = $('cal-test-' + t.id);
       if (!sec) return;
+      var lk = locked[catOf(t)], pg = progress[t.id];
       sec.classList.toggle('is-suggested', !!(sy && sy.tests.indexOf(t.id) >= 0));
-      sec.classList.toggle('is-done', !!done[t.id]);
+      sec.classList.toggle('is-done', !!lk);
+      sec.classList.toggle('is-next', !!(next && next.test === t.id));
       if (t.group !== 'quick') {
         var d = t.params(ctx);
         ['start', 'step', 'bands'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(d[k]); });
       }
-      if (!C.pending[t.id]) fillChoices(t, ctx);
-      var dn = $('cal-' + t.id + '-done');
-      if (dn) { dn.textContent = done[t.id] ? 'Done: ' + done[t.id] : ''; dn.hidden = !done[t.id]; }
+      fillPick(t, ctx);
+      var rd = $('cal-' + t.id + '-round');
+      if (rd) {
+        var vals = choicesOf(t, ctx, plateParams(t, ctx));
+        rd.textContent = pg ? 'Round ' + pg.round + ' on the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the finalists.' : '';
+        rd.hidden = !pg;
+      }
+      var dn = $('cal-' + t.id + '-done'), ub = $('cal-' + t.id + '-unlock');
+      if (dn) { dn.textContent = lk ? 'Locked: ' + lk.words + (lk.round > 1 ? ' (round ' + lk.round + ')' : '') : ''; dn.hidden = !lk; }
+      if (ub) ub.hidden = !lk;
     });
     /* a symptom opens the groups holding its tests */
     if (sy) ['quick', 'fine'].forEach(function (g) { var det = $('cal-group-' + g); if (det && sy.tests.some(function (id) { return TEST_BY_ID[id].group === g; })) det.open = true; });
@@ -757,14 +891,16 @@
       sym.addEventListener('change', function () { C.symptom = sym.value; render(); });
     }
     ALL.forEach(function (t) {
-      var put = $('cal-' + t.id + '-put'), save = $('cal-' + t.id + '-save');
+      var put = $('cal-' + t.id + '-put'), nb = $('cal-' + t.id + '-narrow'), lb = $('cal-' + t.id + '-lock'), ub = $('cal-' + t.id + '-unlock');
       if (put) put.addEventListener('click', function () { putOnPlate(t); });
-      if (save) save.addEventListener('click', function () { saveResult(t); });
+      if (nb) nb.addEventListener('click', function () { narrowRound(t); });
+      if (lb) lb.addEventListener('click', function () { lockWinner(t); });
+      if (ub) ub.addEventListener('click', function () { unlock(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
       ['start', 'step', 'bands'].forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
-        if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; if (!C.pending[t.id]) fillChoices(t, context()); });
+        if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });
     });
     var use = $('cal-use');
@@ -799,7 +935,8 @@
   }
 
   api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
-               saveResult: function (id) { return saveResult(TEST_BY_ID[id]); }, render: render, store: store };
+               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
+               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();

@@ -4883,6 +4883,16 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
 .sup-card.print-card .cal-result-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
 .sup-card.print-card .cal-result-row .vp-select { width: 100%; min-width: 0; }
 .sup-card.print-card .cal-done { color: #86efac; }
+.sup-card.print-card .cal-pick { display: flex; flex-wrap: wrap; gap: 4px; }
+.sup-card.print-card .cal-chip { display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 12px; font-size: 11px; cursor: pointer; }
+.sup-card.print-card .cal-chip:has(input:checked) { border-color: var(--accent, #3b82f6); background: rgba(59, 130, 246, 0.18); }
+.sup-card.print-card .cal-round { margin: 0; font-size: 10.5px; line-height: 1.4; color: #bfdbfe; }
+.sup-card.print-card .cal-done-row { display: flex; align-items: center; gap: 6px; margin: 0; }
+.sup-card.print-card .cal-done-row .cal-unlock { padding: 2px 8px; font-size: 10.5px; }
+.sup-card.print-card .cal-verified { margin: 2px 0; padding: 4px 6px; border-left: 3px solid rgba(148, 163, 184, 0.4); color: #e2e8f0; }
+.sup-card.print-card .cal-verified.is-verified { border-left-color: #86efac; color: #bbf7d0; }
+.sup-card.print-card .cal-test.is-next { border-left-color: var(--accent, #3b82f6); }
+.sup-card.print-card .cal-test.is-next .cal-n { background: var(--accent, #3b82f6); color: #fff; }
 /* Bambu's Advanced rows and the Tree planner's: the names are long (Support/object first layer gap), so the name takes the row's wide half, as in Studio */
 .sup-card .sup-bambu-sec .vp-bend-field, .sup-card .sup-adv-sec .vp-bend-field, .sup-card .sup-tree-sec .vp-bend-field { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 22px; }
 .sup-card .sup-bambu-sec .vp-bend-field .vp-select { grid-column: 2 / 4; }

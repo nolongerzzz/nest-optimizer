@@ -103,6 +103,33 @@ to +10 % by 5. Fan from 0 % by 10 for PETG and TPU, from 20 % for the rest.
 **Nozzle is** is also what the file says: hardened steel writes `nozzle_type = hardened_steel` into the slice (docs/FILAMENTS.md "Bambu's own
 filaments"), and the Print side's note says when a filament (Bambu PLA Glow) asks for a harder nozzle than the one set.
 
+## Rounds, locking, and a verified default (2026-12-02)
+
+The owner, with the second first-layer plate (Bambu PLA Glow, hardened steel, A1 mini): *"110, 115, 120 are the finalists. What I'd like is
+the app to ask which are best, and produce a second set with choices to pick a final winner. The winner gets locked and taken into the next
+calibration phase. Goal is to take a filament through any tests needed to secure a verified printable default setting. After that the
+'what's going wrong?' should be able to snipe individual issues off going forward."*
+
+**Every test is read the same way.** Under it, every square or band of its plate as tagged, to tick: the finalists.
+
+- **Narrow down** (two or more ticked, or one at an end of the plate): `narrow()` makes the next round - the finalists' span in the finest
+  step that keeps it to ten values (first layer flow by 1 %, temperature by 1 C, flow ratio by 0.01, fan by 5 %, max flow by 0.5, K by
+  0.001), reaching two of the plate's steps past a finalist at either end of it (the answer may lie beyond), held to the setting's range
+  (a temperature round against the filament's top slides down whole: a tower's bands are even). It goes on the plate at once, the earlier
+  round taken off. 110 / 115 / 120 -> 110, 112, 114, 116, 118, 120. Finalists already as close as the test prints: lock one.
+- **Lock winner** (one ticked): saved for the combination, into the rows, the test marked locked (with its round), and every later print
+  starts from it. **Unlock** opens it again (the value stays in the rows until another is locked).
+- **The round on the plate is kept** with the combination (the record's `progress`), so a reload while the plate prints still reads the
+  plate that was printed.
+
+**The dial-in** (`DIAL`): the Dial in group's four, in order - first layer flow, temperature, flow ratio, cooling. The next one is marked; the
+line under the record says how many are locked and which is next. A setting's quick and full tests are one (`catOf`: locking the full Flow
+ratio locks the dial-in's flow ratio). **All four locked: a verified default** for the printer, nozzle, filament and spool (`verified`, with
+its date) - every print of it starts there, and What's wrong? is for what is left.
+
+The record: `locked: { first | temp | flow | fan | maxflow | pa: { value, label, words, round, test, at } }`, `progress: { test id: { round,
+params } }`, `verified`.
+
 ## The record
 
 `localStorage['nso.calibration.v1']`: `{ "printer|nozzle|material|filament|spool": { nozzleTemp, firstTemp, maxFlow, flowRatio, pa, fanMax,
@@ -128,13 +155,13 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (131, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (142, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (36, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (43, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

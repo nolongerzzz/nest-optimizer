@@ -37,6 +37,12 @@ async function main() {
   const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent || '', id);
   const shown = (id) => page.evaluate((i) => { const e = document.getElementById(i); return !!e && !!(e.offsetWidth || e.offsetHeight); }, id);
   const set = (id, v) => page.evaluate(([i, x]) => { const e = document.getElementById(i); e.value = String(x); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+  /* the finalists: tick these values (and no others) on a test's chips */
+  const tick = (id, values) => page.evaluate(([i, vs]) => {
+    document.querySelectorAll('#cal-' + i + '-pick input').forEach((b) => { const on = vs.map(String).includes(b.value); if (b.checked !== on) { b.checked = on; b.dispatchEvent(new Event('change', { bubbles: true })); } });
+  }, [id, values]);
+  const chips = (id) => page.evaluate((i) => [...document.querySelectorAll('#cal-' + i + '-pick label')].map((l) => l.textContent.trim()), id);
+  const btns = (id) => page.evaluate((i) => [document.getElementById('cal-' + i + '-narrow').disabled, document.getElementById('cal-' + i + '-lock').disabled], id);
   const sliceNow = async () => {
     await page.click('#btn-sup-all');
     await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
@@ -100,26 +106,45 @@ async function main() {
   const ro = await text('slice-readout');
   check('the test\'s own Slice: one first layer and the tags\' two, five flow squares, and it says so in the panel', [/^3 layers/.test(ro), /flow squares 9/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true, true]);
   console.log('   ' + ro);
-  check('its result: the squares\' tags', await page.evaluate(() => [...document.getElementById('cal-first-result').options].map((o) => o.textContent)), ['Which looked best?', '90 %', '95 %', '100 %', '105 %', '110 %', '115 %', '120 %', '125 %', '130 %', '135 %']);
-  await page.selectOption('#cal-first-result', '105');
-  await page.click('#cal-first-save');
-  check('Save 105: the First layer flow row holds 105, as the tag said', await val('slice-set-first-flow'), '105');
-  check('...the test is marked done', [await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-done')], [true, 'Done: 105 %']);
-  await page.click('#cal-first-put');
-  check('again: the squares from 105 (95 ... 142), the old ones off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['95', '100', '105', '110', '116', '121', '126', '131', '137', '142']);
+  check('the finalists to tick: every square, as tagged', await chips('first'), ['90 %', '95 %', '100 %', '105 %', '110 %', '115 %', '120 %', '125 %', '130 %', '135 %']);
+  check('nothing ticked: neither Narrow down nor Lock', await btns('first'), [true, true]);
+  await tick('first', [110, 115, 120]);
+  check('110, 115, 120 ticked (the owner\'s finalists): Narrow down, not Lock', await btns('first'), [false, true]);
+  await page.click('#cal-first-narrow');
+  check('Narrow down: round 2 on the plate at once - 110 ... 120 by 2, the old squares off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['110', '112', '114', '116', '118', '120']);
+  check('...its finalists to tick are those six, and it says round 2', [await chips('first'), /^Round 2 on the plate/.test(await text('cal-first-round'))], [['110 %', '112 %', '114 %', '116 %', '118 %', '120 %'], true]);
+  /* the round is kept with the combination: a reload in the middle of a print still reads the plate that was printed */
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction('window.state && window.state.ready', null, { timeout: 30000 });
+  await page.waitForFunction(() => !!window.NSO_Calibrate && !!window.NSO_Calibrate.card && window.NSO_Print.card, null, { timeout: 30000 });
+  await page.evaluate(() => { state.plate = 'a1mini'; const m = document.getElementById('menu-supports'); m.open = true; m.dispatchEvent(new Event('toggle')); });
+  await page.waitForFunction(() => window.NSO_Print.card.state().template, null, { timeout: 30000 });
+  await page.evaluate(() => window.NSO_Calibrate.card.render());
+  check('after a reload: still round 2, its six to tick (Calibrate open, as it was left)', [await page.evaluate(() => window.NSO_Calibrate.card.mode()), await chips('first'), /^Round 2/.test(await text('cal-first-round'))],
+    ['cal', ['110 %', '112 %', '114 %', '116 %', '118 %', '120 %'], true]);
+  await tick('first', [116]);
+  check('one ticked in the middle: Lock, not Narrow down', await btns('first'), [true, false]);
+  await page.click('#cal-first-lock');
+  check('Lock 116: the First layer flow row holds 116, the test locked (round 2), the round cleared', [await val('slice-set-first-flow'), await text('cal-first-done'), await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-round')],
+    ['116', 'Locked: first layer flow 116 % (round 2)', true, '']);
+  check('...the dial-in moves on: 1 of 4, Temperature next', [await text('cal-verified'), await page.evaluate(() => document.getElementById('cal-test-qtemp').classList.contains('is-next'))], ['Dial-in: 1 of 4 locked. Next: Temperature.', true]);
 
   console.log('-- the short temperature tower');
   await page.click('#cal-qtemp-put');
   check('the first layer squares come off, the tower goes on', await page.evaluate(() => state.models.map((m) => m.name)), ['Temperature tower 230-220']);
-  check('...the rows set (230, -5 a 5 mm band), supports off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band'), await val('sup-on')], ['230', '-5', '5', false]);
+  check('...the rows set (230, -5 a 5 mm band), supports off, and the locked first layer flow carried into it', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band'), await val('sup-on'), await val('slice-set-first-flow')], ['230', '-5', '5', false, '116']);
   const ro2 = await sliceNow();
-  check('Slice: 15 mm, its three temperatures', /75 layers/.test(ro2) && /230, 225, 220/.test(ro2), true);
+  check('Slice: 15 mm, its three temperatures, first layer flow 116 %', /75 layers/.test(ro2) && /230, 225, 220/.test(ro2) && /first layer flow 116 %/.test(ro2), true);
   console.log('   ' + ro2);
-  check('pick a band from the list', await page.evaluate(() => [...document.getElementById('cal-qtemp-result').options].map((o) => o.textContent)), ['Which looked best?', '230 °C', '225 °C', '220 °C']);
-  await page.selectOption('#cal-qtemp-result', '225');
-  await page.click('#cal-qtemp-save');
-  check('Save: 225 in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
-  check('the record', await text('cal-record'), 'Dialed in: 225 °C, first layer flow 105 %.');
+  check('its bands to tick', await chips('qtemp'), ['230 \u00b0C', '225 \u00b0C', '220 \u00b0C']);
+  await tick('qtemp', [225]);
+  await page.click('#cal-qtemp-lock');
+  check('Lock 225: in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
+  check('the record', await text('cal-record'), 'Dialed in: 225 \u00b0C, first layer flow 116 %.');
+  await page.click('#cal-qtemp-unlock');
+  check('Unlock: the value stays, the test is open again, 1 of 4', [await val('slice-set-nozzle-temp'), await text('cal-verified')], ['225', 'Dial-in: 1 of 4 locked. Next: Temperature.']);
+  await tick('qtemp', [225]);
+  await page.click('#cal-qtemp-lock');
 
   console.log('-- another filament and back');
   await page.selectOption('#cal-filament', 'elegoo-petg');
@@ -129,7 +154,7 @@ async function main() {
   await page.selectOption('#cal-filament', 'profile');
   await page.waitForTimeout(100);
   await set('cal-spool', 'PLA Glow');
-  check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-first-flow')], ['225', '105']);
+  check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-first-flow')], ['225', '116']);
 
   console.log('-- Bambu PLA Glow');
   await page.selectOption('#cal-filament', 'bambu-pla-glow');
@@ -149,9 +174,15 @@ async function main() {
   await set('cal-flow-bands', 3);
   await page.click('#cal-flow-put');
   check('the full flow squares, tagged with their ratios, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10.2 % (0.88)', 'Flow ratio test -5.1 % (0.93)', 'Flow ratio test 0 % (0.98)']);
-  await page.selectOption('#cal-flow-result', '0.93');
-  await page.click('#cal-flow-save');
-  check('Save 0.93: the flow ratio row is 0.93, as the tag said', await val('slice-set-flow-ratio'), '0.93');
+  await tick('flow', [0.93]);
+  await page.click('#cal-flow-lock');
+  check('Lock 0.93 in the full test: the flow ratio row is 0.93, as the tag said - and it is the dial-in\'s flow ratio too', [await val('slice-set-flow-ratio'), await text('cal-verified')],
+    ['0.93', 'Dial-in: 3 of 4 locked. Next: Cooling.']);
+  await page.click('#cal-qfan-put');
+  await tick('qfan', [70]);
+  await page.click('#cal-qfan-lock');
+  check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): first layer flow 116 %, nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, fan at most 70 %/.test(await text('cal-verified')), true);
+  console.log('   ' + await text('cal-verified'));
   await set('slice-set-fan-test', '0, 20, 5');
   await page.click('#cal-done');
   check('Done testing: the test rows off', [await val('slice-set-fan-test'), await val('slice-set-flow-test'), await val('slice-set-pa-test'), await val('slice-set-temp-step')], ['', '', '', '0']);
