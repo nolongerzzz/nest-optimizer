@@ -817,6 +817,14 @@
       var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
       var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
       var w = !n.length ? widen(test, ctx, plate) : null;
+      /* EVERY BAND PASSED (the owner's widened tower, 2026-12-02: 240 ... 210 "solid and clean on every level"): the window is wider than the
+         plate - its middle leaves the most margin either way */
+      if (n.length >= 3 && n.length === plate.length) {
+        var sorted = plate.slice().sort(function (a, b) { return a - b; }), mid = sorted[Math.floor((sorted.length - 1) / 2)];
+        nx.textContent = 'Every one passed: the middle (' + mid + (unit ? ' ' + unit : '') + ') leaves the most margin either way - tick it alone and Lock.';
+        nx.hidden = false;
+        return;
+      }
       nx.textContent = r ? (r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.')
         : w && !w.reason ? 'Can\'t call it? Widen puts ' + w.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate, to find where it gets worse.' : '';
       nx.hidden = !nx.textContent;

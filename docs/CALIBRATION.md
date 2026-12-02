@@ -139,6 +139,8 @@ calibration phase. Goal is to take a filament through any tests needed to secure
   on its own grid (its values stay in it), as many of its steps at a time as keep it to ten values, held to the setting's range: 230 / 225 /
   220 -> 240, 235, 230, 225, 220, 215, 210. The bands then show where it gets worse at each end, and the winner is between. The line under
   the ticks says what it would put down; a plate already at both ends of the range says so.
+- **Every one ticked** (three or more: the owner's widened tower, 240 ... 210, "solid and clean on every level"): the window is wider than
+  the plate; the line under the ticks says to lock the middle (225), which leaves the most margin either way.
 - **Lock winner** (one ticked): saved for the combination, into the rows, the test marked locked (with its round), and every later print
   starts from it. **Unlock** opens it again (the value stays in the rows until another is locked).
 - **The round on the plate is kept** with the combination (the record's `progress`), so a reload while the plate prints still reads the
@@ -183,7 +185,7 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (48, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (49, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

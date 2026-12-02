@@ -144,6 +144,9 @@ async function main() {
   check('nothing ticked: Can\'t call it offers a wider tower (the owner\'s 230 / 225 / 220, 2026-12-02)', [await text('cal-qtemp-next'), await page.evaluate(() => document.getElementById('cal-qtemp-widen').disabled)],
     ['Can\'t call it? Widen puts 240, 235, 230, 225, 220, 215, 210 \u00b0C on the plate, to find where it gets worse.', false]);
   await page.click('#cal-qtemp-widen');
+  await tick('qtemp', [240, 235, 230, 225, 220, 215, 210]);
+  check('every band ticked (the owner\'s widened tower: clean from 240 to 210): lock the middle', await text('cal-qtemp-next'), 'Every one passed: the middle (225 \u00b0C) leaves the most margin either way - tick it alone and Lock.');
+  await tick('qtemp', []);
   check('...pressed: round 2, a 7-band tower 240 - 210 on the plate, its rows set', [await page.evaluate(() => state.models.map((m) => m.name)), await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), /^Round 2/.test(await text('cal-qtemp-round'))],
     [['Temperature tower 240-210'], '240', '-5', true]);
   await tick('qtemp', [225]);
