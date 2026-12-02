@@ -1970,7 +1970,7 @@ var NSO_SUPPORTS_CARD = (function () {
              it once the build is past that phase. The counts are this
              build's, summed over the areas. */
           J.heard();
-          note(job, m && m.phase === 'planning' ? { phase: 'planning', done: at + m.done, total: spots, own: mine, ownDone: m.done } : m, sent);
+          note(job, m && m.phase === 'planning' ? { phase: 'planning', done: at + Math.min(m.done, mine), total: spots, own: mine, ownDone: Math.min(m.done, mine) } : m, sent);   /* an area's count stays in its share of the spots */
         }, feedFor(hm, beacons, rg.id, o.knobs), false, grp.solidGroups || null).then(function (a) {
           areas.push(a);
           /* MAY REST ON THE PART: the one-trunk build stands on the plate only; what it could not reach is asked of the lattice that may rest on the part */
