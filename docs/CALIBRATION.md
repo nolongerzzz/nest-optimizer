@@ -56,7 +56,7 @@ look for, and its result as a **list to pick from** - the bands or squares it pr
 
 | # | Print | About (A1 mini, with the warm-up) | Read by picking | Saves |
 |---|---|---|---|---|
-| 1 | **First layer flow**: five 25 mm squares in a row, one first layer each, 90 / 95 / 100 / 105 / 110 % first layer flow, each tagged | 10 min | the square that is one smooth, closed sheet: its tag | `firstFlow` = the tag |
+| 1 | **First layer flow**: ten 25 mm squares in two rows of five, one first layer each, 90 - 110 % in front and 115 - 135 % behind, each tagged | 14 min | the square that is one smooth, closed sheet: its tag | `firstFlow` = the tag |
 | 2 | **Temperature**: the tower, three 5 mm bands, 5 C apart from the filament's own + 5 (+10 on hardened steel) | 20 min | the coolest band that bridges flat and does not split | nozzle, first layer with it |
 | 3 | **Flow ratio**: three 20 mm squares, 2 mm tall, at 5 % less, the same and 5 % more ratio, each tagged (PLA: 0.93 / 0.98 / 1.03) | 14 min | the smoothest, closed top: its tag | `flowRatio` = the tag |
 | 4 | **Cooling**: the box, three 5 mm bands, 40 / 70 / 100 % fan (PETG and TPU 20 / 50 / 80) | 20 min | the most fan that did not split | fan cap |
@@ -73,8 +73,12 @@ no stick, uneven - each moving the bed, the first layer's temperature or the flo
 - **The setting**: **First layer flow** (Printer and filament, %, `firstFlow`; empty is 100): the first layer's extrusion only, on top of
   the flow ratio (the planner's `opts.firstLayerFlow`). A first layer is squished onto the plate and the rest onto plastic; one ratio does not
   suit both. Bambu Studio has no such key: it is NSO's, written into the G-code's E values, not the file's settings.
-- **The squares**: one first layer each (the template's `initial_layer_print_height`), at whole per cents around the row's value (100 the
-  first time; 105 after picking 105: 95, 100, 105, 110, 116). Each square prints at exactly its value: its name carries its share of the row
+- **The squares**: one first layer each (the template's `initial_layer_print_height`), at whole per cents from 10 % under the row's value to
+  35 % over it by 5 (100 the first time: 90 ... 135; 105 after picking 105: 95 ... 142), never over 150 and none twice. Five to a row, the
+  lowest in front (the printer's front, -y), the rows 6 mm apart.
+- **Why two rows** (the owner's first print, PLA Glow on hardened steel, A1 mini, 2026-12-02): 90 - 110 all printed and tagged cleanly, but
+  even 110 let light through between its lines in a patch - the answer is over 110. The front row is the first version's five; the back
+  row goes on up, so one plate covers a filament that wants a little less as well as one that wants a lot more. Each square prints at exactly its value: its name carries its share of the row
   (`First layer flow test -4.76 % (100)`, read by `objectFlowOf` as for the flow ratio squares) and the row's own first layer flow applies on
   top.
 - **The tags**: every square has a 9 mm tab in front of it (the printer's front, -y), one first layer like the square, carrying its value in
@@ -121,13 +125,13 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (91, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (93, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (31, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (32, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

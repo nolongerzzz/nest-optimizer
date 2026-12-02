@@ -298,21 +298,30 @@
   var signed = function (m) { return m > 0 ? '+' + m : String(m); };
   var QUICK = [
     {
-      id: 'first', group: 'quick', title: 'First layer flow', minutes: 10,
-      fixes: 'Five squares, one first layer each, from 10 % less to 10 % more first layer flow. Each square carries its value on a tab, read on the plate and after.',
-      params: function () { return { start: -10, step: 5, bands: 5 }; },
+      id: 'first', group: 'quick', title: 'First layer flow', minutes: 14,
+      fixes: 'Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.',
+      /* the owner's PLA Glow on hardened steel (2026-12-02): still short at 110 - a second row goes on up (115 ... 135), so one plate covers a
+         filament that wants much more on its first layer as well as one that wants a little less */
+      params: function () { return { start: -10, step: 5, bands: 10 }; },
       plan: function (ctx, p) {
-        var n = clamp(Math.round(p.bands), 2, 5), S = 25, G = 4, h = ctx.firstLayerMm || 0.2, cur = curr(ctx, 'firstFlow', 100), targets = [];
-        /* each square at a whole per cent of first layer flow - the number on its tag and in the First layer flow row */
-        for (var k = 0; k < n; k++) targets.push(Math.round(clamp(cur * (1 + (p.start + k * p.step) / 100), 50, 150)));
+        var n = clamp(Math.round(p.bands), 2, 10), S = 25, G = 4, D = S + TAG.depth, GY = 6, h = ctx.firstLayerMm || 0.2, cur = curr(ctx, 'firstFlow', 100), targets = [];
+        /* each square at a whole per cent of first layer flow - the number on its tag and in the First layer flow row (none twice where 150 caps it) */
+        for (var k = 0; k < n; k++) {
+          var t0 = Math.round(clamp(cur * (1 + (p.start + k * p.step) / 100), 50, 150));
+          if (targets.indexOf(t0) < 0) targets.push(t0);
+        }
+        /* five to a row, the lowest values in front (the printer's front, -y): the row each square's tab faces */
+        var perRow = 5, rows = Math.ceil(targets.length / perRow);
         return {
           pieces: targets.map(function (t, k) {
-            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4), at: [(k - (n - 1) / 2) * (S + G), 0] };
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, targets.length - r * perRow);
+            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4),
+                     at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + GY)] };
           }),
           rows: Object.assign({}, TEST_ROWS),
           bands: targets.map(function (t) { return { label: t + ' %', value: t }; }),
           pending: { firstFlow: cur },
-          words: n + ' squares, one first layer each (' + h + ' mm), at first layer flow ' + targets.join(', ') + ' % (now ' + cur + ' %). Each tab says its value, raised on the layers after.'
+          words: targets.length + ' squares, one first layer each (' + h + ' mm), at first layer flow ' + targets.join(', ') + ' % (now ' + cur + ' %), the lowest in the front row. Each tab says its value, raised on the layers after.'
         };
       },
       read: 'Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.',

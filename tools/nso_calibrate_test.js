@@ -118,10 +118,16 @@ async function main() {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     check('four quick prints, first layer first, then temperature, flow ratio, cooling', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
     const F = CAL.test('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, pla), f = F.plan(fctx, F.params(fctx));
-    check('first layer flow: five squares in a row, 90 / 95 / 100 / 105 / 110 %, the list picks those values',
-      f.pieces.length === 5 && JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110]' && f.pieces.every(p => p.at[1] === 0), f.pieces.map(p => p.name).join('|'));
-    const reach = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5), 0);
-    check('...on an A1 mini\'s 180 mm plate', reach < 90, 'reach ' + reach);
+    check('first layer flow: ten squares, 90 ... 135 % by 5, the list picks those values', f.pieces.length === 10 &&
+      JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110,115,120,125,130,135]', f.pieces.map(p => p.name).join('|'));
+    check('...two rows of five: 90 - 110 in front (the printer\'s front, -y), 115 - 135 behind', f.pieces.slice(0, 5).every(p => p.at[1] < 0) && f.pieces.slice(5).every(p => p.at[1] > 0) &&
+      f.pieces.slice(0, 5).every((p, i) => Math.abs(p.at[0] - f.pieces[i + 5].at[0]) < 1e-9), JSON.stringify(f.pieces.map(p => p.at)));
+    /* each piece is the 25 mm square and its 9 mm tab in front: 34 mm deep, its centre at its `at` once on the plate */
+    const reachX = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5), 0), reachY = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[1]) + 17), 0);
+    const gapY = (f.pieces[5].at[1] - 17) - (f.pieces[0].at[1] + 17);
+    check('...on an A1 mini\'s 180 mm plate, the rows 6 mm apart', reachX < 90 && reachY < 90 && Math.abs(gapY - 6) < 1e-9, reachX + ' / ' + reachY + ' / ' + gapY);
+    const f3 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 125 }) }), F.params(fctx));
+    check('...near the 150 % cap no value twice (125: 113 ... 150, seven squares)', JSON.stringify(f3.bands.map(b => b.value)) === '[113,119,125,131,138,144,150]', JSON.stringify(f3.bands.map(b => b.value)));
     const zs = new Set(); f.pieces[1].soup.forEach((v, i) => { if (i % 3 === 2) zs.add(+v.toFixed(3)); });
     check('...the square and its tab one first layer (0.2), the tag\'s digits raised 0.4 over the tab', JSON.stringify([...zs].sort()) === '[0,0.2,0.6]', JSON.stringify([...zs]));
     const sq = new Set(); const s1 = f.pieces[1].soup; for (let i = 0; i < 108; i += 3) sq.add(+s1[i + 2].toFixed(3));
@@ -129,7 +135,7 @@ async function main() {
     const ofl = PRINT.objectFlowOf(f.pieces);
     check('...each prints at its tag\'s value (app-print.js reads the share in its name)', ofl && ofl.every((m, i) => Math.abs(100 * m - f.bands[i].value) < 1e-3), JSON.stringify(ofl));
     const f2 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 105 }) }), F.params(fctx));
-    check('...around a first layer flow already set (105): 95 ... 116, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,116]' &&
+    check('...around a first layer flow already set (105): 95 ... 142, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,116,121,126,131,137,142]' &&
       PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
     check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '' }));
@@ -292,13 +298,19 @@ async function main() {
     check('first layer flow 110 %: the first layer\'s extrusion 1.1 x, every other layer the same', Math.abs(le1[0] / le0[0] - 1.1) < 0.005 && le1.slice(1).every((v, i) => Math.abs(v - le0[i + 1]) < 1e-6) &&
       fl1.r.stats.firstLayerFlow === 1.1 && fl0.r.stats.firstLayerFlow === null, (le1[0] / le0[0]).toFixed(4));
     const fsq = CAL.test('first'), fplan = fsq.plan({ rows: {}, base: {}, firstLayerMm: 0.2 }, fsq.params({}));
-    const fpieces = fplan.pieces.map((p, i) => { const s2 = new Float32Array(p.soup); for (let k = 0; k < s2.length; k += 3) s2[k] += p.at[0]; return { name: p.name, soup: s2, sourceId: 'f' + i }; });
+    /* each piece put down as the app puts it: its box's centre at its `at` */
+    const fpieces = fplan.pieces.map((p, i) => {
+      const s2 = new Float32Array(p.soup); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = 0; k < s2.length; k += 3) { x0 = Math.min(x0, s2[k]); x1 = Math.max(x1, s2[k]); y0 = Math.min(y0, s2[k + 1]); y1 = Math.max(y1, s2[k + 1]); }
+      for (let k = 0; k < s2.length; k += 3) { s2[k] += p.at[0] - (x0 + x1) / 2; s2[k + 1] += p.at[1] - (y0 + y1) / 2; }
+      return { name: p.name, soup: s2, sourceId: 'f' + i };
+    });
     const fs1 = await slice(fpieces);
-    check('the first layer flow squares slice: their tags raised 2 layers over one first layer (3 layers), five objects at 0.9 ... 1.1',
-      fs1.r.stats.layers === 3 && fs1.r.objects === 5 && JSON.stringify(fs1.r.stats.objectFlow) === '[0.9,0.95,1,1.05,1.1]', fs1.r.stats.layers + ' ' + JSON.stringify(fs1.r.stats.objectFlow));
+    check('the first layer flow squares slice: their tags raised 2 layers over one first layer (3 layers), ten objects at 0.9 ... 1.35',
+      fs1.r.stats.layers === 3 && fs1.r.objects === 10 && JSON.stringify(fs1.r.stats.objectFlow) === '[0.9,0.95,1,1.05,1.1,1.15,1.2,1.25,1.3,1.35]', fs1.r.stats.layers + ' ' + JSON.stringify(fs1.r.stats.objectFlow));
     const g1 = fs1.g, l2 = g1.indexOf('; CHANGE_LAYER', g1.indexOf('; CHANGE_LAYER') + 1);
     const fe = eOf(g1.slice(0, l2));   /* the first layer alone: the raised digits differ from tag to tag */
-    check('...each square\'s first layer in step with its value', fe.length === 5 && fe.every((v, i) => Math.abs(v / fe[2] - [0.9, 0.95, 1, 1.05, 1.1][i]) < 0.01), fe.map(v => (v / fe[2]).toFixed(3)).join(' / '));
+    check('...each square\'s first layer in step with its value', fe.length === 10 && fe.every((v, i) => Math.abs(v / fe[2] - (0.9 + 0.05 * i)) < 0.01), fe.map(v => (v / fe[2]).toFixed(3)).join(' / '));
   }
 
   section('7. The markup');

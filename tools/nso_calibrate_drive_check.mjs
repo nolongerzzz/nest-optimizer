@@ -65,8 +65,17 @@ async function main() {
   check('"The first layers fail" marks First layer, then the short Temperature and Flow ratio', await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id)),
     ['cal-test-first', 'cal-test-qtemp', 'cal-test-qflow']);
   await page.click('#cal-first-put');
-  check('First layer flow: five tagged squares on the plate, named for their values', await page.evaluate(() => state.models.map((m) => m.name)),
-    ['First layer flow test -10 % (90)', 'First layer flow test -5 % (95)', 'First layer flow test 0 % (100)', 'First layer flow test +5 % (105)', 'First layer flow test +10 % (110)']);
+  check('First layer flow: ten tagged squares on the plate, named for their values', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))),
+    ['90', '95', '100', '105', '110', '115', '120', '125', '130', '135']);
+  /* where they landed, in the slicer's frame: 90 - 110 the front row, 115 - 135 behind, none touching */
+  const rowsAt = await page.evaluate(() => {
+    const box = (p) => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (let i = 0; i < p.soup.length; i += 3) { x0 = Math.min(x0, p.soup[i]); x1 = Math.max(x1, p.soup[i]); y0 = Math.min(y0, p.soup[i + 1]); y1 = Math.max(y1, p.soup[i + 1]); } return { x0, x1, y0, y1, v: +p.name.replace(/.*\((\d+)\)$/, '$1') }; };
+    const B = window.NSO_Print.card.readPieces().map(box);
+    const overlap = B.some((a, i) => B.some((b, j) => j > i && a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1));
+    const front = B.filter((b) => b.v <= 110), back = B.filter((b) => b.v > 110);
+    return { overlap, frontInFront: Math.max(...front.map((b) => b.y1)) < Math.min(...back.map((b) => b.y0)), onPlate: B.every((b) => Math.abs(b.x0) < 90 && Math.abs(b.x1) < 90 && Math.abs(b.y0) < 90 && Math.abs(b.y1) < 90) };
+  });
+  check('...two rows, 90 - 110 in front, none touching, all on the plate', rowsAt, { overlap: false, frontInFront: true, onPlate: true });
   await page.screenshot({ path: join(SHOTS, 'first-layer-plate.png') });
   /* the tag as it goes to the slicer: in front of its square (-y, the printer's front) and reading left to right from there - "90": the 9's
      full middle row on the left, the 0's two single pixels on the right */
@@ -89,15 +98,15 @@ async function main() {
   await page.click('#cal-first-slice');
   await page.waitForFunction(() => /^Sliced: /.test(document.getElementById('cal-status').textContent), null, { timeout: 180000 });
   const ro = await text('slice-readout');
-  check('the test\'s own Slice: one first layer and the tags\' two, five flow squares, and it says so in the panel', [/^3 layers/.test(ro), /flow squares 4/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true, true]);
+  check('the test\'s own Slice: one first layer and the tags\' two, five flow squares, and it says so in the panel', [/^3 layers/.test(ro), /flow squares 9/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true, true]);
   console.log('   ' + ro);
-  check('its result: the squares\' tags', await page.evaluate(() => [...document.getElementById('cal-first-result').options].map((o) => o.textContent)), ['Which looked best?', '90 %', '95 %', '100 %', '105 %', '110 %']);
+  check('its result: the squares\' tags', await page.evaluate(() => [...document.getElementById('cal-first-result').options].map((o) => o.textContent)), ['Which looked best?', '90 %', '95 %', '100 %', '105 %', '110 %', '115 %', '120 %', '125 %', '130 %', '135 %']);
   await page.selectOption('#cal-first-result', '105');
   await page.click('#cal-first-save');
   check('Save 105: the First layer flow row holds 105, as the tag said', await val('slice-set-first-flow'), '105');
   check('...the test is marked done', [await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-done')], [true, 'Done: 105 %']);
   await page.click('#cal-first-put');
-  check('again: the squares around 105 (100 ... 116), the old ones off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['95', '100', '105', '110', '116']);
+  check('again: the squares from 105 (95 ... 142), the old ones off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['95', '100', '105', '110', '116', '121', '126', '131', '137', '142']);
 
   console.log('-- the short temperature tower');
   await page.click('#cal-qtemp-put');
