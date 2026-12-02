@@ -104,6 +104,30 @@
   }
 
   /**
+   * TALLY MARKS (the owner, 2026-12-02: "for the pressure advance and the max flow, can we use a dot marking system? Anything to remove
+   * confusion once off the plate"). Their bands (2 mm, 3 mm) are too short for a digit: each band n carries n in marks instead, counted from
+   * the plate up - a dash for every five, then a dot for each one more (7: a dash and two dots) - raised TAG_RELIEF on a face, centred on x.
+   * dir -1: the face at y = yFace looks to the front (-y); +1: to the back. The panel names each band by its number.
+   */
+  var TALLY = { u: 1.2 };
+  function tallied(out, bands, bandMm, yFace, dir) {
+    var h = Math.min(1.2, bandMm - 0.8), u = TALLY.u;
+    for (var k = 0; k < bands; k++) {
+      var n = k + 1, dashes = Math.floor(n / 5), dots = n % 5, marks = [];
+      for (var d = 0; d < dashes; d++) marks.push(3 * u);
+      for (var e = 0; e < dots; e++) marks.push(u);
+      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = -w / 2, z0 = k * bandMm + (bandMm - h) / 2;
+      /* read from the face's own side: the marks run left to right as seen from it */
+      marks.forEach(function (m) {
+        var xa = dir < 0 ? x : -x - m;
+        box(xa, dir < 0 ? yFace - TAG_RELIEF : yFace, z0, xa + m, dir < 0 ? yFace : yFace + TAG_RELIEF, z0 + h, out);
+        x += m + u;
+      });
+    }
+    return out;
+  }
+
+  /**
    * A BAND'S TAG on a front face (the face at y = yFace, facing -y: the printer's front): `text` in the 3 x 5 pixel font, centred on (cx, zc),
    * each pixel `px` square standing TAG_RELIEF out of the face - read left to right from the front, as the flat tags are. The pixel is the
    * band's height over 5 and a little margin, at most 1.2 mm.
@@ -226,9 +250,9 @@
         var B = 3, n = clamp(Math.round(p.bands), 2, 15), flows = [];
         for (var k = 0; k < n; k++) flows.push(round(p.start + k * p.step, 2));
         return {
-          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: cup(100, 14, n * B, 1.2, 0.6), at: [0, 0] }],
+          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: tallied(cup(100, 14, n * B, 1.2, 0.6), n, B, 7, 1), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
-          bands: flows.map(function (f, k) { return { label: f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
+          bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
         };
       },
@@ -248,9 +272,9 @@
         var B = 2, n = clamp(Math.round(p.bands), 2, 20), ks = [];
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
         return {
-          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: cup(40, 40, n * B, 1.2, 0.6), at: [0, 0] }],
+          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), pa: '' }),
-          bands: ks.map(function (v, k) { return { label: 'K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
+          bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
@@ -573,7 +597,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx,
+    box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

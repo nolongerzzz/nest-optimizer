@@ -110,7 +110,12 @@ cooling box now carries its value raised on the front face (the printer's front,
 `faceTag()`, each pixel `tagPx(band)` = (band - 0.6) / 5 mm, at most 1.2 (0.88 mm at the quick tests' 5 mm bands), standing 0.6 mm out
 of the face, centred in its band (none crosses a band's edge). The tower's posts are widened to fit three digits (38 mm wide at 5 mm
 bands; the bridge's gap is still 14 mm); the cooling box's fan % sits at the left end of its front wall. The pressure advance tower (2 mm
-bands) and the max flow bar (3 mm) are too short for a readable digit: their bands are listed in the panel, as before.
+bands) and the max flow bar (3 mm) are too short for a readable digit. The owner: *"can we use a dot marking system? Anything to remove
+confusion once off the plate for inspection."* So each of their bands carries **its number in tally marks** (`tallied()`), counted from the
+plate up: a dash (3.6 mm) for every five, then a dot (1.2 mm) for each one more - band 7 is a dash and two dots - 1.2 mm tall, 0.6 proud,
+centred in its band. The PA tower's are in the middle of its front face (the four corners it is read by stay clean); the max flow bar's
+on its back face (the front long side and its corners stay clean). The panel's ticks and band list name each band by its number:
+`3 \u00b7 K 0.01`, `7 \u00b7 17 mm\u00b3/s`.
 
 ## Rounds, locking, and a verified default (2026-12-02)
 
@@ -167,7 +172,7 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (149, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (156, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's

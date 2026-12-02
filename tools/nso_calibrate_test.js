@@ -174,6 +174,24 @@ async function main() {
     check('cooling box: every band\'s fan % raised on its front wall, inside its band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
   }
 
+  section('2e. Tally marks: the pressure advance tower and the max flow bar');
+  {
+    const glow = ctxFor('bambu-pla-glow');
+    /* the marks are the boxes after the cup (28 triangles): each its own 12 */
+    const marksOf = (soup, b) => { const out = []; for (let i = 28 * 9; i < soup.length; i += 108) { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity; for (let j = i; j < i + 108; j += 3) { z += soup[j + 2]; y += soup[j + 1]; x0 = Math.min(x0, soup[j]); x1 = Math.max(x1, soup[j]); } out.push({ z: z / 36, y: y / 36, w: +(x1 - x0).toFixed(2), x0, x1 }); } return out; };
+    for (const [id, face, side] of [['pa', -20, 'front'], ['maxflow', 7, 'back']]) {
+      const t = CAL.test(id), plan = t.plan(glow, t.params(glow)), m = marksOf(plan.pieces[0].soup);
+      const per = plan.bands.map(b => m.filter(k => k.z > b.fromZ && k.z < b.toZ));
+      const want = plan.bands.map((b, i) => Math.floor((i + 1) / 5) + (i + 1) % 5);
+      check(id + ': band n carries n in marks - a dash (3.6 mm) a five, a dot (1.2 mm) a one - inside its band (' + plan.bands.length + ' bands)',
+        JSON.stringify(per.map(x => x.length)) === JSON.stringify(want) && per.every((x, i) => x.filter(k => k.w === 3.6).length === Math.floor((i + 1) / 5)) && per.flat().length === m.length,
+        JSON.stringify(per.map(x => x.length)));
+      check('...on the ' + side + ' face, centred (its ends and corners clean)', m.every(k => (face < 0 ? k.y < face : k.y > face)) && Math.abs(Math.min(...m.map(k => k.x0)) + Math.max(...m.map(k => k.x1))) < 1e-6 &&
+        Math.max(...m.map(k => k.x1)) < (id === 'pa' ? 20 : 50) - 5);
+      check('...and the panel names each band by its number', plan.bands.every((b, i) => b.label.startsWith((i + 1) + ' \u00b7 ')), plan.bands[0].label);
+    }
+  }
+
   section('2c. Rounds: finalists, a finer round, one winner');
   {
     const glow = ctxFor('bambu-pla-glow'), T = id => CAL.test(id);
@@ -301,6 +319,12 @@ async function main() {
     check('...and nothing else sets the part fan: no overhang or layer-time fan between bands', fanS.every(v => [0, 127.5, 255].includes(v)), fanS.join(','));
     check('...the readout\'s bands', fan.r.stats.fanTest && fan.r.stats.fanTest.map(b => b.value).join(',') === '0,50,100', JSON.stringify(fan.r.stats.fanTest));
 
+    {
+      const pt = CAL.test('pa'), pp = pt.plan(ctxFor('profile'), pt.params(ctxFor('profile')));
+      const pat = await slice([{ name: 'PA tower', soup: new Float32Array(pp.pieces[0].soup), sourceId: 'pt' }], pp.rows);
+      check('the tallied PA tower slices: one object, 24 mm, an M900 at each of its 12 bands', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 24) < 1e-6 && (pat.r.stats.paTest || []).length === 12,
+        pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
+    }
     const pa = await slice(one, { paTest: '0.01, 0.01, 2' });
     const bpa = body(pa.g), paL = bpa.match(/^M900 .*/gm) || [];
     check('a PA test: an M900 at each band, Bambu\'s form', paL.length === 3 && paL[0] === 'M900 K0.01 L1000 M10 ; NSO PA test: K 0.01 from z 0.2' && /^M900 K0\.02 L1000 M10/.test(paL[1]) && /^M900 K0\.03 L1000 M10/.test(paL[2]), paL.join(' | '));
