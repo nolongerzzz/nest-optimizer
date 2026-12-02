@@ -2616,8 +2616,22 @@ function cloneSelectedModel(opts) {
   const newIds = [];
   let firstPlaced = null;
   let noRoom = 0;
+  /* PAST THE TIDY ROWS: when no row has a box-shaped spot left, the clone
+     is fitted between the real shapes, turned if that is what fits
+     (app-clone-fit.js). Built on the first miss and kept for this press,
+     so each clone after it fits around the one before. */
+  let fitter, fitGap = 2, shapeFits = 0;
+  {
+    const g = Number(document.getElementById('gap')?.value);
+    if (g >= 0 && isFinite(g) && document.getElementById('gap')) fitGap = Math.min(g, gap);
+  }
   for (let i = 0; i < n; i++) {
-    const spot = nextSpot();
+    let spot = nextSpot();
+    if (!spot && typeof window.nsoCloneFitter === 'function') {
+      if (fitter === undefined) fitter = window.nsoCloneFitter(src, plate, fitGap) || null;
+      const s2 = fitter && fitter.find({ x: homeX, z: homeZ });
+      if (s2) { fitter.occupy(s2); spot = s2; spot.fit = true; shapeFits++; }
+    }
     if (!spot) { noRoom = n - i; break; }
     const geo = src.geometry.clone();
     geo.computeBoundingBox();
@@ -2653,6 +2667,11 @@ function cloneSelectedModel(opts) {
     const model = state.models.find(x => x.id === id);
     if (!model) continue;
     const entry = placeModelMovable(model, spot.x, spot.z);
+    if (entry && spot.fit) { if (spot.rotY) { entry.rotY = spot.rotY; applyMeshRotation(entry); } }
+    else if (entry && fitter) {
+      /* a row spot taken after a shape fit: the fitter must know it is taken */
+      fitter = undefined;
+    }
     if (entry && firstPlaced === null) firstPlaced = state.placed.indexOf(entry);
   }
   if (newIds.length) {
@@ -2682,7 +2701,8 @@ function cloneSelectedModel(opts) {
     setStatus((newIds.length ? 'Cloned ' + newIds.length + ' x ' + baseName + '; ' : '')
       + 'no room on the plate for ' + noRoom + (newIds.length ? ' more' : ' clone' + (noRoom > 1 ? 's' : '')), true);
   } else {
-    setStatus('Cloned ' + newIds.length + ' x ' + baseName + ' next to the piece');
+    setStatus('Cloned ' + newIds.length + ' x ' + baseName
+      + (shapeFits ? (shapeFits === newIds.length ? ' into the gaps between pieces' : ' (' + shapeFits + ' fitted into the gaps)') : ' next to the piece'));
   }
 }
 

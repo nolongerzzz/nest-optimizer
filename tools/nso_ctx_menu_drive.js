@@ -143,14 +143,24 @@ withApp(async (page, logs) => {
   check('...named -copy1, and selected', await N(() => /-copy1$/.test(state.placed[state.selectedIndex] && state.placed[state.selectedIndex].name || '')));
   check('...the box still says 3 (the Clone button is unchanged)', (await N(() => document.getElementById('clone-count').value)) === '3');
   await N(() => { document.getElementById('btn-clone').click(); });
-  /* The box asks for three; the plate has room for one more, so one is
-     made, two are refused out loud, and nothing hangs off the plate. */
-  check('the Clone button still reads the box: three asked, the one that fits made, the rest refused', await N(() => {
+  /* The box asks for three. The row rule has room for one more; the rest go
+     between the pieces, turned where that fits (app-clone-fit.js), or are
+     refused out loud - and nothing hangs off the plate or onto a piece. */
+  const press3 = await N(() => {
     const pl = getCurrentPlate();
-    const off = state.placed.some(p => Math.abs(p.x) + p.width / 2 > pl.w / 2 + 0.01 || Math.abs(p.z) + p.depth / 2 > pl.d / 2 + 0.01);
-    return !off && /no room on the plate for 2 more/.test(document.getElementById('status').textContent);
-  }));
-  check('...exactly one more model', (await N(() => state.models.length)) === m1[0] + 1);
+    const fp = state.placed.map(p => placedFootprint(p));
+    let hit = false;
+    for (let i = 0; i < fp.length; i++) for (let j = i + 1; j < fp.length; j++) if (footprintsOverlap(fp[i], fp[j], 0.02)) hit = true;
+    const off = fp.some(f => f.minx < -pl.w / 2 - 0.01 || f.maxx > pl.w / 2 + 0.01 || f.minz < -pl.d / 2 - 0.01 || f.maxz > pl.d / 2 + 0.01);
+    const st = document.getElementById('status').textContent;
+    const made = state.models.length;
+    return { hit, off, st, made };
+  });
+  const made3 = press3.made - m1[0];
+  check('the Clone button still reads the box: three asked, each made or refused out loud, none off the plate or on a piece',
+    !press3.off && !press3.hit && made3 >= 1 && made3 <= 3 && (made3 === 3 || new RegExp('no room on the plate for ' + (3 - made3) + ' more').test(press3.st)),
+    made3 + ' made, "' + press3.st + '"');
+  check('...more than the row rule alone would give (it had room for one)', made3 > 1, made3 + ' made');
   await N(() => { document.getElementById('clone-count').value = '1'; undoLast(); undoLast(); });
 
   console.log('\n=== 4. Mirror across X ===');

@@ -137,6 +137,7 @@
     "cth:drive": {"weight":4400,"note":""},
     "cth:unit": {"weight":648,"note":""},
     "ctx:menu": {"weight":19000,"note":""},
+    "clone:fit": {"weight":12000,"note":""},
     "cut:bevel": {"weight":98900,"note":""},
     "cut:bore": {"weight":5350,"note":""},
     "cut:inside-out": {"weight":1450,"note":""},
