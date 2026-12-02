@@ -3250,7 +3250,9 @@
               }
               /* ...and what its lines leave of the area is gap fill (Studio's FillMonotonicLineWGapFill: the unfilled strips 0.2 - 2 spacings wide,
                  down their middles) - the top's 111 mm of Gap infill on the Gulf logo that NSO had none of */
-              if (line && dens >= 1 && o.gapFill !== false) {
+              /* ...and on a monotonic BOTTOM too (the owner's stars, 2026-12-02: the first layer's lines stopped short of the walls at every tip,
+                 the strips left open on the plate - where the top, a monotonic line fill, had them filled - and those tips lifted) */
+              if ((line || (feat === 'Bottom surface' && o.bottomGapFill !== false)) && dens >= 1 && o.gapFill !== false) {
                 /* what the lines cover: each a band one spacing wide (Studio's polygons_covered_by_spacing) */
                 var quads = [];
                 L.paths.forEach(function (pa) {

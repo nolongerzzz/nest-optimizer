@@ -965,6 +965,24 @@ async function main() {
       !!fl && JSON.stringify(fl.feats) === '["Sparse infill"]' && Math.abs(fl.mm / studio - 1) < 0.015 && fl.cfg,
       fl ? fl.feats.join(', ') + ' - ' + fl.mm.toFixed(0) + ' mm (' + ((fl.mm / studio - 1) * 100).toFixed(2) + ' %), config ' + fl.cfg : fr.reason);
   }
+  {
+    /* THE BOTTOM'S GAPS (the owner's stars, 2026-12-02): a monotonic bottom's lines stopped short of the walls at every tip, the strips left open
+       on the plate while the top (a monotonic line fill) had them gap-filled - and the tips lifted. A 50 mm five-point star, 1.2 mm tall */
+    const pts = [];
+    for (let k = 0; k < 10; k++) { const r = k % 2 ? 10 : 25, a = Math.PI / 2 + k * Math.PI / 5; pts.push([r * Math.cos(a), r * Math.sin(a)]); }
+    const soup = [], H = 1.2, tri = (a, b, c) => soup.push(...a, ...b, ...c);
+    for (let k = 0; k < 10; k++) {
+      const a = pts[k], b = pts[(k + 1) % 10];
+      tri([0, 0, 0], [b[0], b[1], 0], [a[0], a[1], 0]); tri([0, 0, H], [a[0], a[1], H], [b[0], b[1], H]);
+      tri([a[0], a[1], 0], [b[0], b[1], 0], [b[0], b[1], H]); tri([a[0], a[1], 0], [b[0], b[1], H], [a[0], a[1], H]);
+    }
+    const st = await PRINT.build(PRINT.pieceObjects([{ name: 'star', soup: new Float32Array(soup), sourceId: 'star' }], a1.bed), { config: tpl, printer: a1 },
+      { settings: Object.assign(PRINT.settingsFromConfig(tpl), { brim: 'none' }) });
+    const gs = st.ok ? L.text(await L.R.openZip(st.bytes).read('Metadata/plate_1.gcode')) : '';
+    const first = gs.slice(gs.indexOf('; CHANGE_LAYER'), gs.indexOf('; CHANGE_LAYER', gs.indexOf('; CHANGE_LAYER') + 1));
+    check('a star\'s first layer (a monotonic bottom): its tips gap-filled, as its top is', st.ok && /; FEATURE: Bottom surface/.test(first) && /; FEATURE: Gap infill/.test(first),
+      st.ok ? (first.match(/; FEATURE: [^\n]*/g) || []).filter((v, i, a) => a.indexOf(v) === i).join(', ') : st.reason);
+  }
 
   // ===========================================================================
   section('4. A plate the planner refuses shows the planner\'s reason');
