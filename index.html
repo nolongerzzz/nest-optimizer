@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=e77a4408" />
+  <link rel="stylesheet" href="styles.css?v=9363ce4b" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -1054,17 +1054,18 @@
                       title="Every row back to the printer profile's value, the filament included. The saved setting shown is let go.">Profile values</button>
             </div>
           </details>
-          <!-- UNDO with REDO under it, the same stack as REMOVE / CLEAR PLATE and
-               EXPORT / OPTIMIZE: one slab tall in the row, the second below it. -->
+          <!-- UNDO with REDO under it, the same stack as REMOVE / CLEAR PLATE:
+               one slab tall in the row, the second below it. -->
           <div class="vp-shell-stack" id="stack-undo">
             <button id="btn-undo" class="vp-bar-btn" type="button" disabled>↶ Undo</button>
             <button id="btn-redo" class="vp-bar-btn" type="button" disabled
                     title="Nothing to redo">↷ Redo</button>
           </div>
-          <!-- REMOVE with CLEAR PLATE under it, EXPORT with OPTIMIZE under it: two
-               stacks, each as wide as its wider label and one slab tall in the row,
-               so the column still starts under Import. Optimize is the old Pack
-               menu's one button; Clear plate came from the old Plate menu. -->
+          <!-- REMOVE with CLEAR PLATE under it, then EXPORT: each stack as wide as its
+               wider label and one slab tall in the row, so the column still starts
+               under Import. Clear plate came from the old Plate menu; Optimize (the
+               old Pack menu's one button) is at the foot of the Plate panel, under
+               its settings. -->
           <div class="vp-shell-stack">
             <button id="btn-delete-placed" class="vp-bar-btn" type="button" disabled
                     title="Delete the selected piece from the plate. One Undo puts it back.">⌫ Remove</button>
@@ -1100,8 +1101,6 @@
               <button id="btn-delete-model" class="btn btn-secondary" type="button">Delete model</button>
             </div>
           </details>
-            <button id="btn-optimize" class="vp-bar-btn" type="button" disabled
-                    title="Optimize plate: nest the pieces on the plate">Optimize</button>
           </div>
           </div>
           <!-- PLATE & PIECES: the old Plate menu's Plate and Pieces members, pinned
@@ -1166,10 +1165,10 @@
               </div>
               <div class="edit-row opt-row">
                 <label for="opt-fill">Fill</label>
-                <select id="opt-fill" title="After nesting the pieces on the plate, add copies while any fits - biggest shape first, so a small one only goes where no bigger one would">
-                  <option value="off">Off - nest only</option>
-                  <option value="all">All shapes</option>
-                  <option value="selected">Selected shape</option>
+                <select id="opt-fill" title="Off: nest the pieces on the plate, add nothing. All: then add copies of every shape on the plate while any fits - biggest first, so a small one only goes where no bigger one would. Selected: copies of the selected piece only.">
+                  <option value="off">Off</option>
+                  <option value="all">All</option>
+                  <option value="selected">Selected</option>
                 </select>
                 <select id="opt-effort" title="How long Optimize keeps trying other layouts">
                   <option value="quick">Quick</option>
@@ -1177,6 +1176,10 @@
                   <option value="thorough">Thorough</option>
                 </select>
               </div>
+              <!-- OPTIMIZE itself, under its settings (it was the slab under Export). A press
+                   while it runs is Stop: the best plate so far is kept. -->
+              <button id="btn-optimize" class="btn btn-primary opt-go" type="button" disabled
+                      title="Optimize plate: nest the pieces on the plate">Optimize</button>
             </div>
           </section>
           <!-- The column: make/edit (Generate, Scale, Cut / Crop, Punch, Draw, Add, Subtract)

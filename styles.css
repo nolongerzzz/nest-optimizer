@@ -5783,3 +5783,4 @@ body.sup-card-open #adjust-status { display: none; }
 #menu-optimize .opt-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
 #menu-optimize .opt-row input[type="number"] { width: 3.6rem; }
 #menu-optimize .opt-row select { flex: 1 1 0; min-width: 0; }
+#menu-optimize .opt-go { width: 100%; margin-top: 2px; }
