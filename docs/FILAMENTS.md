@@ -441,7 +441,7 @@ NSO's gate on the same piece (`npm run support:gate-petg`, docs/SUPPORT-FLOW.md 
 air under all of the contact; at the profile's 0.2 most of it had one, which PETG welds to. A filament's `tune` may now hold support rows
 (`FILAMENT_SUP_ROWS`, the Top Z distance so far): picking the filament puts its value in the row, and a number typed there afterwards wins.
 
-## Bambu's own filaments: PLA Basic, PLA Glow, PETG Basic, PETG Matte (2026-12-02)
+## Bambu's own filaments: PLA Basic, Glow, Matte, Silk; PETG Basic, Matte (2026-12-02)
 
 The owner: the exported file said Bambu PLA Basic (the P1S template) or Generic PLA (the A1 mini's) whatever was loaded, and a pre-sliced
 file cannot be changed in Studio (any change throws its G-code away) - *"add the proper filaments from the Bambu presets so the file reads
@@ -449,8 +449,9 @@ the same, and AMS selections store properly"*, then *"add PETG Basic and PETG Ma
 is Bambu PLA Glow, RFID, on the A1 mini with a hardened steel nozzle (Bambu's own prompt when it was loaded). ELEGOO PETG and Creality CR-TPU
 are the only other brands.
 
-**Where they come from**: `tools/nso_bambu_filaments_make.py` reads Bambu Studio 02.09.01.70's presets, flattens each through its
-`inherits`, checks it lists the printer, and writes `nso-bambu-filaments.js` (per filament and printer: the preset's name and every key a
+**Where they come from**: `tools/nso_bambu_filaments_make.py` reads Bambu Studio 02.09.02.62's presets (the owner's Studio), flattens each
+through its `inherits`, picks for each printer the one preset of that filament that lists the printer's 0.4 nozzle (never a guessed name),
+writes a number as Studio writes it into a project (`12.0` -> `12`), and writes `nso-bambu-filaments.js` (per filament and printer: the preset's name and every key a
 template holds) and `fixtures/bambu-filaments/bambu-filaments.json` (the whole flattened presets). `app-print.js` `bambuFilament()` makes
 each a `FILAMENTS` entry; `print:calibrate` section 8 holds every key of every slice against the fixture. To add one: a line in the script's
 `FILAMENTS`, an `<option>`, a line in `bambuFilament`'s list; run the script.
@@ -459,6 +460,8 @@ each a `FILAMENTS` entry; `print:calibrate` section 8 holds every key of every s
 |---|---|---|
 | Bambu PLA Basic | `Bambu PLA Basic @BBL A1M`, GFA00: 220 C, 21 mm^3/s, fan 60 - 80 % | `Bambu PLA Basic @BBL P1S 0.4 nozzle`, GFA00 - the owner's **30 mm^3/s** kept (`own`) |
 | Bambu PLA Glow | `Bambu PLA Glow @BBL A1M`, GFA12: 220 C, 18 mm^3/s, fan 50 - 100 %, hot plate 65, `required_nozzle_HRC` 40 | `Bambu PLA Glow @BBL X1C`, GFA12: 18 mm^3/s, HRC 40 |
+| Bambu PLA Matte | `Bambu PLA Matte @BBL A1M`, GFA01 | `Bambu PLA Matte @BBL P1S 0.4 nozzle`, GFA01 |
+| Bambu PLA Silk | `Bambu PLA Silk @BBL A1M`, GFA05 | `Bambu PLA Silk @BBL X1C`, GFA05 |
 | Bambu PETG Basic | `Bambu PETG Basic @BBL A1M 0.4 nozzle`, GFG00: 245 C, 13 mm^3/s, flow 0.94, fan 30 - 50 %, plate 70 | `Bambu PETG Basic @BBL X1C`, GFG00: 255 C (first layer 245), 15 mm^3/s, flow 0.95, fan 20 - 40 % |
 | Bambu PETG Matte | `Bambu PETG Matte @BBL A1M 0.4 nozzle`, GFG03: 255 C, 13 mm^3/s, flow 0.94, fan 30 - 50 %, plate 70 | `Bambu PETG Matte @BBL P1P 0.4 nozzle` (Bambu files the P1S's there), GFG03: 250 C (245), 15 mm^3/s |
 
@@ -475,7 +478,15 @@ each a `FILAMENTS` entry; `print:calibrate` section 8 holds every key of every s
 - The presets are the 0.4 nozzle's: another nozzle keeps the 0.4's filament preset (Bambu's 0.2 / 0.8 ones change the max flow).
 - **Profile (PLA)** stays the template's (byte for byte: `print:slice`).
 
-Not yet: a Studio slice of each to compare the whole file against (section 5a's pattern) - the owner offered to slice them.
+**Held against the owner's own Studio** (2026-12-02): the owner sliced a cube in each of the six on the A1 mini in Bambu Studio 02.09.02.62
+(0.20mm Standard, Textured PEI). Every filament key both files hold (about 130 each) is the same in NSO's file, and so is the expanded filament
+start G-code, line for line (`print:calibrate` section 9; the slices' keys and start blocks kept in
+`fixtures/bambu-filaments/studio-a1mini-slices.json`). The one difference found was a number's form (`filament_dev_chamber_drying_time`
+12.0 in the preset, 12 in Studio's project), now written as Studio writes it. Their Studio writes a few keys the A1 mini template (an
+older Studio's) does not hold (`effect_plate_temp`, `filament_idle_travel_cooling_enabled`, `filament_pre_heating_enabled`, ...); Studio fills
+them when it opens the file. It writes no `nozzle_type`: in Studio 02.09.02 the nozzle comes from the printer (the owner: "the nozzle
+selection is on the printer itself, which is synced to studio"). NSO's file says hardened steel where the A1 mini template held stainless; the
+filament's `required_nozzle_HRC` is in both.
 
 ## Calibrate (2026-12-01)
 

@@ -258,7 +258,7 @@
   };
   var FILAMENTS = {
     profile: { id: 'profile', label: 'Profile (PLA)' },
-    /* BAMBU'S OWN FILAMENTS (Bambu PLA Basic, PLA Glow, PETG Basic, PETG Matte): bambuFilament() below, from nso-bambu-filaments.js */
+    /* BAMBU'S OWN FILAMENTS (Bambu PLA Basic, Glow, Matte, Silk; PETG Basic, Matte): bambuFilament() below, from nso-bambu-filaments.js */
     'cr-tpu': {
       id: 'cr-tpu', label: 'Creality CR-TPU 95A', external: true,
       keys: {
@@ -377,6 +377,8 @@
   }
   [['bambu-pla-basic', { own: { p1s: { filament_max_volumetric_speed: '30' } } }],   /* the owner's P1S flow bars, 2026-11-26 (nsoBaseline): 30, Bambu's 21 */
    ['bambu-pla-glow', {}],
+   ['bambu-pla-matte', {}],
+   ['bambu-pla-silk', {}],
    /* PETG's support gap: 0.33, as ELEGOO PETG's (the owner's Supporttest, 2026-11-23: PETG welds to itself at 0.2) */
    ['bambu-petg-basic', { tune: function () { return { supTopZ: 0.33 }; } }],
    ['bambu-petg-matte', { tune: function () { return { supTopZ: 0.33 }; } }]].forEach(function (e) {

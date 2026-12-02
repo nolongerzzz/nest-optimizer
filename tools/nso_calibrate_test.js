@@ -352,7 +352,7 @@ async function main() {
       const P = BBL[preset], over = PRINT.withOverlay(cfg, PRINT.filamentKeys(cfg, id)), printer = cfg === tpl ? 'A1 mini' : 'P1S';
       /* every key the template holds is the preset's; filament_id is the file's filament_ids */
       const off = Object.keys(P).filter(k => !SKIPK.includes(k)).map(k => [k === 'filament_id' ? 'filament_ids' : k, k]).filter(([ck]) => cfg[ck] !== undefined)
-        .filter(([ck, pk]) => v0(over[ck]) !== v0(P[pk]))
+        .filter(([ck, pk]) => v0(over[ck]) !== v0(P[pk]).replace(/^(-?\d+)\.0+$/, '$1'))   /* a number as Studio writes it: 12.0 -> 12 */
         /* the owner's own measure stands over Bambu's: PLA Basic on the P1S at 30 mm^3/s (the flow bars, 2026-11-26; nsoBaseline) */
         .filter(([ck]) => !(id === 'bambu-pla-basic' && printer === 'P1S' && ck === 'filament_max_volumetric_speed' && v0(over[ck]) === '30'));
       check(id + ' on the ' + printer + ': every key the template holds is ' + preset + '\'s', !off.length, off.map(([ck, pk]) => ck + ' ' + v0(over[ck]) + ' / ' + v0(P[pk])).join('; '));
@@ -388,6 +388,22 @@ async function main() {
       JSON.stringify(pl.slice(pat, pat + 4)) === JSON.stringify(['; filament start gcode', 'M106 P3 S180', '', '']), JSON.stringify(pl.slice(pat, pat + 4)) + ' ' + v0(pg.pc.filament_settings_id));
     const pb = PRINT.filamentBase(tpl, 'bambu-petg-basic');
     check('PETG Basic on the A1 mini: the rows start at its own (its temperatures and max flow), the support gap 0.33', pb.supTopZ === 0.33 && pb.nozzleTemp >= 230, JSON.stringify([pb.nozzleTemp, pb.firstTemp, pb.maxFlow, pb.bedTemp]));
+  }
+
+  section('9. Against the owner\'s own Studio slices (02.09.02.62, A1 mini): every filament key and the start G-code');
+  {
+    const OWN = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'bambu-filaments', 'studio-a1mini-slices.json'), 'utf8'));
+    for (const id of Object.keys(OWN).filter(k => k[0] !== '_')) {
+      const s4 = new Float32Array(CAL.box(-10, -10, 0, 10, 10, 2));
+      const r = await PRINT.build(PRINT.pieceObjects([{ name: 'c', soup: s4, sourceId: 1 }], a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { filament: id }) });
+      const z = L.R.openZip(r.bytes), N = JSON.parse(L.text(await z.read('Metadata/project_settings.config'))), g = L.text(await z.read('Metadata/plate_1.gcode')).split('\n');
+      const want = OWN[id].keys, off = Object.keys(want).filter(k => N[k] !== undefined && String(Array.isArray(N[k]) ? N[k][0] : N[k]) !== String(want[k]));
+      const held = Object.keys(want).filter(k => N[k] !== undefined).length;
+      check(id + ': every one of its ' + held + ' keys our template holds is what the owner\'s Studio wrote (' + OWN[id].file + ')', !off.length && held > 100,
+        off.map(k => k + ' ' + JSON.stringify(N[k]) + ' / ' + JSON.stringify(want[k])).join('; '));
+      const a = g.indexOf('; filament start gcode');
+      check('...and its filament start G-code, line for line', JSON.stringify(g.slice(a, a + OWN[id].start.length)) === JSON.stringify(OWN[id].start), JSON.stringify(g.slice(a, a + 4)));
+    }
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

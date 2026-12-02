@@ -2,31 +2,34 @@
 """Regenerate nso-bambu-filaments.js and fixtures/bambu-filaments/bambu-filaments.json from Bambu Studio's own filament presets
    (docs/FILAMENTS.md "Bambu's own filaments").
 
-   python3 tools/nso_bambu_filaments_make.py [tag]   (default v02.09.01.70; needs raw.githubusercontent.com)
+   python3 tools/nso_bambu_filaments_make.py [tag]   (default v02.09.02.62, the owner's Studio; needs raw.githubusercontent.com)
 
    Each preset is flattened through its `inherits` (fdm_filament_common > fdm_filament_pla / _pet > @base > @BBL ...). The fixture keeps the
    whole flattened preset (what print:calibrate holds the slices against); the module keeps, per printer, the first value of every key either
    printer's template holds (app-print.js writes those that differ from the template) and the preset's name."""
 import json, os, sys, subprocess, urllib.parse, tempfile, zipfile
 
-TAG = sys.argv[1] if len(sys.argv) > 1 else 'v02.09.01.70'
+TAG = sys.argv[1] if len(sys.argv) > 1 else 'v02.09.02.62'   # the owner's Bambu Studio (their slices of 2026-12-02)
 B = 'https://raw.githubusercontent.com/bambulab/BambuStudio/%s/resources/profiles/BBL' % TAG
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 W = tempfile.mkdtemp()
 
-# NSO's id, the Filament list's label, and the preset for each printer (the 0.4 nozzle's; Bambu files the P1S under X1C or P1P presets)
+# NSO's id and the Filament list's label (Bambu's own name): for each printer, the preset is the one of Bambu's for that filament that lists the
+# printer's 0.4 nozzle (Bambu files the P1S's under @BBL X1C, @BBL P1P or @BBL P1S presets; one name never guessed)
 FILAMENTS = [
-    ('bambu-pla-basic', 'Bambu PLA Basic', {'a1mini': 'Bambu PLA Basic @BBL A1M', 'p1s': 'Bambu PLA Basic @BBL P1S 0.4 nozzle'}),
-    ('bambu-pla-glow', 'Bambu PLA Glow', {'a1mini': 'Bambu PLA Glow @BBL A1M', 'p1s': 'Bambu PLA Glow @BBL X1C'}),
-    ('bambu-petg-basic', 'Bambu PETG Basic', {'a1mini': 'Bambu PETG Basic @BBL A1M 0.4 nozzle', 'p1s': 'Bambu PETG Basic @BBL X1C'}),
-    ('bambu-petg-matte', 'Bambu PETG Matte', {'a1mini': 'Bambu PETG Matte @BBL A1M 0.4 nozzle', 'p1s': 'Bambu PETG Matte @BBL P1P 0.4 nozzle'}),
+    ('bambu-pla-basic', 'Bambu PLA Basic'),
+    ('bambu-pla-glow', 'Bambu PLA Glow'),
+    ('bambu-pla-matte', 'Bambu PLA Matte'),
+    ('bambu-pla-silk', 'Bambu PLA Silk'),
+    ('bambu-petg-basic', 'Bambu PETG Basic'),
+    ('bambu-petg-matte', 'Bambu PETG Matte'),
 ]
 PRINTER_NAME = {'a1mini': 'Bambu Lab A1 mini 0.4 nozzle', 'p1s': 'Bambu Lab P1S 0.4 nozzle'}
 META = {'name', 'inherits', 'setting_id', 'from', 'instantiation', 'type', 'compatible_printers', 'compatible_printers_condition', 'description',
         'include', 'version', 'filament_settings_id'}
 
 def curl(url, out):
-    subprocess.run(['curl', '-sf', '-o', out, url], check=True)
+    subprocess.run(['curl', '-sf', '--retry', '4', '--retry-all-errors', '-o', out, url], check=True)
 
 idx_file = os.path.join(W, 'BBL.json'); curl(B + '.json', idx_file)
 table = {f['name']: f['sub_path'] for f in json.load(open(idx_file))['filament_list']}
@@ -48,21 +51,29 @@ def template(p):
 tpl = {p: template(p) for p in ('a1mini', 'p1s')}
 held = set(tpl['a1mini']) | set(tpl['p1s'])
 first = lambda v: str(v[0]) if isinstance(v, list) and v else str(v) if not isinstance(v, list) else ''
+import re
+# a number as Studio writes it into a project: "12.0" in a preset is "12" in the owner's slices (Studio's own float output, no trailing .0)
+studio_num = lambda v: re.sub(r'^(-?\d+)\.0+$', r'\1', v)
 
 fixture = {'_source': 'Bambu Studio %s, resources/profiles/BBL/filament, flattened through inherits (tools/nso_bambu_filaments_make.py)' % TAG}
 data = {}
-for fid, label, presets in FILAMENTS:
+def preset_for(label, printer):
+    names = [n for n in table if n.startswith(label + ' @BBL ') and any(t in n for t in ('@BBL A1M', '@BBL X1C', '@BBL P1P', '@BBL P1S'))]
+    hits = [n for n in names if get(table[n]).get('instantiation') == 'true' and printer in get(table[n]).get('compatible_printers', [])]
+    if len(hits) != 1: sys.exit('%s for %s: %s' % (label, printer, hits or 'none'))
+    return hits[0]
+
+for fid, label in FILAMENTS:
     entry = {'label': label, 'printers': {}}
-    for p, name in presets.items():
+    for p in ('a1mini', 'p1s'):
+        name = preset_for(label, PRINTER_NAME[p])
         P = flat(name)
-        if PRINTER_NAME[p] not in P.get('compatible_printers', []):
-            sys.exit('%s does not list %s' % (name, PRINTER_NAME[p]))
         fixture[name] = {k: P[k] for k in sorted(P) if k not in {'inherits', 'setting_id', 'from', 'instantiation', 'include', 'version'}}
         keys = {}
         for k in sorted(P):
             if k in META: continue
             ck = 'filament_ids' if k == 'filament_id' else k
-            if ck in held: keys[ck] = first(P[k])
+            if ck in held: keys[ck] = studio_num(first(P[k]))
         entry['type'] = keys.get('filament_type', entry.get('type'))
         entry['printers'][p] = {'preset': name, 'keys': keys}
     data[fid] = entry
@@ -87,4 +98,4 @@ js = '''/* nso-bambu-filaments.js - Bambu Studio's own filament presets, as NSO'
 });
 ''' % (TAG, json.dumps(data, separators=(',', ':'), sort_keys=True), json.dumps(TAG))
 open(os.path.join(ROOT, 'nso-bambu-filaments.js'), 'w').write(js)
-print('written', ', '.join('%s (%s)' % (f[0], ' / '.join(f[2].values())) for f in FILAMENTS))
+print('written', ', '.join('%s (%s)' % (k, ' / '.join(v['printers'][p]['preset'] for p in ('a1mini', 'p1s'))) for k, v in data.items()))
