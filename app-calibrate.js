@@ -632,7 +632,7 @@
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
-    return [ctx.printer || '-', String(ctx.nozzle || 0.4), ctx.nozzleMaterial === 'hardened' ? 'hardened' : 'stainless', ctx.filament || 'profile',
+    return [ctx.printer || '-', String(ctx.nozzle || 0.4), ctx.nozzleMaterial === 'hardened' ? 'hardened' : 'stainless', ctx.filament || NEW_PLA,
             String(ctx.spool || '').trim().toLowerCase().replace(/\s+/g, ' ')].join('|');
   }
 
@@ -707,11 +707,36 @@
 
   /** One record store over a storage object (localStorage on the page; a plain object in a test). */
   var STORE_KEY = 'nso.calibration.v1';
+  /**
+   * PROFILE (PLA) IS BAMBU PLA BASIC (the owner, 2026-12-02: "everything that has been tuned on Profile (PLA) is Bambu PLA Basic. I'd like to
+   * transfer any present defaults ... and delete the profile PLA from the list"). A record kept under the filament 'profile' moves to the same
+   * printer, nozzle and spool's Bambu PLA Basic record. Where both hold a field, Bambu PLA Basic's own wins (a lock, a value, a round in
+   * progress); the profile's fills what it lacks. Done on every read, so it holds for records written by an older page too.
+   */
+  var OLD_PLA = 'profile', NEW_PLA = 'bambu-pla-basic';
+  function migrate(o) {
+    var moved = false;
+    Object.keys(o).forEach(function (k) {
+      var p = k.split('|');
+      if (p[3] !== OLD_PLA) return;
+      p[3] = NEW_PLA;
+      var nk = p.join('|'), from = o[k] || {}, to = o[nk] || {}, out = Object.assign({}, from, to);
+      ['locked', 'progress'].forEach(function (f) { if (from[f] || to[f]) out[f] = Object.assign({}, from[f] || {}, to[f] || {}); });
+      out.verified = !!(to.verified || from.verified) || undefined;
+      if (!out.verified) delete out.verified;
+      out.movedFrom = 'Profile (PLA)';
+      o[nk] = out; delete o[k]; moved = true;
+    });
+    return moved;
+  }
   function makeStore(storage) {
-    var read = function () {
-      try { var t = storage && storage.getItem(STORE_KEY); var o = t ? JSON.parse(t) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
-    };
     var write = function (o) { try { if (storage) storage.setItem(STORE_KEY, JSON.stringify(o)); return true; } catch (e) { return false; } };
+    var read = function () {
+      var o;
+      try { var t = storage && storage.getItem(STORE_KEY); o = t ? JSON.parse(t) : {}; o = o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+      if (migrate(o)) write(o);
+      return o;
+    };
     return {
       all: read,
       get: function (ctx) { var o = read(); return o[recordKey(ctx)] || null; },
@@ -746,7 +771,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     box: box, ring: ring, cup: cup, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
-    recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
+    recordKey: recordKey, migrate: migrate, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
 
@@ -770,7 +795,17 @@
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
   var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
 
-  function prefs(key) { try { var t = storage && storage.getItem(key); var o = t ? JSON.parse(t) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+  function prefs(key) {
+    var o;
+    try { var t = storage && storage.getItem(key); o = t ? JSON.parse(t) : {}; o = o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+    /* the spool named for Profile (PLA) is Bambu PLA Basic's, unless it has its own (migrate) */
+    if (key === SPOOL_KEY && o[OLD_PLA] != null) {
+      if (o[NEW_PLA] == null) o[NEW_PLA] = o[OLD_PLA];
+      delete o[OLD_PLA];
+      try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ }
+    }
+    return o;
+  }
   function savePref(key, field, value) { var o = prefs(key); o[field] = value; try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
   function safe(fn) { try { return fn(); } catch (e) { return null; } }
 
@@ -782,7 +817,7 @@
 
   /** The calibration context: what the card is set to now. */
   function context() {
-    var pr = P(), cfg = config(), fil = rowVal('slice-set-filament') || 'profile', printer = printerId();
+    var pr = P(), cfg = config(), fil = rowVal('slice-set-filament') || NEW_PLA, printer = printerId();
     var mat = prefs(MAT_KEY)[printer || '-'] || 'stainless';
     var spoolEl = $('cal-spool'), spool = spoolEl ? spoolEl.value : '';
     var base = pr && cfg ? safe(function () { return pr.filamentBase(cfg, fil); }) : null;
@@ -1127,10 +1162,10 @@
       fil.addEventListener('change', function () { setRow('slice-set-filament', fil.value); });
     }
     var spool = $('cal-spool');
-    var spoolFor = function () { var f = rowVal('slice-set-filament') || 'profile'; return prefs(SPOOL_KEY)[f] || ''; };
+    var spoolFor = function () { var f = rowVal('slice-set-filament') || NEW_PLA; return prefs(SPOOL_KEY)[f] || ''; };
     if (spool) {
       spool.value = spoolFor();
-      spool.addEventListener('change', function () { savePref(SPOOL_KEY, rowVal('slice-set-filament') || 'profile', spool.value.trim()); render(); offerRecord(); });
+      spool.addEventListener('change', function () { savePref(SPOOL_KEY, rowVal('slice-set-filament') || NEW_PLA, spool.value.trim()); render(); offerRecord(); });
     }
     var mat = $('cal-nozzle-material');
     /* the nozzle's material is the printer's: set from what was kept for it now, and whenever the plate's printer changes - the Print side

@@ -419,6 +419,12 @@
   function bedKeyOf(config) { return BED_KEYS[cfgRaw(config, 'curr_bed_type')] || 'textured_plate_temp'; }
 
   function filamentOf(id) { return Object.prototype.hasOwnProperty.call(FILAMENTS, id) ? FILAMENTS[id] : FILAMENTS.profile; }
+  /* THE LIST'S FILAMENT (the owner, 2026-12-02: "everything that has been tuned on Profile (PLA) is Bambu PLA Basic ... delete the profile PLA
+     from the list"). 'profile' - the template's own filament, Bambu's Generic PLA on the A1 mini - stays the engine's default (the checks hold
+     it against Studio's Generic PLA slices), but the card's Filament list no longer offers it: a setting, a preset or a reset that names it
+     shows Bambu PLA Basic, the PLA the owner loads. */
+  var LIST_PLA = 'bambu-pla-basic';
+  function listedFilament(id) { var f = filamentOf(id).id; return f === 'profile' ? LIST_PLA : f; }
 
   /** The filament's Studio keys for this template: { key: value }, only keys the template holds (and the preset's name). */
   function filamentKeys(config, id) {
@@ -1490,7 +1496,7 @@
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
-    FILAMENTS: FILAMENTS, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
+    FILAMENTS: FILAMENTS, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
     plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf
   };
 
@@ -1655,7 +1661,7 @@
 
   /** The four filament rows at the picked filament's own values (a filament just picked, or the template just fetched). */
   function showFilamentRows() {
-    var sel = $('slice-set-filament'), base = filamentBase(knownConfig(), sel ? sel.value : 'profile');
+    var sel = $('slice-set-filament'), base = filamentBase(knownConfig(), sel ? sel.value : LIST_PLA);
     FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]); if (el) el.value = base && base[r[1]] != null ? String(base[r[1]]) : ''; });
     /* the support rows a filament holds (its tune): picking it puts its value in the row - a number typed there afterwards wins */
     FILAMENT_SUP_ROWS.forEach(function (r) { var el = $(r[0]); if (el && base && base[r[1]] != null) el.value = String(base[r[1]]); });
@@ -1736,7 +1742,7 @@
     set('slice-set-brim', st.brim); set('slice-set-raft', st.raft); set('slice-set-raft-gap', st.raftGap); set('slice-set-iface-angle', st.ifaceAngle);
     set('slice-set-iface', interfaceRule() || '');
     /* the filament: a null row shows the filament's own value (empty until the template is fetched) */
-    set('slice-set-filament', filamentOf(st.filament).id); set('slice-set-temp-step', st.tempStep == null ? 0 : st.tempStep); set('slice-set-temp-band', st.tempBand == null ? 10 : st.tempBand);
+    set('slice-set-filament', listedFilament(st.filament)); set('slice-set-temp-step', st.tempStep == null ? 0 : st.tempStep); set('slice-set-temp-band', st.tempBand == null ? 10 : st.tempBand);
     set('slice-set-bridge-temp-from', st.bridgeTempFrom == null ? '' : st.bridgeTempFrom);
     set('slice-set-cool-pillar', st.coolPillar == null ? '' : st.coolPillar ? 'on' : 'off');
     set('slice-set-pause-at', (st.pauseAt || []).join(', '));

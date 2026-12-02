@@ -285,14 +285,28 @@ async function main() {
   section('4. The store');
   {
     const st = CAL.makeStore(memStorage());
-    const a = { printer: 'a1mini', nozzle: 0.4, nozzleMaterial: 'hardened', filament: 'profile', spool: ' PLA  Glow ' };
+    const a = { printer: 'a1mini', nozzle: 0.4, nozzleMaterial: 'hardened', filament: 'bambu-pla-glow', spool: ' PLA  Glow ' };
     st.put(a, { nozzleTemp: 230 });
     st.put(Object.assign({}, a, { spool: 'pla glow' }), { maxFlow: 9 });
     const rec = st.get(Object.assign({}, a, { spool: 'Pla Glow' }));
     check('one record per spool, whatever its case or spaces: the two saves together', rec && rec.nozzleTemp === 230 && rec.maxFlow === 9 && !!rec.updated, JSON.stringify(rec));
     check('another nozzle material is another record', st.get(Object.assign({}, a, { nozzleMaterial: 'stainless' })) === null);
     check('another printer is another record', st.get(Object.assign({}, a, { printer: 'p1s' })) === null);
-    check('the spools a filament has records for', JSON.stringify(st.spools('profile')) === '["pla glow"]', JSON.stringify(st.spools('profile')));
+    check('the spools a filament has records for', JSON.stringify(st.spools('bambu-pla-glow')) === '["pla glow"]', JSON.stringify(st.spools('bambu-pla-glow')));
+    {
+      /* Profile (PLA) is Bambu PLA Basic (the owner, 2026-12-02): an old page's records under 'profile' move over; Basic's own fields win */
+      const mem = memStorage(), K = (f, sp) => ['a1mini', '0.4', 'stainless', f, sp].join('|');
+      mem.setItem(CAL.STORE_KEY, JSON.stringify({
+        [K('profile', '')]: { nozzleTemp: 215, flowRatio: 0.97, locked: { temp: { value: 215 }, flow: { value: 0.97 } }, verified: true },
+        [K('profile', 'red')]: { firstFlow: 1.05 },
+        [K('bambu-pla-basic', '')]: { flowRatio: 0.98, locked: { flow: { value: 0.98 } } }
+      }));
+      const s2 = CAL.makeStore(mem), all = s2.all(), basic = all[K('bambu-pla-basic', '')];
+      check('a Profile (PLA) record moves to Bambu PLA Basic: its temperature and its temperature lock come over, Basic\'s own flow ratio and lock stay',
+        !Object.keys(all).some(k => k.split('|')[3] === 'profile') && basic.nozzleTemp === 215 && basic.flowRatio === 0.98 && basic.locked.temp.value === 215 &&
+        basic.locked.flow.value === 0.98 && basic.verified === true && all[K('bambu-pla-basic', 'red')].firstFlow === 1.05, JSON.stringify(all));
+      check('...and the move is written back, once', JSON.stringify(JSON.parse(mem.getItem(CAL.STORE_KEY))) === JSON.stringify(s2.all()));
+    }
     st.put(a, { maxFlow: null });
     check('a null field is taken away', st.get(a).maxFlow === undefined && st.get(a).nozzleTemp === 230);
     check('the rows a record fills (not its stamps or the tests it has done)', JSON.stringify(CAL.recordRows({ nozzleTemp: 230, bedTemp: 70, pa: 0.03, fanMax: 50, updated: 'x', done: { first: 'ok' } })) ===
@@ -542,7 +556,9 @@ async function main() {
     const g2 = await sliceF({ nozzleMat: 'hardened' });
     check('the profile on hardened steel: nozzle_type the only change past the brim this check turns off', JSON.stringify(g2.r.changed.filter(k => k !== 'brim_type')) === '["nozzle_type"]', JSON.stringify(g2.r.changed));
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    check('all four are on the Filament list', ['bambu-pla-basic">Bambu PLA Basic', 'bambu-pla-glow">Bambu PLA Glow', 'bambu-petg-basic">Bambu PETG Basic', 'bambu-petg-matte">Bambu PETG Matte']
+    check('Profile (PLA) is off the Filament list, Bambu PLA Basic picked in its place (the owner, 2026-12-02)', !html.includes('Profile (PLA)</option>') && html.includes('<option value="bambu-pla-basic" selected>') &&
+      PRINT.listedFilament('profile') === 'bambu-pla-basic' && PRINT.listedFilament('bambu-pla-glow') === 'bambu-pla-glow' && PRINT.listedFilament('nonsense') === 'bambu-pla-basic');
+    check('all four are on the Filament list', ['bambu-pla-basic" selected>Bambu PLA Basic', 'bambu-pla-glow">Bambu PLA Glow', 'bambu-petg-basic">Bambu PETG Basic', 'bambu-petg-matte">Bambu PETG Matte']
       .every(o => html.includes('<option value="' + o + '</option>')));
     const pg = await sliceF({ filament: 'bambu-petg-matte' }), pl = pg.g.split('\n'), pat = pl.indexOf('; filament start gcode');
     check('PETG Matte on the A1 mini: the file says the preset and PETG, its start G-code Bambu\'s for a 70 C bed (the aux fan at 180)',

@@ -1301,7 +1301,9 @@ var NSO_SUPPORTS_CARD = (function () {
     FIRST.concat(PRESET_FIELDS.filter(function (id) { return FIRST.indexOf(id) < 0; })).forEach(function (id) {
       var e = $(id);
       if (!e || vals[id] === undefined) return;
-      if (e.type === 'checkbox') e.checked = !!vals[id]; else e.value = String(vals[id]);
+      /* a preset saved with Profile (PLA): that is Bambu PLA Basic now (app-print.js listedFilament) */
+      var v0 = id === 'slice-set-filament' && vals[id] === 'profile' ? 'bambu-pla-basic' : vals[id];
+      if (e.type === 'checkbox') e.checked = !!v0; else e.value = String(v0);
       if (id === 'sup-angle') setAngle(vals[id], true);                    /* the angle is the card's state as well as its field */
       ['input', 'change'].forEach(function (ev) { try { e.dispatchEvent(new Event(ev, { bubbles: true })); } catch (err) { /* a page without Event: the value is set */ } });
     });
