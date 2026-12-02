@@ -1136,6 +1136,33 @@
    * they are made - build() slices with them, and the supports card draws the supports it builds from a slice with them
    * (sliceOptionsForPlate), so the plate shows what the slice prints.
    */
+  /**
+   * ONE FILAMENT, ONE SLOT (the owner, 2026-12-02: "it brings Glow and Basic with it to Studio"). Bambu's A1 mini template carries two filament
+   * slots, and every file NSO wrote named two - Studio listed both in Project Filaments, the second the template's spare - where the owner's
+   * own Studio slices of the same filaments carry one. A plate printed in one filament (not a painted project's several) keeps the first slot
+   * of every key that holds one entry per filament (143 on the A1 mini template - every one the owner's own Studio slice holds once), the first
+   * row of the flush vector and matrix, and the first filament's entry of different_settings_to_system. A one-slot template (the P1S's)
+   * is unchanged.
+   */
+  /* the keys with one entry per filament slot are every array as long as the slots, but these (the owner's own one-filament Studio slice
+     keeps them as the template has them: the machine limits' normal / silent pair, the AMS and nozzle maps, the start and end points) */
+  var NOT_PER_FILAMENT = /^(machine_.*|extruder_ams_count|start_end_points|filament_nozzle_map|filament_volume_map|filament_dev_ams_drying_heat_distortion_temperature|filament_dev_drying_softening_temperature)$/;
+  function oneFilament(config) {
+    if (!config) return config;
+    var ids = config.filament_settings_id, n = Array.isArray(ids) ? ids.length : 1;
+    if (n < 2) return config;
+    var out = Object.assign({}, config);
+    Object.keys(config).forEach(function (k) {
+      var v = config[k];
+      if (!Array.isArray(v)) return;
+      if (k === 'flush_volumes_matrix') { if (v.length === n * n) out[k] = [v[0]]; return; }
+      if (k === 'flush_volumes_vector') { if (v.length === 2 * n) out[k] = v.slice(0, 2); return; }
+      if (k === 'different_settings_to_system') { if (v.length === n + 2) out[k] = [v[0], v[1], v[v.length - 1]]; return; }
+      if (v.length === n && !NOT_PER_FILAMENT.test(k)) out[k] = [v[0]];
+    });
+    return out;
+  }
+
   function slicerOptions(SL, PL, objects, assets, settings) {
     var over = {}, config = assets.config;
     if (settings) over = configOverlay(assets.config, settings);
@@ -1313,7 +1340,10 @@
     lazy('nso_paint.js', 'NSO_Paint'); lazy('nso_paint_segment.js', 'NSO_PaintSegment');      /* a painted piece's colours, split for the slicer */
     if (!SL) return Promise.resolve({ ok: false, reason: 'The slicer (nso_slicer.js) did not load - check console.' });
     if (!PL) return Promise.resolve({ ok: false, reason: 'The print planner (nso-print-planner.js) did not load - check console.' });
-    var settings = opts.settings ? cleanSettings(opts.settings) : null, over = {}, config = assets.config;
+    var settings = opts.settings ? cleanSettings(opts.settings) : null, over = {}, config;
+    /* ONE FILAMENT, ONE SLOT: a plate printed in one filament names that filament once, as Studio's own slices do */
+    if (!assets.filamentOver) assets = Object.assign({}, assets, { config: oneFilament(assets.config) });
+    config = assets.config;
     var pillar = null, so = null;
     return Promise.resolve().then(function () {
       so = slicerOptions(SL, PL, objects, assets, settings);
@@ -1497,7 +1527,7 @@
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
-    FILAMENTS: FILAMENTS, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
+    FILAMENTS: FILAMENTS, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
     plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf
   };
 

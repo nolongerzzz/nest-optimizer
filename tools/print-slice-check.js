@@ -182,7 +182,12 @@ async function main() {
       [...gcode.matchAll(/^; model label id: (.*)$/gm)].every(m => m[1].split(',').every(id => si.includes('identify_id="' + id + '"'))));
   const ps = JSON.parse(L.text(await zip.read('Metadata/project_settings.config')));
   check('project_settings.config is the template\'s, its own filament\'s cooling kept (Generic PLA @BBL A1M slows a layer under 8 s; NSO\'s default, Bambu PLA Basic\'s, is 6)',
-    ps.printer_model === 'Bambu Lab A1 mini' && JSON.stringify(ps.slow_down_layer_time) === '["8","8"]' && JSON.stringify(ps.fan_max_speed) === '["80","80"]', JSON.stringify([ps.slow_down_layer_time, ps.fan_max_speed]));
+    ps.printer_model === 'Bambu Lab A1 mini' && JSON.stringify(ps.slow_down_layer_time) === '["8"]' && JSON.stringify(ps.fan_max_speed) === '["80"]', JSON.stringify([ps.slow_down_layer_time, ps.fan_max_speed]));
+  /* ONE FILAMENT, ONE SLOT (the owner, 2026-12-02: "it brings Glow and Basic with it to Studio" - the A1 mini template's second slot) */
+  check('...one filament, one slot, as Studio\'s own one-filament slices: the filament keys once, the flush tables and the changed-keys list cut to it, the machine limits\' pair kept',
+    ps.filament_settings_id.length === 1 && ps.filament_colour.length === 1 && ps.nozzle_temperature.length === 1 && ps.flush_volumes_matrix.length === 1 &&
+    ps.flush_volumes_vector.length === 2 && ps.different_settings_to_system.length === 3 && ps.machine_max_speed_x.length === 2,
+    JSON.stringify([ps.filament_settings_id, ps.flush_volumes_vector, ps.different_settings_to_system.length, ps.machine_max_speed_x]));
   {
     /* the profile's own filament cools as its printer's template says (docs/PRINT-SETTINGS-AUDIT.md, 1): on the P1S, Bambu PLA Basic
        runs the fan at 100 % all print and slows a layer only under 4 s - Studio's own P1S slice holds M106 S255 */
