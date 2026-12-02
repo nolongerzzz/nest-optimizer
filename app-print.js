@@ -1050,6 +1050,33 @@
   }
 
   /**
+   * Which pieces stand off the bed. `away`: indices of pieces wholly past its edge - the overflow an import sets down beside a full plate
+   * (the owner's stars: 36 pieces, the ones that did not fit left off to the right). They belong to the bed's list but are not on it, so Slice
+   * leaves them out and says so; written in, their G-code ran out to X 1705 and Bambu Studio opened the file but greyed out Print.
+   * `straddle`: why the plate cannot be sliced - a piece half on, half off (it cannot print, and leaving it out would surprise).
+   */
+  function offBed(objects, bed) {
+    var TOL = 0.05, away = [], cut = [];
+    objects.forEach(function (o, n) {
+      var s = o.soup, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (var i = 0; i < s.length; i += 3) {
+        if (s[i] < x0) x0 = s[i]; if (s[i] > x1) x1 = s[i];
+        if (s[i + 1] < y0) y0 = s[i + 1]; if (s[i + 1] > y1) y1 = s[i + 1];
+      }
+      if (!(x1 >= x0)) return;
+      if (x0 >= -TOL && y0 >= -TOL && x1 <= bed.x + TOL && y1 <= bed.y + TOL) return;
+      if (x1 <= 0 || y1 <= 0 || x0 >= bed.x || y0 >= bed.y) away.push(n); else cut.push(o.name);
+    });
+    var straddle = null;
+    if (cut.length) {
+      straddle = cut.length + ' piece' + (cut.length === 1 ? '' : 's') + ' reach' + (cut.length === 1 ? 'es' : '') + ' past the edge of the ' + bed.x + ' x ' + bed.y +
+        ' mm bed (' + cut.slice(0, 4).join(', ') + (cut.length > 4 ? ' and ' + (cut.length - 4) + ' more' : '') +
+        '). Move them fully onto the plate (or Optimize), or off it, then Slice again - a printer will not print G-code that leaves its bed.';
+    }
+    return { away: away, straddle: straddle };
+  }
+
+  /**
    * "Name - A1 mini.gcode.3mf". The name is the file the pieces were opened from (a piece's `file`, else its own name - an STL's piece is
    * named after its file already): a 3MF's objects carry whatever its designer called them (the owner's string test came out as
    * "IngeniousLeelo-Habbi"), and the file's name is the one its owner knows. Pieces of more than one file: the piece count.
@@ -1433,7 +1460,7 @@
   }
 
   var api = {
-    PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects,
+    PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects, offBed: offBed,
     fileName: fileName, gcodeName: gcodeName, build: build, withProjectFilaments: withProjectFilaments, layerSlots: layerSlots, fmtTime: fmtTime, describe: describe, buildForWorker: buildForWorker,
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
@@ -2099,6 +2126,15 @@
       assets = withProjectFilaments(assets, pieces);
       if (assets.error) return { ok: false, reason: assets.error };
       var objects = pieceObjects(pieces, assets.printer.bed);
+      var where = offBed(objects, assets.printer.bed);
+      if (where.straddle) return { ok: false, reason: where.straddle };
+      if (where.away.length) {
+        if (where.away.length === objects.length) return { ok: false, reason: 'Every piece sits off the ' + assets.printer.bed.x + ' x ' + assets.printer.bed.y + ' mm bed - move them onto it (or Optimize), then Slice again.' };
+        var keep = objects.map(function (o, i) { return where.away.indexOf(i) < 0; });
+        objects = objects.filter(function (o, i) { return keep[i]; });
+        pieces = pieces.filter(function (p, i) { return keep[i]; });
+        S.leftOff = where.away.length;
+      } else S.leftOff = 0;
       mine.run = runAway(objects, assets, onStage, settings, { stacks: !!(hook && hook.stacks) });
       return mine.run.promise;
     }).then(function (r) {
@@ -2114,6 +2150,7 @@
       /* the bridge and retraction numbers, when a filament other than the profile's prints or one of those rows was changed */
       var tuned = (r.changed || []).some(function (k) { return /^(bridge_|filament_(flow_ratio|retraction_|deretraction_|z_hop))/.test(k); });
       readout(describe(r) + ' - ' + pieces.length + ' object' + (pieces.length === 1 ? '' : 's') + (sup ? ' (' + sup + ' support' + (sup === 1 ? '' : 's') + ')' : '') +
+              (S.leftOff ? ' - ' + S.leftOff + ' piece' + (S.leftOff === 1 ? '' : 's') + ' off the bed left out' : '') +
               (procChanged.length ? ' - ' + settingsWords(settings) : '') + (filChanged && r.filament ? ' - ' + r.filament : '') + (tuned && r.tune ? ' - ' + r.tune : '') +
               (steps ? ' - ' + steps : '') + (r.stats.bridgeTemp ? ' - ' + bridgeTempWords(r.stats.bridgeTemp) : '') +
               (r.stats.coolPillar && r.stats.coolPillar.brace ? ' - brace, ' + r.stats.coolPillar.links + ' links' : '') +
@@ -2127,7 +2164,7 @@
               (r.stats.speedRamp ? ' - speed ramp ' + r.stats.speedRamp.pct + ' %/layer' + (r.stats.speedRamp.layers ? ' (' + r.stats.speedRamp.layers + ' layers eased)' : '') : '') +
               (r.stats.pauses ? ' - pauses at ' + r.stats.pauses.join(', ') + ' mm' : '') +
               (r.stats.coolWait && r.stats.coolWait.layers ? ' - cool wait on ' + r.stats.coolWait.layers + ' layer' + (r.stats.coolWait.layers === 1 ? '' : 's') + ' (' + Math.round(r.stats.coolWait.total) + ' s)' : ''), false);
-      say('Sliced for the ' + profile.short + ': ' + describe(r));
+      say('Sliced for the ' + profile.short + ': ' + describe(r) + (S.leftOff ? ' - ' + S.leftOff + ' piece' + (S.leftOff === 1 ? '' : 's') + ' off the bed left out (move them onto a plate to print them)' : ''));
       refresh();                          // a piece moved while it ran: the readout says so, and Export stays shut
       return ended({ ok: true, reason: '', line: describe(r), fresh: isFresh(), stacks: r.stacks || null });
     }).catch(function (err) {

@@ -1842,17 +1842,21 @@
 
   /** The first layer's box as Studio's bed-leveling line has it (G29 A X Y I J):
    *  the first layer's beads, each widened by half its line width. */
-  function firstLayerBox(res) {
+  /** The box every layer's paths cover (layersBox) or the first layer's (firstLayerBox), widths included. */
+  function layersBox(res) { return pathsBox(res, true); }
+  function firstLayerBox(res) { return pathsBox(res, false); }
+  function pathsBox(res, every) {
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     res.objects.forEach(function (ob) {
-      var L = ob.layers[0];
-      if (!L) return;
+      (every ? ob.layers : ob.layers.slice(0, 1)).forEach(function (L) {
+      if (!L || !L.paths) return;
       L.paths.forEach(function (p) {
         var hw = p.width / 2;
         p.pts.forEach(function (q) {
           if (q[0] - hw < x0) x0 = q[0] - hw; if (q[0] + hw > x1) x1 = q[0] + hw;
           if (q[1] - hw < y0) y0 = q[1] - hw; if (q[1] + hw > y1) y1 = q[1] + hw;
         });
+      });
       });
     });
     return isFinite(x0) ? { x: +x0.toFixed(4), y: +y0.toFixed(4), w: +(x1 - x0).toFixed(4), h: +(y1 - y0).toFixed(4) } : null;
@@ -2119,6 +2123,13 @@
     if (box.x < 0 || box.y < 0 || box.x + box.w > bed.x || box.y + box.h > bed.y) {
       return { ok: false, reason: 'the first layer (' + box.x.toFixed(1) + ',' + box.y.toFixed(1) + ' to ' + (box.x + box.w).toFixed(1) +
         ',' + (box.y + box.h).toFixed(1) + ') is not on the ' + Pr.printer + '\'s ' + bed.x + ' x ' + bed.y + ' mm bed' };
+    }
+    /* every layer, not only the first: a piece that floats above the plate prints nothing on layer 1, and the owner's stars (36 pieces, most
+       of them left off to the side of the bed) came out with layers 2-8 out at X 1705 - a file Bambu Studio opens but will not print */
+    var all = layersBox(res);
+    if (all.x < 0 || all.y < 0 || all.x + all.w > bed.x || all.y + all.h > bed.y) {
+      return { ok: false, reason: 'the print (' + all.x.toFixed(1) + ',' + all.y.toFixed(1) + ' to ' + (all.x + all.w).toFixed(1) +
+        ',' + (all.y + all.h).toFixed(1) + ') reaches past the ' + Pr.printer + '\'s ' + bed.x + ' x ' + bed.y + ' mm bed' };
     }
     // the layers that print, in order
     var printing = [];

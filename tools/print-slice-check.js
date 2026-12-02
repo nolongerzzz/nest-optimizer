@@ -963,6 +963,23 @@ async function main() {
   // ===========================================================================
   const off = await PRINT.build(PRINT.pieceObjects(asViewportPieces(plate.objs.slice(0, 1), a1.bed, 110), a1.bed), { config: tpl, printer: a1 });
   check('a plate whose first layer is pushed off the bed is refused, not clipped, in the planner\'s words (the coupon\'s first layer is its 4 mm foot, so it takes 110 mm)', !off.ok && !off.bytes && /not on the Bambu Lab A1 mini's 180 x 180 mm bed/.test(off.reason), off.reason);
+  {
+    /* the owner's stars (2026-12-02): an import's overflow set down past the bed's edge rode into the slice, its G-code out at X 1705, and
+       Studio greyed out Print. A piece wholly off the bed is left out by the card; one across the edge is refused; the planner refuses any
+       layer past the bed, not only the first (those stars floated: nothing of them on layer 1) */
+    const sq = (x, y, z0, h) => { const t = []; const q = (a, b, c, d) => t.push(...a, ...b, ...c, ...a, ...c, ...d);
+      const P = (i, j, k) => [x + i * 10, y + j * 10, z0 + k * h];
+      q(P(0,0,0), P(1,1,0), P(1,0,0), P(0,1,0)); q(P(0,0,1), P(1,0,1), P(1,1,1), P(0,1,1));
+      q(P(0,0,0), P(1,0,0), P(1,0,1), P(0,0,1)); q(P(1,0,0), P(1,1,0), P(1,1,1), P(1,0,1));
+      q(P(1,1,0), P(0,1,0), P(0,1,1), P(1,1,1)); q(P(0,1,0), P(0,0,0), P(0,0,1), P(0,1,1)); return new Float32Array(t); };
+    const ob = PRINT.pieceObjects([{ name: 'on', soup: sq(-5, -5, 0, 2), sourceId: 1 }, { name: 'away', soup: sq(300, 0, 0, 2), sourceId: 2 },
+                                   { name: 'edge', soup: sq(85, 0, 0, 2), sourceId: 3 }], a1.bed);
+    const w1 = PRINT.offBed(ob.slice(0, 2), a1.bed), w2 = PRINT.offBed(ob, a1.bed);
+    check('a piece wholly past the bed is left out; one across its edge stops the slice with its name',
+      JSON.stringify(w1.away) === '[1]' && !w1.straddle && /1 piece reaches past the edge of the 180 x 180 mm bed \(edge\)/.test(w2.straddle || ''), JSON.stringify(w1) + ' / ' + w2.straddle);
+    const fl = await PRINT.build(PRINT.pieceObjects([{ name: 'on', soup: sq(-5, -5, 0, 2), sourceId: 1 }, { name: 'floater', soup: sq(300, 0, 0.6, 2), sourceId: 2 }], a1.bed), { config: tpl, printer: a1 });
+    check('the planner refuses a piece past the bed that prints nothing on layer 1 (it floats), naming every layer\'s reach', !fl.ok && /reaches past the Bambu Lab A1 mini's 180 x 180 mm bed/.test(fl.reason || ''), fl.reason);
+  }
   const none = await PRINT.build([], { config: tpl, printer: a1 });
   check('an empty plate is refused by the engine\'s words, not a crash', !none.ok && /nothing to slice/.test(none.reason), none.reason);
   const tall = await PRINT.build(objs.slice(0, 1), { config: tpl, printer: Object.assign({}, a1, { bed: Object.assign({}, a1.bed, { z: 5 }) }) });

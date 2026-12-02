@@ -23,7 +23,7 @@ overlaps will land (a later ticket). Queueing and any all-plates behaviour are n
   right-click menu's Delete plate acts on the active bed).
 - **Everything acts on the active bed** - the Pieces card, Select, Clone, Delete, Lift, Cut, Join / Connect, Crop,
   Foam, Fill, Thicken, Extend, Bridge, Close, Patch, Hollow, Optimize, Import placement, Supports, Slice, Export,
-  Measure, Undo / Redo, Clear plate. Export and Slice write the active bed only.
+  Measure, Undo / Redo, Clear plate. Export and Slice write the active bed only. Slice leaves out a piece of the active bed that stands wholly past its edge (an import's overflow) and says how many; a piece across the edge stops it (`offBed`, app-print.js; gate `print:slice` 4).
 - **Preview goes to G-scope's plate of the same number** (2026-11-12, the owner: "allow multi plate preview, since we
   have up to 6 plates"). With more than one bed, bed N's Preview (Supports > Preview, the Slice card's Preview) opens
   its slice on G-scope's plate N; the other G-scope plates keep what they hold, so two beds' support runs stand side by
