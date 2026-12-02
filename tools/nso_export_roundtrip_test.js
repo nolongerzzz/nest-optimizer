@@ -163,16 +163,35 @@ async function download(page, selector, dir, opts) {
 }
 
 /* Re-import a file through the app's own handleFiles and hand back the raw
-   soups of the models it added (rawTris: file axes, untranslated). */
+   soups of the models it added (rawTris: file axes, untranslated), in the
+   order they were made. An import seats each new piece on the first plate with
+   room, adding a plate when none has (NSO_BEDS.seat, 0981ffd9), so the new
+   models can land on a plate other than the active one and state.models alone
+   need not grow: count the models over every plate, and find the new ones by
+   id (app-core.js nextId only climbs) on each plate in turn. */
 async function reimport(page, file) {
   const bytes = Array.from(fs.readFileSync(file));
-  const before = await page.evaluate(() => state.models.length);
+  const allModels = () => (typeof NSO_BEDS !== 'undefined'
+    ? NSO_BEDS.info().reduce((s, b) => s + b.models, 0) : state.models.length);
+  const before = await page.evaluate(`(${allModels})()`);
+  const firstId = await page.evaluate(() => nextId);
   await page.evaluate(([b, n]) => { handleFiles([new File([new Uint8Array(b)], n)]); }, [bytes, path.basename(file)]);
-  await page.waitForFunction(n => state.models.length > n, before, { timeout: 30000 });
+  await page.waitForFunction(`(${allModels})() > ${before}`, null, { timeout: 30000 });
   await page.waitForTimeout(100);   // a multi-object 3MF adds its models one after another
-  return page.evaluate(n => state.models.slice(n).map(m => ({
-    name: m.name, rawAxis: m.rawAxis, raw: m.rawTris ? Array.from(m.rawTris) : null
-  })), before);
+  await page.waitForFunction(() => typeof NSO_BEDS === 'undefined' || !NSO_BEDS.busyReason(), null, { timeout: 30000 });
+  return page.evaluate(id0 => {
+    const pick = () => state.models.filter(m => m.id >= id0).map(m => ({
+      id: m.id, name: m.name, rawAxis: m.rawAxis, raw: m.rawTris ? Array.from(m.rawTris) : null
+    }));
+    if (typeof NSO_BEDS === 'undefined' || NSO_BEDS.count() < 2) return pick();
+    const home = NSO_BEDS.activeIndex(), out = [];
+    for (let i = 0; i < NSO_BEDS.count(); i++) {
+      if (!NSO_BEDS.activate(i)) throw new Error('re-import: could not look at plate ' + (i + 1));
+      out.push(...pick());
+    }
+    NSO_BEDS.activate(home);
+    return out.sort((a, b) => a.id - b.id);
+  }, firstId);
 }
 
 withApp(async (page, logs) => {
