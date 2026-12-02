@@ -59,6 +59,16 @@ async function main() {
   console.log('   opened in ' + ms.toFixed(0) + ' ms');
   check('it opens in under 2 s (it read every piece\'s overhangs: ~10 s on the owner\'s 36 stars)', ms < 2000, true);
 
+  console.log('-- the Supports box remembers');
+  await page.evaluate(() => { const b = document.getElementById('sup-on'); b.checked = false; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction('window.state && window.state.ready', null, { timeout: 30000 });
+  check('unticked, it is still unticked after a reload (it came back ticked: ~10 s to open the card on a plate of stars)', await page.evaluate(() => document.getElementById('sup-on').checked), false);
+  await page.evaluate(() => { const b = document.getElementById('sup-on'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction('window.state && window.state.ready', null, { timeout: 30000 });
+  check('...and ticked, ticked', await page.evaluate(() => document.getElementById('sup-on').checked), true);
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);

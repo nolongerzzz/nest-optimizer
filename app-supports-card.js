@@ -3652,7 +3652,15 @@ var NSO_SUPPORTS_CARD = (function () {
     var oneBox = $('sup-one'); if (oneBox) oneBox.checked = true;
     on('btn-sup-all', 'click', function () { generate(); });
     on('sup-style', 'change', function () { sync(); });
-    on('sup-on', 'change', function () { S.printSig = null; if (S.open) refresh(); else sync(); });      /* the Print card's Supports box */
+    /* THE SUPPORTS BOX REMEMBERS (the owner, 2026-12-02: "How do I turn off supports by default? There's still a roughly 10 second delay opening
+       the print card"). Ticked, opening the card reads every piece's overhangs - ~10 s on a plate of 36 stars - and the box came back ticked on
+       every page load. It starts as it was last left; a browser that never set it keeps the page's default (ticked). */
+    var SUP_KEY = 'nso.print.supports', supBox = $('sup-on');
+    try { var was = localStorage.getItem(SUP_KEY); if (supBox && (was === 'on' || was === 'off')) supBox.checked = was === 'on'; } catch (e) { /* private window */ }
+    on('sup-on', 'change', function () {
+      try { localStorage.setItem(SUP_KEY, $('sup-on').checked ? 'on' : 'off'); } catch (e) { /* private window */ }
+      S.printSig = null; if (S.open) refresh(); else sync();
+    });      /* the Print card's Supports box */
     on('print-printer', 'change', function () {
       var mine = $('print-printer'), theirs = $('plate-select');
       if (!mine || !theirs || theirs.value === mine.value) return;
