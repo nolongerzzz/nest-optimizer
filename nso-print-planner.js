@@ -3348,7 +3348,8 @@
       printer: { model_id: opts.printer.modelId, nozzle: opts.printer.nozzle },
       estimate: { seconds: P.stats.seconds.total, grams: P.stats.grams, firstLayerSeconds: first.clockTo - first.clockFrom },
       wipeTower: P.stats.tower ? { bbox: P.stats.tower.box } : null,
-      date: opts.date
+      date: opts.date,
+      extraFiles: opts.extraFiles || null           /* NSO's own parts (Metadata/nso_calibration.json): Studio and the printer pass them by */
     }).then(function (w) { return { bytes: w.bytes, plan: P, fields: w.fields }; });
   }
 

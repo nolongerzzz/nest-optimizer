@@ -288,6 +288,21 @@ async function main() {
     ['fan,first,flow,temp', true, 0, 225, 0.96, 110]);
   check('...and the panel says it is dialed in', /^Dialed in: 225 °C/.test(await text('cal-record')), true);
 
+  console.log('-- calibration that travels: Export, Import, and the print file carrying its own');
+  const exported = await page.evaluate(() => window.NSO_Calibrate.card.exportCal());
+  check('Export: one file with every combination (the two above)', exported ? Object.keys(JSON.parse(exported).records).length : 0, 2);
+  const taken = await page.evaluate((t) => { localStorage.removeItem('nso.calibration.v1'); return window.NSO_Calibrate.card.takeFile(JSON.parse(t), 'nso-calibration.json'); }, exported);
+  check('Import into an emptied browser: both come back, the locks with them', [taken && taken.added, await page.evaluate(() => Object.keys(window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context()).locked).length)], [2, 4]);
+  /* a slice made now carries the combination's record in Metadata/nso_calibration.json */
+  await page.evaluate(() => { clearPlaced && clearPlaced(); const g = new THREE.BoxGeometry(10, 2, 10).toNonIndexed(); addModelFromZUpGeometry('cube', g); });
+  await sliceNow();
+  const part = await page.evaluate(() => { const b = window.NSO_Print.card.fileBytes(); const z = window.NSO3MFRead.openZip(b); return z.has('Metadata/nso_calibration.json') ? z.read('Metadata/nso_calibration.json').then((d) => new TextDecoder().decode(d)) : null; });
+  const pj = part ? JSON.parse(part) : null;
+  check('the sliced .gcode.3mf carries its calibration: the one combination, 225 C, its four locks', pj ? [Object.keys(pj.records).length, Object.values(pj.records)[0].nozzleTemp, Object.keys(Object.values(pj.records)[0].locked).length] : null, [1, 225, 4]);
+  const fromFile = await page.evaluate(() => { localStorage.removeItem('nso.calibration.v1'); const b = window.NSO_Print.card.fileBytes();
+    return window.NSO_Calibrate.card.importCalFile(new File([b], 'cube - A1 mini.gcode.3mf')).then((n) => [n && n.added, !!window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context())]); });
+  check('...and Import of that print file brings it back to an emptied browser', fromFile, [1, true]);
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);

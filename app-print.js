@@ -1340,7 +1340,7 @@
       var ex = plannerExtras(config, settings);
       /* a painted project's filaments go into the file's CONFIG_BLOCK as lists, under the card's own changes */
       if (assets.filamentOver) over = Object.assign({}, assets.filamentOver, over);
-      return PL.toGcode3mf(res, { config: config, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
+      return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: config, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
                                 fanTest: ex.fanTest, paTest: ex.paTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */
@@ -1481,7 +1481,7 @@
 
   /** Worker entry (see the card): build, with the file's bytes moved rather than copied. */
   function buildForWorker(objects, assets, onStage, settings, extra) {
-    return build(objects, assets, { onStage: onStage, settings: settings || null, stacks: !!(extra && extra.stacks) }).then(function (r) {
+    return build(objects, assets, { onStage: onStage, settings: settings || null, stacks: !!(extra && extra.stacks), calibration: extra && extra.calibration || null }).then(function (r) {
       var b = r.bytes, move = [];
       if (b) {
         if (b.byteOffset !== 0 || b.byteLength !== b.buffer.byteLength) r.bytes = b = b.slice();
@@ -1963,7 +1963,7 @@
       return {
         cancel: function () { dead = true; },
         promise: new Promise(function (go) { setTimeout(go, 0); }).then(function () {
-          return build(objects, assets, { onStage: onStage, settings: settings || null, stacks: !!(extra && extra.stacks) });
+          return build(objects, assets, { onStage: onStage, settings: settings || null, stacks: !!(extra && extra.stacks), calibration: extra && extra.calibration || null });
         }).then(function (r) { if (dead) return new Promise(function () {}); return r; })
       };
     }
@@ -2146,6 +2146,9 @@
     if (pieces === null) return Promise.resolve(stop('The plate reader (G-scope\'s) did not load - check console.'));
     if (!pieces.length) return Promise.resolve(stop('Nothing on the plate to slice.'));
     var settings = readSettings();
+    /* THE FILE CARRIES ITS CALIBRATION (the owner, 2026-12-02): what was dialed in for this printer, nozzle, filament and spool rides into
+       the .gcode.3mf as Metadata/nso_calibration.json - opened in NSO anywhere, it is taken in where that browser has none of its own */
+    var calNow = typeof root.nsoCalibrationNow === 'function' ? (function () { try { return root.nsoCalibrationNow(); } catch (err) { return null; } })() : null;
     S.result = null; S.pieces = null;
     clearRaftView();
     var sig = plateSignature(), setSig = JSON.stringify(settings);
@@ -2181,13 +2184,13 @@
         pieces = pieces.filter(function (p, i) { return keep[i]; });
         S.leftOff = where.away.length;
       } else S.leftOff = 0;
-      mine.run = runAway(objects, assets, onStage, settings, { stacks: !!(hook && hook.stacks) });
+      mine.run = runAway(objects, assets, onStage, settings, { stacks: !!(hook && hook.stacks), calibration: calNow });
       return mine.run.promise;
     }).then(function (r) {
       if (mine.cancelled || !r) return ended({ ok: false, reason: 'Slice cancelled.', cancelled: true });
       S.job = null;
       if (!r.ok) { setBusy(false); S.result = null; readout(r.reason, true); say('Slice: ' + r.reason, true); return ended({ ok: false, reason: r.reason }); }
-      S.result = r; S.sig = sig; S.setSig = setSig; S.pieces = pieces; S.profile = profile; S.settings = settings;
+      S.result = r; S.sig = sig; S.setSig = setSig; S.pieces = pieces; S.profile = profile; S.settings = settings; S.calibration = calNow || null;
       try { showRaftView(r.raft); } catch (err) { console.error('[slice] raft view', err); }
       setBusy(false);
       var sup = pieces.filter(function (p) { return p.support && !p.brim; }).length;
@@ -2306,7 +2309,7 @@
     var menu = $('menu-supports');
     if (menu) menu.open = false;
     // a copy: G-scope reads the bytes, and the card keeps its file for Export
-    var rec = { name: f.name, bytes: f.bytes, pieces: S.pieces, labels: S.result.labels || [], profile: S.profile, settings: S.settings || null };
+    var rec = { name: f.name, bytes: f.bytes, pieces: S.pieces, labels: S.result.labels || [], profile: S.profile, settings: S.settings || null, calibration: S.calibration || null };
     /* MULTI-PLATE PREVIEW (the owner: "allow multi plate preview, since we have up to 6 plates"): with more than one bed, bed N's slice
        lands on G-scope's plate N, so plate 1's preview stays when plate 2's opens - two support runs side by side, ready for Compare.
        One bed: the active G-scope plate, as ever. */
@@ -2410,7 +2413,7 @@
       if (!idx) { saveBytes(rec.bytes, rec.name); say('Downloaded ' + rec.name); return Promise.resolve({ ok: true, name: rec.name }); }
       exportBusy(true, 'Slicing ' + what + ' (' + sub.length + ' object' + (sub.length === 1 ? '' : 's') + ')...');
       return loadAssets(rec.profile).then(function (assets) {
-        var run = runAway(pieceObjects(sub, assets.printer.bed), assets, function () {}, rec.settings);
+        var run = runAway(pieceObjects(sub, assets.printer.bed), assets, function () {}, rec.settings, { calibration: rec.calibration || null });
         return run ? run.promise : build(pieceObjects(sub, assets.printer.bed), assets, { settings: rec.settings || null });
       }).then(function (r) {
         if (!r.ok) return fail(r.reason);
@@ -2515,7 +2518,7 @@
   }
 
   api.sliceOptionsForPlate = sliceOptionsForPlate;
-  api.card = { raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
+  api.card = { raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
                exportSlice: exportSlice, exportFromCard: exportFromCard, indicesFor: indicesFor,
                config: function () { return knownConfig(); }, settings: function () { return readSettings(); },
                state: function () { return { busy: S.busy, result: S.result, fresh: isFresh(), seeding: S.seeding != null, template: !!knownConfig() }; } };

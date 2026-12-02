@@ -208,6 +208,19 @@ the template's filament, which the slice checks hold against Studio). A calibrat
 nozzle and spool's Bambu PLA Basic record on the first read (`migrate`): Basic's own fields and locks win, the profile's fill what it
 lacks; the spool named for it moves too. Held by `print:calibrate` 4.
 
+## Calibration that travels (2026-12-02)
+
+The records lived in the browser alone (its localStorage): another browser, the desktop app (its own origin, its own storage) or a cleared
+cache started empty, and the owner is about to move the A1 mini to the desktop app's LAN mode, where Bambu's cloud and its slices are gone.
+- **Saved on this browser** (Calibrate panel): every combination in words - its values, its locks, a round on the plate - and **Bring
+  here** for each other one: its values and locks laid over the combination the panel is on (`store.bring`), the source left where it was.
+- **Export** downloads every record, the spools and the nozzle materials as `nso-calibration-<date>.json`; **Import** takes such a file,
+  or a `.gcode.3mf` NSO sliced. A combination the browser lacks is added; one it has keeps whichever was saved later, with every lock
+  either holds (`store.take`).
+- **A print file carries its calibration**: a slice made with a combination dialed in writes its record into the `.gcode.3mf` as
+  `Metadata/nso_calibration.json` (`nsoCalibrationNow` -> the slice job -> the packager's `extraFiles`). Studio and the printer pass it by.
+Held by `print:calibrate-drive` (export, import into an emptied browser, the sliced file's part and its import).
+
 ## The record
 
 `localStorage['nso.calibration.v1']`: `{ "printer|nozzle|material|filament|spool": { nozzleTemp, firstTemp, maxFlow, flowRatio, pa, fanMax,

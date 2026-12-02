@@ -760,6 +760,26 @@
         return rec;
       },
       forget: function (ctx) { var o = read(); delete o[recordKey(ctx)]; write(o); },
+      /** IMPORT: records from a calibration file (or a print file's). A combination this browser lacks is taken in; one it has keeps whichever
+       *  was saved later, with any lock only the other holds added. Returns { added, updated, kept }. */
+      take: function (records) {
+        var o = read(), n = { added: 0, updated: 0, kept: 0 };
+        migrate(records = Object.assign({}, records || {}));
+        Object.keys(records).forEach(function (k) {
+          var r = records[k];
+          if (!r || typeof r !== 'object' || k.split('|').length !== 5) return;
+          var have = o[k];
+          if (!have) { o[k] = r; n.added++; return; }
+          var newer = String(r.updated || '') > String(have.updated || ''), win = newer ? r : have, lose = newer ? have : r;
+          var out = Object.assign({}, win);
+          out.locked = Object.assign({}, lose.locked || {}, win.locked || {});
+          if (!Object.keys(out.locked).length) delete out.locked;
+          var same = JSON.stringify(out) === JSON.stringify(have);
+          o[k] = out; if (same) n.kept++; else n.updated++;
+        });
+        write(o);
+        return n;
+      },
       /** BRING HERE: the record under `fromKey` laid over this combination's - its values and locks win, this one's round in progress stays
        *  for a test it has not locked; the one it came from stays where it is. */
       bring: function (fromKey, ctx) {
@@ -1119,6 +1139,64 @@
   /** app-print.js asks this when it fills the filament rows: the record's values for what the card is set to now (they win over the filament's own). */
   root.nsoCalibrationRows = function () { return recordRows(store.get(context())); };
 
+  /* CALIBRATION THAT TRAVELS (the owner, 2026-12-02: the records lived in this browser alone). The file: { kind, version, saved, records:
+     { key: record }, spools: { filament: spool }, nozzles: { printer: material } } - Export writes every record; a slice's file carries the one
+     it was made with (Metadata/nso_calibration.json, app-print.js); Import takes either. */
+  var CAL_KIND = 'nso-calibration', CAL_PART = 'Metadata/nso_calibration.json';
+  function fileOf(records, ctx) {
+    var sp = prefs(SPOOL_KEY), nz = prefs(MAT_KEY), spools = {}, nozzles = {};
+    Object.keys(records).forEach(function (k) {
+      var p = k.split('|');
+      if (sp[p[3]] != null && ctx == null) spools[p[3]] = sp[p[3]];
+      if (nz[p[0]] != null && ctx == null) nozzles[p[0]] = nz[p[0]];
+    });
+    if (ctx) { if (ctx.spool) spools[ctx.filament] = ctx.spool; if (ctx.printer) nozzles[ctx.printer] = ctx.nozzleMaterial; }
+    return { kind: CAL_KIND, version: 1, saved: new Date().toISOString(), records: records, spools: spools, nozzles: nozzles };
+  }
+  /** What a slice made now is calibrated with: the one record, or null. */
+  root.nsoCalibrationNow = function () {
+    var ctx = context(), rec = store.get(ctx);
+    if (!rec) return null;
+    var one = {}; one[recordKey(ctx)] = rec;
+    var f = fileOf(one, ctx); f.slicedWith = who(ctx) + ': ' + (recordWords(rec) || 'nothing locked yet');
+    return f;
+  };
+  function takeFile(obj, from) {
+    if (!obj || obj.kind !== CAL_KIND || !obj.records || typeof obj.records !== 'object') { say(from + ' holds no NSO calibration.', true); return null; }
+    var n = store.take(obj.records);
+    var sp = prefs(SPOOL_KEY), nz = prefs(MAT_KEY), sw = false, nw = false;
+    Object.keys(obj.spools || {}).forEach(function (f) { if (sp[f] == null) { sp[f] = obj.spools[f]; sw = true; } });
+    Object.keys(obj.nozzles || {}).forEach(function (p) { if (nz[p] == null) { nz[p] = obj.nozzles[p]; nw = true; } });
+    try { if (storage && sw) storage.setItem(SPOOL_KEY, JSON.stringify(sp)); if (storage && nw) storage.setItem(MAT_KEY, JSON.stringify(nz)); } catch (e) { /* private window */ }
+    render(); offerRecord();
+    say('From ' + from + ': ' + n.added + ' combination' + (n.added === 1 ? '' : 's') + ' added, ' + n.updated + ' updated (the later save wins, every lock kept), ' + n.kept + ' already here.', false);
+    return n;
+  }
+  function importCalFile(file) {
+    if (!file) return Promise.resolve(null);
+    var name = file.name || 'the file';
+    return file.arrayBuffer().then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      if (bytes[0] === 0x50 && bytes[1] === 0x4B) {                                       /* a ZIP: a .gcode.3mf or .3mf NSO wrote */
+        var R = root.NSO3MFRead, zip = R && R.openZip ? R.openZip(bytes) : null;
+        if (!zip || !zip.has(CAL_PART)) { say(name + ' carries no calibration (it was not sliced by NSO with one dialed in).', true); return null; }
+        return zip.read(CAL_PART).then(function (d) { return takeFile(JSON.parse(new TextDecoder().decode(d)), name); });
+      }
+      return takeFile(JSON.parse(new TextDecoder().decode(bytes)), name);
+    }).catch(function (err) { console.error('[calibration import]', err); say('Could not read ' + name + ': ' + ((err && err.message) || err), true); return null; });
+  }
+  function exportCal() {
+    var all = store.all();
+    if (!Object.keys(all).length) { say('Nothing dialed in on this browser to export yet.', true); return null; }
+    var text = JSON.stringify(fileOf(all), null, 1), name = 'nso-calibration-' + new Date().toISOString().slice(0, 10) + '.json';
+    try {
+      var a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (e) { say('The download did not start: ' + e.message, true); return null; }
+    say('Exported ' + Object.keys(all).length + ' combination' + (Object.keys(all).length === 1 ? '' : 's') + ' to ' + name + '. Import it on any browser or the desktop app.', false);
+    return text;
+  }
+
   /** The two modes: Print (the print rows) and Calibrate (this panel, with the printer and the slice rows). */
   function setMode(mode) {
     C.mode = mode === 'cal' ? 'cal' : 'print';
@@ -1232,6 +1310,9 @@
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });
     });
+    var ex = $('cal-export'), im = $('cal-import'), imf = $('cal-import-file');
+    if (ex) ex.addEventListener('click', exportCal);
+    if (im && imf) { im.addEventListener('click', function () { imf.value = ''; imf.click(); }); imf.addEventListener('change', function () { importCalFile(imf.files && imf.files[0]); }); }
     var use = $('cal-use');
     if (use) use.addEventListener('click', function () { var rec = store.get(context()); if (rec) { applyRows(recordRows(rec)); say('The rows now hold ' + recordWords(rec) + '.', false); } });
     var forget = $('cal-forget');
@@ -1301,7 +1382,7 @@
 
   api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
                narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id) { return widenRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
-               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store,
+               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
                busy: function () { return !!C.placing; } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);

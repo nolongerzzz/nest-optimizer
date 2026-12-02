@@ -206,7 +206,14 @@
                 <!-- every combination dialed in on this browser; Bring here takes one's values and locks into the combination above -->
                 <details class="vp-sec cal-group" id="cal-group-saved">
                   <summary class="vp-sec-head" id="cal-saved-head" title="Every printer, nozzle, filament and spool this browser has dialed in. Bring here copies one's values and locks into the combination above (its own stay where they were).">Saved on this browser</summary>
-                  <div class="vp-sec-body cal-body" id="cal-saved-list"></div>
+                  <div class="vp-sec-body cal-body">
+                    <div class="sup-go-row print-two">
+                      <button id="cal-export" class="btn btn-secondary" type="button" title="Download every combination dialed in here as one file - keep it, and Import it on any browser, computer or the desktop app.">Export</button>
+                      <button id="cal-import" class="btn btn-secondary" type="button" title="Take in a calibration file, or a .gcode.3mf NSO sliced (it carries the calibration it was made with). A combination already here keeps the later save, with every lock.">Import</button>
+                    </div>
+                    <input type="file" id="cal-import-file" accept=".json,.3mf,application/json" hidden>
+                    <div id="cal-saved-list"></div>
+                  </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-quick" open>
                   <summary class="vp-sec-head" title="Four short prints in order: first layer flow, temperature, flow ratio, cooling. Each locked winner carries into the next; all four locked is a verified default.">Dial in</summary>
@@ -4328,15 +4335,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=b48d5ec1"></script>
-  <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
+  <script src="nso-print-planner.js?v=5c88af3c"></script>
+  <script src="nso-gcode3mf-write.js?v=3dd2b8bd"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=6ef9fb6d"></script>
+  <script src="app-print.js?v=e3854835"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=a4307715"></script>
+  <script src="app-calibrate.js?v=1bc316a0"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
