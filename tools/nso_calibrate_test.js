@@ -99,9 +99,10 @@ async function main() {
     const pa = T('pa').plan(pla, T('pa').params(pla));
     check('pressure advance: the PA test row, 2 mm bands, and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.005, 2' && pa.rows.pa === '', JSON.stringify(pa.rows));
     const fp = T('flow').plan(pla, { start: -10, step: 5, bands: 5 });
-    check('flow ratio: five squares named for their share, as app-print.js reads them',
-      fp.pieces.map(p => p.name).join('|') === 'Flow ratio test -10 %|Flow ratio test -5 %|Flow ratio test 0 %|Flow ratio test +5 %|Flow ratio test +10 %' &&
-      JSON.stringify(PRINT.objectFlowOf(fp.pieces.map(p => ({ name: p.name })))) === JSON.stringify([0.9, 0.95, 1, 1.05, 1.1]), fp.pieces.map(p => p.name).join('|'));
+    check('flow ratio: five squares at a two-decimal ratio each (PLA 0.98: 0.88 ... 1.08), the list picks those ratios',
+      JSON.stringify(fp.bands.map(b => b.value)) === '[0.88,0.93,0.98,1.03,1.08]' && fp.pieces[0].name === 'Flow ratio test -10.2 % (0.88)', fp.pieces.map(p => p.name).join('|'));
+    const ofl = PRINT.objectFlowOf(fp.pieces.map(p => ({ name: p.name })));
+    check('...each name\'s share of the ratio prints the square at its tag\'s ratio, as app-print.js reads it', ofl && ofl.every((m, i) => Math.abs(0.98 * m - fp.bands[i].value) < 1e-4), JSON.stringify(ofl));
     const xs = fp.pieces.map(p => p.at[0]);
     check('...side by side, 6 mm apart, about the plate\'s centre', Math.abs(xs[0] + xs[4]) < 1e-9 && Math.abs(xs[1] - xs[0] - 26) < 1e-9, xs.join(','));
     const fp9 = T('flow').plan(pla, { start: -4, step: 1, bands: 9 });
@@ -116,18 +117,25 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     check('four quick prints, first layer first, then temperature, flow ratio, cooling', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
-    const f = CAL.test('first').plan(Object.assign({ bedMm: 180 }, pla), {});
-    const reach = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5, Math.abs(p.at[1]) + 12.5), 0);
-    let top = 0; f.pieces.forEach(p => { for (let i = 2; i < p.soup.length; i += 3) top = Math.max(top, p.soup[i]); });
-    check('first layer: five 25 mm squares, two layers (0.4 mm), the middle and four corners, on the A1 mini\'s plate', f.pieces.length === 5 && Math.abs(top - 0.4) < 1e-9 && reach <= 90 && reach > 70, 'reach ' + reach);
+    const F = CAL.test('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, pla), f = F.plan(fctx, F.params(fctx));
+    check('first layer flow: five squares in a row, 90 / 95 / 100 / 105 / 110 %, the list picks those values',
+      f.pieces.length === 5 && JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110]' && f.pieces.every(p => p.at[1] === 0), f.pieces.map(p => p.name).join('|'));
+    const reach = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5), 0);
+    check('...on an A1 mini\'s 180 mm plate', reach < 90, 'reach ' + reach);
+    const zs = new Set(); f.pieces[1].soup.forEach((v, i) => { if (i % 3 === 2) zs.add(+v.toFixed(3)); });
+    check('...the square and its tab one first layer (0.2), the tag\'s digits raised 0.4 over the tab', JSON.stringify([...zs].sort()) === '[0,0.2,0.6]', JSON.stringify([...zs]));
+    const sq = new Set(); const s1 = f.pieces[1].soup; for (let i = 0; i < 108; i += 3) sq.add(+s1[i + 2].toFixed(3));
+    check('...the square itself is the first layer alone', JSON.stringify([...sq].sort()) === '[0,0.2]');
+    const ofl = PRINT.objectFlowOf(f.pieces);
+    check('...each prints at its tag\'s value (app-print.js reads the share in its name)', ofl && ofl.every((m, i) => Math.abs(100 * m - f.bands[i].value) < 1e-3), JSON.stringify(ofl));
+    const f2 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 105 }) }), F.params(fctx));
+    check('...around a first layer flow already set (105): 95 ... 116, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,116]' &&
+      PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
+    check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
     check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '' }));
-    const ch = CAL.choicesOf(CAL.test('first'), pla).map(c => c.value).join(',');
-    check('...read by picking what it shows', ch === 'good,gaps,rough,lift,nostick,uneven', ch);
-    const fr = v => JSON.stringify(CAL.test('first').result(pla, v));
-    check('...gaps: the first layer 5 C hotter; lifting: the bed 5 C warmer; no stick: both; rough: 3 % less flow; good and uneven: nothing',
-      fr('gaps') === '{"firstTemp":225}' && fr('lift') === '{"bedTemp":70}' && fr('nostick') === '{"bedTemp":70,"firstTemp":225}' && fr('rough') === '{"flowRatio":0.951}' && fr('good') === '{}' && fr('uneven') === '{}',
-      ['gaps', 'lift', 'nostick', 'rough'].map(fr).join(' '));
-    check('...each outcome says what to do next', CAL.FIRST_OUTCOMES.every(o => o.say && o.say.length > 20));
+    const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
+    check('a tag: 3 x 5 pixel digits, 1.2 mm a pixel - "+10" is 13.2 mm wide, its boxes on the pixel grid', Math.abs(tag.width - 13.2) < 1e-9 && tag.soup.length % 108 === 0, tag.width);
+    check('...and fits the 20 mm flow squares\' tab ("1.08": 18 mm)', CAL.glyphs('1.08', 0, 0, 0, 1, 1.2).width <= 20 - 1e-9);
     const qt = CAL.test('qtemp'), qp = qt.params(pla), qplan = qt.plan(pla, qp);
     check('quick temperature: three 5 mm bands, 225 / 220 / 215 around PLA\'s 220', JSON.stringify(qplan.bands.map(b => b.value)) === '[225,220,215]' && qplan.rows.tempBand === 5, JSON.stringify(qplan.bands.map(b => b.value)));
     let qtop = 0; qplan.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) qtop = Math.max(qtop, v); });
@@ -136,8 +144,8 @@ async function main() {
     check('...its result is the full test\'s (the nozzle, the first layer with it)', JSON.stringify(qt.result(pla, 215)) === '{"nozzleTemp":215,"firstTemp":215}');
     const qf = CAL.test('qflow').plan(pla, CAL.test('qflow').params(pla));
     let ftop = 0; qf.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) ftop = Math.max(ftop, v); });
-    check('quick flow ratio: three 2 mm squares at -5, 0, +5 %', qf.pieces.map(p => p.name).join('|') === 'Flow ratio test -5 %|Flow ratio test 0 %|Flow ratio test +5 %' && Math.abs(ftop - 2) < 1e-9);
-    check('...picked from its squares', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.value).join(',') === '-5,0,5');
+    check('quick flow ratio: three 2 mm squares at 0.93, 0.98, 1.03', qf.bands.map(b => b.value).join(',') === '0.93,0.98,1.03' && Math.abs(ftop - 2) < 1e-9, qf.pieces.map(p => p.name).join('|'));
+    check('...picked from its squares\' ratios', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.label).join(',') === '0.93,0.98,1.03');
     const qc = CAL.test('qfan').plan(petg, CAL.test('qfan').params(petg));
     check('quick cooling: three 5 mm bands, PETG at 20 / 50 / 80 % fan', qc.rows.fanTest === '20, 30, 5' && qc.bands.map(b => b.value).join(',') === '20,50,80', qc.rows.fanTest);
     check('the symptoms name tests that exist; "first layers fail" starts with the first layer print', CAL.SYMPTOMS.every(x => x.tests.every(id => CAL.test(id))) &&
@@ -154,7 +162,7 @@ async function main() {
     check('...CR-TPU (215, first layer 235): 225 -> first layer 245', JSON.stringify(T('temp').result(tpu, 225)) === JSON.stringify({ nozzleTemp: 225, firstTemp: 245 }));
     check('max flow: 10 % under the last clean band', T('maxflow').result(petg, 20).maxFlow === 18);
     check('pressure advance: the band\'s K', T('pa').result(petg, 0.045).pa === 0.045);
-    check('flow ratio: the square\'s share of the ratio it was printed at', T('flow').result(pla, 4, { flowRatio: 0.98 }).flowRatio === 1.019);
+    check('flow ratio: the square\'s ratio, as its tag says', T('flow').result(pla, 1.03).flowRatio === 1.03);
     check('cooling: the fan cap', T('fan').result(petg, 40).fanMax === 40);
   }
 
@@ -272,6 +280,25 @@ async function main() {
       Math.abs(e1[0] / e0[0] - 0.9) < 0.01 && Math.abs(e1[1] / e0[1] - 1.1) < 0.01, e1.map((v, i) => (v / e0[i]).toFixed(4)).join(' / '));
     check('...and the readout counts them', JSON.stringify(sqs.r.stats.objectFlow) === '[0.9,1.1]', JSON.stringify(sqs.r.stats.objectFlow));
     check('...plain pieces get no multiplier', ref.r.stats.objectFlow === null);
+
+    /* first layer flow: the first layer's extrusion only */
+    const layerE = g => {
+      const out = []; let n = -1;
+      body(g).split('\n').forEach(l => { if (l === '; CHANGE_LAYER') { n++; out[n] = 0; } const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l); if (e && n >= 0) out[n] += +e[1]; });
+      return out;
+    };
+    const fl0 = await slice([sq('plain', 0)]), fl1 = await slice([sq('plain', 0)], { firstFlow: 110 });
+    const le0 = layerE(fl0.g), le1 = layerE(fl1.g);
+    check('first layer flow 110 %: the first layer\'s extrusion 1.1 x, every other layer the same', Math.abs(le1[0] / le0[0] - 1.1) < 0.005 && le1.slice(1).every((v, i) => Math.abs(v - le0[i + 1]) < 1e-6) &&
+      fl1.r.stats.firstLayerFlow === 1.1 && fl0.r.stats.firstLayerFlow === null, (le1[0] / le0[0]).toFixed(4));
+    const fsq = CAL.test('first'), fplan = fsq.plan({ rows: {}, base: {}, firstLayerMm: 0.2 }, fsq.params({}));
+    const fpieces = fplan.pieces.map((p, i) => { const s2 = new Float32Array(p.soup); for (let k = 0; k < s2.length; k += 3) s2[k] += p.at[0]; return { name: p.name, soup: s2, sourceId: 'f' + i }; });
+    const fs1 = await slice(fpieces);
+    check('the first layer flow squares slice: their tags raised 2 layers over one first layer (3 layers), five objects at 0.9 ... 1.1',
+      fs1.r.stats.layers === 3 && fs1.r.objects === 5 && JSON.stringify(fs1.r.stats.objectFlow) === '[0.9,0.95,1,1.05,1.1]', fs1.r.stats.layers + ' ' + JSON.stringify(fs1.r.stats.objectFlow));
+    const g1 = fs1.g, l2 = g1.indexOf('; CHANGE_LAYER', g1.indexOf('; CHANGE_LAYER') + 1);
+    const fe = eOf(g1.slice(0, l2));   /* the first layer alone: the raised digits differ from tag to tag */
+    check('...each square\'s first layer in step with its value', fe.length === 5 && fe.every((v, i) => Math.abs(v / fe[2] - [0.9, 0.95, 1, 1.05, 1.1][i]) < 0.01), fe.map(v => (v / fe[2]).toFixed(3)).join(' / '));
   }
 
   section('7. The markup');
@@ -292,6 +319,7 @@ async function main() {
     check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
     const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"'), fineAt = html.indexOf('id="cal-group-fine"');
     check('Quick start first and open, then What\'s wrong?, then the full tests', quickAt > 0 && wrongAt > quickAt && fineAt > wrongAt && /id="cal-group-quick" open/.test(html));
+    check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
     const keep = (html.match(/class="cal-keep /g) || []).length;
     check('what stays in Calibrate: the printer, its nozzle, the profile line and the slice rows (9; the first two at the top)', keep === 9 && (html.match(/cal-keep cal-keep-top /g) || []).length === 2, keep);

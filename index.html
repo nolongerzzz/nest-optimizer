@@ -207,14 +207,14 @@
                   <div class="vp-sec-body cal-body">
                     <p class="hint">Start here with a new filament, spool or nozzle. Each print takes 10 - 20 minutes with the warm-up: put it on the plate, Slice, print, and pick what it shows. What you pick is saved and used from then on.</p>
                       <div class="cal-test" id="cal-test-first">
-                        <p class="cal-test-head"><span class="cal-n">1</span> First layer <span class="cal-min">about 10 min</span></p>
-                        <p class="hint cal-fixes">Five small squares, two layers each, in the middle and at the four corners. It shows whether the first layer sticks, how squished it is, and whether the plate is even.</p>
+                        <p class="cal-test-head"><span class="cal-n">1</span> First layer flow <span class="cal-min">about 10 min</span></p>
+                        <p class="hint cal-fixes">Five squares, one first layer each, from 10 % less to 10 % more first layer flow. Each square carries its value on a tab, read on the plate and after.</p>
                         <div class="cal-put-row">
                           <button id="cal-first-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-first-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-first-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Peel them off and look at both sides. Pick what most of them show.</p>
+                        <p class="hint cal-read">Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.</p>
                         <div class="cal-result-row">
                           <select id="cal-first-result" class="vp-select" autocomplete="off" aria-label="First layer: what the print showed" title="What the print showed."></select>
                           <button id="cal-first-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
@@ -237,8 +237,8 @@
                         <p id="cal-qtemp-done" class="slice-settings-note cal-done" hidden></p>
                       </div>
                       <div class="cal-test" id="cal-test-qflow">
-                        <p class="cal-test-head"><span class="cal-n">3</span> Flow ratio <span class="cal-min">about 12 min</span></p>
-                        <p class="hint cal-fixes">Three 20 mm squares, 5 % less, as is, and 5 % more filament. The tops show too much or too little.</p>
+                        <p class="cal-test-head"><span class="cal-n">3</span> Flow ratio <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.</p>
                         <div class="cal-put-row">
                           <button id="cal-qflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-qflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -356,7 +356,7 @@
                           <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-flow-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines. Pick it (0 keeps the ratio). Narrow it down with a second plate at a smaller step around it.</p>
+                        <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.</p>
                         <div class="cal-result-row">
                           <select id="cal-flow-result" class="vp-select" autocomplete="off" aria-label="Flow ratio: what the print showed" title="What the print showed."></select>
                           <button id="cal-flow-save" class="btn btn-primary cal-save" type="button" title="Save it for this printer, nozzle, filament and spool, and put it in the rows.">Save</button>
@@ -474,6 +474,9 @@
                   <label class="vp-bend-field" for="slice-set-flow-ratio">Flow ratio
                     <input type="number" id="slice-set-flow-ratio" min="0.8" max="1.2" step="0.01" placeholder="auto" inputmode="decimal"
                              title="How much of the computed filament is extruded (1 = all of it). A little under 1 thins every line: less ooze, fewer blobs and strings. Empty: the filament's own." autocomplete="off"></label>
+                  <label class="vp-bend-field" for="slice-set-first-flow">First layer flow
+                    <input type="number" id="slice-set-first-flow" min="50" max="150" step="1" placeholder="100" inputmode="numeric"
+                           title="The first layer's extrusion only, on top of the flow ratio, %: more fills the gaps between first-layer lines, less takes off ridges and an edge lip. Find it with Calibrate, First layer flow. Empty: 100 (the flow ratio alone)." autocomplete="off"><span>%</span></label>
                   <label class="vp-bend-field" for="slice-set-retract-len">Retraction length
                     <input type="number" id="slice-set-retract-len" min="0" max="3" step="0.1" placeholder="auto" inputmode="decimal"
                              title="How far the filament is pulled back before a travel, mm. Longer pulls more pressure off the nozzle (fewer strings); too long on a soft filament lets it buckle or jam. Empty: the filament's own." autocomplete="off"><span>mm</span></label>
@@ -4149,7 +4152,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=a35a1867"></script>
+  <script src="app-supports-card.js?v=f59faa6b"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -4157,13 +4160,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=f4268f2a"></script>
+  <script src="nso-print-planner.js?v=399565ca"></script>
   <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
-  <script src="app-print.js?v=9f4e84e3"></script>
+  <script src="app-print.js?v=b620d61a"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=be15efd2"></script>
+  <script src="app-calibrate.js?v=992a9ad7"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

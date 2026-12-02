@@ -56,47 +56,40 @@ look for, and its result as a **list to pick from** - the bands or squares it pr
 
 | # | Print | About (A1 mini, with the warm-up) | Read by picking | Saves |
 |---|---|---|---|---|
-| 1 | **First layer**: five 25 mm squares, two layers (0.4 mm), the middle and the four corners | 10 min | what most squares show (below) | see below |
+| 1 | **First layer flow**: five 25 mm squares in a row, one first layer each, 90 / 95 / 100 / 105 / 110 % first layer flow, each tagged | 10 min | the square that is one smooth, closed sheet: its tag | `firstFlow` = the tag |
 | 2 | **Temperature**: the tower, three 5 mm bands, 5 C apart from the filament's own + 5 (+10 on hardened steel) | 20 min | the coolest band that bridges flat and does not split | nozzle, first layer with it |
-| 3 | **Flow ratio**: three 20 mm squares, 2 mm tall, -5 / 0 / +5 % | 12 min | the smoothest, closed top | flow ratio |
+| 3 | **Flow ratio**: three 20 mm squares, 2 mm tall, at 5 % less, the same and 5 % more ratio, each tagged (PLA: 0.93 / 0.98 / 1.03) | 14 min | the smoothest, closed top: its tag | `flowRatio` = the tag |
 | 4 | **Cooling**: the box, three 5 mm bands, 40 / 70 / 100 % fan (PETG and TPU 20 / 50 / 80) | 20 min | the most fan that did not split | fan cap |
 
 The times are the slicer's own estimates (the A1 mini's start is about 6 of them).
 
-**The first layer's outcomes** (`FIRST_OUTCOMES`) - each changes what it says, and says what to do:
+### First layer flow, and the tags (the owner, 2026-12-02)
 
-| Picked | Changes | Says |
-|---|---|---|
-| Stuck flat, lines joined, smooth | nothing | go on to Temperature |
-| Gaps between lines, or see-through | first layer +5 C | if the gaps stay, print Flow ratio |
-| Ridged or rough, the nozzle scraped it | flow ratio -3 % | print Flow ratio to settle it |
-| Stuck, but corners or edges lifted | bed +5 C | wash the plate, brim on sharp corners |
-| Did not stick, or came loose | bed and first layer +5 C | wash the plate (dish soap), check the plate type matches |
-| Good in some squares, bad in others | nothing | bed levelling on when sending, the plate seated flat and clean |
+*"Make this a first-layer flow test, with tagged markings that match the flow input settings so there's no confusion, and can be referenced
+during printing and off the plate. Really only interested in findings that can be adjusted through print settings. The printer already does
+vibration and leveling calibration."* So the first version's five identical squares at the middle and corners, read by outcome (gaps, lifting,
+no stick, uneven - each moving the bed, the first layer's temperature or the flow, or saying to wash the plate), are gone.
 
-## The full tests
-
-
-| Row | |
-|---|---|
-| For ... | what the card is set to: printer, nozzle size and material, filament, spool |
-| Nozzle is | Stainless (stock) / Hardened steel, kept per printer (`nso.calibration.nozzle`) |
-| Spool | free text (PLA Glow, ELEGOO PETG black ...), remembered per filament; two spools of one filament keep their own numbers |
-| Dialed in | the record for this combination; **Use these** puts it in the rows again, **Forget** drops it |
-| What's wrong? | a symptom marks the tests that settle it and says why (`SYMPTOMS`) |
-| Advice | the fan's swing in words, the hardened steel line, the filled-filament line, the order |
-| 1 - 5 | the tests, below |
-| Done testing | every test row off (Temp step 0, Flow test, PA test, Fan test empty) |
-
-Each has Start / Step / Bands (filled from the filament on this printer, editable); Put on plate sets the rows to print it, every other
-test row off, **Supports unticked**.
+- **The setting**: **First layer flow** (Printer and filament, %, `firstFlow`; empty is 100): the first layer's extrusion only, on top of
+  the flow ratio (the planner's `opts.firstLayerFlow`). A first layer is squished onto the plate and the rest onto plastic; one ratio does not
+  suit both. Bambu Studio has no such key: it is NSO's, written into the G-code's E values, not the file's settings.
+- **The squares**: one first layer each (the template's `initial_layer_print_height`), at whole per cents around the row's value (100 the
+  first time; 105 after picking 105: 95, 100, 105, 110, 116). Each square prints at exactly its value: its name carries its share of the row
+  (`First layer flow test -4.76 % (100)`, read by `objectFlowOf` as for the flow ratio squares) and the row's own first layer flow applies on
+  top.
+- **The tags**: every square has a 9 mm tab in front of it (the printer's front, -y), one first layer like the square, carrying its value in
+  raised 3 x 5 pixel digits (1.2 mm a pixel, 0.4 mm high: the two layers after). The tab is the square's own piece, so the value stays with
+  it off the plate. The numbers are the row's own: the tag that looked best is the number typed into First layer flow, and the list offers
+  exactly those. The Flow ratio squares (quick and full) carry their ratio the same way, on a 0.6 mm tab (`0.93`), at two decimals: the
+  ratio saved is the tag's.
+- The digits read left to right from the front of the printer. Seen from behind the plate (as in some camera views) they read upside down.
 
 | # | Test | Model | Rows it sets | Result saves |
 |---|---|---|---|---|
 | 1 | Temperature | two 8 x 10 mm posts, a 14 mm bridge over them, every 8 mm band | Nozzle temp = start, Temp step, every 8 mm | `nozzleTemp`, and `firstTemp` as far over it as the filament's own first layer is |
 | 2 | Max flow | a 100 x 14 mm hollow bar (1.2 mm walls, 0.6 mm floor) | Flow test `start, step, 3` | `maxFlow` = the last clean band less 10 % |
 | 3 | Pressure advance | a 40 mm hollow square tower | PA test `start, step, 2`, Pressure advance emptied | `pa` |
-| 4 | Flow ratio | 20 mm squares 3 mm tall, each named `Flow ratio test +5 %` | none (the names carry it) | `flowRatio` = the ratio they printed at x (1 + %) |
+| 4 | Flow ratio | 20 mm squares 3 mm tall, each tagged with its ratio (two decimals) and named for its share (`Flow ratio test -5.1 % (0.93)`) | none (the names carry it) | `flowRatio` = the picked tag |
 | 5 | Cooling | a 60 x 12 mm hollow box | Fan test `start, step, 5`, Max fan emptied | `fanMax` |
 
 Starting numbers: the tower at the filament's nozzle + 10 C (+ 20 on hardened steel), -5 a band down towards the bottom of its range,
@@ -106,7 +99,7 @@ to +10 % by 5. Fan from 0 % by 10 for PETG and TPU, from 20 % for the rest.
 ## The record
 
 `localStorage['nso.calibration.v1']`: `{ "printer|nozzle|material|filament|spool": { nozzleTemp, firstTemp, maxFlow, flowRatio, pa, fanMax,
-bedTemp, done: { test id: what was picked }, updated } }`. The spool is compared in lower case with its spaces collapsed. **It fills the rows wherever the filament's own values
+bedTemp, firstFlow, done: { test id: what was picked }, updated } }`. The spool is compared in lower case with its spaces collapsed. **It fills the rows wherever the filament's own values
 would**: `app-print.js` `showFilamentRows` asks `nsoCalibrationRows()` after laying the filament's values in. So picking the filament, Profile
 values, or a nozzle or spool change in the section all bring it back. A number typed in a row still wins, and so does a saved setting that
 holds one. The record stays in this browser; saved settings (Tree planner's Export) carry the two new rows like any other.
@@ -115,6 +108,7 @@ holds one. The record stays in this browser; saved settings (Tree planner's Expo
 
 | Row | Setting | Planner | Empty |
 |---|---|---|---|
+| **First layer flow** | `firstFlow` (%) | `opts.firstLayerFlow`: the first layer's E times it | 100: the flow ratio alone |
 | **Pressure advance** | `pa` (K) | `opts.pressureAdvance`: `M900 K.. L1000 M10 ; NSO pressure advance` at the first layer, before its first line - over the printer's own flow dynamics calibration | nothing written: the printer's own |
 | **Max fan** | `fanMax` (%) | `fanCap()` on the cooling: `fan_min_speed`, `fan_max_speed`, `overhang_fan_speed` held under it | the filament's own fan |
 | **Fan test** | `fanTest` `[start, step, every]` | `opts.fanTest`: every layer from the filament's first fan layer at the band's fan, overhang and bridge fan too, no stop-start smoothing; `; NSO fan test: 50 % from z 2` | off |
@@ -127,12 +121,15 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (80, Node): the quick start (the first layer's squares and outcomes, the three-band prints, their times on the page), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
+- `npm run print:calibrate` (91, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+  set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
+  layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (30, the page): the switch and what it hides, "The first layers fail" marking the first layer print, its
-  own Slice, "did not stick" moving the bed and first layer, the short tower replacing it and read from a list, the filament picked in the
+- `npm run print:calibrate-drive` (31, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+  its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
+  the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.
 
 ## Not printed yet

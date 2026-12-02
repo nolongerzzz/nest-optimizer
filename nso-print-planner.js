@@ -2070,6 +2070,9 @@
     };
     var paK = opts.pressureAdvance != null && isFinite(+opts.pressureAdvance) && +opts.pressureAdvance >= 0 ? Math.min(2, +opts.pressureAdvance) : null;
     var paLine = function (k) { return 'M900 K' + (+k).toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') + ' L1000 M10'; };
+    /* FIRST LAYER FLOW (opts.firstLayerFlow, a multiplier): the first layer's extrusion only, on top of the flow ratio - what the Calibrate
+       first-layer squares settle (a first layer is squished onto the plate, the rest onto plastic; one ratio does not suit both) */
+    var firstK = opts.firstLayerFlow > 0 && Math.abs(opts.firstLayerFlow - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, +opts.firstLayerFlow)) : 1;
     var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
@@ -2927,7 +2930,7 @@
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
-          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1);
+          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1);
           put('G1 X' + gx(tx) + ' Y' + gy(ty) + ' E' + fe(e));
           st.extruded += e;
           st.bySlot[it.slot] = (st.bySlot[it.slot] || 0) + e;
@@ -3063,6 +3066,7 @@
         paTest: paTest ? paBands : null,                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,
+        firstLayerFlow: firstK !== 1 ? firstK : null,
         interfaceWait: ifaceWait ? { seconds: ifaceWait, layers: ifaceStat } : null,
         speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
         speedRamp: rampStat,
