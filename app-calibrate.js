@@ -99,6 +99,48 @@
     return out;
   }
 
+  /**
+   * TAGS (the owner, 2026-12-02: "tagged markings that match the flow input settings so there's no confusion, and can be referenced during
+   * printing and off the plate"). A 3 x 5 pixel font, each pixel a box `px` square: the strokes overlap nothing but each other, and the
+   * slicer's Positive fill rule unions them. Glyphs for the digits, + - and the point.
+   */
+  var FONT = {
+    '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'],
+    '3': ['111', '001', '111', '001', '111'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
+    '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '001', '001', '001'], '8': ['111', '101', '111', '101', '111'],
+    '9': ['111', '101', '111', '001', '111'], '+': ['000', '010', '111', '010', '000'], '-': ['000', '000', '111', '000', '000'],
+    '.': ['000', '000', '000', '000', '010']
+  };
+  /** `text` as raised pixels centred on (cx, cy), from z0 to z1: a soup, and its width. Each row's run of pixels is one box. */
+  function glyphs(text, cx, cy, z0, z1, px, out) {
+    out = out || [];
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+    var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = cy + 2.5 * px;
+    chars.forEach(function (c) {
+      FONT[c].forEach(function (row, r) {
+        for (var k = 0; k < 3; k++) {
+          if (row[k] !== '1') continue;
+          var e = k; while (e + 1 < 3 && row[e + 1] === '1') e++;
+          box(x + k * px, top - (r + 1) * px, z0, x + (e + 1) * px, top - r * px, z1, out);
+          k = e;
+        }
+      });
+      x += 4 * px;
+    });
+    return { soup: out, width: w };
+  }
+  /**
+   * A test square with its tag: the square w x d, h tall, and in front of it (-y) a tab the square's width, tabH tall, carrying `text`
+   * raised digitH over it. The tab is the square's own piece, so the value stays with it off the plate.
+   */
+  var TAG = { px: 1.2, depth: 9 };
+  function tagged(w, d, h, text, tabH, digitH) {
+    var out = box(-w / 2, 0, 0, w / 2, d, h);
+    box(-w / 2, -TAG.depth, 0, w / 2, 0, tabH, out);
+    glyphs(text, 0, -TAG.depth / 2, tabH, tabH + digitH, TAG.px, out);
+    return out;
+  }
+
   var round = function (v, dp) { var k = Math.pow(10, dp || 0); return Math.round(v * k) / k; };
   var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
   var num = function (v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; };
@@ -194,28 +236,27 @@
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
       params: function () { return { start: -10, step: 5, bands: 5 }; },
       plan: function (ctx, p) {
-        var n = clamp(Math.round(p.bands), 2, 9), mods = [], pieces = [], perRow = n > 5 ? Math.ceil(n / 2) : n, S = 20, G = 6;
-        for (var k = 0; k < n; k++) mods.push(round(p.start + k * p.step, 1));
+        var n = clamp(Math.round(p.bands), 2, 9), pieces = [], perRow = n > 5 ? Math.ceil(n / 2) : n, S = 20, G = 6, T = TAG.depth;
         var ratio = num(ctx.rows && ctx.rows.flowRatio, num(ctx.base && ctx.base.flowRatio, 1));
-        mods.forEach(function (m, k) {
+        /* each square at a flow ratio of two decimals - the number on its tag and in the Flow ratio row - its share of the ratio in its name */
+        var targets = [];
+        for (var k = 0; k < n; k++) targets.push(round(clamp(ratio * (1 + (p.start + k * p.step) / 100), 0.8, 1.2), 2));
+        targets.forEach(function (t, k) {
           var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
-          var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + G) / 2 : -(S + G) / 2) : 0;
-          pieces.push({ name: 'Flow ratio test ' + (m > 0 ? '+' : '') + m + ' %', soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, p.h || 3), at: [x, y] });
+          var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0;
+          pieces.push({ name: 'Flow ratio test ' + signed(round((t / ratio - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, p.h || 3, t.toFixed(2), 0.6, 0.4), at: [x, y] });
         });
         return {
           pieces: pieces,
           rows: Object.assign({}, TEST_ROWS),
-          bands: mods.map(function (m) { return { label: (m > 0 ? '+' : '') + m + ' % (' + round(ratio * (1 + m / 100), 3) + ')', value: m }; }),
+          bands: targets.map(function (t) { return { label: t.toFixed(2), value: t }; }),
           pending: { flowRatio: ratio },
-          words: n + ' squares, ' + mods.map(function (m) { return (m > 0 ? '+' : '') + m; }).join(', ') + ' % on the flow ratio ' + ratio + '. Each square\'s name says its share.'
+          words: n + ' squares at flow ratio ' + targets.map(function (t) { return t.toFixed(2); }).join(', ') + ' (now ' + ratio + '). Each square\'s tab says its ratio.'
         };
       },
-      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines. Pick it (0 keeps the ratio). Narrow it down with a second plate at a smaller step around it.',
-      unit: '%', step: 1,
-      result: function (ctx, v, pending) {
-        var base = num(pending && pending.flowRatio, num(ctx.rows && ctx.rows.flowRatio, num(ctx.base && ctx.base.flowRatio, 1)));
-        return { flowRatio: round(clamp(base * (1 + v / 100), 0.8, 1.2), 3) };
-      },
+      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.',
+      unit: '', step: 0.01,
+      result: function (ctx, v) { return { flowRatio: round(clamp(v, 0.8, 1.2), 3) }; },
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
     },
     {
@@ -247,57 +288,36 @@
 
   /**
    * QUICK START (the owner, 2026-12-01: "I selected first layers fail, and it wants me to print an entire tower"). Four short prints for a
-   * new filament or nozzle, before the full tests: the first layer, then three-band versions of Temperature, Flow ratio and Cooling. Each is
-   * a few minutes and is read by picking what it shows.
+   * new filament or nozzle, before the full tests: the first layer's flow, then three-band versions of Temperature, Flow ratio and Cooling.
+   * The owner, the same day: only what a print setting can change - the printer levels its own bed - so the first layer is a flow test,
+   * every square tagged with its value.
    */
-  var FIRST_OUTCOMES = [
-    { value: 'good', label: 'Stuck flat, lines joined, smooth',
-      say: 'A good first layer. Go on to Temperature.' },
-    { value: 'gaps', label: 'Gaps between lines, or see-through',
-      say: 'The first layer is now 5 °C hotter, which melts it into the lines beside it. If the gaps stay, print Flow ratio next: the bottoms of its squares are first layers too.' },
-    { value: 'rough', label: 'Ridged or rough, the nozzle scraped it',
-      say: 'Too much plastic for the room under the nozzle: the flow ratio is now 3 % lower. Print Flow ratio to settle it.' },
-    { value: 'lift', label: 'Stuck, but corners or edges lifted',
-      say: 'The bed is now 5 °C warmer. Wash the plate with dish soap and water (fingerprints are the usual cause), and use a brim on parts with sharp corners.' },
-    { value: 'nostick', label: 'Did not stick, or came loose',
-      say: 'The bed and the first layer are now 5 °C warmer. Wash the plate with dish soap and water, rinse and dry it, and check the plate type picked in Bambu Studio and on the printer is the one on the bed.' },
-    { value: 'uneven', label: 'Good in some squares, bad in others',
-      say: 'Nothing changed: the plate is not the same height everywhere. Turn on bed levelling when you send the print, make sure the plate sits flat with nothing under it, and clean both the plate and the bed under it.' }
-  ];
   var curr = function (ctx, k, d) { return num(ctx.rows && ctx.rows[k], num(ctx.base && ctx.base[k], d)); };
   var round5 = function (v) { return Math.round(v / 5) * 5; };
   function quick(id, baseId, o) { return Object.assign({}, TEST_BY_ID[baseId], { id: id, group: 'quick', base: baseId }, o); }
+  var signed = function (m) { return m > 0 ? '+' + m : String(m); };
   var QUICK = [
     {
-      id: 'first', group: 'quick', title: 'First layer', minutes: 10,
-      fixes: 'Five small squares, two layers each, in the middle and at the four corners. It shows whether the first layer sticks, how squished it is, and whether the plate is even.',
-      params: function () { return {}; },
-      plan: function (ctx) {
-        var off = (ctx.bedMm || 180) / 2 - 28, S = 25, spots = [[0, 0], [-off, -off], [off, -off], [-off, off], [off, off]];
+      id: 'first', group: 'quick', title: 'First layer flow', minutes: 10,
+      fixes: 'Five squares, one first layer each, from 10 % less to 10 % more first layer flow. Each square carries its value on a tab, read on the plate and after.',
+      params: function () { return { start: -10, step: 5, bands: 5 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 5), S = 25, G = 4, h = ctx.firstLayerMm || 0.2, cur = curr(ctx, 'firstFlow', 100), targets = [];
+        /* each square at a whole per cent of first layer flow - the number on its tag and in the First layer flow row */
+        for (var k = 0; k < n; k++) targets.push(Math.round(clamp(cur * (1 + (p.start + k * p.step) / 100), 50, 150)));
         return {
-          pieces: spots.map(function (at, k) { return { name: 'First layer test ' + (k + 1), soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, 0.4), at: at }; }),
-          rows: Object.assign({}, TEST_ROWS), bands: [],
-          words: 'Five 25 mm squares, two layers, in the middle and the corners of the plate.'
+          pieces: targets.map(function (t, k) {
+            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4), at: [(k - (n - 1) / 2) * (S + G), 0] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: targets.map(function (t) { return { label: t + ' %', value: t }; }),
+          pending: { firstFlow: cur },
+          words: n + ' squares, one first layer each (' + h + ' mm), at first layer flow ' + targets.join(', ') + ' % (now ' + cur + ' %). Each tab says its value, raised on the layers after.'
         };
       },
-      read: 'Peel them off and look at both sides. Pick what most of them show.',
-      choices: function () { return FIRST_OUTCOMES.map(function (o) { return { value: o.value, label: o.label }; }); },
-      result: function (ctx, v) {
-        var t = curr(ctx, 'firstTemp', 220), bed = curr(ctx, 'bedTemp', 60), fr = curr(ctx, 'flowRatio', 1);
-        if (v === 'gaps') return { firstTemp: t + 5 };
-        if (v === 'rough') return { flowRatio: round(clamp(fr * 0.97, 0.8, 1.2), 3) };
-        if (v === 'lift') return { bedTemp: Math.min(110, bed + 5) };
-        if (v === 'nostick') return { bedTemp: Math.min(110, bed + 5), firstTemp: t + 5 };
-        return {};
-      },
-      outcome: function (v) { return FIRST_OUTCOMES.filter(function (o) { return o.value === v; })[0] || null; },
-      resultWords: function (r) {
-        var p = [];
-        if (r.firstTemp != null) p.push('first layer ' + r.firstTemp + ' °C');
-        if (r.bedTemp != null) p.push('bed ' + r.bedTemp + ' °C');
-        if (r.flowRatio != null) p.push('flow ratio ' + r.flowRatio);
-        return p.length ? p.join(', ') : 'no change';
-      }
+      read: 'Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.',
+      result: function (ctx, v) { return { firstFlow: Math.round(clamp(v, 50, 150)) }; },
+      resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %'; }
     },
     quick('qtemp', 'temp', {
       title: 'Temperature', minutes: 20,
@@ -310,8 +330,8 @@
       read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
     }),
     quick('qflow', 'flow', {
-      title: 'Flow ratio', minutes: 12,
-      fixes: 'Three 20 mm squares, 5 % less, as is, and 5 % more filament. The tops show too much or too little.',
+      title: 'Flow ratio', minutes: 14,
+      fixes: 'Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.',
       params: function () { return { start: -5, step: 5, bands: 3, h: 2 }; },
       read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
     }),
@@ -325,7 +345,7 @@
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
 
-  /** What a test's Result offers: its own choices (the first layer's outcomes), else the bands it prints with these numbers. */
+  /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
   function choicesOf(test, ctx, p) {
     if (test.choices) return test.choices(ctx);
     var plan = test.plan(ctx, p || test.params(ctx));
@@ -333,7 +353,7 @@
   }
 
   /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
-  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
+  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
@@ -350,6 +370,7 @@
     if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
     if (rec.maxFlow != null) p.push('max flow ' + rec.maxFlow + ' mm³/s');
     if (rec.pa != null) p.push('K ' + rec.pa);
+    if (rec.firstFlow != null) p.push('first layer flow ' + rec.firstFlow + ' %');
     if (rec.flowRatio != null) p.push('flow ratio ' + rec.flowRatio);
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     return p.join(', ');
@@ -380,7 +401,7 @@
     } else if (cw) out.push({ kind: 'cooling', text: cw.text });
     if (hardened(ctx)) {
       out.push({ kind: 'nozzle', text: 'Hardened steel moves heat into the filament more slowly than the stock stainless nozzle. Most filaments want 5 - 15 °C more ' +
-        'and melt less per second, so the Temperature tower starts 10 °C hotter, and Max flow is worth printing again. If the first layers fail, start with First layer, then Temperature.' });
+        'and melt less per second, so the Temperature tower starts 10 °C hotter, and Max flow is worth printing again. If the first layers fail, start with First layer flow, then Temperature.' });
     }
     if (/glow|cf\b|carbon|wood|metal|marble|silk|matte/i.test(ctx.spool || '')) {
       out.push({ kind: 'spool', text: 'Filled filaments (glow, carbon fibre, wood, metal, silk, matte) are thicker in the melt than plain ones and often want a hotter, slower ' +
@@ -396,7 +417,7 @@
    */
   var SYMPTOMS = [
     { id: 'firstlayer', label: 'The first layers fail', tests: ['first', 'qtemp', 'qflow'],
-      text: 'Start with the First layer print: two layers, about ten minutes with the warm-up, and it says what to change from what you see. Then the short Temperature and Flow ratio prints.' },
+      text: 'Start with First layer flow: one layer, five tagged squares, the one you pick sets the first layer\'s flow. Then the short Temperature print (a hotter nozzle bonds the first layers better), then Flow ratio.' },
     { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['qtemp', 'qfan', 'temp', 'fan'],
       text: 'Layer bonding is heat: the nozzle\'s temperature and how hard the fan cools each layer. The short Temperature and Cooling prints first; the full ones if it is still unclear.' },
     { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'qflow', 'flow'],
@@ -447,9 +468,9 @@
   }
 
   var api = {
-    TESTS: TESTS, QUICK: QUICK, ALL: ALL, FIRST_OUTCOMES: FIRST_OUTCOMES, choicesOf: choicesOf, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, tempTower: tempTower,
+    box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -472,7 +493,7 @@
   var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
   var C = { pending: {}, symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
 
   function prefs(key) { try { var t = storage && storage.getItem(key); var o = t ? JSON.parse(t) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
   function savePref(key, field, value) { var o = prefs(key); o[field] = value; try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
@@ -498,6 +519,7 @@
     var prof = pr && printer ? pr.profileFor(printer) : null;
     return {
       printer: printer, printerLabel: prof ? prof.short : printer || 'no printer', bedMm: printer === 'p1s' ? 256 : 180,
+      firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       base: base, rows: settings, cooling: ex ? ex.cooling : null, closeFirst: closeFirst

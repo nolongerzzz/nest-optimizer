@@ -5,7 +5,8 @@
  *   node tools/nso_calibrate_drive_check.mjs      (screenshots in tools/calibrate-out/)
  *
  * Print / Calibrate at the top of the card: Calibrate hides the print rows and keeps the printer and Slice. "The first layers fail" marks
- * the first layer print; it slices to two layers and its outcome moves the bed and first layer; the short tower replaces it on the plate,
+ * the first layer flow print; its five tagged squares slice, the tag picked goes into First layer flow, and a second run centres on it; the
+ * short tower replaces them on the plate,
  * slices with its bands and is read from a list; the filament picked in the panel is the card's; the record comes back with its spool; a
  * full test; Done testing; the mode is remembered. No page error.
  */
@@ -64,20 +65,39 @@ async function main() {
   check('"The first layers fail" marks First layer, then the short Temperature and Flow ratio', await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id)),
     ['cal-test-first', 'cal-test-qtemp', 'cal-test-qflow']);
   await page.click('#cal-first-put');
-  check('First layer: five squares on the plate', await page.evaluate(() => state.models.filter((m) => /^First layer test/.test(m.name)).length), 5);
+  check('First layer flow: five tagged squares on the plate, named for their values', await page.evaluate(() => state.models.map((m) => m.name)),
+    ['First layer flow test -10 % (90)', 'First layer flow test -5 % (95)', 'First layer flow test 0 % (100)', 'First layer flow test +5 % (105)', 'First layer flow test +10 % (110)']);
+  await page.screenshot({ path: join(SHOTS, 'first-layer-plate.png') });
+  /* the tag as it goes to the slicer: in front of its square (-y, the printer's front) and reading left to right from there - "90": the 9's
+     full middle row on the left, the 0's two single pixels on the right */
+  const tagRead = await page.evaluate(() => {
+    const p = window.NSO_Print.card.readPieces().find((x) => /\(90\)$/.test(x.name)), s = p.soup;
+    let z0 = Infinity, ay = 0, an = 0;
+    for (let i = 0; i < s.length; i += 3) { z0 = Math.min(z0, s[i + 2]); ay += s[i + 1]; an++; }
+    /* the digits' top faces: triangles wholly 0.5 mm or more over the plate */
+    const top = [];
+    for (let t = 0; t < s.length; t += 9) if (s[t + 2] > z0 + 0.5 && s[t + 5] > z0 + 0.5 && s[t + 8] > z0 + 0.5) top.push([(s[t] + s[t + 3] + s[t + 6]) / 3, (s[t + 1] + s[t + 4] + s[t + 7]) / 3]);
+    const ys = top.map((v) => v[1]), xs = top.map((v) => v[0]);
+    const midY = (Math.min(...ys) + Math.max(...ys)) / 2, midX = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const row = top.filter((v) => Math.abs(v[1] - midY) < 0.6);
+    /* "9" has its middle row whole (one box, two triangles), "0" two single pixels (four) */
+    return { front: ys.reduce((a, b) => a + b, 0) / ys.length < ay / an, left: row.filter((v) => v[0] < midX).length, right: row.filter((v) => v[0] > midX).length };
+  });
+  check('the tag goes to the printer in front of its square and reads left to right ("90")', tagRead, { front: true, left: 2, right: 4 });
   const above = await page.evaluate(() => { const y = (id) => document.getElementById(id).getBoundingClientRect().top; return [y('print-printer') < y('cal-filament'), y('cal-filament') < y('btn-sup-all')]; });
   check('in Calibrate the printer is above the panel, the slice rows under it', above, [true, true]);
   await page.click('#cal-first-slice');
   await page.waitForFunction(() => /^Sliced: /.test(document.getElementById('cal-status').textContent), null, { timeout: 180000 });
   const ro = await text('slice-readout');
-  check('the test\'s own Slice: two layers, and it says so in the panel', [/^2 layers/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true]);
+  check('the test\'s own Slice: one first layer and the tags\' two, five flow squares, and it says so in the panel', [/^3 layers/.test(ro), /flow squares 4/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true, true]);
   console.log('   ' + ro);
-  check('its result is a list of what it can look like', await page.evaluate(() => [...document.getElementById('cal-first-result').options].map((o) => o.value)), ['', 'good', 'gaps', 'rough', 'lift', 'nostick', 'uneven']);
-  await page.selectOption('#cal-first-result', 'nostick');
+  check('its result: the squares\' tags', await page.evaluate(() => [...document.getElementById('cal-first-result').options].map((o) => o.textContent)), ['Which looked best?', '90 %', '95 %', '100 %', '105 %', '110 %']);
+  await page.selectOption('#cal-first-result', '105');
   await page.click('#cal-first-save');
-  check('"Did not stick": the bed and the first layer 5 C warmer, in the rows (PLA: 65 -> 70, 220 -> 225)', [await val('slice-set-bed-temp'), await val('slice-set-first-temp')], ['70', '225']);
-  check('...and it says what to do (wash the plate)', /dish soap/.test(await text('cal-status')), true);
-  check('...the test is marked done', [await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-done')], [true, 'Done: Did not stick, or came loose']);
+  check('Save 105: the First layer flow row holds 105, as the tag said', await val('slice-set-first-flow'), '105');
+  check('...the test is marked done', [await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-done')], [true, 'Done: 105 %']);
+  await page.click('#cal-first-put');
+  check('again: the squares around 105 (100 ... 116), the old ones off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['95', '100', '105', '110', '116']);
 
   console.log('-- the short temperature tower');
   await page.click('#cal-qtemp-put');
@@ -89,8 +109,8 @@ async function main() {
   check('pick a band from the list', await page.evaluate(() => [...document.getElementById('cal-qtemp-result').options].map((o) => o.textContent)), ['Which looked best?', '230 °C', '225 °C', '220 °C']);
   await page.selectOption('#cal-qtemp-result', '225');
   await page.click('#cal-qtemp-save');
-  check('Save: 225 in the rows, the steps off; the first layer keeps the 5 C the first test gave it', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
-  check('the record', await text('cal-record'), 'Dialed in: 225 °C, bed 70 °C.');
+  check('Save: 225 in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
+  check('the record', await text('cal-record'), 'Dialed in: 225 °C, first layer flow 105 %.');
 
   console.log('-- another filament and back');
   await page.selectOption('#cal-filament', 'elegoo-petg');
@@ -100,16 +120,16 @@ async function main() {
   await page.selectOption('#cal-filament', 'profile');
   await page.waitForTimeout(100);
   await set('cal-spool', 'PLA Glow');
-  check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-bed-temp')], ['225', '70']);
+  check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-first-flow')], ['225', '105']);
 
   console.log('-- a full test, and Done testing');
   await page.evaluate(() => { document.getElementById('cal-group-fine').open = true; });
   await set('cal-flow-bands', 3);
   await page.click('#cal-flow-put');
-  check('the full flow squares, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10 %', 'Flow ratio test -5 %', 'Flow ratio test 0 %']);
-  await page.selectOption('#cal-flow-result', '-5');
+  check('the full flow squares, tagged with their ratios, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10.2 % (0.88)', 'Flow ratio test -5.1 % (0.93)', 'Flow ratio test 0 % (0.98)']);
+  await page.selectOption('#cal-flow-result', '0.93');
   await page.click('#cal-flow-save');
-  check('Save -5 %: the flow ratio row is 0.98 x 0.95', await val('slice-set-flow-ratio'), '0.931');
+  check('Save 0.93: the flow ratio row is 0.93, as the tag said', await val('slice-set-flow-ratio'), '0.93');
   await set('slice-set-fan-test', '0, 20, 5');
   await page.click('#cal-done');
   check('Done testing: the test rows off', [await val('slice-set-fan-test'), await val('slice-set-flow-test'), await val('slice-set-pa-test'), await val('slice-set-temp-step')], ['', '', '', '0']);
