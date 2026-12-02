@@ -241,7 +241,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));

@@ -674,6 +674,9 @@
                       </select></label>
                     <label class="vp-check" for="slice-set-seam-away" title="Keep each loop's seam off a stretch the layer below does not hold, so the start and the wipe are not laid over air.">
                       <input type="checkbox" id="slice-set-seam-away" autocomplete="off"> Seam placement away from overhangs</label>
+                    <label class="vp-bend-field" for="slice-set-seam-headroom">Embedded seam headroom
+                      <input type="number" id="slice-set-seam-headroom" value="10" min="0" max="1000" step="1" inputmode="decimal"
+                             title="On a painted piece of two or more filaments: each colour's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with the next filament) before it comes out where it is seen - the unsteady start after a filament change stays out of sight. 0: off." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-seam-gap">Seam gap
                       <input type="number" id="slice-set-seam-gap" value="15" min="0" max="100" step="1" inputmode="numeric"
                              title="A loop stops this short of its own start, % of the nozzle, so the seam does not bulge where the two ends meet. A loop with a scarf joint uses the scarf's gap instead." autocomplete="off"><span>%</span></label>
@@ -4052,7 +4055,7 @@
   <script src="nso-gcode-lines.js?v=fe0b823c"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=b630b9ac"></script>
+  <script src="nso_slicer.js?v=c2cfbb28"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -4281,7 +4284,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=5b7bced2"></script>
+  <script src="app-supports-card.js?v=e8c58317"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -4289,13 +4292,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=2bbfa4e6"></script>
+  <script src="nso-print-planner.js?v=6e7d1906"></script>
   <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=75411181"></script>
+  <script src="app-print.js?v=6ef9fb6d"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=ed728291"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

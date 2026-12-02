@@ -188,7 +188,8 @@ and, shown only when that is ticked, Scarf joint placement (None / Contour / Con
 a line says what the filament does: every NSO filament has none) - then Wipe speed and Role-based wipe speed. Under the bridge rows: Smooth
 speed discontinuity area and Smooth coefficient (Studio's Speed > Overhang speed). What each does in the print:
 [PRINT-PLANNER.md "Scarf joints", "Wipe speed", "Smoothed speed changes"](PRINT-PLANNER.md), and
-[SLICER.md "Seam position"](SLICER.md). Studio's "Embedded seam headroom" is not here: its key is in none of the fixtures.
+[SLICER.md "Seam position"](SLICER.md). Embedded seam headroom (`seam_embedded_headroom`, Studio 02.09.02's 10 mm; the templates predate it, so a missing key is 10) sits under Seam
+position ([SLICER.md "Seam position"](SLICER.md)).
 
 ## Nozzle and quality (2026-11-25)
 

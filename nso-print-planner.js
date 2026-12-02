@@ -342,7 +342,9 @@
       bridgeAngleDeg: num(config, 'bridge_angle', 0),
       // where a wall loop starts (nso_slicer.js placeSeam): Studio's seam_position and seam_placement_away_from_overhangs
       seamPosition: ({ nearest: 'nearest', back: 'back', random: 'random' })[raw(config, 'seam_position')] || 'aligned',
-      seamAwayFromOverhang: num(config, 'seam_placement_away_from_overhangs', 0) === 1
+      seamAwayFromOverhang: num(config, 'seam_placement_away_from_overhangs', 0) === 1,
+      /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
+      seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10))
     };
     /* where the G-code's origin is in the slicer's frame: the pieces are placed about the bed's middle (printable_area), the G-code is the plate
        less the extruder offset - a monotonic line top lies on Studio's grid of the G-code itself (docs/SLICER.md "Monotonic") */

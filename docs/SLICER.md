@@ -1342,6 +1342,13 @@ of the loop's highest Y; `random` a vertex picked by a hash of the layer and the
 wall loop round a hole is marked `path.hole` (`loopIsHole`: a point just inside its own ring is not in its material) for the scarf joint's
 Contour / Contour and hole.
 
+**Embedded seam headroom** (`seamEmbeddedHeadroomMm`, Studio's `seam_embedded_headroom`: "when a seam can be hidden inside the print (e.g. at
+the joint of two materials), prefer the seam position that leaves at least this much hidden wall in the printing direction before the wall
+becomes visible"). Only a colour's region of a painted piece (`P.Sfull`) has walls inside the piece: a point of its outer wall is hidden when
+it is more than 1.5 outer line widths inside the whole piece's outline. When the loop has any vertex from which the next `headroom` mm (sampled
+every 0.25 mm) is all hidden, only those may take the seam (scored as usual among them); else the seam is placed as without it. On the owner's
+Gulf logo (P1S, three filaments): 9 of its 51 colour outer walls have 10 mm of hidden joint, and at 10 all 9 begin there (at 0, 7 did).
+
 ### A top face stops as little as it can (`topRuns`, path.glide, 2026-11-23) - a Rectilinear top
 
 Every place a top run stops is a retraction, a wipe, a lift and a prime on the finished face - a

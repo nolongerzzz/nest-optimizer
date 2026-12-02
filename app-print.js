@@ -206,6 +206,7 @@
        The scarf joint's placement, start height, gap and length are the filament's (filament_scarf_*) unless Override is ticked */
     { key: 'seamPos', id: 'slice-set-seam-pos', cfg: 'seam_position', kind: 'enum', opts: ['aligned', 'nearest', 'back', 'random'], def: 'aligned' },
     { key: 'seamAway', id: 'slice-set-seam-away', cfg: 'seam_placement_away_from_overhangs', kind: 'bool', def: false },
+    { key: 'seamHeadroom', id: 'slice-set-seam-headroom', cfg: 'seam_embedded_headroom', kind: 'num', lo: 0, hi: 1000, def: 10 },
     { key: 'seamGap', id: 'slice-set-seam-gap', cfg: 'seam_gap', kind: 'pct', lo: 0, hi: 100, def: 15 },
     { key: 'scarfSmart', id: 'slice-set-scarf-smart', cfg: 'seam_slope_conditional', kind: 'bool', def: true },
     { key: 'scarfAngle', id: 'slice-set-scarf-angle', cfg: 'scarf_angle_threshold', kind: 'int', lo: 0, hi: 180, def: 155 },

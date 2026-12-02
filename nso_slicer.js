@@ -339,6 +339,7 @@
       seamAligned: true,                   // each wall loop starts at its most hidden corner, in line with the seams below (Studio's seam_position aligned); false: where its polygon began
       seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
+      seamEmbeddedHeadroomMm: 0,           // Studio's seam_embedded_headroom: a colour region's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with another filament); 0 off
       bridgeFirst: false,                  // a layer's open-air bridges laid before its walls (a soft filament's: the walls first, the nozzle rides a hanging wall down); false: walls first, as Studio
       shortFillMm: 0,                      // an open fill piece shorter than this (mm) is dropped: each is a travel, prime and retraction of its own (NO CRUMBS); 0 keeps all, as Studio does (a filament's choice: CR-TPU 1)
       islandOrder: true,                   // a layer's separate islands print one after the other, each whole (islandOrder), as Studio's do; false: every island's inner walls, then every outer wall, then the fill
@@ -1037,11 +1038,28 @@
       var p = pts[lo], q = pts[(lo + 1) % n], seg = cum[lo + 1] - cum[lo], u = seg > 0 ? (d - cum[lo]) / seg : 0;
       return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
     };
+    /* EMBEDDED HEADROOM (opts.hidden, opts.headroom): only a vertex the next `headroom` mm of the loop runs on from all hidden (sampled every
+       0.25 mm) may take the seam, when the loop has any - the unsteady first millimetres after a filament change stay inside the piece */
+    var embedOk = null;
+    if (opts.hidden && opts.headroom > 0 && total > opts.headroom) {
+      var stepMm = 0.25, ns = Math.ceil(total / stepMm), vis = [0];
+      for (var si = 0; si < ns; si++) { var sp = at(si * stepMm); vis.push(vis[si] + (opts.hidden(sp[0], sp[1]) ? 0 : 1)); }
+      var visBetween = function (d0, d1) {                      /* visible samples in [d0, d1] (d1 may pass the loop's end) */
+        var a0 = Math.floor(d0 / stepMm), a1 = Math.ceil(d1 / stepMm);
+        var cnt = function (k) { return Math.floor(k / ns) * vis[ns] + vis[k % ns]; };
+        return cnt(a1 + 1) - cnt(a0);
+      };
+      embedOk = [];
+      var anyOk = false;
+      for (i = 0; i < n; i++) { embedOk.push(visBetween(cum[i], cum[i] + opts.headroom) === 0); anyOk = anyOk || embedOk[i]; }
+      if (!anyOk) embedOk = null;
+    }
     var yTop = -Infinity;
     if (opts.mode === 'back') for (i = 0; i < n; i++) if (pts[i][1] > yTop) yTop = pts[i][1];
     var best = 0, bestScore = Infinity;
     for (i = 0; i < n; i++) {
-      if (opts.mode === 'back' && pts[i][1] < yTop - w) continue;
+      if (embedOk && !embedOk[i]) continue;
+      if (opts.mode === 'back' && !embedOk && pts[i][1] < yTop - w) continue;
       var v = pts[i], bk = at(cum[i] - r), fw = at(cum[i] + r);
       var ux = v[0] - bk[0], uy = v[1] - bk[1], vx = fw[0] - v[0], vy = fw[1] - v[1];
       var th = side * Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);       /* > 0 convex, < 0 concave */
@@ -3002,6 +3020,14 @@
           var seamMode = ({ nearest: 1, back: 1, random: 1 })[o.seamPosition] ? o.seamPosition : 'aligned', loopNo = 0;
           /* (seam placement away from overhangs: a point the layer below holds - on the first layer, all of them) */
           var seamHeld = o.seamAwayFromOverhang && belowIn ? function (x, y) { return belowIn(x, y); } : null;
+          /* EMBEDDED SEAM HEADROOM (o.seamEmbeddedHeadroomMm, Studio's seam_embedded_headroom): a colour's region of a painted piece (P.Sfull) has
+             walls at the joint with the next colour - inside the piece, never seen. A point of a wall is hidden there when it is more than 1.5 outer
+             line widths inside the whole piece's outline. */
+          var seamHidden = null;
+          if (seamOn && P.Sfull && o.seamEmbeddedHeadroomMm > 0) {
+            var deep = g.offset(SF[i], -1.5 * oW.outerWallWidthMm), deepPolys = g.isEmpty(deep) ? [] : g.polys(deep);
+            if (deepPolys.length) seamHidden = insideIndex(deepPolys);
+          }
           per.loops.slice().reverse().forEach(function (lp) {     // inner walls first, outer last
             var feat = lp.depth === 0 ? 'Outer wall' : 'Inner wall';
             var w = lp.width || (lp.depth === 0 ? oW.outerWallWidthMm : oW.innerWallWidthMm);
@@ -3011,7 +3037,8 @@
               var isHole = P.role === 'part' && lpPolys ? loopIsHole(path.pts, lpPolys, w) : false;
               if (seamOn) {
                 var prevFor = seamMode === 'aligned' ? seamsPrev : seamMode === 'nearest' ? seamsNow.slice(-1) : [];
-                path.pts = placeSeam(path.pts, lpPolys, prevFor, w, { mode: seamMode, held: seamHeld, salt: i * 131 + (loopNo++) });
+                path.pts = placeSeam(path.pts, lpPolys, prevFor, w, { mode: seamMode, held: seamHeld, salt: i * 131 + (loopNo++),
+                  hidden: lp.depth === 0 ? seamHidden : null, headroom: o.seamEmbeddedHeadroomMm });
                 seamsNow.push(path.pts[0]);
               }
               /* A SUPPORT'S RINGS START ROUND THE RING, A NEW PLACE EVERY LAYER (o.supportSeamStagger). A tree's trunk is one wall: started at the

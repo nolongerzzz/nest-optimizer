@@ -8,6 +8,9 @@ const L = require('./lib.js');
 const ROOT = path.join(__dirname, '..', '..');
 const SL = require(path.join(ROOT, 'nso_slicer.js'));
 const PL = require(path.join(ROOT, 'nso-print-planner.js'));
+const fs = require('fs');
+global.NSO_Paint = require(path.join(ROOT, 'nso_paint.js'));
+global.NSO_PaintSegment = require(path.join(ROOT, 'nso_paint_segment.js'));
 
 let pass = 0, fail = 0;
 function check(label, ok, detail) {
@@ -151,6 +154,46 @@ async function main() {
   };
   const on = fChanges({}), off = fChanges({ smooth_speed_discontinuity_area: '0' }), zero = fChanges({ smooth_coefficient: '0' });
   check('on (the template\'s): the speed is stepped along walls beside slower ones; off, or a coefficient of 0: never', on > 20 && off === 0 && zero === 0, on + ' / ' + off + ' / ' + zero);
+
+  section('8. Embedded seam headroom: the owner\'s Gulf logo (painted, three filaments), its colours\' outer walls');
+  {
+    const R3 = require(path.join(ROOT, 'nso-3mf-read.js'));
+    const rd = await R3.parse3MF(new Uint8Array(fs.readFileSync(path.join(ROOT, 'fixtures/multicolor/gulf-logo.3mf'))), { name: 'g.3mf' });
+    const o = rd.objects[0], soup = Float32Array.from(o.positions), paint = global.NSO_Paint.make(o.paint.codes, o.paint.flip, o.paint.ext, o.paint.colours);
+    const p1s = await L.p1sTemplate();
+    const segDist = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; let t = l ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy); };
+    const hidden = (q, polys) => { let d = Infinity; polys.forEach(P => { for (let i = 0; i < P.length; i++) d = Math.min(d, segDist(q, P[i], P[(i + 1) % P.length])); }); return d > 0.63; };
+    /* the loop from its start for `mm`, sampled every 0.25 mm: all of it hidden (more than 1.5 outer line widths inside the logo's outline) */
+    const hiddenRun = (pts, from, mm, polys) => {
+      const q = pts.slice(from).concat(pts.slice(0, from + 1)); let d = 0;
+      for (let i = 0; i < q.length - 1 && d < mm; i++) {
+        const sl = Math.hypot(q[i + 1][0] - q[i][0], q[i + 1][1] - q[i][1]);
+        for (let t = 0; t < sl; t += 0.25) if (!hidden([q[i][0] + (q[i + 1][0] - q[i][0]) * t / sl, q[i][1] + (q[i + 1][1] - q[i][1]) * t / sl], polys)) return false;
+        d += sl;
+      }
+      return d >= mm;
+    };
+    const count = async hr => {
+      const e = PL.engineOptions(Object.assign({}, p1s, { seam_embedded_headroom: hr }));
+      const res = SL.sliceObjects([{ name: 'g', soup, paint, key: 1, role: 'part' }], SL.defaultsFor(e.nozzleMm, Object.assign({ emitGcode: false }, e.over)), kernel || (kernel = await SL.loadKernel()));
+      let starts = 0, could = 0, loops = 0;
+      res.objects[0].layers.forEach((Ly, li) => {
+        if (li < 2 || !Ly.sectionPolys) return;
+        Ly.paths.forEach(pa => {
+          if (pa.feature !== 'Outer wall' || !pa.closed) return;
+          loops++;
+          if (hiddenRun(pa.pts, 0, 10, Ly.sectionPolys)) starts++;
+          for (let k = 0; k < pa.pts.length; k += 2) if (hiddenRun(pa.pts, k, 10, Ly.sectionPolys)) { could++; break; }
+        });
+      });
+      return { starts, could, loops };
+    };
+    const off = await count('0'), on = await count('10');
+    check('headroom 10: every colour outer wall that has 10 mm of hidden joint begins there (0: only those that fell there)',
+      on.could > 0 && on.starts === on.could && off.starts < off.could, JSON.stringify({ off, on }));
+    check('the planner reads seam_embedded_headroom, Studio\'s 10 when the template has none',
+      PL.engineOptions(p1s).over.seamEmbeddedHeadroomMm === 10 && PL.engineOptions(Object.assign({}, p1s, { seam_embedded_headroom: '4' })).over.seamEmbeddedHeadroomMm === 4);
+  }
 
   console.log('\n' + (fail ? 'FAILED  ' + fail + ' of ' + (pass + fail) : 'PASSED  all ' + pass));
   process.exit(fail ? 1 : 0);
