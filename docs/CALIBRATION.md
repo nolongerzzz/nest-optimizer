@@ -117,6 +117,23 @@ centred in its band. The PA tower's are in the middle of its front face (the fou
 on its back face (the front long side and its corners stay clean). The panel's ticks and band list name each band by its number:
 `3 \u00b7 K 0.01`, `7 \u00b7 17 mm\u00b3/s`.
 
+### One solid, no ledges (2026-12-02)
+
+The owner, on the cooling box in the viewport: white patches over its labels - *"possibly overhangs that want support?"* Two things were
+true. The labels were blocks pressed against the wall, each row's underside a flat ledge 0.6 mm proud: the supports card outlines faces that
+hang (faint white, `OUTLINE.on`), and it outlined every ledge. And the models were boxes stacked on and against each other: they sliced
+right (the slicer's Positive fill unions them), but the app's own mesh checker (`nso-defects.js`) failed them - the cooling box with 137
+non-manifold edges and 498 piercing pairs in 9 shells.
+
+- Every test model is built of closed **shells** (`out.shells`), and `solidify()` merges them into **one solid** with the app's boolean
+  kernel (`nso_csg.js` `NSO_CSG`: Manifold's union) before Put on plate, Narrow down or Widen puts it down. With no kernel the parts go
+  down as they are, said.
+- A label on a wall is a **column** of pixels at a time (`wallBlock`), sunk 0.2 mm into the wall, its underside at **45 degrees**: nothing
+  under it hangs, and no block stands on another (a sloped underside meeting a block's top along a line was the last pair the checker
+  caught). The tally marks are the same blocks.
+- Merged, every model is one closed solid with no touching or piercing pairs, and the checker passes it - but the first layer squares, one
+  0.2 mm layer by design (its 0.42 mm wall rule), and the temperature tower keeps its six bridge undersides, which are the test.
+
 ## Rounds, locking, and a verified default (2026-12-02)
 
 The owner, with the second first-layer plate (Bambu PLA Glow, hardened steel, A1 mini): *"110, 115, 120 are the finalists. What I'd like is
@@ -195,13 +212,13 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (167, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (175, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (52, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (53, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

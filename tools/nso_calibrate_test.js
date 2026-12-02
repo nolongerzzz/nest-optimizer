@@ -178,7 +178,10 @@ async function main() {
   {
     const glow = ctxFor('bambu-pla-glow');
     /* the marks are the boxes after the cup (28 triangles): each its own 12 */
-    const marksOf = (soup, b) => { const out = []; for (let i = 28 * 9; i < soup.length; i += 108) { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity; for (let j = i; j < i + 108; j += 3) { z += soup[j + 2]; y += soup[j + 1]; x0 = Math.min(x0, soup[j]); x1 = Math.max(x1, soup[j]); } out.push({ z: z / 36, y: y / 36, w: +(x1 - x0).toFixed(2), x0, x1 }); } return out; };
+    /* the marks are the shells after the cup (CAL.shellSoups: each mark its own closed prism until solidify merges them) */
+    const marksOf = (soup) => CAL.shellSoups(soup).slice(1).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
+      for (let j = 0; j < m.length; j += 3) { z += m[j + 2]; x0 = Math.min(x0, m[j]); x1 = Math.max(x1, m[j]); y0 = Math.min(y0, m[j + 1]); y1 = Math.max(y1, m[j + 1]); n++; }
+      return { z: z / n, y: Math.abs(y0) > Math.abs(y1) ? y0 : y1, w: +(x1 - x0).toFixed(2), x0, x1 }; });
     for (const [id, face, side] of [['pa', -20, 'front'], ['maxflow', 7, 'back']]) {
       const t = CAL.test(id), plan = t.plan(glow, t.params(glow)), m = marksOf(plan.pieces[0].soup);
       const per = plan.bands.map(b => m.filter(k => k.z > b.fromZ && k.z < b.toZ));
@@ -189,6 +192,33 @@ async function main() {
       check('...on the ' + side + ' face, centred (its ends and corners clean)', m.every(k => (face < 0 ? k.y < face : k.y > face)) && Math.abs(Math.min(...m.map(k => k.x0)) + Math.max(...m.map(k => k.x1))) < 1e-6 &&
         Math.max(...m.map(k => k.x1)) < (id === 'pa' ? 20 : 50) - 5);
       check('...and the panel names each band by its number', plan.bands.every((b, i) => b.label.startsWith((i + 1) + ' \u00b7 ')), plan.bands[0].label);
+    }
+  }
+
+  section('2f. One solid: every test model merged by the shipped boolean kernel, through the app\'s own mesh checker');
+  {
+    /* the owner's white patches on the cooling box (2026-12-02): the labels were blocks pressed against the wall with flat 0.6 mm ledges -
+       the supports card outlined the ledges, and the app's checker failed the touching shells. Built of closed shells, merged by Manifold
+       (solidify, the vendored kernel as the page's), with 45 deg undersides */
+    const vmx = require('vm'), sbx = { window: {} }; vmx.createContext(sbx);
+    for (const f of ['NSO_Repair.js', 'nso-defects.js']) vmx.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sbx, { filename: f });
+    const DEF = sbx.window.NSO_Defects, CSG = require('./nso_csg_node.js').csgContext().NSO_CSG;
+    const hanging = so => { let n = 0, z0 = Infinity; for (let i = 2; i < so.length; i += 3) z0 = Math.min(z0, so[i]);
+      for (let t = 0; t < so.length; t += 9) { const a = [so[t + 3] - so[t], so[t + 4] - so[t + 1], so[t + 5] - so[t + 2]], b = [so[t + 6] - so[t], so[t + 7] - so[t + 1], so[t + 8] - so[t + 2]];
+        const nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], nz);
+        if (L > 0 && nz / L < -Math.cos(Math.PI / 6) && Math.min(so[t + 2], so[t + 5], so[t + 8]) > z0 + 0.05) n++; } return n; };
+    const glowS = ctxFor('bambu-pla-glow');
+    const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
+    check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
+    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 6, 'its six bridge undersides - the test'], ['pa', 0], ['maxflow', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
+      const t = CAL.test(id), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), t.params(glowS)).pieces[0];
+      const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
+      const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
+      /* the first layer squares are one 0.2 mm layer by design: the checker's 0.42 mm wall rule calls them thin, nothing else */
+      const verdictOk = id === 'first' ? d.wall.thinFaces > 0 && clean : d.verdict === 'PASS';
+      check(id + ': ' + (pc.soup.shells || []).length + ' shells -> one solid, closed, no touching or piercing pairs' + (id === 'first' ? ' (thin by design: one layer)' : ', the checker passes it') +
+        ', ' + (hangs ? hangs + ' downward faces (' + why + ')' : 'nothing hangs'), r.merged && r.parts === 1 && clean && verdictOk && hanging(r.soup) === hangs,
+        JSON.stringify({ merged: r.merged, parts: r.parts, verdict: d.verdict, nm: d.nonManifoldEdges, pierce: d.pierce, comp: d.components, hang: hanging(r.soup) }));
     }
   }
 

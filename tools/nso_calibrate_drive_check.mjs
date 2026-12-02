@@ -43,6 +43,8 @@ async function main() {
   }, [id, values]);
   const chips = (id) => page.evaluate((i) => [...document.querySelectorAll('#cal-' + i + '-pick label')].map((l) => l.textContent.trim()), id);
   const btns = (id) => page.evaluate((i) => [document.getElementById('cal-' + i + '-narrow').disabled, document.getElementById('cal-' + i + '-lock').disabled], id);
+  /* Put on plate / Narrow down / Widen build the model as one solid first (the boolean kernel): wait for it */
+  const settle = () => page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
   const sliceNow = async () => {
     await page.click('#btn-sup-all');
     await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
@@ -71,6 +73,7 @@ async function main() {
   check('"The first layers fail" marks First layer, then the short Temperature and Flow ratio', await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id)),
     ['cal-test-first', 'cal-test-qtemp', 'cal-test-qflow']);
   await page.click('#cal-first-put');
+  await settle();
   check('First layer flow: ten tagged squares on the plate, named for their values', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))),
     ['90', '95', '100', '105', '110', '115', '120', '125', '130', '135']);
   /* where they landed, in the slicer's frame: 90 - 110 the front row, 115 - 135 behind, none touching */
@@ -89,16 +92,28 @@ async function main() {
     const p = window.NSO_Print.card.readPieces().find((x) => /\(90\)$/.test(x.name)), s = p.soup;
     let z0 = Infinity, ay = 0, an = 0;
     for (let i = 0; i < s.length; i += 3) { z0 = Math.min(z0, s[i + 2]); ay += s[i + 1]; an++; }
-    /* the digits' top faces: triangles wholly 0.5 mm or more over the plate */
-    const top = [];
-    for (let t = 0; t < s.length; t += 9) if (s[t + 2] > z0 + 0.5 && s[t + 5] > z0 + 0.5 && s[t + 8] > z0 + 0.5) top.push([(s[t] + s[t + 3] + s[t + 6]) / 3, (s[t + 1] + s[t + 4] + s[t + 7]) / 3]);
-    const ys = top.map((v) => v[1]), xs = top.map((v) => v[0]);
-    const midY = (Math.min(...ys) + Math.max(...ys)) / 2, midX = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const row = top.filter((v) => Math.abs(v[1] - midY) < 0.6);
-    /* "9" has its middle row whole (one box, two triangles), "0" two single pixels (four) */
-    return { front: ys.reduce((a, b) => a + b, 0) / ys.length < ay / an, left: row.filter((v) => v[0] < midX).length, right: row.filter((v) => v[0] > midX).length };
+    /* the raised digits: everything 0.25 mm or more over the plate (the square and its tab are one 0.2 mm layer) */
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ry = 0, rn = 0;
+    for (let i = 0; i < s.length; i += 3) if (s[i + 2] > z0 + 0.25) { x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]); y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]); ry += s[i + 1]; rn++; }
+    /* the height of the top surface over a point: the highest triangle over it */
+    const topAt = (x, y) => {
+      let best = -Infinity;
+      for (let t = 0; t < s.length; t += 9) {
+        const ax = s[t], ayy = s[t + 1], bx = s[t + 3], by = s[t + 4], cx = s[t + 6], cy = s[t + 7];
+        const d = (by - cy) * (ax - cx) + (cx - bx) * (ayy - cy);
+        if (Math.abs(d) < 1e-12) continue;
+        const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, l2 = ((cy - ayy) * (x - cx) + (ax - cx) * (y - cy)) / d, l3 = 1 - l1 - l2;
+        if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+        best = Math.max(best, l1 * s[t + 2] + l2 * s[t + 5] + l3 * s[t + 8]);
+      }
+      return best;
+    };
+    /* "90" is 7 pixels wide: the 9, a space, the 0. Their middle row, read left to right */
+    const px = (x1 - x0) / 7, midY = (y0 + y1) / 2;
+    const row = []; for (let c = 0; c < 7; c++) row.push(topAt(x0 + (c + 0.5) * px, midY) > z0 + 0.25 ? 1 : 0);
+    return { front: ry / rn < ay / an, middleRow: row.join('') };
   });
-  check('the tag goes to the printer in front of its square and reads left to right ("90")', tagRead, { front: true, left: 2, right: 4 });
+  check('the tag goes to the printer in front of its square and reads left to right ("90")', tagRead, { front: true, middleRow: '1110101' });
   const above = await page.evaluate(() => { const y = (id) => document.getElementById(id).getBoundingClientRect().top; return [y('print-printer') < y('cal-filament'), y('cal-filament') < y('btn-sup-all')]; });
   check('in Calibrate the printer is above the panel, the slice rows under it', above, [true, true]);
   await page.click('#cal-first-slice');
@@ -112,6 +127,7 @@ async function main() {
   check('110, 115, 120 ticked (the owner\'s finalists): Narrow down, not Lock', await btns('first'), [false, true]);
   check('...and it says what Narrow down will put on the plate', await text('cal-first-next'), 'Narrow down puts 110, 112, 114, 116, 118, 120 % on the plate.');
   await page.click('#cal-first-narrow');
+  await settle();
   check('Narrow down: round 2 on the plate at once - 110 ... 120 by 2, the old squares off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['110', '112', '114', '116', '118', '120']);
   check('...its finalists to tick are those six, and it says round 2', [await chips('first'), /^Round 2 on the plate/.test(await text('cal-first-round'))], [['110 %', '112 %', '114 %', '116 %', '118 %', '120 %'], true]);
   /* the round is kept with the combination: a reload in the middle of a print still reads the plate that was printed */
@@ -135,6 +151,7 @@ async function main() {
 
   console.log('-- the short temperature tower');
   await page.click('#cal-qtemp-put');
+  await settle();
   check('the first layer squares come off, the tower goes on', await page.evaluate(() => state.models.map((m) => m.name)), ['Temperature tower 230-220']);
   check('...the rows set (230, -5 a 5 mm band), supports off, and the locked first layer flow carried into it', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band'), await val('sup-on'), await val('slice-set-first-flow')], ['230', '-5', '5', false, '116']);
   const ro2 = await sliceNow();
@@ -144,6 +161,7 @@ async function main() {
   check('nothing ticked: Can\'t call it offers a wider tower (the owner\'s 230 / 225 / 220, 2026-12-02)', [await text('cal-qtemp-next'), await page.evaluate(() => document.getElementById('cal-qtemp-widen').disabled)],
     ['Can\'t call it? Widen puts 240, 235, 230, 225, 220, 215, 210 \u00b0C on the plate, to find where it gets worse.', false]);
   await page.click('#cal-qtemp-widen');
+  await settle();
   await tick('qtemp', [240, 235, 230, 225, 220, 215, 210]);
   check('every band ticked (the owner\'s widened tower: clean from 240 to 210): lock the middle', await text('cal-qtemp-next'), 'Every one passed: the middle (225 \u00b0C) leaves the most margin either way - tick it alone and Lock.');
   await tick('qtemp', []);
@@ -185,18 +203,36 @@ async function main() {
   await page.evaluate(() => { document.getElementById('cal-group-fine').open = true; });
   await set('cal-flow-bands', 3);
   await page.click('#cal-flow-put');
+  await settle();
   check('the full flow squares, tagged with their ratios, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10.2 % (0.88)', 'Flow ratio test -5.1 % (0.93)', 'Flow ratio test 0 % (0.98)']);
   await tick('flow', [0.93]);
   await page.click('#cal-flow-lock');
   check('Lock 0.93 in the full test: the flow ratio row is 0.93, as the tag said - and it is the dial-in\'s flow ratio too', [await val('slice-set-flow-ratio'), await text('cal-verified')],
     ['0.93', 'Dial-in: 3 of 4 locked. Next: Cooling.']);
   await page.click('#cal-qfan-put');
+  await settle();
+  /* the owner's white patches (2026-12-02): the box and its labels are one solid now - the app's own mesh checker passes it, and nothing
+     under the labels hangs */
+  const boxCheck = await page.evaluate(() => {
+    const p = window.NSO_Print.card.readPieces().find((x) => /^Cooling box/.test(x.name));
+    const d = window.NSO_Defects ? window.NSO_Defects.locate(new Float32Array(p.soup), {}) : null;
+    let hang = 0, z0 = Infinity; const s = p.soup;
+    for (let i = 2; i < s.length; i += 3) z0 = Math.min(z0, s[i]);
+    for (let t = 0; t < s.length; t += 9) {
+      const a = [s[t + 3] - s[t], s[t + 4] - s[t + 1], s[t + 5] - s[t + 2]], b = [s[t + 6] - s[t], s[t + 7] - s[t + 1], s[t + 8] - s[t + 2]];
+      const nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], nz);
+      if (L > 0 && nz / L < -Math.cos(Math.PI / 6) && Math.min(s[t + 2], s[t + 5], s[t + 8]) > z0 + 0.05) hang++;
+    }
+    return { verdict: d ? d.verdict : 'no checker', components: d ? d.components : null, hanging: hang };
+  });
+  check('the cooling box on the plate: one solid, the app\'s mesh checker passes it, nothing under its labels hangs', boxCheck, { verdict: 'PASS', components: 1, hanging: 0 });
   await tick('qfan', [70]);
   await page.click('#cal-qfan-lock');
   check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): first layer flow 116 %, nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, fan at most 70 %/.test(await text('cal-verified')), true);
   console.log('   ' + await text('cal-verified'));
   check('...the optional Top surface named, not marked next, not needed for it', [/optional Top surface/.test(await text('cal-verified')), await page.evaluate(() => document.getElementById('cal-test-qtop').classList.contains('is-next'))], [true, false]);
   await page.click('#cal-qtop-put');
+  await settle();
   check('Top surface on the plate: four squares, their tops at 0.95 ... 1.10', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((.*)\)$/, '$1'))), ['0.95', '1.00', '1.05', '1.10']);
   await tick('qtop', [1.05]);
   await page.click('#cal-qtop-lock');

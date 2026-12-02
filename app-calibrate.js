@@ -33,8 +33,76 @@
   // ===========================================================================
 
   /** A closed box, as a triangle soup (Z up, outward normals). */
+  /*
+   * SHELLS (the owner, 2026-12-02: white patches on the cooling box's labels). Every test model is built of closed shells - boxes, the cup,
+   * the label rows - laid against or into each other; `out.shells` keeps where each starts, so solidify() can merge them into one solid
+   * (Manifold's union) before the model goes on the plate. Stacked or touching shells sliced right but are not one solid: the app's mesh
+   * checker flags them (non-manifold edges, coplanar pairs) and paints the touching faces.
+   */
+  function markShell(out, start) { (out.shells = out.shells || []).push(start); }
+  function shellSoups(soup) {
+    var st = (soup && soup.shells && soup.shells.length) ? soup.shells.slice() : [0], out = [];
+    for (var i = 0; i < st.length; i++) out.push(Float32Array.from(soup.slice(st[i], i + 1 < st.length ? st[i + 1] : soup.length)));
+    return out.filter(function (a) { return a.length >= 36; });
+  }
+  /**
+   * The model as ONE solid: its shells merged by the app's boolean kernel (nso_csg.js NSO_CSG: Manifold). A Promise of { ok, soup, merged };
+   * with no kernel (or one shell) the soup as it is, merged false.
+   */
+  function solidify(soup, CSG) {
+    var shells = shellSoups(soup);
+    if (!CSG || typeof CSG.load !== 'function' || shells.length < 2) return Promise.resolve({ ok: true, soup: Float32Array.from(soup), merged: false });
+    return CSG.load().then(function (wasm) {
+      var mans = [], u = null;
+      try {
+        shells.forEach(function (sh) { mans.push(CSG.soupToManifold(wasm, sh)); });
+        mans.forEach(function (m, i) { if (m.status && m.status() !== 'NoError') throw new Error('shell ' + i + ': ' + m.status()); });
+        u = wasm.Manifold.union(mans);
+        if (u.status && u.status() !== 'NoError') throw new Error(u.status());
+        var parts = typeof u.decompose === 'function' ? (function () { var b = u.decompose(), n = b.length; b.forEach(function (x) { x.delete(); }); return n; })() : 1;
+        return { ok: true, soup: CSG.manifoldToSoup(u), merged: true, parts: parts };
+      } finally {
+        mans.forEach(function (m) { try { m.delete(); } catch (e) { /* gone */ } });
+        if (u) { try { u.delete(); } catch (e) { /* gone */ } }
+      }
+    }).catch(function (err) { return { ok: false, soup: Float32Array.from(soup), merged: false, reason: String(err && err.message || err) }; });
+  }
+
+  /**
+   * A prism along x (x0 to x1) over a convex outline in the (y, z) plane, counter-clockwise seen from +x: one closed shell.
+   */
+  function prismX(poly, x0, x1, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var n = poly.length, P = function (x, q) { return [x, q[0], q[1]]; };
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 1; k + 1 < n; k++) { tri(P(x1, poly[0]), P(x1, poly[k]), P(x1, poly[k + 1])); tri(P(x0, poly[0]), P(x0, poly[k + 1]), P(x0, poly[k])); }
+    for (var i = 0; i < n; i++) {
+      var a = poly[i], b = poly[(i + 1) % n];
+      tri(P(x0, a), P(x0, b), P(x1, b)); tri(P(x0, a), P(x1, b), P(x1, a));
+    }
+    return out;
+  }
+  /**
+   * A RAISED BLOCK ON A WALL with no ledge under it: x0..x1 along the wall, z0..z1 up it, standing d out of the wall's face at y = yFace
+   * (s -1: the face looks to -y, +1: to +y), sunk EMBED into the wall so it is one solid with it once merged, its underside sloped at 45 deg
+   * - a flat underside 0.6 mm proud is an overhang the support detector outlines (the owner's white patches).
+   */
+  var EMBED = 0.2;
+  function wallBlock(x0, x1, z0, z1, yFace, s, d, out) {
+    d = Math.min(d, 0.8 * (z1 - z0));
+    var yIn = yFace - s * EMBED, yOut = yFace + s * d;
+    var poly = [[yIn, z0], [yFace, z0], [yOut, z0 + d], [yOut, z1], [yIn, z1]];
+    if (s > 0) poly = poly.reverse();   /* counter-clockwise from +x either way */
+    /* the outline in (y, z): its signed area decides the winding the prism wants */
+    var a2 = 0; for (var i = 0; i < poly.length; i++) { var p = poly[i], q = poly[(i + 1) % poly.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+    if (a2 < 0) poly = poly.slice().reverse();
+    return prismX(poly, x0, x1, out);
+  }
+
   function box(x0, y0, z0, x1, y1, z1, out) {
     out = out || [];
+    markShell(out, out.length);
     var q = function (a, b, c, d) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); };
     var p = function (x, y, z) { return [x, y, z]; };
     q(p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0), p(x1, y0, z0));      /* bottom, facing down */
@@ -49,6 +117,7 @@
   /** A rectangular ring w x d (outside), `wall` thick, from z0 to z1, centred on the origin: one closed shell with a hole. */
   function ring(w, d, wall, z0, z1, out) {
     out = out || [];
+    markShell(out, out.length);
     var X = w / 2, Y = d / 2, x = X - wall, y = Y - wall;
     var O = [[-X, -Y], [X, -Y], [X, Y], [-X, Y]], I = [[-x, -y], [x, -y], [x, y], [-x, y]];
     var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
@@ -68,6 +137,7 @@
   /** An open-topped box: a floor `floor` thick and walls up to h - the hollow test pieces (bar, PA tower, cooling box). One closed shell. */
   function cup(w, d, h, wall, floor) {
     var out = [];
+    markShell(out, 0);
     var X = w / 2, Y = d / 2, x = X - wall, y = Y - wall;
     var O = [[-X, -Y], [X, -Y], [X, Y], [-X, Y]], I = [[-x, -y], [x, -y], [x, y], [-x, y]];
     var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
@@ -120,7 +190,7 @@
       /* read from the face's own side: the marks run left to right as seen from it */
       marks.forEach(function (m) {
         var xa = dir < 0 ? x : -x - m;
-        box(xa, dir < 0 ? yFace - TAG_RELIEF : yFace, z0, xa + m, dir < 0 ? yFace : yFace + TAG_RELIEF, z0 + h, out);
+        wallBlock(xa, xa + m, z0, z0 + h, yFace, dir, TAG_RELIEF, out);
         x += m + u;
       });
     }
@@ -137,15 +207,18 @@
   function faceTag(text, cx, zc, yFace, px, out) {
     var chars = String(text).split('').filter(function (c) { return FONT[c]; });
     var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = zc + 2.5 * px;
+    /* a block for each COLUMN's run of pixels (not each row's): nothing in a column stands on a block of its own, so a run's sloped
+       underside never meets the top of the run below it along a line - the merged mesh stays clean */
     chars.forEach(function (c) {
-      FONT[c].forEach(function (row, r) {
-        for (var k = 0; k < 3; k++) {
-          if (row[k] !== '1') continue;
-          var e = k; while (e + 1 < 3 && row[e + 1] === '1') e++;
-          box(x + k * px, yFace - TAG_RELIEF, top - (r + 1) * px, x + (e + 1) * px, yFace, top - r * px, out);
-          k = e;
+      var G = FONT[c];
+      for (var k = 0; k < 3; k++) {
+        for (var r = 0; r < 5; r++) {
+          if (G[r][k] !== '1') continue;
+          var e = r; while (e + 1 < 5 && G[e + 1][k] === '1') e++;
+          wallBlock(x + k * px, x + (k + 1) * px, top - (e + 1) * px, top - r * px, yFace, -1, TAG_RELIEF, out);
+          r = e;
         }
-      });
+      }
       x += 4 * px;
     });
     return out;
@@ -658,7 +731,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    box: box, ring: ring, cup: cup, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -778,10 +851,25 @@
    */
   function putOnPlate(test, params, round) {
     var ctx = context(), s = st();
-    if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return { ok: false }; }
-    if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return { ok: false }; }   // eslint-disable-line no-undef
+    if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return Promise.resolve({ ok: false }); }
+    if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return Promise.resolve({ ok: false }); }   // eslint-disable-line no-undef
     var p = params || paramsOf(test, ctx), plan = test.plan(ctx, p);
-    if (plan.refused) { say(plan.refused, true); return { ok: false, reason: plan.refused }; }
+    if (plan.refused) { say(plan.refused, true); return Promise.resolve({ ok: false, reason: plan.refused }); }
+    if (C.placing) return Promise.resolve({ ok: false, reason: 'busy' });
+    /* each model merged into one solid first (solidify: the app's boolean kernel), so the plate, the mesh checker and the supports card see a
+       clean part - not boxes pressed together */
+    C.placing = true;
+    say('Building the ' + test.title.toLowerCase() + ' test\u2026', false);
+    return Promise.all(plan.pieces.map(function (pc) { return solidify(pc.soup, root.NSO_CSG); })).then(function (solids) {
+      C.placing = false;
+      solids.forEach(function (sd, i) { plan.pieces[i] = Object.assign({}, plan.pieces[i], { soup: sd.soup }); });
+      var unmerged = solids.filter(function (sd) { return !sd.merged && sd.reason; }).length;
+      var r = place(test, ctx, s, p, plan, round);
+      if (r.ok && unmerged) say(r.said + ' (The boolean kernel was not available, so ' + unmerged + ' piece' + (unmerged === 1 ? ' is' : 's are') + ' still built of touching parts: it slices the same.)', false);
+      return r;
+    }, function (err) { C.placing = false; say('The test could not be built: ' + (err && err.message || err), true); return { ok: false }; });
+  }
+  function place(test, ctx, s, p, plan, round) {
     var gone = takeOffTests(), others = s.placed.length;
     var ids = [], editBefore = s.editId, cutBefore = s.cutT;
     plan.pieces.forEach(function (pc) {
@@ -794,7 +882,7 @@
       if (made && typeof placeModelMovable === 'function') placeModelMovable(made, pc.at[0], -pc.at[1]);   // eslint-disable-line no-undef
       ids.push(id);
     });
-    if (!ids.length) { say('The test piece came out empty - nothing added.', true); return { ok: false }; }
+    if (!ids.length) { say('The test piece came out empty - nothing added.', true); return { ok: false, said: '' }; }
     if (typeof pushUndo === 'function') pushUndo({ type: 'addModels', ids: ids, editId: editBefore, cutT: cutBefore });   // eslint-disable-line no-undef
     ['renderModelList', 'updateOptimizeButton', 'updateEditSize', 'updateAdjustUI'].forEach(function (f) { if (typeof root[f] === 'function') safe(root[f]); });
     /* one test at a time: the other tests' rows off, this one's on; no supports (the bridges are the test) */
@@ -803,10 +891,11 @@
     var r = round || 1;
     keepProgress(ctx, test, { round: r, params: p, at: new Date().toISOString() });
     render();
-    say((r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
+    var said = (r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
-        ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.', false);
-    return { ok: true, ids: ids, plan: plan, round: r };
+        ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.';
+    say(said, false);
+    return { ok: true, ids: ids, plan: plan, round: r, said: said };
   }
 
   function showBands(test, plan) {
@@ -871,7 +960,7 @@
   function widenRound(test) {
     var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
     var r = widen(test, ctx, plate);
-    if (r.reason) { say(r.reason, true); return { ok: false, reason: r.reason }; }
+    if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
     return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
   }
 
@@ -879,7 +968,7 @@
   function narrowRound(test) {
     var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
     var r = narrow(test, ctx, plate, picks(test).map(Number));
-    if (r.reason) { say(r.reason, true); return { ok: false, reason: r.reason }; }
+    if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
     return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
   }
 
@@ -1088,7 +1177,8 @@
 
   api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
                narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id) { return widenRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
-               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store };
+               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store,
+               busy: function () { return !!C.placing; } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
   else mount();
