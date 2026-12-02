@@ -409,7 +409,39 @@
       fixes: 'A short box of three bands, each with less or more part fan. Too much fan is what stops layers bonding.',
       params: function (ctx) { return /petg|tpu/i.test(ctx.filament || '') ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
       read: 'Squeeze and try to snap the walls band by band. Pick the most fan whose layers did not split.'
-    })
+    }),
+    /*
+     * TOP SURFACE (the owner, 2026-12-02, having found Bambu Studio's dev-mode Top surface flow ratio: "a good final tuning if/when needed ...
+     * if the top surface is the final straw without breaking anything else"). OPTIONAL: step 5 of the dial-in, not one of the four a verified
+     * default needs. Tagged squares whose top surface alone prints at its value (a share of the flow ratio; the walls and the solid under it at
+     * the flow ratio): "Top surface flow test +5 % (1.05)", objectTopFlow in the planner. The winner is Top surface flow
+     * (top_solid_infill_flow_ratio in the file).
+     */
+    {
+      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface (optional)', minutes: 14,
+      fixes: 'Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.',
+      params: function () { return { start: -5, step: 5, bands: 4 }; },
+      plan: function (ctx, p) {
+        var cur = num(ctx.rows && ctx.rows.topFlow, 1), S = 20, G = 6, targets = [];
+        for (var k = 0; k < clamp(Math.round(p.bands), 2, 10); k++) targets.push(round(clamp(cur * (1 + (p.start + k * p.step) / 100), 0.5, 1.5), 2));
+        if (p.values && p.values.length) targets = p.values.map(function (v) { return round(clamp(v, 0.5, 1.5), 2); }).slice(0, 10);
+        targets = targets.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var n = targets.length, perRow = n > 5 ? Math.ceil(n / 2) : n, T = TAG.depth;
+        return {
+          pieces: targets.map(function (t, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
+            return { name: 'Top surface flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, 2, t.toFixed(2), 0.6, 0.4),
+                     at: [(c - (cols - 1) / 2) * (S + G), n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: targets.map(function (t) { return { label: t.toFixed(2), value: t }; }),
+          words: n + ' squares, their top surface alone at ' + targets.map(function (t) { return t.toFixed(2); }).join(', ') + ' of the flow ratio (now ' + cur + '). Each square\'s tab says its value.'
+        };
+      },
+      read: 'In raking light: pick the top that is sealed and smooth, the lines blended, no ridges or a raised edge. Its tag is the top surface flow saved.',
+      result: function (ctx, v) { return { topFlow: round(clamp(v, 0.5, 1.5), 3) }; },
+      resultWords: function (r) { return 'top surface flow ' + r.topFlow; }
+    }
   ];
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
@@ -428,7 +460,8 @@
     flow: { step: 0.01, dp: 2, lims: function () { return [0.8, 1.2]; } },
     fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
     maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
-    pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } }
+    pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
+    top: { step: 0.01, dp: 2, lims: function () { return [0.5, 1.5]; } }
   };
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
@@ -467,7 +500,7 @@
     if (values.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
     if (R.down) values.reverse();
     var d = test.params(ctx), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow') params = Object.assign({}, d, { values: values });
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
   }
@@ -494,7 +527,7 @@
     if (values.length < 2 || (values[0] >= pl[0] - 1e-9 && values[values.length - 1] <= pl[pl.length - 1] + 1e-9)) return { reason: 'This plate already spans as far as the setting goes.' };
     if (R.down) values.reverse();
     var d = test.params(ctx), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow') params = Object.assign({}, d, { values: values });
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params };
   }
@@ -507,7 +540,7 @@
   }
 
   /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
-  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
+  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
@@ -526,6 +559,7 @@
     if (rec.pa != null) p.push('K ' + rec.pa);
     if (rec.firstFlow != null) p.push('first layer flow ' + rec.firstFlow + ' %');
     if (rec.flowRatio != null) p.push('flow ratio ' + rec.flowRatio);
+    if (rec.topFlow != null) p.push('top surface flow ' + rec.topFlow);
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     return p.join(', ');
   }
@@ -647,7 +681,7 @@
   var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
 
   function prefs(key) { try { var t = storage && storage.getItem(key); var o = t ? JSON.parse(t) : {}; return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
   function savePref(key, field, value) { var o = prefs(key); o[field] = value; try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
@@ -948,7 +982,8 @@
     var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0], nLocked = DIAL.filter(function (d) { return locked[d.cat]; }).length;
     var ver = $('cal-verified');
     if (ver) {
-      ver.textContent = !next ? 'Verified default' + (rec.verified ? ' (' + String(rec.verified).slice(0, 10) + ')' : '') + ': ' + DIAL.map(function (d) { return locked[d.cat].words; }).join(', ') + '. Every print of this combination starts here; What\'s wrong? is for anything left.'
+      ver.textContent = !next ? 'Verified default' + (rec.verified ? ' (' + String(rec.verified).slice(0, 10) + ')' : '') + ': ' + DIAL.map(function (d) { return locked[d.cat].words; }).join(', ') +
+        (locked.top ? ', ' + locked.top.words : '') + '. Every print of this combination starts here; What\'s wrong? is for anything left' + (locked.top ? '.' : ' (and the optional Top surface, if the tops need it).')
         : 'Dial-in: ' + nLocked + ' of ' + DIAL.length + ' locked. Next: ' + TEST_BY_ID[next.test].title + '.';
       ver.classList.toggle('is-verified', !next);
     }

@@ -116,7 +116,7 @@ async function main() {
   section('2b. Quick start');
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
-    check('four quick prints, first layer first, then temperature, flow ratio, cooling', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
+    check('the dial-in\'s prints: first layer flow, temperature, flow ratio, cooling, then the optional top surface', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan,qtop' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
     const F = CAL.test('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, pla), f = F.plan(fctx, F.params(fctx));
     check('first layer flow: ten squares, 90 ... 135 % by 5, the list picks those values', f.pieces.length === 10 &&
       JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110,115,120,125,130,135]', f.pieces.map(p => p.name).join('|'));
@@ -229,6 +229,8 @@ async function main() {
     check('...cooling 40 / 70 / 100 keeps its 100 and adds 10 (nothing past 0 or 100)', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100]).values) === '[10,40,70,100]');
     check('...a plate already at both ends of the setting\'s range: nothing to widen, said', !!CAL.widen(T('qfan'), glow, [0, 50, 100]).reason);
     check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
+    check('Top surface: an optional fifth, not one the verified default needs', CAL.test('qtop').optional === true && CAL.DIAL.every(d => d.test !== 'qtop') && CAL.catOf(CAL.test('qtop')) === 'top');
+    check('...narrowed like the others: 1.00 / 1.05 -> by 0.01', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.03,1.04,1.05]');
     check('the dial-in: first layer flow, temperature, flow ratio, cooling - the quick tests, each a setting the full test shares',
       CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'first:first,temp:qtemp,flow:qflow,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
   }
@@ -371,6 +373,32 @@ async function main() {
       Math.abs(e1[0] / e0[0] - 0.9) < 0.01 && Math.abs(e1[1] / e0[1] - 1.1) < 0.01, e1.map((v, i) => (v / e0[i]).toFixed(4)).join(' / '));
     check('...and the readout counts them', JSON.stringify(sqs.r.stats.objectFlow) === '[0.9,1.1]', JSON.stringify(sqs.r.stats.objectFlow));
     check('...plain pieces get no multiplier', ref.r.stats.objectFlow === null);
+
+    /* TOP SURFACE FLOW (the owner, 2026-12-02: Studio's dev-mode Top surface flow ratio) */
+    const featE = (g, feat) => { let cur = null, sum = 0; body(g).split('\n').forEach(l => { const f = /^; FEATURE: (.*)$/.exec(l); if (f) cur = f[1]; const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l); if (e && cur === feat) sum += +e[1]; }); return sum; };
+    const tp0 = await slice([sq('plain', 0)]), tp1 = await slice([sq('plain', 0)], { topFlow: 1.1 });
+    check('top surface flow 1.1: the top surface\'s extrusion 1.1 x, the walls the same', Math.abs(featE(tp1.g, 'Top surface') / featE(tp0.g, 'Top surface') - 1.1) < 0.005 &&
+      Math.abs(featE(tp1.g, 'Outer wall') - featE(tp0.g, 'Outer wall')) < 1e-6 && tp1.r.stats.topSurfaceFlow === 1.1, (featE(tp1.g, 'Top surface') / featE(tp0.g, 'Top surface')).toFixed(4));
+    const pc1 = JSON.parse(L.text(await L.R.openZip(tp1.r.bytes).read('Metadata/project_settings.config')));
+    const ff1 = await slice([sq('plain', 0)], { firstFlow: 110 }), pcf = JSON.parse(L.text(await L.R.openZip(ff1.r.bytes).read('Metadata/project_settings.config')));
+    check('...the file says so as Studio names them: top_solid_infill_flow_ratio 1.1, and First layer flow 110 % is initial_layer_flow_ratio 1.1',
+      String([].concat(pc1.top_solid_infill_flow_ratio)[0]) === '1.1' && String(pcf.initial_layer_flow_ratio) === '1.1', [pc1.top_solid_infill_flow_ratio, pcf.initial_layer_flow_ratio].join(' / '));
+    {
+      /* a Studio project that sets them, sliced with no rows of its own: the planner reads the keys */
+      const PLN = require(path.join(ROOT, 'nso-print-planner.js'));
+      const cfg2 = PRINT.withOverlay(tpl, { top_solid_infill_flow_ratio: '1.1', initial_layer_flow_ratio: '1.05' });
+      const r2 = await PRINT.build(PRINT.pieceObjects([sq('plain', 0)], a1.bed), { config: cfg2, printer: a1 }, {});
+      check('...and a project that sets Studio\'s keys is sliced with them (no rows of its own)', r2.ok && r2.stats.topSurfaceFlow === 1.1 && r2.stats.firstLayerFlow === 1.05, JSON.stringify([r2.stats.topSurfaceFlow, r2.stats.firstLayerFlow]));
+      void PLN;
+    }
+    const qt5 = CAL.test('qtop'), tplan = qt5.plan({ rows: { topFlow: 1 }, base: {} }, qt5.params({}));
+    const tsq = tplan.pieces.map((p, i) => { const s3 = new Float32Array(p.soup); for (let k = 0; k < s3.length; k += 3) { s3[k] += p.at[0]; s3[k + 1] += p.at[1] - 8.5; } return { name: p.name, soup: s3, sourceId: 'q' + i }; });
+    const tq = await slice(tsq), tq0 = await slice(tsq.map((p, i) => Object.assign({}, p, { name: 'plain ' + i })));
+    const topPer = g => { const per = {}; let cur = null, ft = null; body(g).split('\n').forEach(l => { const m = /^M624 (\S+)/.exec(l); if (m) cur = m[1]; if (/^M625/.test(l)) cur = null; const f = /^; FEATURE: (.*)$/.exec(l); if (f) ft = f[1]; const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l); if (e && cur && ft === 'Top surface') per[cur] = (per[cur] || 0) + +e[1]; }); return Object.values(per); };
+    const t1 = topPer(tq.g), t0 = topPer(tq0.g);
+    check('the Top surface squares (0.95 ... 1.10): each square\'s top surface alone at its tag, its walls as a plain square\'s',
+      t1.length === 4 && t1.every((v, i) => Math.abs(v / t0[i] - [0.95, 1, 1.05, 1.1][i]) < 0.01) && Math.abs(featE(tq.g, 'Outer wall') - featE(tq0.g, 'Outer wall')) < 1e-6 && JSON.stringify(tq.r.stats.objectTopFlow) === '[0.95,1,1.05,1.1]',
+      t1.map((v, i) => (v / t0[i]).toFixed(3)).join(' / '));
 
     /* first layer flow: the first layer's extrusion only */
     const layerE = g => {

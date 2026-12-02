@@ -154,6 +154,22 @@ its date) - every print of it starts there, and What's wrong? is for what is lef
 The record: `locked: { first | temp | flow | fan | maxflow | pa: { value, label, words, round, test, at } }`, `progress: { test id: { round,
 params } }`, `verified`.
 
+## Top surface, an optional fifth (2026-12-02)
+
+The owner found Bambu Studio's dev-mode **Top surface flow ratio** (`top_solid_infill_flow_ratio`) and **Initial layer flow ratio**
+(`initial_layer_flow_ratio`), both 1 in every template and in their slices: *"Might be interesting to test different rates on the top
+surface"*, as an optional last step - *"a good final tuning if/when needed ... if the top surface is the final straw without breaking anything
+else."*
+
+- **Top surface flow** (Printer and filament; a ratio on top of the flow ratio, empty 1): the top surface's extrusion only (the planner's
+  `opts.topSurfaceFlow`, its `Top surface` lines), written into the file as `top_solid_infill_flow_ratio`.
+- **First layer flow** is Studio's Initial layer flow ratio: 110 % is now also written as `initial_layer_flow_ratio = 1.1`, so the file reads
+  as Studio's would. Either key in a Studio project is read by the planner when the card sets none.
+- **Calibrate, Dial in, 5 Top surface (optional)**: four 20 mm squares, 2 mm tall, each tagged with its value (0.95, 1.00, 1.05, 1.10 of the
+  flow ratio around the row's value), only their top surface at it (`Top surface flow test +5 % (1.05)`, the planner's `objectTopFlow`);
+  rounds like the others (by 0.01). Not one of the four a verified default needs: the verified line names it as optional until it is locked,
+  then lists it.
+
 ## The record
 
 `localStorage['nso.calibration.v1']`: `{ "printer|nozzle|material|filament|spool": { nozzleTemp, firstTemp, maxFlow, flowRatio, pa, fanMax,
@@ -179,13 +195,13 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (160, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (167, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (49, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (52, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

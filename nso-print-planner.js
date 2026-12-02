@@ -2072,7 +2072,16 @@
     var paLine = function (k) { return 'M900 K' + (+k).toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') + ' L1000 M10'; };
     /* FIRST LAYER FLOW (opts.firstLayerFlow, a multiplier): the first layer's extrusion only, on top of the flow ratio - what the Calibrate
        first-layer squares settle (a first layer is squished onto the plate, the rest onto plastic; one ratio does not suit both) */
-    var firstK = opts.firstLayerFlow > 0 && Math.abs(opts.firstLayerFlow - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, +opts.firstLayerFlow)) : 1;
+    /* ...the opts' value, else Studio's own key (initial_layer_flow_ratio: a dev-mode setting in Bambu Studio, 1 in every template) */
+    var cfgNum = function (k) { var v = opts.config[k]; if (Array.isArray(v)) v = v[0]; v = parseFloat(v); return isFinite(v) && v > 0 ? v : 1; };
+    var firstK = opts.firstLayerFlow > 0 ? +opts.firstLayerFlow : cfgNum('initial_layer_flow_ratio');
+    firstK = Math.abs(firstK - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, firstK)) : 1;
+    /* TOP SURFACE FLOW (opts.topSurfaceFlow, else Studio's top_solid_infill_flow_ratio): the top surface's extrusion only, on top of the flow
+       ratio - the topmost layer's finish without touching the walls and infill (the owner, 2026-12-02: Studio's dev mode shows it) */
+    var topK = opts.topSurfaceFlow > 0 ? +opts.topSurfaceFlow : cfgNum('top_solid_infill_flow_ratio');
+    topK = Math.abs(topK - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, topK)) : 1;
+    /* the Calibrate squares whose top surface alone is their test (objectTopFlow: a multiplier per object) */
+    var objTop = Array.isArray(opts.objectTopFlow) ? opts.objectTopFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
@@ -2930,7 +2939,8 @@
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
-          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1);
+          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1) *
+            (it.feature === 'Top surface' ? topK * (objTop && objTop[it.obj] ? objTop[it.obj] : 1) : 1);
           put('G1 X' + gx(tx) + ' Y' + gy(ty) + ' E' + fe(e));
           st.extruded += e;
           st.bySlot[it.slot] = (st.bySlot[it.slot] || 0) + e;
@@ -3067,6 +3077,8 @@
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,
         firstLayerFlow: firstK !== 1 ? firstK : null,
+        topSurfaceFlow: topK !== 1 ? topK : null,
+        objectTopFlow: objTop,
         interfaceWait: ifaceWait ? { seconds: ifaceWait, layers: ifaceStat } : null,
         speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
         speedRamp: rampStat,

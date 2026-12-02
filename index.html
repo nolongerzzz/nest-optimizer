@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=e07a0558" />
+  <link rel="stylesheet" href="styles.css?v=5551215a" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -287,6 +287,26 @@
                         <p class="cal-done-row"><span id="cal-qfan-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-qfan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test" id="cal-test-qtop" data-optional="1">
+                        <p class="cal-test-head"><span class="cal-n">5</span> Top surface (optional) <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qtop-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qtop-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light: pick the top that is sealed and smooth, the lines blended, no ridges or a raised edge. Its tag is the top surface flow saved.</p>
+                        <p id="cal-qtop-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qtop-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qtop-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtop-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qtop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qtop-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qtop-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qtop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                   </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-wrong">
@@ -529,6 +549,9 @@
                   <label class="vp-bend-field" for="slice-set-first-flow">First layer flow
                     <input type="number" id="slice-set-first-flow" min="50" max="150" step="1" placeholder="100" inputmode="numeric"
                            title="The first layer's extrusion only, on top of the flow ratio, %: more fills the gaps between first-layer lines, less takes off ridges and an edge lip. Find it with Calibrate, First layer flow. Empty: 100 (the flow ratio alone)." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-top-flow">Top surface flow
+                    <input type="number" id="slice-set-top-flow" min="0.5" max="1.5" step="0.01" placeholder="1" inputmode="decimal"
+                           title="The top surface's extrusion only, as a share of the flow ratio (Bambu Studio's Top surface flow ratio, a dev-mode setting): a little over 1 seals and smooths a top face without touching the walls or infill. Find it with Calibrate, Top surface. Empty: 1." autocomplete="off"></label>
                   <label class="vp-bend-field" for="slice-set-retract-len">Retraction length
                     <input type="number" id="slice-set-retract-len" min="0" max="3" step="0.1" placeholder="auto" inputmode="decimal"
                              title="How far the filament is pulled back before a travel, mm. Longer pulls more pressure off the nozzle (fewer strings); too long on a soft filament lets it buckle or jam. Empty: the filament's own." autocomplete="off"><span>mm</span></label>
@@ -4204,7 +4227,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=46c50cf5"></script>
+  <script src="app-supports-card.js?v=67cd251f"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -4212,15 +4235,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=399565ca"></script>
+  <script src="nso-print-planner.js?v=005c48db"></script>
   <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=a3cf6d1a"></script>
+  <script src="app-print.js?v=389eebea"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=4fa1b368"></script>
+  <script src="app-calibrate.js?v=ddffcc9b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

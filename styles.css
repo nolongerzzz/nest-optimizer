@@ -4892,6 +4892,7 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
 .sup-card.print-card .cal-verified { margin: 2px 0; padding: 4px 6px; border-left: 3px solid rgba(148, 163, 184, 0.4); color: #e2e8f0; }
 .sup-card.print-card .cal-verified.is-verified { border-left-color: #86efac; color: #bbf7d0; }
 .sup-card.print-card .cal-test.is-next { border-left-color: var(--accent, #3b82f6); }
+.sup-card.print-card .cal-test[data-optional] { border-left-style: dashed; }
 .sup-card.print-card .cal-test.is-next .cal-n { background: var(--accent, #3b82f6); color: #fff; }
 /* Bambu's Advanced rows and the Tree planner's: the names are long (Support/object first layer gap), so the name takes the row's wide half, as in Studio */
 .sup-card .sup-bambu-sec .vp-bend-field, .sup-card .sup-adv-sec .vp-bend-field, .sup-card .sup-tree-sec .vp-bend-field { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 22px; }

@@ -195,6 +195,12 @@ async function main() {
   await page.click('#cal-qfan-lock');
   check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): first layer flow 116 %, nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, fan at most 70 %/.test(await text('cal-verified')), true);
   console.log('   ' + await text('cal-verified'));
+  check('...the optional Top surface named, not marked next, not needed for it', [/optional Top surface/.test(await text('cal-verified')), await page.evaluate(() => document.getElementById('cal-test-qtop').classList.contains('is-next'))], [true, false]);
+  await page.click('#cal-qtop-put');
+  check('Top surface on the plate: four squares, their tops at 0.95 ... 1.10', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((.*)\)$/, '$1'))), ['0.95', '1.00', '1.05', '1.10']);
+  await tick('qtop', [1.05]);
+  await page.click('#cal-qtop-lock');
+  check('...locked 1.05: the Top surface flow row holds it, the verified line adds it', [await val('slice-set-top-flow'), /top surface flow 1.05\./.test(await text('cal-verified'))], ['1.05', true]);
   await set('slice-set-fan-test', '0, 20, 5');
   await page.click('#cal-done');
   check('Done testing: the test rows off', [await val('slice-set-fan-test'), await val('slice-set-flow-test'), await val('slice-set-pa-test'), await val('slice-set-temp-step')], ['', '', '', '0']);
