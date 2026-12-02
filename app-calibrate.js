@@ -88,14 +88,42 @@
    * gap - a bridge, two outside corners and an overhang edge at every temperature. Prisms stacked on each other's faces, no two overlapping.
    */
   var TOWER = { post: 8, gap: 14, depth: 10, slab: 1.6 };
-  function tempTower(bands, bandMm) {
-    var out = [], W = TOWER.post * 2 + TOWER.gap, x0 = -W / 2, y0 = -TOWER.depth / 2, y1 = TOWER.depth / 2;
+  function tempTower(bands, bandMm, labels) {
+    /* LABELS (the owner, 2026-12-02: "no temp tagging on the model levels"): each band's temperature raised on the front of its left post,
+       the posts made wide enough for three digits (the bridge's gap is the same) */
+    var px = labels ? tagPx(bandMm) : 0, P = labels ? Math.max(TOWER.post, Math.ceil((11 * px + 2) * 2) / 2) : TOWER.post;
+    var out = [], W = P * 2 + TOWER.gap, x0 = -W / 2, y0 = -TOWER.depth / 2, y1 = TOWER.depth / 2;
     for (var k = 0; k < bands; k++) {
       var z = k * bandMm, zs = z + bandMm - TOWER.slab;
-      box(x0, y0, z, x0 + TOWER.post, y1, zs, out);
-      box(-x0 - TOWER.post, y0, z, -x0, y1, zs, out);
+      box(x0, y0, z, x0 + P, y1, zs, out);
+      box(-x0 - P, y0, z, -x0, y1, zs, out);
       box(x0, y0, zs, -x0, y1, z + bandMm, out);
+      if (labels && labels[k] != null) faceTag(String(labels[k]), x0 + P / 2, z + bandMm / 2, y0, px, out);
     }
+    return out;
+  }
+
+  /**
+   * A BAND'S TAG on a front face (the face at y = yFace, facing -y: the printer's front): `text` in the 3 x 5 pixel font, centred on (cx, zc),
+   * each pixel `px` square standing TAG_RELIEF out of the face - read left to right from the front, as the flat tags are. The pixel is the
+   * band's height over 5 and a little margin, at most 1.2 mm.
+   */
+  var TAG_RELIEF = 0.6;
+  function tagPx(bandMm) { return Math.min(1.2, Math.max(0.6, (bandMm - 0.6) / 5)); }
+  function faceTag(text, cx, zc, yFace, px, out) {
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+    var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = zc + 2.5 * px;
+    chars.forEach(function (c) {
+      FONT[c].forEach(function (row, r) {
+        for (var k = 0; k < 3; k++) {
+          if (row[k] !== '1') continue;
+          var e = k; while (e + 1 < 3 && row[e + 1] === '1') e++;
+          box(x + k * px, yFace - TAG_RELIEF, top - (r + 1) * px, x + (e + 1) * px, yFace, top - r * px, out);
+          k = e;
+        }
+      });
+      x += 4 * px;
+    });
     return out;
   }
 
@@ -172,7 +200,7 @@
         for (var k = 0; k < n; k++) temps.push(p.start + k * p.step);
         var lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity), off = temps.filter(function (t) { return t < lo || t > hi; });
         return {
-          pieces: [{ name: 'Temperature tower ' + temps[0] + '-' + temps[n - 1], soup: tempTower(n, B), at: [0, 0] }],
+          pieces: [{ name: 'Temperature tower ' + temps[0] + '-' + temps[n - 1], soup: tempTower(n, B, temps), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { nozzleTemp: p.start, tempStep: p.step, tempBand: B }),
           bands: temps.map(function (t, k) { return { label: t + ' °C', value: t, fromZ: k * B, toZ: (k + 1) * B }; }),
           refused: off.length ? 'This filament prints between ' + lo + ' and ' + hi + ' °C: ' + off.join(', ') + ' °C is outside it.' : null,
@@ -271,7 +299,12 @@
         var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
         for (var k = 0; k < n; k++) fans.push(clamp(Math.round(p.start + k * p.step), 0, 100));
         return {
-          pieces: [{ name: 'Cooling box ' + fans[0] + '-' + fans[n - 1] + ' %', soup: cup(60, 12, n * B, 1.2, 0.6), at: [0, 0] }],
+          pieces: [{ name: 'Cooling box ' + fans[0] + '-' + fans[n - 1] + ' %', soup: (function () {
+            /* each band's fan % raised on the box's front wall, at its left end */
+            var out = cup(60, 12, n * B, 1.2, 0.6), px = tagPx(B);
+            fans.forEach(function (f, k) { faceTag(String(f), -30 + 3 + 6 * px, k * B + B / 2, -6, px, out); });
+            return out;
+          })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { fanTest: [p.start, p.step, B].join(', '), fanMax: '' }),
           bands: fans.map(function (v, k) { return { label: v + ' % fan', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, the part fan at ' + fans.join(', ') + ' %. Overhang and bridge fan follow the band too.'
@@ -540,7 +573,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged,
+    box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

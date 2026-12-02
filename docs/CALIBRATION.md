@@ -103,6 +103,15 @@ to +10 % by 5. Fan from 0 % by 10 for PETG and TPU, from 20 % for the rest.
 **Nozzle is** is also what the file says: hardened steel writes `nozzle_type = hardened_steel` into the slice (docs/FILAMENTS.md "Bambu's own
 filaments"), and the Print side's note says when a filament (Bambu PLA Glow) asks for a harder nozzle than the one set.
 
+### The towers' tags (2026-12-02)
+
+The owner, with the Temperature tower on the plate: *"no temp tagging on the model levels"*. Every band of the temperature tower and the
+cooling box now carries its value raised on the front face (the printer's front, -y), in the same 3 x 5 pixel font as the flat tags:
+`faceTag()`, each pixel `tagPx(band)` = (band - 0.6) / 5 mm, at most 1.2 (0.88 mm at the quick tests' 5 mm bands), standing 0.6 mm out
+of the face, centred in its band (none crosses a band's edge). The tower's posts are widened to fit three digits (38 mm wide at 5 mm
+bands; the bridge's gap is still 14 mm); the cooling box's fan % sits at the left end of its front wall. The pressure advance tower (2 mm
+bands) and the max flow bar (3 mm) are too short for a readable digit: their bands are listed in the panel, as before.
+
 ## Rounds, locking, and a verified default (2026-12-02)
 
 The owner, with the second first-layer plate (Bambu PLA Glow, hardened steel, A1 mini): *"110, 115, 120 are the finalists. What I'd like is
@@ -158,7 +167,7 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (144, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (149, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's

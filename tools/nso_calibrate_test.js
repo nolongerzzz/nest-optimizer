@@ -158,6 +158,22 @@ async function main() {
       CAL.SYMPTOMS.find(x => x.id === 'firstlayer').tests[0] === 'first');
   }
 
+  section('2d. The towers\' band tags (temperature, cooling)');
+  {
+    const glow = ctxFor('bambu-pla-glow'), QT = CAL.test('qtemp'), tp = QT.plan(glow, QT.params(glow)), soup = tp.pieces[0].soup;
+    /* the raised pixels: the triangles in front of the tower's front face (y < -5) */
+    const front = [];
+    for (let t = 0; t < soup.length; t += 9) if (soup[t + 1] < -5 - 1e-6 && soup[t + 4] < -5 - 1e-6 && soup[t + 7] < -5 - 1e-6) front.push((soup[t + 2] + soup[t + 5] + soup[t + 8]) / 3);
+    const perBand = tp.bands.map(b => front.filter(z => z > b.fromZ && z < b.toZ).length);
+    check('temperature tower: every band carries raised digits on its front, inside its own band (none across a band\'s edge)', perBand.every(n => n > 0) && perBand.reduce((a, b) => a + b, 0) === front.length, JSON.stringify(perBand));
+    let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < soup.length; i += 3) { x0 = Math.min(x0, soup[i]); x1 = Math.max(x1, soup[i]); }
+    check('...the posts widened for three digits at the quick tower\'s 5 mm bands (0.88 mm pixels): 38 mm wide, the bridge\'s gap still 14', Math.abs(x1 - x0 - 38) < 1e-6 && Math.abs(CAL.tagPx(5) - 0.88) < 1e-9, x1 - x0);
+    check('...a tower without labels is the one it was (18 boxes for 6 bands)', CAL.tempTower(6, 8).length === 18 * 108);
+    const QF = CAL.test('qfan'), fp = QF.plan(glow, QF.params(glow)), fs2 = fp.pieces[0].soup, ff = [];
+    for (let t = 0; t < fs2.length; t += 9) if (fs2[t + 1] < -6 - 1e-6 && fs2[t + 4] < -6 - 1e-6 && fs2[t + 7] < -6 - 1e-6) ff.push((fs2[t + 2] + fs2[t + 5] + fs2[t + 8]) / 3);
+    check('cooling box: every band\'s fan % raised on its front wall, inside its band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
+  }
+
   section('2c. Rounds: finalists, a finer round, one winner');
   {
     const glow = ctxFor('bambu-pla-glow'), T = id => CAL.test(id);
@@ -263,6 +279,10 @@ async function main() {
     {
       const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
       const tower = await slice([{ name: 'Temperature tower', soup: tsoup, sourceId: 't' }], { nozzleTemp: 230, tempStep: -5, tempBand: 8 });
+      const lt = CAL.test('qtemp'), lplan = lt.plan(ctxFor('profile'), lt.params(ctxFor('profile')));
+      const labelled = await slice([{ name: 'Temperature tower', soup: new Float32Array(lplan.pieces[0].soup), sourceId: 'tl' }], { nozzleTemp: 225, tempStep: -5, tempBand: 5 });
+      check('the labelled quick tower slices: 15 mm, its bridges, one object', labelled.r.ok && Math.abs(labelled.r.stats.maxZ - 15) < 1e-6 && labelled.r.features.indexOf('Bridge') >= 0 && labelled.r.objects === 1,
+        labelled.r.stats.maxZ + ' ' + labelled.r.features.join(','));
       check('the temperature tower slices: 16 mm, a bridge over the gap, 230 then 225', tower.r.ok && Math.abs(tower.r.stats.maxZ - 16) < 1e-6 &&
         tower.r.features.indexOf('Bridge') >= 0 && /M104 S225 ; NSO temperature step/.test(body(tower.g)), tower.r.stats.maxZ + ' ' + tower.r.features.join(','));
     }
