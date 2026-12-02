@@ -760,6 +760,23 @@
         return rec;
       },
       forget: function (ctx) { var o = read(); delete o[recordKey(ctx)]; write(o); },
+      /** BRING HERE: the record under `fromKey` laid over this combination's - its values and locks win, this one's round in progress stays
+       *  for a test it has not locked; the one it came from stays where it is. */
+      bring: function (fromKey, ctx) {
+        var o = read(), src = o[fromKey], k = recordKey(ctx);
+        if (!src || fromKey === k) return null;
+        var to = o[k] || {}, out = Object.assign({}, to, src);
+        out.locked = Object.assign({}, to.locked || {}, src.locked || {});
+        var pr = Object.assign({}, to.progress || {}, src.progress || {});
+        Object.keys(out.locked).forEach(function (c) { var t = out.locked[c] && out.locked[c].test; if (t) delete pr[t]; });
+        out.progress = pr;
+        out.verified = DIAL.every(function (d) { return out.locked[d.cat]; }) ? (to.verified || src.verified || new Date().toISOString()) : undefined;
+        if (!out.verified) delete out.verified;
+        delete out.movedFrom;
+        out.broughtFrom = fromKey; out.updated = new Date().toISOString();
+        o[k] = out; write(o);
+        return out;
+      },
       /** The spools a filament has records for on any printer (for the spool box's list). */
       spools: function (filament) {
         var seen = {};
@@ -1126,6 +1143,7 @@
     if (mat && mat.value !== ctx.nozzleMaterial) mat.value = ctx.nozzleMaterial;
     var dl = $('cal-spools');
     if (dl) dl.innerHTML = store.spools(ctx.filament).map(function (x) { return '<option value="' + x.replace(/"/g, '&quot;') + '"></option>'; }).join('');
+    savedList(ctx);
     var rec = store.get(ctx), line = $('cal-record');
     if (line) line.textContent = rec && recordWords(rec) ? 'Dialed in: ' + recordWords(rec) + '.' : 'Nothing dialed in yet for this combination: it prints with the filament\'s own settings.';
     ['cal-use', 'cal-forget'].forEach(function (id) { var b = $(id); if (b) b.disabled = !rec; });
@@ -1240,6 +1258,42 @@
   }
 
   /** The spool or the nozzle changed: the record for the new combination goes into the rows (app-print.js does it when the filament changes). */
+  /* SAVED ON THIS BROWSER (the owner, 2026-12-02: "None of the calibration locks held it seems" - they were saved under another combination, out
+     of sight): every record, in words, and Bring here for each one that is not the combination the panel is on */
+  function keyWords(k) {
+    var p = k.split('|'), pr = P(), F = pr && pr.FILAMENTS ? pr.FILAMENTS : {};
+    var fl = p[3] === 'profile' ? 'Profile (PLA)' : F[p[3]] ? F[p[3]].label : p[3];
+    return (p[0] === 'p1s' ? 'P1S' : p[0] === 'a1mini' ? 'A1 mini' : p[0]) + ', ' + p[1] + ' mm ' + (p[2] === 'hardened' ? 'hardened steel' : 'stainless') + ', ' + fl + (p[4] ? ' (' + p[4] + ')' : ', no spool name');
+  }
+  function savedList(ctx) {
+    var box = $('cal-saved-list'), head = $('cal-saved-head');
+    if (!box) return;
+    var all = store.all(), here = recordKey(ctx), keys = Object.keys(all).sort();
+    if (head) head.textContent = 'Saved on this browser (' + keys.length + ')';
+    box.innerHTML = '';
+    if (!keys.length) { var none = document.createElement('p'); none.className = 'hint'; none.textContent = 'Nothing dialed in on this browser yet.'; box.appendChild(none); return; }
+    keys.forEach(function (k) {
+      var r = all[k] || {}, row = document.createElement('div'); row.className = 'cal-saved-row';
+      var lk = Object.keys(r.locked || {}), pg = Object.keys(r.progress || {});
+      var p = document.createElement('p'); p.className = 'slice-settings-note';
+      p.textContent = (k === here ? 'This one: ' : '') + keyWords(k) + ' - ' + (recordWords(r) || 'no values') + '. ' + lk.length + ' locked' +
+        (lk.length ? ' (' + lk.join(', ') + ')' : '') + (pg.length ? ', a round on the plate for ' + pg.join(', ') : '') + (r.verified ? ', verified' : '') + '.';
+      row.appendChild(p);
+      if (k !== here) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary cal-saved-bring'; b.dataset.key = k; b.textContent = 'Bring here';
+        b.title = 'Copy these values and locks into ' + who(ctx) + ' (this record stays where it is).';
+        b.addEventListener('click', function () {
+          var c = context();
+          if (typeof confirm === 'function' && !confirm('Bring ' + keyWords(k) + ' into ' + who(c) + '?')) return;
+          var rec = store.bring(k, c);
+          if (rec) { applyRows(recordRows(rec)); render(); say('Brought into ' + who(c) + ': ' + (recordWords(rec) || 'its rounds') + '. The rows hold it.', false); }
+        });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+  }
+
   function offerRecord() {
     var rec = store.get(context());
     if (rec && recordWords(rec)) { applyRows(recordRows(rec)); say('Dialed in for ' + who(context()) + ': ' + recordWords(rec) + '. The rows hold it.', false); }

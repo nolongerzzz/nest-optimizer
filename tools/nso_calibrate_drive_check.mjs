@@ -264,6 +264,30 @@ async function main() {
   check('Bambu PLA Glow picked on the Print side: 225 C, flow ratio 0.96, first layer 110 %, top surface 1.05 - and the settings sliced with',
     await page.evaluate(() => { const s = window.NSO_Print.card.settings(); return [s.nozzleTemp, s.flowRatio, s.firstFlow, s.topFlow]; }), [225, 0.96, 110, 1.05]);
 
+  console.log('-- Saved on this browser: every record, and Bring here');
+  /* the owner's locks (2026-12-02: "None of the calibration locks held it seems") sat under another combination, out of sight */
+  await page.evaluate(() => {
+    localStorage.setItem('nso.calibration.v1', JSON.stringify({
+      'a1mini|0.4|hardened|bambu-pla-glow|pla glow': { progress: { first: { round: 3, params: { values: [110, 111, 112] } } } },
+      'a1mini|0.4|hardened|bambu-pla-glow|': { firstFlow: 110, nozzleTemp: 225, firstTemp: 225, flowRatio: 0.96, fanMax: 100,
+        locked: { first: { value: 110, test: 'first' }, temp: { value: 225, test: 'qtemp' }, flow: { value: 0.96, test: 'qflow' }, fan: { value: 100, test: 'qfan' } }, verified: '2026-12-02T09:00:00Z' }
+    }));
+  });
+  await page.evaluate(() => { const m = document.getElementById('menu-supports'); if (!m.open) { m.open = true; m.dispatchEvent(new Event('toggle')); } window.NSO_Calibrate.card.mode('cal'); });
+  await page.evaluate(() => { const e = document.getElementById('slice-set-filament'); e.value = 'bambu-pla-glow'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => { document.getElementById('cal-group-saved').open = true; window.NSO_Calibrate.card.render(); });
+  check('the list names both, the one the panel is on first as "This one", the other with Bring here',
+    await page.evaluate(() => [document.getElementById('cal-saved-head').textContent, [...document.querySelectorAll('#cal-saved-list .cal-saved-row')].map(r => [/^This one/.test(r.textContent), !!r.querySelector('button')])]),
+    ['Saved on this browser (2)', [[false, true], [true, false]]]);
+  await page.evaluate(() => { window.confirm = () => true; document.querySelector('#cal-saved-list .cal-saved-bring').click(); });
+  await page.waitForTimeout(150);
+  check('Bring here: the four locks come over, the combination is verified, the round the lock settled is gone, the rows hold the values',
+    await page.evaluate(() => { const r = window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context()); const s = window.NSO_Print.card.settings();
+      return [Object.keys(r.locked).sort().join(','), !!r.verified, Object.keys(r.progress).length, s.nozzleTemp, s.flowRatio, s.firstFlow]; }),
+    ['fan,first,flow,temp', true, 0, 225, 0.96, 110]);
+  check('...and the panel says it is dialed in', /^Dialed in: 225 °C/.test(await text('cal-record')), true);
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);

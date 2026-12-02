@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=9363ce4b" />
+  <link rel="stylesheet" href="styles.css?v=544c92bb" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -203,6 +203,11 @@
                   <button id="cal-forget" class="btn btn-secondary" type="button" disabled title="Forget what was dialed in for this combination. The rows keep what they hold.">Forget</button>
                 </div>
                 <p id="cal-status" class="hint cal-status" role="status" hidden></p>
+                <!-- every combination dialed in on this browser; Bring here takes one's values and locks into the combination above -->
+                <details class="vp-sec cal-group" id="cal-group-saved">
+                  <summary class="vp-sec-head" id="cal-saved-head" title="Every printer, nozzle, filament and spool this browser has dialed in. Bring here copies one's values and locks into the combination above (its own stay where they were).">Saved on this browser</summary>
+                  <div class="vp-sec-body cal-body" id="cal-saved-list"></div>
+                </details>
                 <details class="vp-sec cal-group" id="cal-group-quick" open>
                   <summary class="vp-sec-head" title="Four short prints in order: first layer flow, temperature, flow ratio, cooling. Each locked winner carries into the next; all four locked is a verified default.">Dial in</summary>
                   <div class="vp-sec-body cal-body">
@@ -4331,7 +4336,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=6ef9fb6d"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=55aa96c8"></script>
+  <script src="app-calibrate.js?v=a4307715"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
