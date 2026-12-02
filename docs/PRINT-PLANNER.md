@@ -331,19 +331,22 @@ them too. With smart scarf (`seam_slope_conditional`) a loop takes it only when 
 each vertex, is at least `scarf_angle_threshold` open (155: a cylinder yes, a box no - its corners hide a plain seam), or it is a circle and
 `apply_scarf_seam_on_circles` is on. A loop cut into pieces by an overhang is not closed and keeps the plain seam.
 
-**The path**, one item with a Z and a flow share for every point (`it.dz`, `it.ef`; the emitter writes `G1 X Y Z E`):
+**The path**, one item with a Z and a flow share for every point (`it.dz`, `it.ef`; the emitter writes `G1 X Y Z E`), as Studio 02.09.02
+lays it - read off the owner's Scarf Seam Test (cylinder with a hole, A1 mini; its scarfed walls are
+`fixtures/print-planner/a1mini-0.4/studio-scarf-cylinder-hole.walls.gcode`):
 
-1. the slope: the loop starts at the start height over the layer below (10 % of a 0.2 layer: Z 0.82 on the 1.0 layer) and climbs to the
-   layer's height over the scarf length (or the whole loop with Scarf around entire wall), in `seam_slope_steps` pieces; each piece lays the
-   share of a full bead its middle height is of the layer;
+1. the slope: the loop starts at the start height over the layer below (start 0: Z 0.6 on the 0.8 layer) and climbs straight to the layer's
+   height over the scarf length (or the whole loop with Scarf around entire wall) - Z by the distance along it, the loop's own points kept and
+   the slope cut into `seam_slope_steps` pieces at least (Studio's 20 mm slope round a 12 mm radius is 32 moves: the loop's own). Each move
+   lays the share of a full bead the slope's height is where the move ends (Studio: 0.023 at 0.46 of 20 mm, 0.054 at 1.08);
 2. the rest of the loop at the layer's height, full flow;
-3. over the slope again at the layer's height, laying what the slope left above it (1 less its share), down to nothing - stopping the scarf
-   gap short of the slope's end. Every point gets one layer of plastic: `print:seam` holds the loop's E to within 3 % of a plain loop's.
+3. over the slope again at the layer's height, each move laying 1 less the slope's share where it ends, down to nothing - stopping the seam
+   gap and the scarf gap short of the slope's end (Studio: 0.10 mm = 15 % + 10 % of the 0.4 nozzle).
 
-No seam gap on such a loop (the scarf gap is its own); the wipe goes on forward round the loop from where it stopped.
+No seam gap at the loop's own start; the wipe goes on forward round the loop from where it stopped (Studio's does too). `print:seam` reads
+Studio's walls and NSO's of the same settings the same way: start a layer down, 20 mm, the share by the move's end within 0.03, 0.1 mm short.
 
-What is not Studio's, read off nothing: the flow at each step is the step's middle height over h (Studio's own split of the flow over the
-slope is not read off a slice of it - none of the fixtures has a scarf). A Studio slice with a scarf would settle it.
+Not followed: that slice's `wall_sequence = inner-outer-inner wall` (NSO lays inner then outer).
 
 ## Wipe speed (2026-12-02)
 

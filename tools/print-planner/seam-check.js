@@ -155,6 +155,60 @@ async function main() {
   const on = fChanges({}), off = fChanges({ smooth_speed_discontinuity_area: '0' }), zero = fChanges({ smooth_coefficient: '0' });
   check('on (the template\'s): the speed is stepped along walls beside slower ones; off, or a coefficient of 0: never', on > 20 && off === 0 && zero === 0, on + ' / ' + off + ' / ' + zero);
 
+  section('9. Against Studio 02.09.02: the owner\'s Scarf Seam Test (cylinder with a hole, Contour and hole, start 0, 20 mm, gap 10 %)');
+  {
+    const fx = fs.readFileSync(path.join(ROOT, 'fixtures/print-planner/a1mini-0.4/studio-scarf-cylinder-hole.walls.gcode'), 'utf8');
+    const keys = {};
+    fx.split('\n').forEach(l => { const m = /^; ([a-z_0-9]+) = (.*)$/.exec(l); if (m) keys[m[1]] = m[2].split(',')[0]; });
+    /* every scarfed outer wall of a G-code: its moves { x0, y0, x1, y1, z1, e, d } from its start to its wipe */
+    const scarfRuns = (text, zs) => {
+      /* (two loops of one feature back to back share its FEATURE line: a run ends at its wipe, the next begins at the next extrusion) */
+      const runs = []; let cur = null, x = 0, y = 0, z = 0, zl = null, outer = false;
+      text.split('\n').forEach(l => {
+        let m = /^; Z_HEIGHT: (.*)$/.exec(l); if (m) zl = +m[1];
+        if (/^; FEATURE: /.test(l)) { outer = /Outer wall/.test(l); cur = null; return; }
+        if (/^; WIPE_START/.test(l)) { cur = null; return; }
+        if (!cur && outer && zs.includes(zl) && /^G1 .* E[\d.]/.test(l)) { cur = { zl, mv: [] }; runs.push(cur); }
+        if (!/^G[0-3] /.test(l)) return;
+        const g = k => { const r = new RegExp(' ' + k + '(-?[\\d.]+)').exec(l); return r ? +r[1] : null; };
+        const nx = g('X') != null ? g('X') : x, ny = g('Y') != null ? g('Y') : y, nz = g('Z') != null ? g('Z') : z, e = g('E');
+        if (cur && e > 0) cur.mv.push({ x0: x, y0: y, x1: nx, y1: ny, z0: z, z1: nz, e, d: Math.hypot(nx - x, ny - y), arc: /^G[23]/.test(l) });
+        x = nx; y = ny; z = nz;
+      });
+      return runs.filter(r => r.mv.some(q => q.z1 < r.zl - 1e-6));
+    };
+    /* what one run shows: where the slope starts (Z under the layer), its length, each slope move's share of the bead against how far along it
+       ends (the share read as slope / (slope + closing pass) at the same point), and how far short of the slope's end the closing pass stops */
+    const profile = r => {
+      const slope = r.mv.filter(q => q.z1 < r.zl - 1e-6 || q.z0 < r.zl - 1e-6);
+      const L = slope.reduce((a, q) => a + q.d, 0);
+      const lastArcOrFull = r.mv.indexOf(slope[slope.length - 1]);
+      const close = r.mv.slice(lastArcOrFull + 1).filter(q => !q.arc && q.d > 1e-3);
+      const key = (px, py) => px.toFixed(2) + ',' + py.toFixed(2);
+      const closeAt = {}; close.forEach(q => { closeAt[key(q.x1, q.y1)] = q.e / q.d; });
+      let d = 0, worst = 0, n = 0;
+      slope.forEach(q => {
+        d += q.d;
+        const c = closeAt[key(q.x1, q.y1)];
+        if (c == null || q.d < 0.2) return;
+        const share = (q.e / q.d) / (q.e / q.d + c);
+        worst = Math.max(worst, Math.abs(share - d / L)); n++;
+      });
+      const se = slope[slope.length - 1], ce = close[close.length - 1];
+      return { startDz: +(slope[0].z0 - r.zl).toFixed(3), L: +L.toFixed(2), shareErr: +worst.toFixed(3), shared: n, gap: +Math.hypot(ce.x1 - se.x1, ce.y1 - se.y1).toFixed(3) };
+    };
+    const st = scarfRuns(fx, [0.8, 2, 4.6]).map(profile);
+    check('Studio\'s own (read as the gate reads ours): the slope starts a layer down (start height 0), runs ~20 mm, each move lays the share where it ends, the closing pass stops 0.1 mm short',
+      st.length >= 4 && st.every(p => Math.abs(p.startDz + 0.2) < 1e-6 && Math.abs(p.L - 20) < 0.2 && p.shareErr < 0.03 && Math.abs(p.gap - 0.1) < 0.02), JSON.stringify(st));
+    const over = {};
+    ['seam_slope_type', 'seam_slope_start_height', 'seam_slope_gap', 'seam_slope_min_length', 'seam_slope_steps', 'seam_slope_inner_walls', 'seam_slope_conditional',
+      'seam_slope_entire_loop', 'override_filament_scarf_seam_setting', 'seam_gap', 'seam_position'].forEach(k => { over[k] = keys[k]; });
+    const ours = await planOf(tpl, over, prism(10, 5, 96, 90, 90, 5));
+    const op = scarfRuns(ours.P.gcode, [0.8, 2, 4.6]).map(profile);
+    check('NSO with the same settings: the same (both loops each layer, start a layer down, 20 mm, the share where each move ends, 0.1 mm short)',
+      op.length === 6 && op.every(p => Math.abs(p.startDz + 0.2) < 1e-6 && Math.abs(p.L - 20) < 0.05 && p.shareErr < 0.03 && p.shared > 10 && Math.abs(p.gap - 0.1) < 0.02), JSON.stringify(op));
+  }
+
   section('8. Embedded seam headroom: the owner\'s Gulf logo (painted, three filaments), its colours\' outer walls');
   {
     const R3 = require(path.join(ROOT, 'nso-3mf-read.js'));

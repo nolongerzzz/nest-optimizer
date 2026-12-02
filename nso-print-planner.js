@@ -731,16 +731,18 @@
   }
 
   /**
-   * Whether a closed wall gets the scarf joint (sc: scarfOf), and its path when it does:
-   *   1. the slope: from the seam the nozzle starts low - the start height over the layer below - and climbs to the layer's height over the
-   *      scarf length, in `steps` straight pieces, laying only what fills the bead under it (the flow at each piece's middle height over h);
+   * Whether a closed wall gets the scarf joint (sc: scarfOf), and its path when it does - as Studio 02.09.02 lays it (the owner's Scarf Seam
+   * Test, fixtures/print-planner/a1mini-0.4/studio-scarf-cylinder-hole.slim.gcode.3mf: docs/PRINT-PLANNER.md "Scarf joints"):
+   *   1. the slope: from the seam the nozzle starts at the start height over the layer below and climbs straight to the layer's height over
+   *      the scarf length - Z by the distance along it, every move ending a little higher; the loop's own points kept, and the slope cut into
+   *      `steps` pieces at least. Each move lays the share of a full bead that the slope's height is where the move ends;
    *   2. the rest of the loop at the layer's height, full flow;
-   *   3. over the slope again at the layer's height, laying what the slope left above it (1 - its share), down to nothing at the slope's end -
-   *      stopping the scarf gap short of it.
-   * Every point of the slope gets one layer of plastic in all. Returns { pts, dz (each point's Z under the layer), ef (each move's share of the
-   * flow, by the point it ends at), tail (the loop on from where it stops, for the wipe) } or null.
+   *   3. over the slope again at the layer's height, each move laying the rest (1 less the slope's share where it ends), down to nothing -
+   *      stopping the seam gap and the scarf gap short of the slope's end.
+   * Every point of the slope gets one bead in all. Returns { pts, dz (each point's Z under the layer), ef (each move's share of the flow, by the
+   * point it ends at), tail (the loop on from where it stops, for the wipe) } or null.
    */
-  function scarfLoop(ring, feature, hole, h, w, sc) {
+  function scarfLoop(ring, feature, hole, h, w, sc, seamGapMm) {
     if (!sc || sc.type === 'none' || ring.length < 3) return null;
     if (feature !== 'Outer wall' && !(feature === 'Inner wall' && sc.inner)) return null;
     if (hole && sc.type !== 'all') return null;
@@ -753,31 +755,37 @@
       var shape = loopShape(ring, Math.min(Math.max(0.5, 2 * w), total / 6));
       if (!(shape.minAngle >= sc.angle || (sc.circles && shape.circle))) return null;
     }
-    var L = sc.entire ? total : Math.min(sc.length, total), steps = sc.steps, dz0 = startH - h;
-    var pts = [loopPts[0].slice()], dz = [dz0], ef = [0], j, k;
-    // 1. the slope, step by step (each step's own corners kept, at that step's height)
-    for (j = 1; j <= steps; j++) {
-      var a = L * (j - 1) / steps, b = L * j / steps, part = stretch(loopPts, cum, a, b);
-      var f = (startH + (h - startH) * (j - 0.5) / steps) / h, pc = cumOf(part);
-      /* (Z rises with the distance along the slope; a step's corners at their own share of it) */
-      for (k = 1; k < part.length; k++) { pts.push(part[k]); dz.push(dz0 * (1 - Math.min(1, (a + pc[k]) / L))); ef.push(f); }
-    }
+    var L = sc.entire ? total : Math.min(sc.length, total), steps = sc.steps, s0 = startH / h, j, k;
+    var share = function (d) { return s0 + (1 - s0) * Math.min(1, d / L); };   /* the slope's bead, a share of the layer's, d along it */
+    var pts = [loopPts[0].slice()], dz = [(startH - h)], ef = [0];
+    // 1. the slope: its points (the loop's own, and a cut every L / steps), Z and flow by where each move ends
+    var along = [];
+    for (k = 1; k < loopPts.length; k++) if (cum[k] < L - EPS) along.push(cum[k]);
+    for (j = 1; j < steps; j++) along.push(L * j / steps);
+    along.push(L);
+    along.sort(function (u, v) { return u - v; });
+    var last = 0;
+    along.forEach(function (d) {
+      if (d - last < 1e-4) return;
+      pts.push(pointAt(loopPts, cum, d)); dz.push((share(d) - 1) * h); ef.push(share(d));
+      last = d;
+    });
     dz[dz.length - 1] = 0;
     // 2. the rest of the loop
     if (L < total - EPS) {
       var rest = stretch(loopPts, cum, L, total);
       for (k = 1; k < rest.length; k++) { pts.push(rest[k]); dz.push(0); ef.push(1); }
     }
-    // 3. over the slope again, laying what it left, to the gap
-    var end = Math.max(0, L - (sc.gap || 0));
+    // 3. over the slope again, laying the rest, to the gaps
+    var end = L - (seamGapMm || 0) - (sc.gap || 0);
     if (end > EPS) {
-      for (j = 1; j <= steps; j++) {
-        var a2 = L * (j - 1) / steps;
-        if (a2 >= end - EPS) break;
-        var b2 = Math.min(end, L * j / steps), part2 = stretch(loopPts, cum, a2, b2);
-        var g = (h - startH) * (1 - ((a2 + b2) / 2) / L) / h;
-        for (k = 1; k < part2.length; k++) { pts.push(part2[k]); dz.push(0); ef.push(g); }
-      }
+      last = 0;
+      along.forEach(function (d) {
+        if (d > end) d = end;
+        if (d - last < 1e-4) return;
+        pts.push(pointAt(loopPts, cum, d)); dz.push(0); ef.push(1 - share(d));
+        last = d;
+      });
     }
     var stopAt = end > EPS ? end : (L < total - EPS ? total : L), tail = [];
     for (k = 1; k < loopPts.length; k++) if (cum[k] > stopAt + EPS) tail.push(loopPts[k]);
@@ -882,7 +890,7 @@
         var loop = null;
         /* THE SCARF JOINT (scarfLoop): a wall loop that takes one is laid low-to-high over its seam and closed over it again - no seam gap;
            the wipe goes on round the loop from where it stops. Not on the first layer: there is no layer under it to start low over. */
-        var scarf = p.closed && !first && !ringNoWipe ? scarfLoop(ring, p.feature, !!p.hole, L.h || plane.h, p.width, S.scarf) : null;
+        var scarf = p.closed && !first && !ringNoWipe ? scarfLoop(ring, p.feature, !!p.hole, L.h || plane.h, p.width, S.scarf, S.retract.seamGapMm) : null;
         if (scarf) { pts = scarf.pts; loop = scarf.tail; }
         else if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
           var full = pathLength(pts);
