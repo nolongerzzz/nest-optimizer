@@ -34,7 +34,7 @@ const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 /* app-core.js: the undo / redo lines and the geometry lifecycle (what pushUndo and the supportSwap branch of
    undoLastStep, whole, lean on), a piece's coming onto the plate, and the selection. */
-const CORE = ['updateUndoBtn', 'pushUndo', 'clearUndo', 'clearRedo', 'undoLast', 'undoLastDiscard', 'undoLastStep', 'redoLast',
+const CORE = ['updateUndoBtn', 'pushUndo', 'clearUndo', 'clearRedo', 'undoLast', 'undoLastDiscard', 'undoLastStep', 'undoLastStepCore', 'redoLast',
   'nsoGeometriesNamed', 'nsoReleaseGeometries', 'nsoPoseBakeGeometries', 'nsoLeavingGeometries', 'nsoDropRedo',
   'nsoCopyFields', 'nsoRestoreFields', 'nsoWorldFingerprint', 'nsoWorldSnapshot', 'nsoDropOutline', 'nsoWorldRestore', 'nsoUndoPoseBake',
   'addModel', 'addModelFromZUpGeometry', 'zUpToYUp', 'placeNewModel', 'placeModelMovable',
