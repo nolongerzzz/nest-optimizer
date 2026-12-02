@@ -305,6 +305,20 @@ async function main() {
       check('a Profile (PLA) record moves to Bambu PLA Basic: its temperature and its temperature lock come over, Basic\'s own flow ratio and lock stay',
         !Object.keys(all).some(k => k.split('|')[3] === 'profile') && basic.nozzleTemp === 215 && basic.flowRatio === 0.98 && basic.locked.temp.value === 215 &&
         basic.locked.flow.value === 0.98 && basic.verified === true && all[K('bambu-pla-basic', 'red')].firstFlow === 1.05, JSON.stringify(all));
+      /* ...unless its spool names another filament: the owner's first Glow tests ran as Profile (PLA), spool "PLA Glow" */
+      const mem2 = memStorage();
+      mem2.setItem(CAL.STORE_KEY, JSON.stringify({
+        [K('profile', 'pla glow')]: { firstFlow: 110, locked: { first: { value: 110 } } },
+        [K('bambu-pla-basic', 'pla silk')]: { nozzleTemp: 230, movedFrom: 'Profile (PLA)' },
+        [K('bambu-pla-basic', 'red')]: { nozzleTemp: 210 }
+      }));
+      const a2 = CAL.makeStore(mem2).all();
+      check('a Profile (PLA) record whose spool is "PLA Glow" goes to Bambu PLA Glow; one an earlier move put on Basic with a Silk spool goes on to Silk; Basic\'s own stay',
+        a2[K('bambu-pla-glow', 'pla glow')] && a2[K('bambu-pla-glow', 'pla glow')].locked.first.value === 110 && a2[K('bambu-pla-silk', 'pla silk')].nozzleTemp === 230 &&
+        a2[K('bambu-pla-basic', 'red')].nozzleTemp === 210 && Object.keys(a2).length === 3, JSON.stringify(Object.keys(a2)));
+      check('...the spool words: Glow, Silk, Matte, PETG Matte, PETG, and anything else Basic',
+        JSON.stringify(['PLA Glow', 'silk white', 'PLA Matte', 'PETG matte', 'petg', 'red'].map(CAL.spoolFilament)) ===
+        JSON.stringify(['bambu-pla-glow', 'bambu-pla-silk', 'bambu-pla-matte', 'bambu-petg-matte', 'bambu-petg-basic', 'bambu-pla-basic']));
       check('...and the move is written back, once', JSON.stringify(JSON.parse(mem.getItem(CAL.STORE_KEY))) === JSON.stringify(s2.all()));
     }
     st.put(a, { maxFlow: null });

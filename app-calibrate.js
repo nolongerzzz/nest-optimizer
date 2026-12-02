@@ -714,12 +714,22 @@
    * progress); the profile's fills what it lacks. Done on every read, so it holds for records written by an older page too.
    */
   var OLD_PLA = 'profile', NEW_PLA = 'bambu-pla-basic';
+  /* ...unless the spool names another filament: the owner's first PLA Glow tests ran as Profile (PLA) with the spool "PLA Glow", before
+     Bambu's own filaments were on the list - those go to Bambu PLA Glow (and a record an earlier move put on Basic goes on to it) */
+  var SPOOL_NAMES = [[/\bpetg\b.*\bmatte\b|\bmatte\b.*\bpetg\b/, 'bambu-petg-matte'], [/\bpetg\b/, 'bambu-petg-basic'], [/\bglow\b/, 'bambu-pla-glow'],
+                     [/\bsilk\b/, 'bambu-pla-silk'], [/\bmatte\b/, 'bambu-pla-matte']];
+  function spoolFilament(spool) {
+    var s = String(spool || '').toLowerCase();
+    for (var i = 0; i < SPOOL_NAMES.length; i++) if (SPOOL_NAMES[i][0].test(s)) return SPOOL_NAMES[i][1];
+    return NEW_PLA;
+  }
   function migrate(o) {
     var moved = false;
     Object.keys(o).forEach(function (k) {
       var p = k.split('|');
-      if (p[3] !== OLD_PLA) return;
-      p[3] = NEW_PLA;
+      var again = p[3] === NEW_PLA && o[k] && o[k].movedFrom && spoolFilament(p[4]) !== NEW_PLA;
+      if (p[3] !== OLD_PLA && !again) return;
+      p[3] = spoolFilament(p[4]);
       var nk = p.join('|'), from = o[k] || {}, to = o[nk] || {}, out = Object.assign({}, from, to);
       ['locked', 'progress'].forEach(function (f) { if (from[f] || to[f]) out[f] = Object.assign({}, from[f] || {}, to[f] || {}); });
       out.verified = !!(to.verified || from.verified) || undefined;
@@ -771,7 +781,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     box: box, ring: ring, cup: cup, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
-    recordKey: recordKey, migrate: migrate, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
+    recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
 
@@ -798,11 +808,19 @@
   function prefs(key) {
     var o;
     try { var t = storage && storage.getItem(key); o = t ? JSON.parse(t) : {}; o = o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
-    /* the spool named for Profile (PLA) is Bambu PLA Basic's, unless it has its own (migrate) */
-    if (key === SPOOL_KEY && o[OLD_PLA] != null) {
-      if (o[NEW_PLA] == null) o[NEW_PLA] = o[OLD_PLA];
-      delete o[OLD_PLA];
-      try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ }
+    /* Profile (PLA)'s spool moves (to the filament it names, else Basic); and once (the flag), a spool an earlier move put on Basic that names
+       another filament goes on to it - one named on Basic afterwards is the owner's and stays */
+    if (key === SPOOL_KEY) {
+      var changed = false, first = !o._spoolsMoved;
+      [OLD_PLA, NEW_PLA].forEach(function (f) {
+        if (o[f] == null || (f === NEW_PLA && !first)) return;
+        var t = spoolFilament(o[f]);
+        if (t === f) return;
+        if (o[t] == null) o[t] = o[f];
+        delete o[f]; changed = true;
+      });
+      if (first) { o._spoolsMoved = 1; changed = true; }
+      if (changed) { try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
     }
     return o;
   }
@@ -819,7 +837,10 @@
   function context() {
     var pr = P(), cfg = config(), fil = rowVal('slice-set-filament') || NEW_PLA, printer = printerId();
     var mat = prefs(MAT_KEY)[printer || '-'] || 'stainless';
-    var spoolEl = $('cal-spool'), spool = spoolEl ? spoolEl.value : '';
+    /* the spool saved for THIS filament (the panel's box saves it on every change): the box itself still shows the filament picked before
+       while the Print side, on a filament change, asks for its record first - the owner's stars (2026-12-02) sliced at Bambu PLA Glow's own
+       220 C, 0.98 and 100 % first layer, their dialed-in 225 C, 0.96 and 110 % not found under a blank spool */
+    var spool = prefs(SPOOL_KEY)[fil] || '';
     var base = pr && cfg ? safe(function () { return pr.filamentBase(cfg, fil); }) : null;
     var settings = pr && pr.card && typeof pr.card.settings === 'function' ? pr.card.settings() : null;
     var ex = pr && cfg && settings && pr.plannerExtras ? safe(function () { return pr.plannerExtras(cfg, Object.assign({}, settings, { fanMax: null })); }) : null;

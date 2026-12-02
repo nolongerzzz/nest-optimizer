@@ -249,6 +249,21 @@ async function main() {
   await page.waitForFunction(() => !!window.NSO_Calibrate && !!window.NSO_Calibrate.card, null, { timeout: 30000 });
   check('the mode is remembered (Print)', await page.evaluate(() => window.NSO_Calibrate.card.mode()), 'print');
 
+  console.log('-- the Print side picks a filament: its dialed-in rows, under the spool saved for it');
+  /* the owner's stars (2026-12-02): Bambu PLA Glow picked on the Print side sliced at Bambu's own 220 C, 0.98, 100 % - the record was looked
+     up under the spool box's value, still the filament picked before */
+  await page.evaluate(() => {
+    const all = JSON.parse(localStorage.getItem('nso.calibration.v1') || '{}');
+    all['a1mini|0.4|hardened|bambu-pla-glow|pla glow'] = { nozzleTemp: 225, flowRatio: 0.96, firstFlow: 110, topFlow: 1.05 };
+    localStorage.setItem('nso.calibration.v1', JSON.stringify(all));
+    const sp = JSON.parse(localStorage.getItem('nso.calibration.spool') || '{}'); sp['bambu-pla-glow'] = 'PLA Glow'; localStorage.setItem('nso.calibration.spool', JSON.stringify(sp));
+  });
+  const pick = (v) => page.evaluate((x) => { const e = document.getElementById('slice-set-filament'); e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+  await pick('bambu-pla-basic'); await page.waitForTimeout(100);
+  await pick('bambu-pla-glow'); await page.waitForTimeout(150);
+  check('Bambu PLA Glow picked on the Print side: 225 C, flow ratio 0.96, first layer 110 %, top surface 1.05 - and the settings sliced with',
+    await page.evaluate(() => { const s = window.NSO_Print.card.settings(); return [s.nozzleTemp, s.flowRatio, s.firstFlow, s.topFlow]; }), [225, 0.96, 110, 1.05]);
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);
