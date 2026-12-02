@@ -98,7 +98,7 @@
   // The files the slice worker loads, in order: the page's own <script> tags
   // (a ?v= bump is picked up), so each must be one of them.
   var ENGINE = ['nso-cooling-profiles.js', 'nso-3mf.js', 'nso-3mf-read.js', 'nso_paint.js', 'nso_paint_segment.js', 'nso_csg.js', 'nso_slicer.js',
-                'nso-print-planner.js', 'nso-gcode3mf-write.js', 'nso-bambu-presets.js', 'app-print.js'];
+                'nso-print-planner.js', 'nso-gcode3mf-write.js', 'nso-bambu-presets.js', 'nso-bambu-filaments.js', 'app-print.js'];
 
   // ---- the card's Slice settings ---------------------------------------------
   //
@@ -252,58 +252,13 @@
     var fan = bed > 35 ? 'M106 P3 S255' : bed > 30 ? 'M106 P3 S180' : null;
     return ['; filament start gcode'].concat(fan ? [fan] : [], isA1Mini(config) ? [' '] : [' ', '']);
   };
-  /* Bambu's own PLAs on the A1 mini (Bambu PLA Basic / Glow @BBL A1M): the aux fan line by the bed's temperature, then two empty lines - Studio's
-     expansion of their filament_start_gcode, the same shape as PETG's */
-  var BBL_PLA_START_A1M = function (bed) {
-    var fan = bed > 55 ? 'M106 P3 S200' : bed > 50 ? 'M106 P3 S150' : bed > 45 ? 'M106 P3 S50' : null;
-    return ['; filament start gcode'].concat(fan ? [fan] : [], ['', '']);
-  };
-  /* ...and the text itself, as the preset has it - the file's project_settings.config and CONFIG_BLOCK carry it, as Studio's would */
-  var BBL_PLA_START_TEXT_A1M = "; filament start gcode\n{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200\n{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150\n{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50\n{endif}\n\n{if activate_air_filtration[current_extruder] && support_air_filtration}\nM106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} \n{endif}";
   var PETG_START = function (bed) {
     var fan = bed > 80 ? 'M106 P3 S255' : bed > 60 ? 'M106 P3 S180' : null;
     return ['; filament start gcode'].concat(fan ? [fan] : [], ['', '']);
   };
   var FILAMENTS = {
     profile: { id: 'profile', label: 'Profile (PLA)' },
-    /* BAMBU'S OWN FILAMENTS (the owner, 2026-12-02: "add the proper filaments from the Bambu presets so the file reads the same, and AMS
-       selections store properly"). Each is Bambu Studio 02.09.01.70's own preset (resources/profiles/BBL/filament, flattened through its
-       inherits), as what it changes of each printer's template: the file then names the preset, carries Bambu's filament id (GFA00, GFA12 -
-       what the AMS and the printer's stored flow dynamics go by, slice_info's tray_info_idx) and its numbers. The temperatures, the flow ratio
-       and the retraction are the template's already (both are Bambu PLAs at 220 C, 0.98). Their cooling is the template's keys with the
-       preset's written over them (profileCooling reads the overlaid config), so a Glow layer gets its 50 - 100 % fan. */
-    'bambu-pla-basic': {
-      id: 'bambu-pla-basic', label: 'Bambu PLA Basic',
-      keys: {},
-      printerKeys: function (config) {
-        /* the A1 mini's template is Generic PLA: Bambu PLA Basic @BBL A1M over it. The P1S's is the owner's PLA Basic project: the preset's own
-           four keys back (the owner's project had its own engineering plate and preheat numbers) */
-        return isA1Mini(config)
-          ? { filament_change_length: '5', filament_cost: '15.99', filament_density: '1.26', filament_dev_chamber_drying_time: '12.0', filament_ids: 'GFA00',
-              filament_long_retractions_when_cut: '1', filament_max_volumetric_speed: '21', filament_prime_volume: '30', filament_retraction_distances_when_cut: '18',
-              filament_scarf_gap: '0%', filament_vendor: 'Bambu Lab', impact_strength_z: '13.8', pre_start_fan_time: '2', slow_down_layer_time: '6', filament_start_gcode: BBL_PLA_START_TEXT_A1M }
-          : { eng_plate_temp: '0', eng_plate_temp_initial_layer: '0', filament_dev_chamber_drying_time: '12.0', filament_preheat_temperature_delta: '0' };
-      },
-      start: function (bed, config) { return isA1Mini(config) ? BBL_PLA_START_A1M(bed) : undefined; },
-      studioId: function (config) { return isA1Mini(config) ? 'Bambu PLA Basic @BBL A1M' : 'Bambu PLA Basic @BBL P1S 0.4 nozzle'; }
-    },
-    /* Bambu PLA Glow: abrasive (required_nozzle_HRC 40 - Studio asks for a hardened steel nozzle; Calibrate's "Nozzle is" writes nozzle_type),
-       18 mm^3/s, the fan 50 - 100 % on the A1 mini, a 65 C High Temp plate */
-    'bambu-pla-glow': {
-      id: 'bambu-pla-glow', label: 'Bambu PLA Glow',
-      keys: {},
-      printerKeys: function (config) {
-        return isA1Mini(config)
-          ? { fan_max_speed: '100', fan_min_speed: '50', filament_cost: '21.99', filament_density: '1.26', filament_dev_chamber_drying_time: '12.0', filament_ids: 'GFA12',
-              filament_long_retractions_when_cut: '1', filament_max_volumetric_speed: '18', filament_retraction_distances_when_cut: '18', filament_vendor: 'Bambu Lab',
-              hot_plate_temp: '65', hot_plate_temp_initial_layer: '65', impact_strength_z: '19.8', required_nozzle_HRC: '40', filament_start_gcode: BBL_PLA_START_TEXT_A1M }
-          : { eng_plate_temp: '0', eng_plate_temp_initial_layer: '0', filament_change_length: '10', filament_cost: '21.99', filament_dev_chamber_drying_time: '12.0',
-              filament_ids: 'GFA12', filament_max_volumetric_speed: '18', filament_preheat_temperature_delta: '0', filament_prime_volume: '45', filament_scarf_gap: '15%',
-              impact_strength_z: '19.8', required_nozzle_HRC: '40' };
-      },
-      start: function (bed, config) { return isA1Mini(config) ? BBL_PLA_START_A1M(bed) : undefined; },
-      studioId: function (config) { return isA1Mini(config) ? 'Bambu PLA Glow @BBL A1M' : 'Bambu PLA Glow @BBL X1C'; }
-    },
+    /* BAMBU'S OWN FILAMENTS (Bambu PLA Basic, PLA Glow, PETG Basic, PETG Matte): bambuFilament() below, from nso-bambu-filaments.js */
     'cr-tpu': {
       id: 'cr-tpu', label: 'Creality CR-TPU 95A', external: true,
       keys: {
@@ -390,6 +345,45 @@
       studioId: function (config) { return isA1Mini(config) ? 'ELEGOO-PETG-A1mini' : 'Generic PETG'; }
     }
   };
+  /*
+   * BAMBU'S OWN FILAMENTS (the owner, 2026-12-02: "add the proper filaments from the Bambu presets so the file reads the same, and AMS
+   * selections store properly"; then "add PETG Basic and PETG Matte as well"). Each is Bambu Studio's own preset for the printer
+   * (nso-bambu-filaments.js, generated by tools/nso_bambu_filaments_make.py: flattened through its inherits), written over the printer's
+   * template wherever the template holds the key: the file names the preset and carries Bambu's filament id (GFA00 ...; what the AMS slot
+   * mapping and the printer's stored flow dynamics go by, slice_info's tray_info_idx), its temperatures, plates, max flow, fans and its own
+   * filament start G-code - as text in the settings, and expanded for the bed by the planner's Studio template reader. The cooling is the
+   * preset's keys, read off the overlaid config (profileCooling). `own` is the owner's measured value over Bambu's, per printer; `tune` the
+   * filament's dials (the card's rows).
+   */
+  function bambuFilament(id, o) {
+    var B = lazy('nso-bambu-filaments.js', 'NSO_BAMBU_FILAMENTS'), d = B && B.data[id];
+    if (!d) return null;
+    var pk = function (config) { return isA1Mini(config) ? 'a1mini' : 'p1s'; };
+    return {
+      id: id, label: d.label, bambu: true, keys: {},
+      printerKeys: function (config) { return Object.assign({}, d.printers[pk(config)].keys, (o.own || {})[pk(config)] || {}); },
+      /* the preset's filament start G-code, expanded as Studio expands it (bed_temperature over the plate's temperature, the air filtration off) */
+      start: function (bed, config) {
+        var PL = lazy('nso-print-planner.js', 'NSOPrintPlanner'), text = d.printers[pk(config)].keys.filament_start_gcode;
+        if (!PL || !PL.studioTemplate || text == null) return undefined;
+        var t = PL.studioTemplate(text, { current_extruder: 0, layer_num: 0, bed_temperature: [bed], bed_temperature_initial_layer: [bed],
+          activate_air_filtration: [0], support_air_filtration: 0, during_print_exhaust_fan_speed_num: [0] });
+        if (t && t.charAt(t.length - 1) !== '\n') t += '\n';
+        return t ? t.slice(0, -1).split('\n') : undefined;
+      },
+      tune: o.tune,
+      studioId: function (config) { return d.printers[pk(config)].preset; }
+    };
+  }
+  [['bambu-pla-basic', { own: { p1s: { filament_max_volumetric_speed: '30' } } }],   /* the owner's P1S flow bars, 2026-11-26 (nsoBaseline): 30, Bambu's 21 */
+   ['bambu-pla-glow', {}],
+   /* PETG's support gap: 0.33, as ELEGOO PETG's (the owner's Supporttest, 2026-11-23: PETG welds to itself at 0.2) */
+   ['bambu-petg-basic', { tune: function () { return { supTopZ: 0.33 }; } }],
+   ['bambu-petg-matte', { tune: function () { return { supTopZ: 0.33 }; } }]].forEach(function (e) {
+    var f = bambuFilament(e[0], e[1]);
+    if (f) FILAMENTS[e[0]] = f;
+  });
+
   /* the rows that are a filament's: each the config key the planner reads (the bed's is its plate's, bedKeyOf) */
   var BED_KEYS = { 'Cool Plate': 'cool_plate_temp', 'Engineering Plate': 'eng_plate_temp', 'High Temp Plate': 'hot_plate_temp',
                    'Textured PEI Plate': 'textured_plate_temp', 'Supertack Plate': 'supertack_plate_temp' };

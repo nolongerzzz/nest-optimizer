@@ -338,19 +338,21 @@ async function main() {
     check('app-calibrate.js is not one of the slice worker\'s files (no DOM half in a worker)', PRINT.ENGINE.indexOf('app-calibrate.js') < 0);
   }
 
-  section('8. Bambu\'s own filaments (Bambu PLA Basic, Bambu PLA Glow), as Bambu Studio\'s presets have them');
+  section('8. Bambu\'s own filaments (PLA Basic, PLA Glow, PETG Basic, PETG Matte), as Bambu Studio\'s presets have them');
   {
-    const BBL = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'bambu-filaments', 'bambu-pla.json'), 'utf8'));
+    const BBL = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'bambu-filaments', 'bambu-filaments.json'), 'utf8'));
     const p1s = PRINT.nsoBaseline(await L.p1sTemplate());
     const v0 = v => String(Array.isArray(v) ? v[0] : v);
     const cases = [['bambu-pla-glow', tpl, 'Bambu PLA Glow @BBL A1M', 'GFA12'], ['bambu-pla-basic', tpl, 'Bambu PLA Basic @BBL A1M', 'GFA00'],
-                   ['bambu-pla-glow', p1s, 'Bambu PLA Glow @BBL X1C', 'GFA12'], ['bambu-pla-basic', p1s, 'Bambu PLA Basic @BBL P1S 0.4 nozzle', 'GFA00']];
+                   ['bambu-pla-glow', p1s, 'Bambu PLA Glow @BBL X1C', 'GFA12'], ['bambu-pla-basic', p1s, 'Bambu PLA Basic @BBL P1S 0.4 nozzle', 'GFA00'],
+                   ['bambu-petg-basic', tpl, 'Bambu PETG Basic @BBL A1M 0.4 nozzle', 'GFG00'], ['bambu-petg-basic', p1s, 'Bambu PETG Basic @BBL X1C', 'GFG00'],
+                   ['bambu-petg-matte', tpl, 'Bambu PETG Matte @BBL A1M 0.4 nozzle', 'GFG03'], ['bambu-petg-matte', p1s, 'Bambu PETG Matte @BBL P1P 0.4 nozzle', 'GFG03']];
     const SKIPK = ['name', 'type', 'compatible_printers', 'compatible_printers_condition', 'description', 'filament_settings_id', 'filament_end_gcode', 'filament_vendor_flag'];
     for (const [id, cfg, preset, fid] of cases) {
       const P = BBL[preset], over = PRINT.withOverlay(cfg, PRINT.filamentKeys(cfg, id)), printer = cfg === tpl ? 'A1 mini' : 'P1S';
       /* every key the template holds is the preset's; filament_id is the file's filament_ids */
       const off = Object.keys(P).filter(k => !SKIPK.includes(k)).map(k => [k === 'filament_id' ? 'filament_ids' : k, k]).filter(([ck]) => cfg[ck] !== undefined)
-        .filter(([ck, pk]) => v0(over[ck]) !== v0(P[pk]) && !(ck === 'filament_start_gcode' && printer === 'P1S'))
+        .filter(([ck, pk]) => v0(over[ck]) !== v0(P[pk]))
         /* the owner's own measure stands over Bambu's: PLA Basic on the P1S at 30 mm^3/s (the flow bars, 2026-11-26; nsoBaseline) */
         .filter(([ck]) => !(id === 'bambu-pla-basic' && printer === 'P1S' && ck === 'filament_max_volumetric_speed' && v0(over[ck]) === '30'));
       check(id + ' on the ' + printer + ': every key the template holds is ' + preset + '\'s', !off.length, off.map(([ck, pk]) => ck + ' ' + v0(over[ck]) + ' / ' + v0(P[pk])).join('; '));
@@ -370,7 +372,7 @@ async function main() {
       /tray_info_idx="GFA12" type="PLA"/.test(g1.si), [g1.pc.filament_settings_id, g1.pc.nozzle_type].join(' '));
     check('...nozzle_type listed as the printer\'s change (the last slot of different_settings_to_system)', g1.pc.different_settings_to_system.slice(-1)[0] === 'nozzle_type', JSON.stringify(g1.pc.different_settings_to_system.slice(-1)));
     const gl = g1.g.split('\n'), at = gl.indexOf('; filament start gcode');
-    check('...its filament start G-code is Bambu\'s A1 mini PLA one, expanded for a 65 C bed (the aux fan at 200)', JSON.stringify(gl.slice(at, at + 4)) === JSON.stringify(['; filament start gcode', 'M106 P3 S200', '', '']), JSON.stringify(gl.slice(at, at + 4)));
+    check('...its filament start G-code is Bambu\'s A1 mini PLA one, expanded for a 65 C bed by Studio\'s template reader (the aux fan at 200)', JSON.stringify(gl.slice(at, at + 4)) === JSON.stringify(['; filament start gcode', 'M106 P3 S200', '', '']), JSON.stringify(gl.slice(at, at + 4)));
     const fanS = (g1.g.slice(g1.g.indexOf('; CHANGE_LAYER')).match(/^M106 S[\d.]+/gm) || []).map(l => +l.slice(6));
     check('...its part fan is the preset\'s 50 - 100 %: a small layer past the template\'s 80 % (S204)', Math.max(...fanS) > 204, fanS.join(','));
     const g0 = await sliceF({ nozzleMat: 'stainless' });
@@ -378,7 +380,14 @@ async function main() {
     const g2 = await sliceF({ nozzleMat: 'hardened' });
     check('the profile on hardened steel: nozzle_type the only change past the brim this check turns off', JSON.stringify(g2.r.changed.filter(k => k !== 'brim_type')) === '["nozzle_type"]', JSON.stringify(g2.r.changed));
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    check('both are on the Filament list', /<option value="bambu-pla-basic">Bambu PLA Basic<\/option>/.test(html) && /<option value="bambu-pla-glow">Bambu PLA Glow<\/option>/.test(html));
+    check('all four are on the Filament list', ['bambu-pla-basic">Bambu PLA Basic', 'bambu-pla-glow">Bambu PLA Glow', 'bambu-petg-basic">Bambu PETG Basic', 'bambu-petg-matte">Bambu PETG Matte']
+      .every(o => html.includes('<option value="' + o + '</option>')));
+    const pg = await sliceF({ filament: 'bambu-petg-matte' }), pl = pg.g.split('\n'), pat = pl.indexOf('; filament start gcode');
+    check('PETG Matte on the A1 mini: the file says the preset and PETG, its start G-code Bambu\'s for a 70 C bed (the aux fan at 180)',
+      v0(pg.pc.filament_settings_id) === 'Bambu PETG Matte @BBL A1M 0.4 nozzle' && v0(pg.pc.filament_type) === 'PETG' && /tray_info_idx="GFG03" type="PETG"/.test(pg.si) &&
+      JSON.stringify(pl.slice(pat, pat + 4)) === JSON.stringify(['; filament start gcode', 'M106 P3 S180', '', '']), JSON.stringify(pl.slice(pat, pat + 4)) + ' ' + v0(pg.pc.filament_settings_id));
+    const pb = PRINT.filamentBase(tpl, 'bambu-petg-basic');
+    check('PETG Basic on the A1 mini: the rows start at its own (its temperatures and max flow), the support gap 0.33', pb.supTopZ === 0.33 && pb.nozzleTemp >= 230, JSON.stringify([pb.nozzleTemp, pb.firstTemp, pb.maxFlow, pb.bedTemp]));
   }
 
   console.log('\n' + pass + ' passed, ' + fail + ' failed');

@@ -441,33 +441,39 @@ NSO's gate on the same piece (`npm run support:gate-petg`, docs/SUPPORT-FLOW.md 
 air under all of the contact; at the profile's 0.2 most of it had one, which PETG welds to. A filament's `tune` may now hold support rows
 (`FILAMENT_SUP_ROWS`, the Top Z distance so far): picking the filament puts its value in the row, and a number typed there afterwards wins.
 
-## Bambu's own filaments: Bambu PLA Basic, Bambu PLA Glow (2026-12-02)
+## Bambu's own filaments: PLA Basic, PLA Glow, PETG Basic, PETG Matte (2026-12-02)
 
 The owner: the exported file said Bambu PLA Basic (the P1S template) or Generic PLA (the A1 mini's) whatever was loaded, and a pre-sliced
 file cannot be changed in Studio (any change throws its G-code away) - *"add the proper filaments from the Bambu presets so the file reads
-the same, and AMS selections store properly."* The owner's PLA is Bambu PLA Basic; the Glow is Bambu PLA Glow, RFID, on the A1 mini with a
-hardened steel nozzle (Bambu's own prompt when it was loaded). ELEGOO PETG and Creality CR-TPU are the only other brands.
+the same, and AMS selections store properly"*, then *"add PETG Basic and PETG Matte as well"*. The owner's PLA is Bambu PLA Basic; the Glow
+is Bambu PLA Glow, RFID, on the A1 mini with a hardened steel nozzle (Bambu's own prompt when it was loaded). ELEGOO PETG and Creality CR-TPU
+are the only other brands.
 
-Each entry is Bambu Studio 02.09.01.70's own preset, flattened through its `inherits`, as what it changes of each printer's template
-(`printerKeys`); the presets are kept in `fixtures/bambu-filaments/bambu-pla.json` and `print:calibrate` section 8 holds every key against
-them.
+**Where they come from**: `tools/nso_bambu_filaments_make.py` reads Bambu Studio 02.09.01.70's presets, flattens each through its
+`inherits`, checks it lists the printer, and writes `nso-bambu-filaments.js` (per filament and printer: the preset's name and every key a
+template holds) and `fixtures/bambu-filaments/bambu-filaments.json` (the whole flattened presets). `app-print.js` `bambuFilament()` makes
+each a `FILAMENTS` entry; `print:calibrate` section 8 holds every key of every slice against the fixture. To add one: a line in the script's
+`FILAMENTS`, an `<option>`, a line in `bambuFilament`'s list; run the script.
 
-| | A1 mini | P1S |
+| | A1 mini (0.4) | P1S (0.4) |
 |---|---|---|
-| Bambu PLA Basic | `Bambu PLA Basic @BBL A1M`, GFA00: 21 mm^3/s, layer time 6 s, Bambu's start G-code | `Bambu PLA Basic @BBL P1S 0.4 nozzle`, GFA00: the template's, the owner's 30 mm^3/s kept |
-| Bambu PLA Glow | `Bambu PLA Glow @BBL A1M`, GFA12: 18 mm^3/s, fan 50 - 100 %, High Temp plate 65, `required_nozzle_HRC` 40, Bambu's start G-code | `Bambu PLA Glow @BBL X1C` (Bambu's P1S Glow), GFA12: 18 mm^3/s, `required_nozzle_HRC` 40 |
+| Bambu PLA Basic | `Bambu PLA Basic @BBL A1M`, GFA00: 220 C, 21 mm^3/s, fan 60 - 80 % | `Bambu PLA Basic @BBL P1S 0.4 nozzle`, GFA00 - the owner's **30 mm^3/s** kept (`own`) |
+| Bambu PLA Glow | `Bambu PLA Glow @BBL A1M`, GFA12: 220 C, 18 mm^3/s, fan 50 - 100 %, hot plate 65, `required_nozzle_HRC` 40 | `Bambu PLA Glow @BBL X1C`, GFA12: 18 mm^3/s, HRC 40 |
+| Bambu PETG Basic | `Bambu PETG Basic @BBL A1M 0.4 nozzle`, GFG00: 245 C, 13 mm^3/s, flow 0.94, fan 30 - 50 %, plate 70 | `Bambu PETG Basic @BBL X1C`, GFG00: 255 C (first layer 245), 15 mm^3/s, flow 0.95, fan 20 - 40 % |
+| Bambu PETG Matte | `Bambu PETG Matte @BBL A1M 0.4 nozzle`, GFG03: 255 C, 13 mm^3/s, flow 0.94, fan 30 - 50 %, plate 70 | `Bambu PETG Matte @BBL P1P 0.4 nozzle` (Bambu files the P1S's there), GFG03: 250 C (245), 15 mm^3/s |
 
 - **What the file says**: `filament_settings_id` the preset, `filament_ids` / slice_info's `tray_info_idx` Bambu's id - what the AMS slot
-  mapping and the printer's stored flow dynamics go by - and every preset key the template holds. Temperatures (220 / 220) and the flow
-  ratio (0.98) are the template's already. The cooling is the preset's, read off the overlaid config (`profileCooling`).
-- **The start G-code** on the A1 mini is Bambu's PLA one (the aux fan at 200 over a 55 C bed, 150 over 50, 50 over 45), expanded by hand as
-  PETG's is (`BBL_PLA_START_A1M`) and its text in the file's settings; on the P1S the template's is already Bambu's.
+  mapping and the printer's stored flow dynamics go by - and every preset key the template holds. The cooling is the preset's, read off
+  the overlaid config (`profileCooling`).
+- **The start G-code**: the preset's own text in the file's settings, and expanded for the plate's temperature by the planner's Studio
+  template reader (`studioTemplate`): Bambu's A1 mini PLA sets the aux fan at 200 over a 55 C bed, PETG at 180 over 60.
+- **PETG's support gap** is 0.33 (`tune`), as ELEGOO PETG's.
 - **The nozzle's material**: Calibrate's **Nozzle is** (kept per printer) is a slice setting (`nozzleMat`): hardened steel writes
   `nozzle_type = hardened_steel` (listed as the printer's change) where the template has the key - the A1 mini's does, the owner's P1S project
   does not. Studio checks it against a filament's `required_nozzle_HRC`. A filament asking for more than stainless (Glow's 40) on a nozzle
   set as stainless says so under the filament rows.
-- **Profile (PLA)** stays the template's (byte for byte: `print:slice`). Picking Bambu PLA Basic on the P1S writes only Bambu's own four
-  keys over the owner's project.
+- The presets are the 0.4 nozzle's: another nozzle keeps the 0.4's filament preset (Bambu's 0.2 / 0.8 ones change the max flow).
+- **Profile (PLA)** stays the template's (byte for byte: `print:slice`).
 
 Not yet: a Studio slice of each to compare the whole file against (section 5a's pattern) - the owner offered to slice them.
 
@@ -479,8 +485,8 @@ filament still belongs in its entry here, with the print it came from.
 
 ## Adding a filament
 
-One entry in `FILAMENTS` (`app-print.js`) and one `<option>` in `#slice-set-filament`
-(`index.html`). Start from the Studio profile it inherits, then put measured values on top and say
+A Bambu filament: see "Bambu's own filaments" (the generator). Another brand: one entry in `FILAMENTS` (`app-print.js`) and one `<option>` in
+`#slice-set-filament` (`index.html`). Start from the Studio profile it inherits, then put measured values on top and say
 where they came from. `tools/print-slice-check.js` section 3c is the pattern for its checks; with a
 Studio slice of the owner's own preset, add it to section 5a (a slim copy: through the first layer,
 the end and the settings).
