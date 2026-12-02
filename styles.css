@@ -5778,3 +5778,8 @@ body.sup-card-open #adjust-status { display: none; }
 .router-sel { margin: 0; padding: 3px 6px; border-radius: 4px; font-size: 11px; color: #fed7aa; background: rgba(249, 115, 22, 0.14); border-left: 2px solid #f97316; }
 .router-sel[hidden] { display: none; }
 .router-op.sel { background: rgba(249, 115, 22, 0.16); box-shadow: inset 0 0 0 1px rgba(249, 115, 22, 0.7); }
+
+/* Optimize settings in the Plate panel (app-nest.js) */
+#menu-optimize .opt-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+#menu-optimize .opt-row input[type="number"] { width: 3.6rem; }
+#menu-optimize .opt-row select { flex: 1 1 0; min-width: 0; }

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=5551215a" />
+  <link rel="stylesheet" href="styles.css?v=e77a4408" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -1153,6 +1153,29 @@
                 <label for="clone-count">Clone</label>
                 <input id="clone-count" type="number" min="1" max="20" value="1" style="width:4rem;" />
                 <button id="btn-clone" class="btn btn-secondary" type="button" disabled>Clone piece</button>
+              </div>
+            </div>
+            <!-- OPTIMIZE's settings (app-nest.js): the OPTIMIZE slab runs the nester with these. -->
+            <div id="menu-optimize" class="vp-plate-sec">
+              <p class="vp-plate-head" title="What OPTIMIZE does: nest the pieces by their real outline at any heading, and optionally fill the plate with copies">Optimize</p>
+              <div class="edit-row opt-row">
+                <label for="opt-gap" title="Space between pieces, mm">Gap</label>
+                <input id="opt-gap" type="number" min="0" max="20" step="0.1" value="1" title="Space between pieces, mm">
+                <label for="opt-edge" title="Space kept clear of the bed's edge, mm">Edge</label>
+                <input id="opt-edge" type="number" min="0" max="30" step="0.1" value="0.5" title="Space kept clear of the bed's edge, mm">
+              </div>
+              <div class="edit-row opt-row">
+                <label for="opt-fill">Fill</label>
+                <select id="opt-fill" title="After nesting the pieces on the plate, add copies while any fits - biggest shape first, so a small one only goes where no bigger one would">
+                  <option value="off">Off - nest only</option>
+                  <option value="all">All shapes</option>
+                  <option value="selected">Selected shape</option>
+                </select>
+                <select id="opt-effort" title="How long Optimize keeps trying other layouts">
+                  <option value="quick">Quick</option>
+                  <option value="normal">Normal</option>
+                  <option value="thorough">Thorough</option>
+                </select>
               </div>
             </div>
           </section>
@@ -4070,7 +4093,10 @@
   <script src="nso-helpers.js?v=9c476e39"></script>
   <script src="nso-recent.js?v=f03d6f13"></script>
   <script src="nso-bounds.js?v=85e73836"></script>
-  <script src="app-core.js?v=0f151a0d"></script>
+  <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
+  <script src="nso_nest.js?v=4cf50a09"></script>
+  <script src="app-core.js?v=a7b77547"></script>
+  <script src="app-nest.js?v=075d9f4b"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
   <script src="app-paint-view.js?v=60c6dc2c"></script>
   <!-- Up to six plates (beds): the active one is state.models / state.placed, the rest are kept beside it. docs/BEDS.md. -->

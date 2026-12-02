@@ -377,7 +377,7 @@ function undoLast() {
    the Supports card) keep state of their own that a snapshot of the plate
    does not hold; they are not redoable and an Undo of one empties the stack. */
 const REDO_LABEL = {
-  movePlaced: 'move re-applied', groupMovePlaced: 'group move re-applied', posePlaced: 'pose re-applied', addModels: 'clone re-applied',
+  movePlaced: 'move re-applied', groupMovePlaced: 'group move re-applied', posePlaced: 'pose re-applied', addModels: 'clone re-applied', nestRestore: 'Optimize re-applied',
   splitReplace: 'Cut re-applied', joinReplace: 'Join re-applied', subtractReplace: 'Subtract re-applied',
   removePlaced: 'piece removed again', removeModel: 'model removed again',
   plateCutReplace: 'whole-plate cut re-applied'
@@ -563,6 +563,12 @@ function undoLastStepCore() {
     });
     updateUndoBtn();
     setStatus(entry.label || 'Undo: reverted');
+    return;
+  }
+  if (entry.type === 'nestRestore') {
+    // Optimize (app-nest.js): the whole plate back as it was, the copies it added gone
+    if (typeof nsoNestUndo === 'function') nsoNestUndo(entry);
+    else nsoWorldRestore(entry.snap);
     return;
   }
   if (entry.type === 'addModels') {
@@ -3102,6 +3108,14 @@ function runOptimize() {
   if (typeof nsoPlateLocked === 'function' && nsoPlateLocked()) {
     setStatus('Plate locked - Optimize refused; the arrangement is held. Press Unlock plate to repack', true);
     return;
+  }
+  /* The nester (nso_nest.js + app-nest.js): real footprints at any heading, and Fill. The
+     box packer below stays as the fallback for a page that does not load it. */
+  /* The button runs it a start at a time (the page stays live, a second press stops it); a
+     call from code - no click event - gets the plate back done. */
+  if (typeof nsoNestOptimize === 'function') {
+    const ev = arguments[0];
+    return nsoNestOptimize({ sync: !(ev && ev.type === 'click') });
   }
   btn.disabled = true;
   setStatus('Optimizing...');
