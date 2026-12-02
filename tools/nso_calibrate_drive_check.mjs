@@ -214,7 +214,7 @@ async function main() {
   /* the owner's white patches (2026-12-02): the box and its labels are one solid now - the app's own mesh checker passes it, and nothing
      under the labels hangs */
   const boxCheck = await page.evaluate(() => {
-    const p = window.NSO_Print.card.readPieces().find((x) => /^Cooling box/.test(x.name));
+    const p = window.NSO_Print.card.readPieces().find((x) => /^Cooling steps/.test(x.name));
     const d = window.NSO_Defects ? window.NSO_Defects.locate(new Float32Array(p.soup), {}) : null;
     let hang = 0, z0 = Infinity; const s = p.soup;
     for (let i = 2; i < s.length; i += 3) z0 = Math.min(z0, s[i]);
@@ -225,7 +225,7 @@ async function main() {
     }
     return { verdict: d ? d.verdict : 'no checker', components: d ? d.components : null, hanging: hang };
   });
-  check('the cooling box on the plate: one solid, the app\'s mesh checker passes it, nothing under its labels hangs', boxCheck, { verdict: 'PASS', components: 1, hanging: 0 });
+  check('the cooling steps on the plate: one solid, the app\'s mesh checker passes it, nothing under its labels hangs', boxCheck, { verdict: 'PASS', components: 1, hanging: 0 });
   await tick('qfan', [70]);
   await page.click('#cal-qfan-lock');
   check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): first layer flow 116 %, nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, fan at most 70 %/.test(await text('cal-verified')), true);

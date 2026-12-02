@@ -401,27 +401,37 @@
     },
     {
       id: 'fan', title: 'Cooling',
-      fixes: 'Layers that split, on some heights and not others. Each band has a fixed part fan; the most fan that still bonds becomes this filament\'s cap.',
+      fixes: 'Flat tops that curl, peel or scar, and layers that split. A staircase: each step\'s flat top finishes in its own fan band, over the same sparse infill a big part has.',
       params: function (ctx) {
         var f = ctx.filament || '', soft = /petg|tpu/i.test(f);
         return soft ? { start: 0, step: 10, bands: 8 } : { start: 20, step: 10, bands: 9 };
       },
+      /*
+       * COOLING STEPS (the owner, 2026-12-02: "there's no way I can break this with my hands, regardless of any fan speed change. It's PETG. The
+       * problem I was having with PETG before, is layers peeling on flat surfaces" - a monitor riser in PETG Matte, its big top torn and scarred,
+       * its first top layers lifting off the sparse infill). The box's walls were read by snapping them. The staircase's steps are read by their
+       * tops: step k stands (k + 1) bands tall, so its top shell - the top layers over the part's own sparse infill - prints at band k's fan.
+       * Each step's fan % stands on its front, in its own band; the seam's rib runs up the back of the tallest.
+       */
       plan: function (ctx, p) {
         var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
         for (var k = 0; k < n; k++) fans.push(clamp(Math.round(p.start + k * p.step), 0, 100));
+        var bed = ctx.bedMm || 180, W = Math.min(24, Math.floor((bed - 30) / n)), D = 30, x0 = -n * W / 2, px = tagPx(B);
         return {
-          pieces: [{ name: 'Cooling box ' + fans[0] + '-' + fans[n - 1] + ' %', soup: (function () {
-            /* each band's fan % raised on the box's front wall, at its left end */
-            var out = cup(60, 12, n * B, 1.2, 0.6), px = tagPx(B);
-            fans.forEach(function (f, k) { faceTag(String(f), -30 + 3 + 6 * px, k * B + B / 2, -6, px, out); });
-            return seamRib(out, 20, 6, n * B);
+          pieces: [{ name: 'Cooling steps ' + fans[0] + '-' + fans[n - 1] + ' %', soup: (function () {
+            var out = [];
+            fans.forEach(function (f, k) {
+              box(x0 + k * W, -D / 2, 0, x0 + (k + 1) * W, D / 2, (k + 1) * B, out);
+              faceTag(String(f), x0 + k * W + W / 2, k * B + B / 2, -D / 2, px, out);
+            });
+            return seamRib(out, x0 + (n - 0.5) * W, D / 2, n * B);
           })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { fanTest: [p.start, p.step, B].join(', '), fanMax: '' }),
           bands: fans.map(function (v, k) { return { label: v + ' % fan', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, the part fan at ' + fans.join(', ') + ' %. Overhang and bridge fan follow the band too.'
+          words: n + ' steps of ' + B + ' mm, each step\'s flat top at ' + fans.join(', ') + ' % part fan. Overhang and bridge fan follow the band too.'
         };
       },
-      read: 'Squeeze the long walls band by band, then try to snap them along a layer. Pick the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.',
+      read: 'Look at each step\'s flat top in raking light, and run a nail across it. Too much fan (PETG above all) curls the top lines up - at the edges and over the infill below - and the nozzle scars them on the next pass. Too little leaves the top soft, sagging between the infill lines, its edges rounded. Pick the most fan whose top is flat and closed; less if a step\'s walls split when you bend it.',
       unit: '%', step: 10,
       result: function (ctx, v) { return { fanMax: Math.round(clamp(v, 0, 100)) }; },
       resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
@@ -493,9 +503,9 @@
     }),
     quick('qfan', 'fan', {
       title: 'Cooling', minutes: 20,
-      fixes: 'A short box of three bands, each with less or more part fan. Too much fan is what stops layers bonding.',
+      fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
       params: function (ctx) { return /petg|tpu/i.test(ctx.filament || '') ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
-      read: 'Squeeze and try to snap the walls band by band. Pick the most fan whose layers did not split.'
+      read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.'
     }),
     /*
      * TOP SURFACE (the owner, 2026-12-02, having found Bambu Studio's dev-mode Top surface flow ratio: "a good final tuning if/when needed ...
@@ -840,7 +850,7 @@
   var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
 
   function prefs(key) {
     var o;

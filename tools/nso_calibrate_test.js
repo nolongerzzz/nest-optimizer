@@ -170,8 +170,15 @@ async function main() {
     check('...the posts widened for three digits at the quick tower\'s 5 mm bands (0.88 mm pixels): 38 mm wide, the bridge\'s gap still 14', Math.abs(x1 - x0 - 38) < 1e-6 && Math.abs(CAL.tagPx(5) - 0.88) < 1e-9, x1 - x0);
     check('...a tower without labels is the one it was (18 boxes for 6 bands, and the two ribs)', CAL.tempTower(6, 8).length === 20 * 108);
     const QF = CAL.test('qfan'), fp = QF.plan(glow, QF.params(glow)), fs2 = fp.pieces[0].soup, ff = [];
-    for (let t = 0; t < fs2.length; t += 9) if (fs2[t + 1] < -6 - 1e-6 && fs2[t + 4] < -6 - 1e-6 && fs2[t + 7] < -6 - 1e-6) ff.push((fs2[t + 2] + fs2[t + 5] + fs2[t + 8]) / 3);
-    check('cooling box: every band\'s fan % raised on its front wall, inside its band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
+    for (let t = 0; t < fs2.length; t += 9) if (fs2[t + 1] < -15 - 1e-6 && fs2[t + 4] < -15 - 1e-6 && fs2[t + 7] < -15 - 1e-6) ff.push((fs2[t + 2] + fs2[t + 5] + fs2[t + 8]) / 3);
+    check('cooling steps: every step\'s fan % raised on its front, inside its own band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
+    /* COOLING STEPS (the owner, 2026-12-02: PETG's walls would not snap at any fan; its flat tops peel): step k's top is at the top of band k */
+    const tops = []; for (let t = 0; t < fs2.length; t += 9) { const z = fs2[t + 2]; if (z === fs2[t + 5] && z === fs2[t + 8] && z > 0) { const a = [fs2[t + 3] - fs2[t], fs2[t + 4] - fs2[t + 1]], b = [fs2[t + 6] - fs2[t], fs2[t + 7] - fs2[t + 1]]; if (a[0] * b[1] - a[1] * b[0] > 0) tops.push(+z.toFixed(3)); } }
+    const topZ = [...new Set(tops)].sort((a, b) => a - b);
+    check('...a staircase: a flat top at the end of every band (5, 10, 15 mm), so each top shell prints at its own fan', fp.bands.every(b => topZ.includes(+b.toZ.toFixed(3))) && /^Cooling steps/.test(fp.pieces[0].name), JSON.stringify(topZ));
+    const F8 = CAL.test('fan'), f8 = F8.plan(Object.assign({}, glow, { filament: 'bambu-petg-basic', bedMm: 180 }), F8.params({ filament: 'bambu-petg-basic' }));
+    let fx0 = Infinity, fx1 = -Infinity; for (let i = 0; i < f8.pieces[0].soup.length; i += 3) { fx0 = Math.min(fx0, f8.pieces[0].soup[i]); fx1 = Math.max(fx1, f8.pieces[0].soup[i]); }
+    check('...the full PETG test (8 steps, 0 - 70 %) fits the A1 mini\'s bed with room to spare', f8.bands.length === 8 && fx1 - fx0 < 160, (fx1 - fx0).toFixed(1));
   }
 
   section('2e. Tally marks: the pressure advance tower and the max flow bar');

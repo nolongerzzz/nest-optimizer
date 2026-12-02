@@ -208,6 +208,17 @@ the template's filament, which the slice checks hold against Studio). A calibrat
 nozzle and spool's Bambu PLA Basic record on the first read (`migrate`): Basic's own fields and locks win, the profile's fill what it
 lacks; the spool named for it moves too. Held by `print:calibrate` 4.
 
+## Cooling steps (2026-12-02)
+
+The owner's PETG: "there's no way I can break this with my hands, regardless of any fan speed change ... the problem I was having with PETG
+before, is layers peeling on flat surfaces" (a monitor riser in PETG Matte: its big top torn and scarred, the first top layers lifting off the
+sparse infill). The cooling test was a box whose walls were read by snapping them. It is now a staircase (Cooling and the quick Cooling
+both): step k stands (k + 1) bands tall, so its top shell - over the part's own sparse infill, as on a big part - prints at band k's fan, and
+its fan % stands on its front in its own band. Read by the tops: curled, lifted, scarred lines are too much fan; soft and sagging between the
+infill lines too little. Steps 24 mm wide (narrower to fit eight on the A1 mini), 30 deep; the seam's rib up the back of the tallest. Held
+by `print:calibrate` 2 (a top at the end of every band; the PETG full test fits the bed) and by slicing: the quick PETG test's tops print
+at 20, 50 and 80 %.
+
 ## Calibration that travels (2026-12-02)
 
 The records lived in the browser alone (its localStorage): another browser, the desktop app (its own origin, its own storage) or a cleared

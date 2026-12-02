@@ -281,13 +281,13 @@
                       </div>
                       <div class="cal-test" id="cal-test-qfan">
                         <p class="cal-test-head"><span class="cal-n">4</span> Cooling <span class="cal-min">about 20 min</span></p>
-                        <p class="hint cal-fixes">A short box of three bands, each with less or more part fan. Too much fan is what stops layers bonding.</p>
+                        <p class="hint cal-fixes">Three steps, each step's flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.</p>
                         <div class="cal-put-row">
                           <button id="cal-qfan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-qfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-qfan-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Squeeze and try to snap the walls band by band. Pick the most fan whose layers did not split.</p>
+                        <p class="hint cal-read">Look at each step's flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.</p>
                         <p id="cal-qfan-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-qfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-qfan-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -438,7 +438,7 @@
                       </div>
                       <div class="cal-test" id="cal-test-fan">
                         <p class="cal-test-head"><span class="cal-n">5</span> Cooling</p>
-                        <p class="hint cal-fixes">Layers that split, on some heights and not others. Each band has a fixed part fan; the most fan that still bonds becomes this filament's cap.</p>
+                        <p class="hint cal-fixes">Flat tops that curl, peel or scar, and layers that split. A staircase: each step's flat top finishes in its own fan band, over the same sparse infill a big part has.</p>
                         <label class="vp-bend-field" for="cal-fan-start">Start
                           <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-fan-step">Step
@@ -450,7 +450,7 @@
                           <button id="cal-fan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-fan-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Squeeze the long walls band by band, then try to snap them along a layer. Pick the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.</p>
+                        <p class="hint cal-read">Look at each step's flat top in raking light, and run a nail across it. Too much fan (PETG above all) curls the top lines up - at the edges and over the infill below - and the nozzle scars them on the next pass. Too little leaves the top soft, sagging between the infill lines, its edges rounded. Pick the most fan whose top is flat and closed; less if a step's walls split when you bend it.</p>
                         <p id="cal-fan-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-fan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-fan-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -4343,7 +4343,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=937ffbc4"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=1bc316a0"></script>
+  <script src="app-calibrate.js?v=58632c37"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
