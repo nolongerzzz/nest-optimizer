@@ -337,6 +337,8 @@
       supportAngleDeg: 0,                  // Bambu's support_angle: the 'profile' stack's first layer turns this + 90
       seamOffOverhang: true,               // a wall loop cut by an overhang begins at a piece on the layer below, not at one hanging over air; false: where its seam fell
       seamAligned: true,                   // each wall loop starts at its most hidden corner, in line with the seams below (Studio's seam_position aligned); false: where its polygon began
+      seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
+      seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
       bridgeFirst: false,                  // a layer's open-air bridges laid before its walls (a soft filament's: the walls first, the nozzle rides a hanging wall down); false: walls first, as Studio
       shortFillMm: 0,                      // an open fill piece shorter than this (mm) is dropped: each is a travel, prime and retraction of its own (NO CRUMBS); 0 keeps all, as Studio does (a filament's choice: CR-TPU 1)
       islandOrder: true,                   // a layer's separate islands print one after the other, each whole (islandOrder), as Studio's do; false: every island's inner walls, then every outer wall, then the fill
@@ -985,9 +987,39 @@
     for (k = 1; k < n; k++) if (Math.abs(cum[k] - want) < Math.abs(cum[best] - want)) best = k;
     return best ? pts.slice(best).concat(pts.slice(0, best)) : pts;
   }
-  function placeSeam(pts, polys, prev, w) {
+  /* SEAM POSITION (Studio's seam_position; docs/SLICER.md "Seam position and scarf joints"). opts: { mode ('aligned' | 'nearest' | 'back' |
+     'random'), held (fn(x, y): the layer below holds that point - a seam placed away from overhangs keeps off any other), salt (a number for
+     random: the layer and the loop) }. Aligned and nearest score corners as below (nearest by the distance to `prev` - the last loop's start on
+     this layer - instead of the layer below's seams); back takes the most hidden corner of the rear-most stretch (within a line width of the
+     loop's highest Y); random a place round the loop that changes every layer. */
+  /** Whether a closed wall loop runs round a hole: the point a little inside its own outline (on the side its signed area puts the inside)
+   *  is not in the loop's material (polys). */
+  function loopIsHole(pts, polys, w) {
+    var n = pts.length, a2 = 0, i, le = 0, ll = -1;
+    if (n < 3) return false;
+    for (i = 0; i < n; i++) {
+      var p = pts[i], q = pts[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      a2 += p[0] * q[1] - q[0] * p[1];
+      if (l > ll) { ll = l; le = i; }
+    }
+    if (!(ll > 0)) return false;
+    var a = pts[le], b = pts[(le + 1) % n], ex = (b[0] - a[0]) / ll, ey = (b[1] - a[1]) / ll, d = Math.min(w / 4, ll / 2) * (a2 > 0 ? 1 : -1);
+    /* the left of a counter-clockwise ring is its inside */
+    return !inside(polys, (a[0] + b[0]) / 2 - ey * d, (a[1] + b[1]) / 2 + ex * d);
+  }
+  function placeSeam(pts, polys, prev, w, opts) {
     var n = pts.length;
     if (n < 3) return pts;
+    opts = opts || {};
+    if (opts.mode === 'random') {
+      var held0 = opts.held, salt = opts.salt || 0, tries = 0, k0;
+      do {
+        var hsh = Math.sin((salt + tries * 7.13) * 12.9898) * 43758.5453;
+        k0 = Math.floor((hsh - Math.floor(hsh)) * n) % n;
+        tries++;
+      } while (held0 && tries < 8 && !held0(pts[k0][0], pts[k0][1]));
+      return k0 ? pts.slice(k0).concat(pts.slice(0, k0)) : pts;
+    }
     var cum = [0], i;
     for (i = 1; i <= n; i++) cum.push(cum[i - 1] + Math.hypot(pts[i % n][0] - pts[i - 1][0], pts[i % n][1] - pts[i - 1][1]));
     var total = cum[n];
@@ -1005,15 +1037,18 @@
       var p = pts[lo], q = pts[(lo + 1) % n], seg = cum[lo + 1] - cum[lo], u = seg > 0 ? (d - cum[lo]) / seg : 0;
       return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
     };
+    var yTop = -Infinity;
+    if (opts.mode === 'back') for (i = 0; i < n; i++) if (pts[i][1] > yTop) yTop = pts[i][1];
     var best = 0, bestScore = Infinity;
     for (i = 0; i < n; i++) {
+      if (opts.mode === 'back' && pts[i][1] < yTop - w) continue;
       var v = pts[i], bk = at(cum[i] - r), fw = at(cum[i] + r);
       var ux = v[0] - bk[0], uy = v[1] - bk[1], vx = fw[0] - v[0], vy = fw[1] - v[1];
       var th = side * Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);       /* > 0 convex, < 0 concave */
       var pen = Math.exp(-th * th * 1.5) + 1 / (2 + Math.exp(-th));
       var dmin = 10;
       for (var k = 0; k < prev.length; k++) { var dd = Math.hypot(prev[k][0] - v[0], prev[k][1] - v[1]); if (dd < dmin) dmin = dd; }
-      var score = pen + 0.02 * dmin;
+      var score = pen + 0.02 * dmin + (opts.held && !opts.held(v[0], v[1]) ? 10 : 0);
       if (score < bestScore - 1e-9) { bestScore = score; best = i; }
     }
     return best ? pts.slice(best).concat(pts.slice(0, best)) : pts;
@@ -2964,19 +2999,28 @@
 
           /* ALIGNED SEAMS (o.seamAligned, Studio's seam_position aligned): each loop starts at its most hidden corner, in line with the seams below */
           var seamOn = o.seamAligned !== false && P.role === 'part', seamsPrev = P._seamsPrev || [], seamsNow = [];
+          var seamMode = ({ nearest: 1, back: 1, random: 1 })[o.seamPosition] ? o.seamPosition : 'aligned', loopNo = 0;
+          /* (seam placement away from overhangs: a point the layer below holds - on the first layer, all of them) */
+          var seamHeld = o.seamAwayFromOverhang && belowIn ? function (x, y) { return belowIn(x, y); } : null;
           per.loops.slice().reverse().forEach(function (lp) {     // inner walls first, outer last
             var feat = lp.depth === 0 ? 'Outer wall' : 'Inner wall';
             var w = lp.width || (lp.depth === 0 ? oW.outerWallWidthMm : oW.innerWallWidthMm);
-            var lpPolys = seamOn ? g.polys(lp.cs) : null;
+            var lpPolys = seamOn || P.role === 'part' ? g.polys(lp.cs) : null;
             loopsOf(g, lp.cs).forEach(function (path) {
-              if (seamOn) { path.pts = placeSeam(path.pts, lpPolys, seamsPrev, w); seamsNow.push(path.pts[0]); }
+              /* a loop round a hole (the scarf joint's Contour / Contour and hole: the planner reads path.hole) */
+              var isHole = P.role === 'part' && lpPolys ? loopIsHole(path.pts, lpPolys, w) : false;
+              if (seamOn) {
+                var prevFor = seamMode === 'aligned' ? seamsPrev : seamMode === 'nearest' ? seamsNow.slice(-1) : [];
+                path.pts = placeSeam(path.pts, lpPolys, prevFor, w, { mode: seamMode, held: seamHeld, salt: i * 131 + (loopNo++) });
+                seamsNow.push(path.pts[0]);
+              }
               /* A SUPPORT'S RINGS START ROUND THE RING, A NEW PLACE EVERY LAYER (o.supportSeamStagger). A tree's trunk is one wall: started at the
                  same point every layer, each ring's thin beginning (the nozzle has just travelled; TPU most of all) stacks into a slit up the
                  trunk - the owner's TPU trunks printed split open. Nothing of a support is seen, so its seam is spread, not hidden. */
               else if (P.role === 'support' && o.supportSeamStagger !== false && path.closed !== false) path.pts = staggerStart(path.pts, i);
               var seq = [];
               splitOverhang(path, belowPolys, i, w, o.overhangEdgeFrac, o.overhangSubMm, belowIn).forEach(function (piece) {
-                if (!piece.over) { seq.push({ feature: feat, width: w, closed: piece.closed, pts: piece.pts }); return; }
+                if (!piece.over) { var pw = { feature: feat, width: w, closed: piece.closed, pts: piece.pts }; if (isHole) pw.hole = true; seq.push(pw); return; }
                 /* a hanging wall that is a line width or more from the layer below on both sides is a bridge of its own (path.span) */
                 spanPieces(piece, belowIn, w, o.overhangSpanMinMm).forEach(function (sp) {
                   var pa = { feature: 'Overhang wall', width: w, closed: sp.closed, pts: sp.pts };

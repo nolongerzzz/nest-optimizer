@@ -1268,6 +1268,10 @@ var NSO_SUPPORTS_CARD = (function () {
     'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop', 'slice-set-cool-wait', 'slice-set-cool-pillar', 'slice-set-sup-exact', 'slice-set-sup-iface-wait',
     /* what Calibrate finds that is not a filament key of Studio's: the pressure advance and the fan cap (docs/CALIBRATION.md) */
     'slice-set-pa', 'slice-set-fan-max', 'slice-set-first-flow', 'slice-set-top-flow',
+    /* the seam, the scarf joint, the wipe speed and the smoothed speed changes (Quality; app-print.js EXTRA_ROWS) */
+    'slice-set-seam-pos', 'slice-set-seam-away', 'slice-set-seam-gap', 'slice-set-scarf-smart', 'slice-set-scarf-angle', 'slice-set-scarf-entire', 'slice-set-scarf-steps',
+    'slice-set-scarf-inner', 'slice-set-scarf-override', 'slice-set-scarf-type', 'slice-set-scarf-start', 'slice-set-scarf-gap', 'slice-set-scarf-length',
+    'slice-set-wipe-speed', 'slice-set-wipe-role', 'slice-set-smooth-on', 'slice-set-smooth-coef',
     /* Bambu's Advanced rows */
     'slice-set-sup-density', 'slice-set-sup-expand', 'slice-set-sup-walls', 'slice-set-sup-topz', 'slice-set-sup-bottomz', 'slice-set-sup-base', 'slice-set-sup-base-spacing',
     'slice-set-sup-angle', 'slice-set-sup-iface-pattern', 'slice-set-sup-iface-spacing', 'slice-set-sup-expansion', 'slice-set-sup-xy', 'slice-set-sup-zover',

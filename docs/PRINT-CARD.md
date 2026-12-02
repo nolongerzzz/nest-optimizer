@@ -179,6 +179,17 @@ The surfaces take Monotonic line, Monotonic, Rectilinear, Concentric, Archimedea
 Rectilinear is drawn as Rectilinear). Bambu's profiles: the top Monotonic line, the bottom Monotonic, the solid infill Rectilinear - and
 those are now sliced as themselves ([SLICER.md "Monotonic"](SLICER.md)); before, every surface was NSO's rectilinear.
 
+## Seam (2026-12-02)
+
+Studio's Quality > Seam section, in its order and with its defaults, as more `EXTRA_ROWS` (new kinds: `bool` written `1` / `0`, `enum`, `num`):
+Seam position (`seam_position`: aligned, nearest, back, random), Seam placement away from overhangs, Seam gap, Smart scarf seam application,
+Scarf application angle threshold, Scarf around entire wall, Scarf steps, Scarf joint for inner walls, Override filament scarf seam setting -
+and, shown only when that is ticked, Scarf joint placement (None / Contour / Contour and hole), start height, slope gap and length (without it
+a line says what the filament does: every NSO filament has none) - then Wipe speed and Role-based wipe speed. Under the bridge rows: Smooth
+speed discontinuity area and Smooth coefficient (Studio's Speed > Overhang speed). What each does in the print:
+[PRINT-PLANNER.md "Scarf joints", "Wipe speed", "Smoothed speed changes"](PRINT-PLANNER.md), and
+[SLICER.md "Seam position"](SLICER.md). Studio's "Embedded seam headroom" is not here: its key is in none of the fixtures.
+
 ## Nozzle and quality (2026-11-25)
 
 The owner has the A1 mini's 0.2, 0.4, 0.6 and 0.8 nozzles and the P1S's 0.2, 0.4 and 0.6, and asked for Studio's quality presets

@@ -265,6 +265,7 @@
     "pose:bounds": {"weight":24200,"note":""},
     "pose:drive": {"weight":230000,"note":"134s on the cloud box x 1.7, rounded up; added to testSteps with the CI-merge-hygiene rebase (it was a script no step ran), so no CI run has measured it; ci-merge-hygiene, #272"},
     "print:planner": {"weight":42000,"note":"24 s on the cloud box x 1.7, rounded up: it slices the coupon and the Simple Overhang Test arc with the Supports card's trees, plans five G-code files and reads them against the owner's three Studio slices; print-planner-1"},
+    "print:seam": {"weight":12000,"note":"7 s on the cloud box x 1.7, rounded up: slices a cylinder, a box and a tube on the A1 mini template a dozen times and plans the coupon plate three times for the Seam rows"},
     "print:calibrate": {"weight":24000,"note":"node tools/nso_calibrate_test.js, 13.6 s on the cloud box x 1.7, rounded up: the test models, plans, rounds, results, store, tags, every model merged by the vendored Manifold through the app's mesh checker, Bambu's presets and the owner's Studio slices, and the small slices through build()"},
     "print:slice": {"weight":64000,"note":"36.7 s on the cloud box x 1.7, rounded up: the coupon with its trees through the card's pipeline, three refusals on the bare coupon, the coupon on the P1S, each read back through the packager and G-scope's import; the arc with trees on the P1S is a one-off (36 s) in the handoff note; print-slice-main-plate"},
     "pull:drive": {"weight":195450,"note":""},

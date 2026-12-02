@@ -201,23 +201,48 @@
     { key: 'lwTop', id: 'slice-set-lw-top', cfg: 'top_surface_line_width', kind: 'mm', def: 0.42 },
     { key: 'lwSparse', id: 'slice-set-lw-sparse', cfg: 'sparse_infill_line_width', kind: 'mm', def: 0.45 },
     { key: 'lwSolid', id: 'slice-set-lw-solid', cfg: 'internal_solid_infill_line_width', kind: 'mm', def: 0.42 },
-    { key: 'lwSupport', id: 'slice-set-lw-support', cfg: 'support_line_width', kind: 'mm', def: 0.42 }
+    { key: 'lwSupport', id: 'slice-set-lw-support', cfg: 'support_line_width', kind: 'mm', def: 0.42 },
+    /* THE SEAM (Quality > Seam, Studio's rows and defaults; the planner and the slicer read the keys: docs/PRINT-PLANNER.md "Scarf joints").
+       The scarf joint's placement, start height, gap and length are the filament's (filament_scarf_*) unless Override is ticked */
+    { key: 'seamPos', id: 'slice-set-seam-pos', cfg: 'seam_position', kind: 'enum', opts: ['aligned', 'nearest', 'back', 'random'], def: 'aligned' },
+    { key: 'seamAway', id: 'slice-set-seam-away', cfg: 'seam_placement_away_from_overhangs', kind: 'bool', def: false },
+    { key: 'seamGap', id: 'slice-set-seam-gap', cfg: 'seam_gap', kind: 'pct', lo: 0, hi: 100, def: 15 },
+    { key: 'scarfSmart', id: 'slice-set-scarf-smart', cfg: 'seam_slope_conditional', kind: 'bool', def: true },
+    { key: 'scarfAngle', id: 'slice-set-scarf-angle', cfg: 'scarf_angle_threshold', kind: 'int', lo: 0, hi: 180, def: 155 },
+    { key: 'scarfEntire', id: 'slice-set-scarf-entire', cfg: 'seam_slope_entire_loop', kind: 'bool', def: false },
+    { key: 'scarfSteps', id: 'slice-set-scarf-steps', cfg: 'seam_slope_steps', kind: 'int', lo: 1, hi: 100, def: 10 },
+    { key: 'scarfInner', id: 'slice-set-scarf-inner', cfg: 'seam_slope_inner_walls', kind: 'bool', def: true },
+    { key: 'scarfOverride', id: 'slice-set-scarf-override', cfg: 'override_filament_scarf_seam_setting', kind: 'bool', def: false },
+    { key: 'scarfType', id: 'slice-set-scarf-type', cfg: 'seam_slope_type', kind: 'enum', opts: ['none', 'external', 'all'], def: 'none' },
+    { key: 'scarfStart', id: 'slice-set-scarf-start', cfg: 'seam_slope_start_height', kind: 'pct', lo: 0, hi: 100, def: 10 },
+    { key: 'scarfGap', id: 'slice-set-scarf-gap', cfg: 'seam_slope_gap', kind: 'pct', lo: 0, hi: 100, def: 0 },
+    { key: 'scarfLength', id: 'slice-set-scarf-length', cfg: 'seam_slope_min_length', kind: 'num', lo: 0, hi: 1000, def: 10 },
+    { key: 'wipeSpeed', id: 'slice-set-wipe-speed', cfg: 'wipe_speed', kind: 'pct', lo: 1, hi: 200, def: 80 },
+    { key: 'wipeRole', id: 'slice-set-wipe-role', cfg: 'role_base_wipe_speed', kind: 'bool', def: true },
+    /* the speed eased into and out of a slower wall beside it (Studio's Speed > Overhang speed rows) */
+    { key: 'smoothOn', id: 'slice-set-smooth-on', cfg: 'smooth_speed_discontinuity_area', kind: 'bool', def: true },
+    { key: 'smoothCoef', id: 'slice-set-smooth-coef', cfg: 'smooth_coefficient', kind: 'int', lo: 0, hi: 1000, def: 80 }
   ];
   EXTRA_ROWS.forEach(function (R) { SETTINGS_DEFAULT[R.key] = R.def; });
   function extraFromConfig(config, R) {
     var v = cfgRaw(config, R.cfg);
     if (R.kind === 'surface') return SURFACE_FROM_CONFIG[v] || R.def;
+    if (R.kind === 'bool') return v === '' ? R.def : v === '1' || v === 'true';
+    if (R.kind === 'enum') return R.opts.indexOf(v) >= 0 ? v : R.def;
     if (R.kind === 'pct') return pctOf(v, R.def);
     return numOf(v, R.def);
   }
   function extraClean(R, v, d) {
     if (R.kind === 'surface') return v === 'rectilinear' ? 'zigzag' : SURFACE_TO_CONFIG[v] ? v : d;
+    if (R.kind === 'bool') return v == null || v === '' ? d : v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
+    if (R.kind === 'enum') return R.opts.indexOf(v) >= 0 ? v : d;
     var x = parseFloat(v);
     if (!isFinite(x)) return d;
     if (R.kind === 'mm') return Math.round(Math.max(0, Math.min(2, x)) * 1000) / 1000;
+    if (R.kind === 'num') return Math.round(Math.max(R.lo, Math.min(R.hi, x)) * 100) / 100;
     return Math.round(Math.max(R.lo, Math.min(R.hi, x)));
   }
-  function extraWrite(R, v) { return R.kind === 'surface' ? SURFACE_TO_CONFIG[v] : R.kind === 'pct' ? v + '%' : String(v); }
+  function extraWrite(R, v) { return R.kind === 'surface' ? SURFACE_TO_CONFIG[v] : R.kind === 'pct' ? v + '%' : R.kind === 'bool' ? (v ? '1' : '0') : String(v); }
   var SURFACE_KEYS = ['top_surface_pattern', 'bottom_surface_pattern', 'internal_solid_infill_pattern'];
   var PATTERN_LABEL = { zigzag: 'rectilinear', archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral', '3dhoneycomb': '3D honeycomb', adaptivecubic: 'adaptive cubic' };
   var BRIM_TO_CONFIG = { auto: 'auto_brim', outer: 'outer_only', none: 'no_brim' };
@@ -664,7 +689,7 @@
       out.sparse_infill_pattern = PATTERN_TO_CONFIG[s.pattern];
     }
     /* the surfaces, their densities and paint penetration, the line widths: each by its Studio key, when moved off the profile's */
-    EXTRA_ROWS.forEach(function (R) { var a = s[R.key], b = base[R.key]; if (R.kind === 'mm' ? Math.abs(a - b) > 1e-6 : a !== b) out[R.cfg] = extraWrite(R, a); });
+    EXTRA_ROWS.forEach(function (R) { var a = s[R.key], b = base[R.key]; if (R.kind === 'mm' || R.kind === 'num' ? Math.abs(a - b) > 1e-6 : a !== b) out[R.cfg] = extraWrite(R, a); });
     if (s.angle !== base.angle) out.support_threshold_angle = String(s.angle);
     if (s.brim !== base.brim) out.brim_type = BRIM_TO_CONFIG[s.brim];
     if (s.raft !== base.raft) out.raft_layers = String(s.raft);
@@ -1540,6 +1565,20 @@
     var sel = $('slice-set-wall-gen'), box = $('slice-arachne-rows');
     if (box) box.hidden = !(sel && sel.value === 'arachne');
   }
+  /** The scarf joint's four rows of its own show only with Override ticked; without it, the line under says what the filament does. */
+  var SCARF_TYPE_LABEL = { none: 'no scarf joint', external: 'a scarf joint on contours', all: 'a scarf joint on contours and holes' };
+  function seamRows() {
+    var ov = $('slice-set-scarf-override'), box = $('slice-scarf-rows'), note = $('slice-scarf-note');
+    var on = !!(ov && ov.checked);
+    if (box) box.hidden = !on;
+    if (!note) return;
+    var t = on ? null : templateConfig();
+    var type = t ? cfgRaw(t, 'filament_scarf_seam_type') : '';
+    note.textContent = on ? '' : 'The filament\u2019s own: ' + (SCARF_TYPE_LABEL[type] || SCARF_TYPE_LABEL.none) +
+      (type === 'external' || type === 'all' ? ' (start ' + (cfgRaw(t, 'filament_scarf_height') || '10%') + ' of the layer, ' + (cfgRaw(t, 'filament_scarf_length') || '10') + ' mm long)' : '') +
+      '. Tick Override to set one here.';
+    note.hidden = on;
+  }
   var SUP_ROWS = [['slice-set-sup-density', 'supDensity'], ['slice-set-sup-expand', 'supExpand'], ['slice-set-sup-walls', 'supWalls'], ['slice-set-sup-topz', 'supTopZ'],
                   ['slice-set-sup-bottomz', 'supBottomZ'], ['slice-set-sup-base', 'supBase'], ['slice-set-sup-base-spacing', 'supBaseSpacing'], ['slice-set-sup-angle', 'supAngle'],
                   ['slice-set-sup-iface-pattern', 'supIfacePattern'], ['slice-set-sup-iface-spacing', 'supIfaceSpacing'], ['slice-set-sup-expansion', 'supExpansion'],
@@ -1679,7 +1718,7 @@
     var set = function (id, val) { var el = $(id); if (!el || val == null) return; if (el.type === 'checkbox') el.checked = !!val; else el.value = String(val); };
     var full = cleanSettings(st); SUP_ROWS.concat(WALL_ROWS).forEach(function (r) { set(r[0], full[r[1]]); });
     EXTRA_ROWS.forEach(function (R) { set(R.id, full[R.key]); });
-    wallRows();
+    wallRows(); seamRows();
     fillNozzleRows(st.nozzle, st.quality);
     set('slice-set-layer', st.layer); set('slice-set-walls', st.walls);
     set('slice-set-density', st.density); set('slice-set-pattern', st.pattern); set('slice-set-angle', st.angle);
@@ -2448,6 +2487,7 @@
         if (id === 'slice-set-filament') showFilamentRows();      // another filament: its own temperatures, max flow, flow ratio and retraction in its rows
         if (id === 'slice-set-nozzle' || id === 'slice-set-quality') reseedQuality(id === 'slice-set-nozzle');   // Bambu's preset: the rows start at it
         if (id === 'slice-set-wall-gen') wallRows();              // Arachne: its levers; Classic: none
+        if (id === 'slice-set-scarf-override') seamRows();        // the scarf joint's own rows, or the filament's line
         filamentNote(); bridgeNote();
         refresh();
       });

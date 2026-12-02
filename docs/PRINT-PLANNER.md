@@ -314,3 +314,47 @@ The slicer now hands each part layer its sparse region (`sparsePolys`), and `lay
 for `travelInside`; a support's layer keeps its section, as Studio's travels keep its islands. On the
 level: 74 of 77 from an outer wall now retract, 31 of 32 from solid to sparse.
 
+
+## Scarf joints (2026-12-02)
+
+The owner: *"NSO is not capable of scarf seams, and the results are trickling into print testing."* The Print card's Quality > Seam rows
+([PRINT-CARD.md "Seam"](PRINT-CARD.md)) write Studio's own keys; the planner reads them (`scarfOf`) and lays the joint (`scarfLoop`).
+
+**Where the settings come from.** With `override_filament_scarf_seam_setting` on, the process's `seam_slope_type`, `seam_slope_start_height`,
+`seam_slope_gap` and `seam_slope_min_length`; off, the filament's `filament_scarf_seam_type`, `_height`, `_gap` and `_length` (every NSO
+filament and both templates: `none`). Always the process's: `seam_slope_conditional`, `scarf_angle_threshold`, `seam_slope_entire_loop`,
+`seam_slope_steps`, `seam_slope_inner_walls`, `apply_scarf_seam_on_circles`.
+
+**Which loops.** A closed Outer wall (and Inner wall with inner walls on), not on the first layer (nothing under it to start low over), not a
+support or a brim. `external` (Studio's Contour) skips loops round a hole - the slicer marks them `path.hole` (`loopIsHole`); `all` takes
+them too. With smart scarf (`seam_slope_conditional`) a loop takes it only when its sharpest corner, measured over ~2 line widths either side of
+each vertex, is at least `scarf_angle_threshold` open (155: a cylinder yes, a box no - its corners hide a plain seam), or it is a circle and
+`apply_scarf_seam_on_circles` is on. A loop cut into pieces by an overhang is not closed and keeps the plain seam.
+
+**The path**, one item with a Z and a flow share for every point (`it.dz`, `it.ef`; the emitter writes `G1 X Y Z E`):
+
+1. the slope: the loop starts at the start height over the layer below (10 % of a 0.2 layer: Z 0.82 on the 1.0 layer) and climbs to the
+   layer's height over the scarf length (or the whole loop with Scarf around entire wall), in `seam_slope_steps` pieces; each piece lays the
+   share of a full bead its middle height is of the layer;
+2. the rest of the loop at the layer's height, full flow;
+3. over the slope again at the layer's height, laying what the slope left above it (1 less its share), down to nothing - stopping the scarf
+   gap short of the slope's end. Every point gets one layer of plastic: `print:seam` holds the loop's E to within 3 % of a plain loop's.
+
+No seam gap on such a loop (the scarf gap is its own); the wipe goes on forward round the loop from where it stopped.
+
+What is not Studio's, read off nothing: the flow at each step is the step's middle height over h (Studio's own split of the flow over the
+slope is not read off a slice of it - none of the fixtures has a scarf). A Studio slice with a scarf would settle it.
+
+## Wipe speed (2026-12-02)
+
+`role_base_wipe_speed` on (both templates): the wipe at the speed of the line it ends, as before. Off: at `wipe_speed` - a % of the travel
+speed, or mm/s.
+
+## Smoothed speed changes (2026-12-02)
+
+`smooth_speed_discontinuity_area` (on in both templates) and `smooth_coefficient` (A1 mini 80, P1S 150). Where one wall runs straight on into
+the next at another speed - a loop cut by an overhang: wall, Overhang wall, wall - the faster one's speed is eased to the slower's at the joint
+(`smoothSpeeds`): it changes by at most coefficient / 10 mm/s for every mm along the wall (80: 200 down to 10 mm/s over 24 mm), laid in pieces
+of 1 mm at most, each with its own F (`it.vCap`). 0 is off. NSO's own rule: Studio says only "the smaller the number, the longer the speed
+transition", and the audit's `; Slow Down Start/End` stretches in its files were not matched to a rule. On the coupon plate it steps the speed
+122 times and adds 0.2 s.

@@ -226,8 +226,14 @@
         beforeWipe: Math.max(0, Math.min(1, own('filament_retract_before_wipe', 'retract_before_wipe', 0) / 100)),
         // Bambu's seam_gap: a loop stops this short of its start (a % of the nozzle, or mm)
         seamGapMm: (function () { var v = String(raw(config, 'seam_gap') || '15%'); var n = parseFloat(v); if (!(n >= 0)) n = 15; return /%/.test(v) ? n / 100 * num(config, 'nozzle_diameter', 0.4) : n; })(),
-        minTravel: own('filament_retraction_minimum_travel', 'retraction_minimum_travel', 1)
+        minTravel: own('filament_retraction_minimum_travel', 'retraction_minimum_travel', 1),
+        /* Studio's wipe_speed (a % of the travel speed, or mm/s) and role_base_wipe_speed (on: the wipe at the speed of the line it ends) */
+        wipeRoleBased: num(config, 'role_base_wipe_speed', 1) !== 0,
+        wipeSpeed: (function () { var v = String(raw(config, 'wipe_speed') || '80%'), n = parseFloat(v); if (!(n > 0)) n = 80; return /%/.test(v) ? n / 100 * travel : n; })()
       },
+      scarf: scarfOf(config),
+      /* Studio's smooth_speed_discontinuity_area / smooth_coefficient: a wall's speed eased into and out of a slower neighbour (smoothSpeeds) */
+      smooth: { on: num(config, 'smooth_speed_discontinuity_area', 0) === 1, coef: Math.max(0, num(config, 'smooth_coefficient', 80)) },
       filament: {
         diameter: num(config, 'filament_diameter', 1.75),
         flow: num(config, 'filament_flow_ratio', 1),
@@ -333,7 +339,10 @@
       supportInterfaceSpacingMm: num(config, 'support_interface_spacing', 0.5),
       // the stack's first layer turns support_angle + 90; its top crosses the part's bridge, laid at bridge_angle (0: Studio's own choice)
       supportAngleDeg: num(config, 'support_angle', 0),
-      bridgeAngleDeg: num(config, 'bridge_angle', 0)
+      bridgeAngleDeg: num(config, 'bridge_angle', 0),
+      // where a wall loop starts (nso_slicer.js placeSeam): Studio's seam_position and seam_placement_away_from_overhangs
+      seamPosition: ({ nearest: 'nearest', back: 'back', random: 'random' })[raw(config, 'seam_position')] || 'aligned',
+      seamAwayFromOverhang: num(config, 'seam_placement_away_from_overhangs', 0) === 1
     };
     /* where the G-code's origin is in the slicer's frame: the pieces are placed about the bed's middle (printable_area), the G-code is the plate
        less the extruder offset - a monotonic line top lies on Studio's grid of the G-code itself (docs/SLICER.md "Monotonic") */
@@ -364,6 +373,34 @@
    * The feature's configured speed and acceleration (mm/s, mm/s^2) on a layer,
    * before the volumetric limit and the layer-time slowdown.
    */
+  /**
+   * THE SCARF JOINT (Studio's scarf seam; docs/PRINT-PLANNER.md "Scarf joints"). The process's own keys when override_filament_scarf_seam_setting
+   * is on, else the filament's: { type ('none' | 'external' (contours) | 'all' (contours and holes)), startH (mm, or { pct } of the layer),
+   * gap (mm), length (mm), steps, entire, inner, conditional, angle (deg), circles }.
+   */
+  function scarfOf(config) {
+    var over = num(config, 'override_filament_scarf_seam_setting', 0) === 1;
+    var key = function (proc, fil) { return raw(config, over ? proc : fil); };
+    var type = key('seam_slope_type', 'filament_scarf_seam_type');
+    type = type === 'external' || type === 'all' ? type : 'none';
+    var nozzle = num(config, 'nozzle_diameter', 0.4);
+    var hRaw = key('seam_slope_start_height', 'filament_scarf_height') || '10%', hN = parseFloat(hRaw);
+    var gRaw = key('seam_slope_gap', 'filament_scarf_gap') || '0', gN = parseFloat(gRaw);
+    var len = parseFloat(key('seam_slope_min_length', 'filament_scarf_length'));
+    return {
+      type: type,
+      startH: /%/.test(hRaw) ? { pct: (hN >= 0 ? hN : 10) / 100 } : (hN >= 0 ? hN : 0),
+      gap: !(gN > 0) ? 0 : /%/.test(gRaw) ? gN / 100 * nozzle : gN,
+      length: len > 0 ? len : 10,
+      steps: Math.max(1, Math.round(num(config, 'seam_slope_steps', 10))),
+      entire: num(config, 'seam_slope_entire_loop', 0) === 1,
+      inner: num(config, 'seam_slope_inner_walls', 1) !== 0,
+      conditional: num(config, 'seam_slope_conditional', 1) !== 0,
+      angle: num(config, 'scarf_angle_threshold', 155),
+      circles: num(config, 'apply_scarf_seam_on_circles', 1) !== 0
+    };
+  }
+
   function featureSpeed(S, feature, first) {
     var sp = S.speed, ac = S.accel, v, a;
     switch (feature) {
@@ -649,6 +686,160 @@
   }
 
   // ===========================================================================
+  // Scarf joints and speed smoothing (docs/PRINT-PLANNER.md "Scarf joints", "Smoothed speed changes")
+  // ===========================================================================
+
+  /** Cumulative lengths of a polyline. */
+  function cumOf(pts) { var c = [0]; for (var i = 1; i < pts.length; i++) c.push(c[i - 1] + dist(pts[i - 1], pts[i])); return c; }
+  /** The point `d` along a polyline (cum its cumOf), clamped to its ends. */
+  function pointAt(pts, cum, d) {
+    if (d <= 0) return pts[0].slice();
+    var n = pts.length;
+    if (d >= cum[n - 1]) return pts[n - 1].slice();
+    var lo = 0, hi = n - 1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (cum[mid] <= d) lo = mid; else hi = mid; }
+    var seg = cum[hi] - cum[lo], u = seg > 0 ? (d - cum[lo]) / seg : 0;
+    return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * u, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * u];
+  }
+  /** The polyline's stretch from d0 to d1 (d0 < d1, both within it), its own points between. */
+  function stretch(pts, cum, d0, d1) {
+    var out = [pointAt(pts, cum, d0)];
+    for (var i = 1; i < pts.length - 1; i++) if (cum[i] > d0 + EPS && cum[i] < d1 - EPS) out.push(pts[i].slice());
+    out.push(pointAt(pts, cum, d1));
+    return out;
+  }
+
+  /**
+   * A closed loop's sharpest corner, as the interior angle in degrees (180: no corner): the turn round each vertex taken ~r either side, so
+   * a curve of many short edges is one gentle turn. And whether it is a circle: every vertex within 5 % of the mean distance from the middle.
+   */
+  function loopShape(ring, r) {
+    var pts = ring.concat([ring[0]]), cum = cumOf(pts), total = cum[cum.length - 1], n = ring.length, worst = 0, cx = 0, cy = 0, i;
+    var at = function (d) { d = ((d % total) + total) % total; return pointAt(pts, cum, d); };
+    for (i = 0; i < n; i++) {
+      var v = ring[i], bk = at(cum[i] - r), fw = at(cum[i] + r);
+      var ux = v[0] - bk[0], uy = v[1] - bk[1], vx = fw[0] - v[0], vy = fw[1] - v[1];
+      var th = Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+      if (th > worst) worst = th;
+      cx += v[0] / n; cy += v[1] / n;
+    }
+    var rs = ring.map(function (q) { return Math.hypot(q[0] - cx, q[1] - cy); }), rm = rs.reduce(function (a, b) { return a + b; }, 0) / n;
+    var circle = n >= 8 && rm > 0 && rs.every(function (x) { return Math.abs(x - rm) <= 0.05 * rm; });
+    return { minAngle: 180 - worst * 180 / Math.PI, circle: circle };
+  }
+
+  /**
+   * Whether a closed wall gets the scarf joint (sc: scarfOf), and its path when it does:
+   *   1. the slope: from the seam the nozzle starts low - the start height over the layer below - and climbs to the layer's height over the
+   *      scarf length, in `steps` straight pieces, laying only what fills the bead under it (the flow at each piece's middle height over h);
+   *   2. the rest of the loop at the layer's height, full flow;
+   *   3. over the slope again at the layer's height, laying what the slope left above it (1 - its share), down to nothing at the slope's end -
+   *      stopping the scarf gap short of it.
+   * Every point of the slope gets one layer of plastic in all. Returns { pts, dz (each point's Z under the layer), ef (each move's share of the
+   * flow, by the point it ends at), tail (the loop on from where it stops, for the wipe) } or null.
+   */
+  function scarfLoop(ring, feature, hole, h, w, sc) {
+    if (!sc || sc.type === 'none' || ring.length < 3) return null;
+    if (feature !== 'Outer wall' && !(feature === 'Inner wall' && sc.inner)) return null;
+    if (hole && sc.type !== 'all') return null;
+    var startH = typeof sc.startH === 'object' ? sc.startH.pct * h : sc.startH;
+    startH = Math.max(0, Math.min(h, startH));
+    if (startH >= h - 1e-6) return null;
+    var loopPts = ring.concat([ring[0]]), cum = cumOf(loopPts), total = cum[cum.length - 1];
+    if (!(total > 4 * w)) return null;
+    if (sc.conditional) {
+      var shape = loopShape(ring, Math.min(Math.max(0.5, 2 * w), total / 6));
+      if (!(shape.minAngle >= sc.angle || (sc.circles && shape.circle))) return null;
+    }
+    var L = sc.entire ? total : Math.min(sc.length, total), steps = sc.steps, dz0 = startH - h;
+    var pts = [loopPts[0].slice()], dz = [dz0], ef = [0], j, k;
+    // 1. the slope, step by step (each step's own corners kept, at that step's height)
+    for (j = 1; j <= steps; j++) {
+      var a = L * (j - 1) / steps, b = L * j / steps, part = stretch(loopPts, cum, a, b);
+      var f = (startH + (h - startH) * (j - 0.5) / steps) / h, pc = cumOf(part);
+      /* (Z rises with the distance along the slope; a step's corners at their own share of it) */
+      for (k = 1; k < part.length; k++) { pts.push(part[k]); dz.push(dz0 * (1 - Math.min(1, (a + pc[k]) / L))); ef.push(f); }
+    }
+    dz[dz.length - 1] = 0;
+    // 2. the rest of the loop
+    if (L < total - EPS) {
+      var rest = stretch(loopPts, cum, L, total);
+      for (k = 1; k < rest.length; k++) { pts.push(rest[k]); dz.push(0); ef.push(1); }
+    }
+    // 3. over the slope again, laying what it left, to the gap
+    var end = Math.max(0, L - (sc.gap || 0));
+    if (end > EPS) {
+      for (j = 1; j <= steps; j++) {
+        var a2 = L * (j - 1) / steps;
+        if (a2 >= end - EPS) break;
+        var b2 = Math.min(end, L * j / steps), part2 = stretch(loopPts, cum, a2, b2);
+        var g = (h - startH) * (1 - ((a2 + b2) / 2) / L) / h;
+        for (k = 1; k < part2.length; k++) { pts.push(part2[k]); dz.push(0); ef.push(g); }
+      }
+    }
+    var stopAt = end > EPS ? end : (L < total - EPS ? total : L), tail = [];
+    for (k = 1; k < loopPts.length; k++) if (cum[k] > stopAt + EPS) tail.push(loopPts[k]);
+    tail = tail.concat(loopPts.slice(1));
+    return { pts: pts, dz: dz, ef: ef, tail: tail };
+  }
+
+  var SMOOTH_STEP_MM = 1;   /* the eased stretch is laid in pieces of at most this, each at its own speed */
+  var SMOOTH_WALLS = { 'Outer wall': 1, 'Inner wall': 1, 'Overhang wall': 1 };
+  /**
+   * SMOOTHED SPEED CHANGES (Studio's smooth_speed_discontinuity_area, smooth_coefficient). Where one wall runs straight on into the next
+   * (a loop cut by an overhang: wall, overhang wall, wall) at another speed, the faster one is eased to the slower's speed at the joint
+   * instead of the speed dropping in one step: the speed changes by at most coef / 10 mm/s for every mm along the wall (80: 8 mm/s a mm -
+   * 200 down to 10 mm/s over 24 mm; Studio: "the smaller the number, the longer the transition"). NSO's own rule: Studio's is not read off
+   * its slices. Sets it.vCap (each point's speed cap, for the move ending there) on the faster item, inserting points so each piece is
+   * SMOOTH_STEP_MM at most.
+   */
+  function smoothSpeeds(items, S) {
+    if (!S.smooth || !S.smooth.on || !(S.smooth.coef > 0)) return;
+    var k = S.smooth.coef / 10;
+    for (var i = 1; i < items.length; i++) {
+      var A = items[i - 1], B = items[i];
+      if (A.obj !== B.obj || !SMOOTH_WALLS[A.feature] || !SMOOTH_WALLS[B.feature] || A.closed || B.closed) continue;
+      if (dist(A.pts[A.pts.length - 1], B.pts[0]) > 0.05) continue;
+      if (Math.abs(A.v - B.v) < 1) continue;
+      if (A.v > B.v) ease(A, B.v, false); else ease(B, A.v, true);
+    }
+    function ease(it, vLow, atStart) {
+      var pts = atStart ? it.pts : it.pts.slice().reverse(), cum = cumOf(pts), total = cum[cum.length - 1];
+      var reach = Math.min(total, (it.v - vLow) / k);
+      if (!(reach > EPS)) return;
+      var out = [pts[0]], caps = [Infinity], prevD = 0;
+      var pushTo = function (d, p) {
+        var n = Math.max(1, Math.ceil((d - prevD) / SMOOTH_STEP_MM - 1e-9)), from = out[out.length - 1];
+        for (var q = 1; q <= n; q++) {
+          var u = q / n, mid = prevD + (d - prevD) * (q - 0.5) / n;
+          out.push(q === n ? p : [from[0] + (p[0] - from[0]) * u, from[1] + (p[1] - from[1]) * u]);
+          caps.push(mid < reach ? vLow + k * mid : Infinity);
+        }
+        prevD = d;
+      };
+      for (var m = 1; m < pts.length; m++) {
+        if (cum[m - 1] < reach && cum[m] > reach) pushTo(reach, pointAt(pts, cum, reach));
+        if (cum[m] <= reach + EPS) pushTo(cum[m], pts[m]);
+        else { out.push(pts[m]); caps.push(Infinity); prevD = cum[m]; }
+      }
+      if (!atStart) {
+        /* reversed back: a move's cap belongs to the point it ends at */
+        out.reverse();
+        var c2 = [Infinity];
+        for (var r2 = caps.length - 1; r2 >= 1; r2--) c2.push(caps[r2]);
+        caps = c2;
+      }
+      it.pts = out; it.vCap = caps;
+      it.segs = [];
+      for (var q2 = 1; q2 < out.length; q2++) {
+        var sx = out[q2][0] - out[q2 - 1][0], sy = out[q2][1] - out[q2 - 1][1], sl = Math.hypot(sx, sy);
+        if (sl > 1e-9) it.segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
+      }
+      it.len = pathLength(out);
+    }
+  }
+
+  // ===========================================================================
   // Planning one layer
   // ===========================================================================
 
@@ -687,7 +878,11 @@
            of its start and wipes on FORWARD over its own cooled start (loop) - the wipe back over the bead just laid, retracting, dragged the seam
            open on a 15 mm trunk ring */
         var loop = null;
-        if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
+        /* THE SCARF JOINT (scarfLoop): a wall loop that takes one is laid low-to-high over its seam and closed over it again - no seam gap;
+           the wipe goes on round the loop from where it stops. Not on the first layer: there is no layer under it to start low over. */
+        var scarf = p.closed && !first && !ringNoWipe ? scarfLoop(ring, p.feature, !!p.hole, L.h || plane.h, p.width, S.scarf) : null;
+        if (scarf) { pts = scarf.pts; loop = scarf.tail; }
+        else if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
           var full = pathLength(pts);
           if (full > 4 * S.retract.seamGapMm) { loop = pts; pts = trimEnd(pts, S.retract.seamGapMm); }
         }
@@ -703,12 +898,16 @@
           var sx = pts[q][0] - pts[q - 1][0], sy = pts[q][1] - pts[q - 1][1], sl = Math.hypot(sx, sy);
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
-        items.push({
+        var item = {
           obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans, pts: pts, closed: !!p.closed, loop: loop, segs: segs,
-          bead: bead, vFeature: fs.v, vWipe: v, v: v, a: fs.a, len: pathLength(pts), rings: rings
-        });
+          /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
+          bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
+        };
+        if (scarf) { item.dz = scarf.dz; item.ef = scarf.ef; }
+        items.push(item);
       });
     });
+    smoothSpeeds(items, S);
     return items;
   }
 
@@ -2941,23 +3140,34 @@
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
-        if (!(glided && Math.abs(st.lastF - it.v * 60) < 1e-6)) put('G1 F' + fmt(it.v * 60, 3));
-        st.lastF = it.v * 60;
+        /* a smoothed speed change (smoothSpeeds): each move at its own cap, never over the line's speed */
+        var vAt = function (m0) { return it.vCap && it.vCap[m0] < it.v ? it.vCap[m0] : it.v; };
+        var fNow = vAt(1) * 60;
+        if (!(glided && Math.abs(st.lastF - fNow) < 1e-6)) put('G1 F' + fmt(fNow, 3));
         accel(it.a);
         var x = pt[0], y = pt[1];
         var lastPts = [it.pts[0]];
+        /* a scarf joint (scarfLoop): the loop begins under the layer and climbs; each move carries its Z while it differs from the layer's */
+        var zNow = z;
+        if (it.dz && Math.abs(it.dz[0]) > 1e-6) { zNow = z + it.dz[0]; put('G1 Z' + fx(zNow)); }
         for (var m = 1; m < it.pts.length; m++) {
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
           var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1) *
-            (it.feature === 'Top surface' ? topK * (objTop && objTop[it.obj] ? objTop[it.obj] : 1) : 1);
-          put('G1 X' + gx(tx) + ' Y' + gy(ty) + ' E' + fe(e));
+            (it.feature === 'Top surface' ? topK * (objTop && objTop[it.obj] ? objTop[it.obj] : 1) : 1) * (it.ef ? it.ef[m] : 1);
+          var fm = vAt(m) * 60;
+          if (Math.abs(fm - fNow) > 1e-6) { put('G1 F' + fmt(fm, 3)); fNow = fm; }
+          var zm = it.dz ? z + it.dz[m] : z, zw = Math.abs(zm - zNow) > 1e-6 ? ' Z' + fx(zm) : '';
+          zNow = zm;
+          if (!(e > 0)) { put('G1 X' + gx(tx) + ' Y' + gy(ty) + zw); x = tx; y = ty; lastPts.push([tx, ty]); continue; }
+          put('G1 X' + gx(tx) + ' Y' + gy(ty) + zw + ' E' + fe(e));
           st.extruded += e;
           st.bySlot[it.slot] = (st.bySlot[it.slot] || 0) + e;
           x = tx; y = ty;
           lastPts.push([tx, ty]);
         }
+        st.lastF = fNow;
         st.x = x; st.y = y; st.z = z;
         st.pending = { it: it, lastPts: lastPts };
         if (bridgeFan && (k + 1 >= items.length || (items[k + 1].feature !== 'Bridge' && items[k + 1].feature !== 'Overhang wall'))) {
