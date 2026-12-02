@@ -151,6 +151,8 @@
                            pa: null, fanMax: null, fanTest: null, paTest: null,
                            /* FIRST LAYER FLOW (%): the first layer's extrusion only, on top of the flow ratio; null the filament's own (100) */
                            firstFlow: null,
+                           /* THE NOZZLE'S MATERIAL ('stainless' | 'hardened'; null the template's): Calibrate's "Nozzle is", written as nozzle_type */
+                           nozzleMat: null,
                            /* BAMBU'S ADVANCED SUPPORT ROWS (docs/SUPPORT-ADVANCED.md). They start at the printer profile's values (settingsFromConfig);
                               these are Bambu's own defaults, for a card with no profile. NSO's old numbers (top 0.18, first layer solid, a bridge of
                               5 mm not held) are the Print card's built-in saved setting "NSO classic" */
@@ -250,12 +252,58 @@
     var fan = bed > 35 ? 'M106 P3 S255' : bed > 30 ? 'M106 P3 S180' : null;
     return ['; filament start gcode'].concat(fan ? [fan] : [], isA1Mini(config) ? [' '] : [' ', '']);
   };
+  /* Bambu's own PLAs on the A1 mini (Bambu PLA Basic / Glow @BBL A1M): the aux fan line by the bed's temperature, then two empty lines - Studio's
+     expansion of their filament_start_gcode, the same shape as PETG's */
+  var BBL_PLA_START_A1M = function (bed) {
+    var fan = bed > 55 ? 'M106 P3 S200' : bed > 50 ? 'M106 P3 S150' : bed > 45 ? 'M106 P3 S50' : null;
+    return ['; filament start gcode'].concat(fan ? [fan] : [], ['', '']);
+  };
+  /* ...and the text itself, as the preset has it - the file's project_settings.config and CONFIG_BLOCK carry it, as Studio's would */
+  var BBL_PLA_START_TEXT_A1M = "; filament start gcode\n{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200\n{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150\n{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50\n{endif}\n\n{if activate_air_filtration[current_extruder] && support_air_filtration}\nM106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} \n{endif}";
   var PETG_START = function (bed) {
     var fan = bed > 80 ? 'M106 P3 S255' : bed > 60 ? 'M106 P3 S180' : null;
     return ['; filament start gcode'].concat(fan ? [fan] : [], ['', '']);
   };
   var FILAMENTS = {
     profile: { id: 'profile', label: 'Profile (PLA)' },
+    /* BAMBU'S OWN FILAMENTS (the owner, 2026-12-02: "add the proper filaments from the Bambu presets so the file reads the same, and AMS
+       selections store properly"). Each is Bambu Studio 02.09.01.70's own preset (resources/profiles/BBL/filament, flattened through its
+       inherits), as what it changes of each printer's template: the file then names the preset, carries Bambu's filament id (GFA00, GFA12 -
+       what the AMS and the printer's stored flow dynamics go by, slice_info's tray_info_idx) and its numbers. The temperatures, the flow ratio
+       and the retraction are the template's already (both are Bambu PLAs at 220 C, 0.98). Their cooling is the template's keys with the
+       preset's written over them (profileCooling reads the overlaid config), so a Glow layer gets its 50 - 100 % fan. */
+    'bambu-pla-basic': {
+      id: 'bambu-pla-basic', label: 'Bambu PLA Basic',
+      keys: {},
+      printerKeys: function (config) {
+        /* the A1 mini's template is Generic PLA: Bambu PLA Basic @BBL A1M over it. The P1S's is the owner's PLA Basic project: the preset's own
+           four keys back (the owner's project had its own engineering plate and preheat numbers) */
+        return isA1Mini(config)
+          ? { filament_change_length: '5', filament_cost: '15.99', filament_density: '1.26', filament_dev_chamber_drying_time: '12.0', filament_ids: 'GFA00',
+              filament_long_retractions_when_cut: '1', filament_max_volumetric_speed: '21', filament_prime_volume: '30', filament_retraction_distances_when_cut: '18',
+              filament_scarf_gap: '0%', filament_vendor: 'Bambu Lab', impact_strength_z: '13.8', pre_start_fan_time: '2', slow_down_layer_time: '6', filament_start_gcode: BBL_PLA_START_TEXT_A1M }
+          : { eng_plate_temp: '0', eng_plate_temp_initial_layer: '0', filament_dev_chamber_drying_time: '12.0', filament_preheat_temperature_delta: '0' };
+      },
+      start: function (bed, config) { return isA1Mini(config) ? BBL_PLA_START_A1M(bed) : undefined; },
+      studioId: function (config) { return isA1Mini(config) ? 'Bambu PLA Basic @BBL A1M' : 'Bambu PLA Basic @BBL P1S 0.4 nozzle'; }
+    },
+    /* Bambu PLA Glow: abrasive (required_nozzle_HRC 40 - Studio asks for a hardened steel nozzle; Calibrate's "Nozzle is" writes nozzle_type),
+       18 mm^3/s, the fan 50 - 100 % on the A1 mini, a 65 C High Temp plate */
+    'bambu-pla-glow': {
+      id: 'bambu-pla-glow', label: 'Bambu PLA Glow',
+      keys: {},
+      printerKeys: function (config) {
+        return isA1Mini(config)
+          ? { fan_max_speed: '100', fan_min_speed: '50', filament_cost: '21.99', filament_density: '1.26', filament_dev_chamber_drying_time: '12.0', filament_ids: 'GFA12',
+              filament_long_retractions_when_cut: '1', filament_max_volumetric_speed: '18', filament_retraction_distances_when_cut: '18', filament_vendor: 'Bambu Lab',
+              hot_plate_temp: '65', hot_plate_temp_initial_layer: '65', impact_strength_z: '19.8', required_nozzle_HRC: '40', filament_start_gcode: BBL_PLA_START_TEXT_A1M }
+          : { eng_plate_temp: '0', eng_plate_temp_initial_layer: '0', filament_change_length: '10', filament_cost: '21.99', filament_dev_chamber_drying_time: '12.0',
+              filament_ids: 'GFA12', filament_max_volumetric_speed: '18', filament_preheat_temperature_delta: '0', filament_prime_volume: '45', filament_scarf_gap: '15%',
+              impact_strength_z: '19.8', required_nozzle_HRC: '40' };
+      },
+      start: function (bed, config) { return isA1Mini(config) ? BBL_PLA_START_A1M(bed) : undefined; },
+      studioId: function (config) { return isA1Mini(config) ? 'Bambu PLA Glow @BBL A1M' : 'Bambu PLA Glow @BBL X1C'; }
+    },
     'cr-tpu': {
       id: 'cr-tpu', label: 'Creality CR-TPU 95A', external: true,
       keys: {
@@ -395,7 +443,7 @@
       angle: o.supportThresholdDeg, brim: o.brimType, raft: Math.round(o.raftLayers || 0), raftGap: o.raftContactMm != null ? o.raftContactMm : 0.1, ifaceAngle: 'studio36', interfaceRule: null,
       filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
       bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null,
-      pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null,
+      pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null, nozzleMat: null,
       /* the support rows start at the PROFILE's values (the owner's: the Print card's rows are the profile's until changed), read off Bambu's own
          keys; a key the profile does not hold is this slicer's own default */
       supDensity: pctOf(cfgRaw(config, 'raft_first_layer_density'), D0.supDensity), supExpand: numOf(cfgRaw(config, 'raft_first_layer_expansion'), D0.supExpand),
@@ -560,7 +608,7 @@
       coolWait: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(60, v) * 10) / 10; })(s.coolWait),   /* 0: none */
       speedPct: (function (v) { v = parseFloat(v); return !isFinite(v) || v <= 0 ? 100 : Math.round(Math.max(10, Math.min(300, v))); })(s.speedPct),
       speedRamp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(100, Math.max(1, v))); })(s.speedRamp),   /* 0: none */
-      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFlow: opt(s.firstFlow, 50, 150, 0),
+      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
       fanTest: bandTriple(s.fanTest, 0, 100, 0, -50, 50, 0),
       paTest: bandTriple(s.paTest, 0, 2, 4, -0.5, 0.5, 4),
       supDensity: Math.round(n(s.supDensity, D.supDensity, 10, 100)),
@@ -653,6 +701,12 @@
     if (Math.abs(s.topThick - base.topThick) > 1e-6) out.top_shell_thickness = String(s.topThick);
     if (s.botLayers !== base.botLayers) out.bottom_shell_layers = String(s.botLayers);
     if (Math.abs(s.botThick - base.botThick) > 1e-6) out.bottom_shell_thickness = String(s.botThick);
+    /* THE NOZZLE'S MATERIAL: nozzle_type, where the template has the key (the A1 mini's does; the P1S project does not) - Studio checks it against
+       the filament's required_nozzle_HRC (Bambu PLA Glow's 40) and the printer against the nozzle it has */
+    if (s.nozzleMat && config.nozzle_type !== undefined) {
+      var nt = s.nozzleMat === 'hardened' ? 'hardened_steel' : 'stainless_steel';
+      if (cfgRaw(config, 'nozzle_type') !== nt) out.nozzle_type = nt;
+    }
     /* the filament: its own keys, then the rows that differ from its own values */
     var fk = filamentKeys(config, s.filament);
     Object.keys(fk).forEach(function (k) { if (cfgRaw(config, k) !== fk[k]) out[k] = fk[k]; });
@@ -679,7 +733,8 @@
   }
 
   /** The keys of an overlay that are a filament's (they are listed under the filament in different_settings_to_system, not the process). */
-  var FILAMENT_KEY = /^(filament_|nozzle_temperature|temperature_vitrification|close_fan_|additional_cooling_|close_additional_|(cool|eng|hot|textured|supertack)_plate_temp)/;
+  var PRINTER_KEY = /^nozzle_type$/;   /* the printer's own (the last slot of different_settings_to_system) */
+  var FILAMENT_KEY = /^(filament_|required_nozzle_HRC$|fan_(min|max)_speed$|slow_down_layer_time$|pre_start_fan_time$|impact_strength_z$|nozzle_temperature|temperature_vitrification|close_fan_|additional_cooling_|close_additional_|(cool|eng|hot|textured|supertack)_plate_temp)/;
 
   /** The bridge temperature a slice is made with: the row's (0: none), else the filament's own on this printer; null for none. */
   /** Whether a layer's open-air bridges go before its walls: the row's (bridgeFirst true / false), else the filament's own, else no. */
@@ -922,7 +977,8 @@
       };
       /* [process, each filament ..., printer]: a filament's key is its filament's own change, any other the process's */
       var fil = keys.filter(function (k) { return FILAMENT_KEY.test(k) && k !== 'filament_settings_id'; });
-      add(0, keys.filter(function (k) { return !FILAMENT_KEY.test(k); }));
+      add(0, keys.filter(function (k) { return !FILAMENT_KEY.test(k) && !PRINTER_KEY.test(k); }));
+      add(diffs.length - 1, keys.filter(function (k) { return PRINTER_KEY.test(k); }));
       for (var fi = 1; fi < diffs.length - 1; fi++) add(fi, fil);
       out.different_settings_to_system = diffs;
     }
@@ -1416,7 +1472,7 @@
                  'slice-set-filament', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow',
                  'slice-set-temp-step', 'slice-set-temp-band',
                  'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop',
-                 'slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-first-flow',
+                 'slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-first-flow', 'cal-nozzle-material',
                  /* Bambu's Advanced support rows, on the Supports card (docs/SUPPORT-ADVANCED.md) */
                  'slice-set-sup-density', 'slice-set-sup-expand', 'slice-set-sup-walls', 'slice-set-sup-topz', 'slice-set-sup-bottomz', 'slice-set-sup-base',
                  'slice-set-sup-base-spacing', 'slice-set-sup-angle', 'slice-set-sup-iface-pattern', 'slice-set-sup-iface-spacing', 'slice-set-sup-expansion',
@@ -1527,6 +1583,9 @@
     if (!el) return;
     var st = readSettings(), f = filamentOf(st.filament), base = filamentBase(knownConfig(), st.filament), parts = [];
     if (f.external) parts.push(f.label + ': external spool only, not the AMS. When sending, untick the AMS and flow dynamics calibration.');
+    /* an abrasive filament on a nozzle set as stainless: Studio and the printer would say so - say it here first */
+    var hrc = parseFloat((filamentKeys(knownConfig() || {}, st.filament) || {}).required_nozzle_HRC);
+    if (hrc > 20 && st.nozzleMat !== 'hardened') parts.push(f.label + ' asks for a hardened steel nozzle. With one fitted, set Calibrate > Nozzle is: Hardened steel, so the file says so.');
     if (f.tune && base) parts.push(base.bridgeTemp ? 'It brings its own bridge temperature (' + base.bridgeTemp + ' \u00b0C, under Quality; 0 there turns it off).'
       : 'Its bridges print at its own nozzle temperature. A Bridge temp typed under Quality changes it while printing, for this job.');
     if (st.tempStep) {
@@ -1559,6 +1618,7 @@
       filament: v('slice-set-filament'), nozzleTemp: v('slice-set-nozzle-temp'), firstTemp: v('slice-set-first-temp'),
       bedTemp: v('slice-set-bed-temp'), maxFlow: v('slice-set-max-flow'), tempStep: v('slice-set-temp-step'), tempBand: v('slice-set-temp-band'),
       bridgeSpeed: v('slice-set-bridge-speed'), bridgeFlow: v('slice-set-bridge-flow'), hangSpeed: v('slice-set-hang-speed'), bridgeTemp: v('slice-set-bridge-temp'), bridgeTempFrom: v('slice-set-bridge-temp-from'), coolWait: v('slice-set-cool-wait'), coolPillar: v('slice-set-cool-pillar'), pauseAt: v('slice-set-pause-at'), braceEvery: v('slice-set-brace'), flowTest: v('slice-set-flow-test'), supExactGap: v('slice-set-sup-exact'), ifaceWait: v('slice-set-sup-iface-wait'), speedPct: v('slice-set-speed-pct'), speedRamp: v('slice-set-speed-ramp'),
+      nozzleMat: v('cal-nozzle-material'),
       pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFlow: v('slice-set-first-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
       project: S.project

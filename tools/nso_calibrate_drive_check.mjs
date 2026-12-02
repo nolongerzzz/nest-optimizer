@@ -53,7 +53,7 @@ async function main() {
   check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, the profile\'s PLA', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Profile (PLA).');
   check('Quick start is open; What\'s wrong?, Full tests and the notes are shut',
     await page.evaluate(() => ['quick', 'wrong', 'fine', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false, false]);
-  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['profile', 'cr-tpu', 'elegoo-petg']);
+  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['profile', 'cr-tpu', 'elegoo-petg', 'bambu-pla-basic', 'bambu-pla-glow']);
   await set('cal-nozzle-material', 'hardened');
   await set('cal-spool', 'PLA Glow');
   check('hardened steel and a glow spool: their notes', [/Hardened steel moves heat/.test(await text('cal-advice')), /glow and carbon fibre also wear/.test(await text('cal-advice'))], [true, true]);
@@ -130,6 +130,19 @@ async function main() {
   await page.waitForTimeout(100);
   await set('cal-spool', 'PLA Glow');
   check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-first-flow')], ['225', '105']);
+
+  console.log('-- Bambu PLA Glow');
+  await page.selectOption('#cal-filament', 'bambu-pla-glow');
+  await page.waitForTimeout(100);
+  check('Bambu PLA Glow from the panel: its own rows (220 C, 18 mm\u00b3/s)', [await val('slice-set-filament'), await val('slice-set-nozzle-temp'), await val('slice-set-max-flow')], ['bambu-pla-glow', '220', '18']);
+  await set('cal-nozzle-material', 'stainless');
+  check('...on a nozzle set as stainless, the Print side says it asks for hardened steel', /asks for a hardened steel nozzle/.test(await text('slice-filament-note')), true);
+  await set('cal-nozzle-material', 'hardened');
+  check('...set hardened: the line goes', /asks for a hardened steel nozzle/.test(await text('slice-filament-note')), false);
+  check('...and the slice settings carry it', await page.evaluate(() => window.NSO_Print.card.settings().nozzleMat), 'hardened');
+  await page.selectOption('#cal-filament', 'profile');
+  await page.waitForTimeout(100);
+  await set('cal-spool', 'PLA Glow');
 
   console.log('-- a full test, and Done testing');
   await page.evaluate(() => { document.getElementById('cal-group-fine').open = true; });

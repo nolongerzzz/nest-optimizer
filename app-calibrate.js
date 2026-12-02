@@ -746,6 +746,10 @@
       spool.addEventListener('change', function () { savePref(SPOOL_KEY, rowVal('slice-set-filament') || 'profile', spool.value.trim()); render(); offerRecord(); });
     }
     var mat = $('cal-nozzle-material');
+    /* the nozzle's material is the printer's: set from what was kept for it now, and whenever the plate's printer changes - the Print side
+       slices with it (nozzle_type in the file), Calibrate open or not */
+    var matFor = function () { var v = prefs(MAT_KEY)[printerId() || '-'] || 'stainless'; if (mat && mat.value !== v) mat.value = v; };
+    matFor();
     if (mat) mat.addEventListener('change', function () { savePref(MAT_KEY, printerId() || '-', mat.value); render(); offerRecord(); });
     var sym = $('cal-symptom');
     if (sym) {
@@ -779,7 +783,7 @@
     /* what the card is set to: the printer, its nozzle, the filament - the panel follows */
     ['slice-set-filament', 'slice-set-nozzle', 'plate-select', 'print-printer'].forEach(function (id) {
       var el = $(id);
-      if (el) el.addEventListener('change', function () { if (id === 'slice-set-filament' && spool) spool.value = spoolFor(); setTimeout(function () { if (C.mode === 'cal') render(); }, 0); });
+      if (el) el.addEventListener('change', function () { if (id === 'slice-set-filament' && spool) spool.value = spoolFor(); setTimeout(function () { matFor(); if (C.mode === 'cal') render(); }, 0); });
     });
     var menu = $('menu-supports');
     if (menu) menu.addEventListener('toggle', function () { if (menu.open && C.mode === 'cal') render(); });

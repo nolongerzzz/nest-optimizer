@@ -100,6 +100,9 @@ Starting numbers: the tower at the filament's nozzle + 10 C (+ 20 on hardened st
 refused in words past either end. Max flow from 60 % of the filament's own. K from 0 (step 0.005 PLA, 0.01 PETG, 0.02 TPU). Squares -10
 to +10 % by 5. Fan from 0 % by 10 for PETG and TPU, from 20 % for the rest.
 
+**Nozzle is** is also what the file says: hardened steel writes `nozzle_type = hardened_steel` into the slice (docs/FILAMENTS.md "Bambu's own
+filaments"), and the Print side's note says when a filament (Bambu PLA Glow) asks for a harder nozzle than the one set.
+
 ## The record
 
 `localStorage['nso.calibration.v1']`: `{ "printer|nozzle|material|filament|spool": { nozzleTemp, firstTemp, maxFlow, flowRatio, pa, fanMax,
@@ -125,13 +128,13 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (93, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (109, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (32, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (36, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

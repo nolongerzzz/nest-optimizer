@@ -441,6 +441,36 @@ NSO's gate on the same piece (`npm run support:gate-petg`, docs/SUPPORT-FLOW.md 
 air under all of the contact; at the profile's 0.2 most of it had one, which PETG welds to. A filament's `tune` may now hold support rows
 (`FILAMENT_SUP_ROWS`, the Top Z distance so far): picking the filament puts its value in the row, and a number typed there afterwards wins.
 
+## Bambu's own filaments: Bambu PLA Basic, Bambu PLA Glow (2026-12-02)
+
+The owner: the exported file said Bambu PLA Basic (the P1S template) or Generic PLA (the A1 mini's) whatever was loaded, and a pre-sliced
+file cannot be changed in Studio (any change throws its G-code away) - *"add the proper filaments from the Bambu presets so the file reads
+the same, and AMS selections store properly."* The owner's PLA is Bambu PLA Basic; the Glow is Bambu PLA Glow, RFID, on the A1 mini with a
+hardened steel nozzle (Bambu's own prompt when it was loaded). ELEGOO PETG and Creality CR-TPU are the only other brands.
+
+Each entry is Bambu Studio 02.09.01.70's own preset, flattened through its `inherits`, as what it changes of each printer's template
+(`printerKeys`); the presets are kept in `fixtures/bambu-filaments/bambu-pla.json` and `print:calibrate` section 8 holds every key against
+them.
+
+| | A1 mini | P1S |
+|---|---|---|
+| Bambu PLA Basic | `Bambu PLA Basic @BBL A1M`, GFA00: 21 mm^3/s, layer time 6 s, Bambu's start G-code | `Bambu PLA Basic @BBL P1S 0.4 nozzle`, GFA00: the template's, the owner's 30 mm^3/s kept |
+| Bambu PLA Glow | `Bambu PLA Glow @BBL A1M`, GFA12: 18 mm^3/s, fan 50 - 100 %, High Temp plate 65, `required_nozzle_HRC` 40, Bambu's start G-code | `Bambu PLA Glow @BBL X1C` (Bambu's P1S Glow), GFA12: 18 mm^3/s, `required_nozzle_HRC` 40 |
+
+- **What the file says**: `filament_settings_id` the preset, `filament_ids` / slice_info's `tray_info_idx` Bambu's id - what the AMS slot
+  mapping and the printer's stored flow dynamics go by - and every preset key the template holds. Temperatures (220 / 220) and the flow
+  ratio (0.98) are the template's already. The cooling is the preset's, read off the overlaid config (`profileCooling`).
+- **The start G-code** on the A1 mini is Bambu's PLA one (the aux fan at 200 over a 55 C bed, 150 over 50, 50 over 45), expanded by hand as
+  PETG's is (`BBL_PLA_START_A1M`) and its text in the file's settings; on the P1S the template's is already Bambu's.
+- **The nozzle's material**: Calibrate's **Nozzle is** (kept per printer) is a slice setting (`nozzleMat`): hardened steel writes
+  `nozzle_type = hardened_steel` (listed as the printer's change) where the template has the key - the A1 mini's does, the owner's P1S project
+  does not. Studio checks it against a filament's `required_nozzle_HRC`. A filament asking for more than stainless (Glow's 40) on a nozzle
+  set as stainless says so under the filament rows.
+- **Profile (PLA)** stays the template's (byte for byte: `print:slice`). Picking Bambu PLA Basic on the P1S writes only Bambu's own four
+  keys over the owner's project.
+
+Not yet: a Studio slice of each to compare the whole file against (section 5a's pattern) - the owner offered to slice them.
+
 ## Calibrate (2026-12-01)
 
 The Print card's Calibrate section prints a test for each setting in turn and keeps what it found per printer, nozzle (size and material),
