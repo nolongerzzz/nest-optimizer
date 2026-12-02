@@ -16,11 +16,11 @@ Smart build-plate packing for 3D printing.
 - Drag & drop multiple STL or 3MF files (a 3MF's objects each become a model,
   placed where the slicer had them)
 - Quantity control per model
-- **Optimize** nests pieces by their real footprint (not their bounding box) at any
-  heading about the vertical, so star points go between neighbours' points. Settings
-  in the Plate panel: **Gap** and **Edge** (mm), **Fill** (Off / All shapes / Selected
-  shape: add copies while any fits, biggest shape first so small ones fill the gaps)
-  and **Effort**. It recognises copies of the same outline even when they were turned
+- **Optimize** (at the foot of the Plate panel, under its settings) nests pieces by
+  their real footprint (not their bounding box) at any heading about the vertical, so
+  star points go between neighbours' points. **Gap** and **Edge** (mm), **Fill** (Off /
+  All / Selected: add copies while any fits, biggest shape first so small ones fill the
+  gaps) and **Effort**. It recognises copies of the same outline even when they were turned
   differently, keeps position-locked pieces where they are, and the whole run is one
   Undo. Glow stars on an A1 Mini at 1 mm gap: 39 small (a box grid fits 25), or
   11 large + 2 medium + 3 small. Engine `nso_nest.js` (`npm run nest:test`), card `app-nest.js`

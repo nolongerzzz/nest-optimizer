@@ -68,10 +68,11 @@ const ROW = [
 ];
 const RIGHT = [['btn-undo', 'UNDO'], ['btn-delete-placed', 'REMOVE'], ['menu-export', 'EXPORT']];
 // Second row, right-aligned under the buttons: [what, label, under what].
-const UNDER = [['btn-clear-plate', 'CLEAR PLATE', 'btn-delete-placed'], ['btn-optimize', 'OPTIMIZE', 'menu-export']];
+// OPTIMIZE was under Export; it is now at the foot of the Plate panel, under its settings.
+const UNDER = [['btn-clear-plate', 'CLEAR PLATE', 'btn-delete-placed']];
 const PANEL = 'plate-panel';
 const PANEL_HOLDS = ['plate-select', 'custom-w', 'custom-d', 'custom-h', 'plate-grid-show', 'chk-plate-grid-snap',
-                     'model-list', 'clone-count', 'btn-clone'];
+                     'model-list', 'clone-count', 'btn-clone', 'opt-gap', 'opt-edge', 'opt-fill', 'opt-effort', 'btn-optimize'];
 const GROUPS = [
   [['menu-gen', 'GENERATE'], ['menu-scale', 'SCALE'], ['menu-cut', 'CUT / CROP'], ['menu-punch', 'PUNCH'],
    ['menu-connect', 'DRAW'], ['menu-add', 'ADD'], ['menu-bit', 'SUBTRACT']],
@@ -429,16 +430,16 @@ withApp(async (page, logs) => {
       return { id, ok: Math.abs(u.x - o.x) < 0.5 && Math.abs(u.w - o.w) < 0.5 && u.y > o.b && u.y - o.b < 8 && Math.abs(u.h - o.h) < 0.5,
                s: id + ' ' + [u.x, u.y, u.w].map(Math.round) + ' under ' + over + ' ' + [o.x, o.b, o.w].map(Math.round) };
     });
-    check('Clear plate is directly under Remove and Optimize directly under Export, each the same width and height',
+    check('Clear plate is directly under Remove, the same width and height',
       under.every(u => u.ok), under.map(u => u.s).join('; '));
-    const clr = geo['btn-clear-plate'], opt = geo['btn-optimize'];
+    const clr = geo['btn-clear-plate'];
     check('the Plate & pieces panel is glued to the top-right corner, level with the row',
       pan && Math.abs(pan.y - top) < 0.5 && Math.abs(pan.r - (geo._vp.right - 8)) < 1,
       pan ? 'panel ' + [pan.x, pan.y, pan.r, pan.b].map(Math.round) + ', row top ' + Math.round(top) + ', viewport right ' + geo._vp.right : 'missing');
-    check('...and clear of Lock plate, Export, Clear plate and Optimize',
-      pan && pan.x > lockPlate.r && pan.x > exp.r && pan.x > clr.r && pan.x > opt.r,
+    check('...and clear of Lock plate, Export and Clear plate',
+      pan && pan.x > lockPlate.r && pan.x > exp.r && pan.x > clr.r,
       pan ? 'panel left ' + Math.round(pan.x) + '; lock plate ends ' + Math.round(lockPlate.r) + ', export ' + Math.round(exp.r) +
-            ', clear plate ' + Math.round(clr.r) + ', optimize ' + Math.round(opt.r) : '');
+            ', clear plate ' + Math.round(clr.r) : '');
     check('...compact: no wider than 240 px and well under the viewport\'s height',
       pan && pan.w <= 240 && pan.b - geo._vp.top < geo._vp.h / 2, pan ? Math.round(pan.w) + ' x ' + Math.round(pan.h) : '');
 
@@ -921,7 +922,7 @@ withApp(async (page, logs) => {
         prev = b;
       });
       const p = document.getElementById('plate-panel').getBoundingClientRect();
-      const stacks = ['btn-clear-plate', 'btn-optimize'].map(id => document.getElementById(id).getBoundingClientRect());
+      const stacks = ['btn-clear-plate', 'menu-export'].map(id => document.getElementById(id).getBoundingClientRect());
       return { vTop: v.top, vBottom: v.bottom, H: innerHeight, vW: v.width, W: innerWidth, blocked, overlap,
                panelBelow: stacks.every(s => p.top >= s.bottom), panelRight: Math.round(innerWidth - p.right) };
     }, GROUPS.flat().map(([id]) => id).concat(ROW.map(([id]) => id), RIGHT.map(([id]) => id), UNDER.map(([id]) => id)));

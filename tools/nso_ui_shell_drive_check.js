@@ -186,7 +186,7 @@ withApp(async (page, logs) => {
         const last = r[r.length - 1];
         const edge = await page.evaluate(() => {
           const p = document.getElementById('plate-panel').getBoundingClientRect();
-          const o = document.getElementById('btn-optimize').getBoundingClientRect();
+          const o = document.getElementById('btn-clear-plate').getBoundingClientRect();
           return p.top < o.top ? p.left - 6 : innerWidth - 8;    // beside the panel, or under it
         });
         const overlaps = r.filter((b, i) => i > 0 && b.x < r[i - 1].r - 0.5).map(b => b.id);
