@@ -14,8 +14,10 @@ The Slice card now has a filament and the numbers a filament is tuned by.
 | **bed** | the plate type's bed temperature, both layers | the filament's own |
 | **max flow** | `filament_max_volumetric_speed`, mm^3/s: every speed is held under it | the filament's own |
 | **temp step** / **every** | change the nozzle temperature by this much at every band of height | 0: off |
-| **cool wait** | a minimum layer time, s, kept by waiting off the part when slowing down cannot reach it ("CR-TPU prints straight up") | the filament's own (CR-TPU 8; else off) |
-| **cool pillar** | with a cool wait: a 6 mm pillar beside the part, printed first on each layer, the wait spent over it | the filament's own (CR-TPU on; else off) |
+| **print speed** | every line of every layer but the first at this % of its speed, the max flow still holding it, before the slowing for layer time ("Keep moving") | 100 |
+| **speed ramp** | no layer's speed more than this % over or under the layer beside it: the slowing for layer time eased in and out over the layers around a small one ("Keep moving") | the filament's own (CR-TPU 10; else off) |
+| **cool wait** | a minimum layer time, s, kept by waiting off the part when slowing down cannot reach it ("CR-TPU prints straight up") | the filament's own (none since 2026-11-30); off |
+| **cool pillar** | with a cool wait: a 6 mm pillar beside the part, printed first on each layer, the wait spent over it | the filament's own (none since 2026-11-30); off |
 
 Picking a filament fills the four number rows with that filament's values; they stay editable.
 `Profile values` puts everything back to the printer profile, the filament included. An untouched
@@ -190,51 +192,44 @@ Not built: "avoid crossing walls" on travels, and wipe distance as a row.
 
 ## Bridge temperature
 
-**Bridge temp** (Quality; empty: off) prints a layer's bridges at their own nozzle temperature.
-A hotend takes tens of seconds to move 25 C, so the change is made off the part
-(`nso-print-planner.js` `parkAt`, `opts.bridgeTemp`):
+**Bridge temp** (Quality; empty: off) prints a layer's bridges at their own nozzle temperature,
+**changed while printing** - an M104 at the layer change, no stop - as the printer's touchscreen
+changes it (the owner, 2026-11-30: "Any temp changes should happen realtime, rather than stop ->
+change temp -> continue"). A hotend takes 10-12 s to swing 20 C, so the change into a stretch is
+written `BRIDGE_TEMP_LEAD` (1) layer early, the nozzle cooling while it prints the layer under the
+bridges (`opts.bridgeTemp`):
 
     ; NSO bridge temperature: 212 for the bridges
-    G1 Z2.6                           lift 0.4 (or the z-hop, if more)
-    G1 X0 Y90 F18000                  the printer's park: the A1 mini's purge position,
-    G1 X-13.5 F3000                   by the moves its timelapse hook makes every layer
-    M109 S212                         wait there
-    G1 E1.4 F79.8237                  the retraction back and 1 mm more, at the flush speed
-    G1 E-.4 F1800                     retract
-    G1 X0 F30000 ;wipe and shake      the start block's own wipe, all three passes
-    G1 X-13.5 F3000                   (two left a tail of TPU on the part)
-    G1 X0 F30000 ;wipe and shake
-    G1 X-13.5 F3000
-    G1 X0 F12000 ;wipe and shake
+    M104 S212
 
-then the travel to the layer's first path, the nozzle down, and the filament forward.
+Until 2026-11-30 the change was made off the part: lifted, parked at the A1 mini's purge spot,
+M109, primed and wiped - a stop on every change, the same ooze-and-drag the cool wait gave TPU, and
+the A1 mini only. Now any printer.
 
 - **A whole stretch, one change in and one out** (the owner's first print with it, 2026-11-14,
   cooled for the bridge lines and came back up for the fill beside and over them, layer after
   layer: six changes on one tower level). A layer with bridges prints whole at the bridge
   temperature - its walls over the gap and its fill too - and so does the layer over it, which is
-  laid straight onto the bridge. The layer after that the same block brings the layer's own
+  laid straight onto the bridge. The layer after that an M104 brings the layer's own
   temperature back (`... 235 after the bridges`). Both changes are made at a layer change.
   Stretches two layers apart or less are one.
 - **Only a bridge over open air counts** (the slicer's `path.free`), 10 mm of it or more in the
   layer. A bridge over sparse infill is held from below every few millimetres and prints well hot;
   it used to cost a pair of waits near the top of every part.
-- The park is outside every object's M624 / M625, so skipping an object does not skip the change.
+- The change is outside every object's M624 / M625, so skipping an object does not skip it.
 - With temperature steps, "after the bridges" is the band's temperature.
 - **From a layer on** (the card's **Bridge temp from layer**, `opts.bridgeTempFrom`; the preview's
   layer numbers, the first is 1): every layer from that one to the top prints at the bridge
-  temperature - one change at the park going in, none coming out. For a part whose walls want it
+  temperature - one change going in (a layer early), none coming out. For a part whose walls want it
   hot and whose roof wants it cool: the owner's CR-TPU tower level of 2026-11-15, 235 C (240 the
   first layer) for the walls under the roof and 215 from layer 36, the layer after the cone's tip,
   through the bridge and the roof. Empty: only the bridges' own stretches. It needs a Bridge temp.
-- Refused, in words: a bridge temperature outside the filament's range; any printer but the A1 mini
-  (`PARK` holds each printer's own moves, and the P1S's chute, behind the bed, is not written).
-- The print's time counts 15 s a change: the owner timed the wait at 10-12 s on the A1 mini (235 to 215 and back), and the moves are added.
-- The readout: `bridges at 215 °C on 1 layer: 2 nozzle temperature changes at the park, about 1 min`.
+- Refused, in words: a bridge temperature outside the filament's range.
+- The changes cost no time. The readout: `bridges at 215 °C on 1 layer: 2 nozzle temperature changes while printing`.
 - The owner's tower level: two changes a level (in at the roof's bridge layer, out two layers on).
 
-Not printed yet. What a print has to show: that the strand starts clean after the wait (the prime
-and wipe are a first guess), and how long the mini really takes for 235 to 212 and back.
+Not printed on the fly yet. What a print has to show: whether one layer's lead is enough for the
+nozzle to have cooled by the bridge (on a small layer it may not be).
 
 ## Stringing: what the string test said (2026-11-14)
 
@@ -253,7 +248,7 @@ The roof was not anchored: its bridge lines stopped at the gap's edge, and a str
 the front wall (docs/SLICER.md "A bridge reaches onto what holds it", "A bridge fills its gap wall to
 wall"). With both fixed the same level at a flat 215 printed the owner's best bridge so far, the
 window's inside clean; a little sag on the front lip. So CR-TPU prints at 215 (first layer 235) and
-asks for no bridge temperature: no stop at the park. Bridge temp stays on the card for a job that
+asks for no bridge temperature of its own. Bridge temp stays on the card for a job that
 wants it.
 
 ### No fill piece under 1 mm (2026-11-15)
@@ -413,6 +408,24 @@ On the capsule rebuilt from Studio's G-code, the necks print in about 1 s and wa
 - With no z hop, the timelapse hook's way back is now always a travel of its own: a top run's glide after the hook had gone at the hook's
   F18000 (found on the pillar's top).
 
+### Keep moving: no waits, a speed ramp (2026-11-30)
+
+The owner, on small CR-TPU prints: *"The cooling waits and towers are ultimately ruining prints. We can't just hold off of a print while the
+filament oozes. There's gotta be a way to speed up and slow down an entire print in increments."* So CR-TPU no longer brings a cool wait or a
+cool pillar (both stay as rows, off unless typed), and:
+
+- **Slower floor.** CR-TPU's `slow_down_min_speed` is 3 mm/s (its Studio preset's is 10, NSO's one departure from it): a small layer slows
+  further instead of stopping. A 3 mm neck now takes about 7.5 s a layer at 3 mm/s, where at 10 it took 2 s and waited out the rest. A layer
+  too small for even that keeps moving and prints short of 8 s - no wait.
+- **Speed ramp** (`speedRamp`, % a layer; CR-TPU's `tune`: 10). Each layer's own slowdown is worked out first (its speed cap, or
+  quality_first's factor), then no layer is allowed more than (1 + ramp) x the cap of the layer beside it, both ways: the print slows down
+  over the layers before a small section and speeds up again over the layers after, rather than crawling for one layer and jumping back. The
+  floor still holds, bridges keep their own speed, the first layer is its own. At 10 % a layer the climb from 3 mm/s back to 40 mm/s takes
+  about 27 layers (5.4 mm at 0.2): the price is time - the test hourglass (20 mm blocks, a 3 mm neck 4 mm tall) goes from 21 min to 63 min
+  at 10 %, 42 min at 25 %. The readout says how many layers were eased. `npm run print:slice` checks the speeds layer to layer.
+- **Print speed** (`speedPct`, %): the whole print faster or slower in one row - every line but the first layer's at that share of its speed,
+  never over the max flow - before the slowing for layer time, so a small layer still slows to the same floor.
+
 ### Next: bridges instead of supports (the owner, 2026-11-25, for a session of its own)
 
 The owner watched the P1S lay a 54 mm PLA bridge flat with no support; NSO's Max bridge length starts at 0 (every bridge supported). To weigh,
@@ -428,10 +441,63 @@ NSO's gate on the same piece (`npm run support:gate-petg`, docs/SUPPORT-FLOW.md 
 air under all of the contact; at the profile's 0.2 most of it had one, which PETG welds to. A filament's `tune` may now hold support rows
 (`FILAMENT_SUP_ROWS`, the Top Z distance so far): picking the filament puts its value in the row, and a number typed there afterwards wins.
 
+## Bambu's own filaments: PLA Basic, Glow, Matte, Silk; PETG Basic, Matte (2026-12-02)
+
+The owner: the exported file said Bambu PLA Basic (the P1S template) or Generic PLA (the A1 mini's) whatever was loaded, and a pre-sliced
+file cannot be changed in Studio (any change throws its G-code away) - *"add the proper filaments from the Bambu presets so the file reads
+the same, and AMS selections store properly"*, then *"add PETG Basic and PETG Matte as well"*. The owner's PLA is Bambu PLA Basic; the Glow
+is Bambu PLA Glow, RFID, on the A1 mini with a hardened steel nozzle (Bambu's own prompt when it was loaded). ELEGOO PETG and Creality CR-TPU
+are the only other brands.
+
+**Where they come from**: `tools/nso_bambu_filaments_make.py` reads Bambu Studio 02.09.02.62's presets (the owner's Studio), flattens each
+through its `inherits`, picks for each printer the one preset of that filament that lists the printer's 0.4 nozzle (never a guessed name),
+writes a number as Studio writes it into a project (`12.0` -> `12`), and writes `nso-bambu-filaments.js` (per filament and printer: the preset's name and every key a
+template holds) and `fixtures/bambu-filaments/bambu-filaments.json` (the whole flattened presets). `app-print.js` `bambuFilament()` makes
+each a `FILAMENTS` entry; `print:calibrate` section 8 holds every key of every slice against the fixture. To add one: a line in the script's
+`FILAMENTS`, an `<option>`, a line in `bambuFilament`'s list; run the script.
+
+| | A1 mini (0.4) | P1S (0.4) |
+|---|---|---|
+| Bambu PLA Basic | `Bambu PLA Basic @BBL A1M`, GFA00: 220 C, 21 mm^3/s, fan 60 - 80 % | `Bambu PLA Basic @BBL P1S 0.4 nozzle`, GFA00 - the owner's **30 mm^3/s** kept (`own`) |
+| Bambu PLA Glow | `Bambu PLA Glow @BBL A1M`, GFA12: 220 C, 18 mm^3/s, fan 50 - 100 %, hot plate 65, `required_nozzle_HRC` 40 | `Bambu PLA Glow @BBL X1C`, GFA12: 18 mm^3/s, HRC 40 |
+| Bambu PLA Matte | `Bambu PLA Matte @BBL A1M`, GFA01 | `Bambu PLA Matte @BBL P1S 0.4 nozzle`, GFA01 |
+| Bambu PLA Silk | `Bambu PLA Silk @BBL A1M`, GFA05 | `Bambu PLA Silk @BBL X1C`, GFA05 |
+| Bambu PETG Basic | `Bambu PETG Basic @BBL A1M 0.4 nozzle`, GFG00: 245 C, 13 mm^3/s, flow 0.94, fan 30 - 50 %, plate 70 | `Bambu PETG Basic @BBL X1C`, GFG00: 255 C (first layer 245), 15 mm^3/s, flow 0.95, fan 20 - 40 % |
+| Bambu PETG Matte | `Bambu PETG Matte @BBL A1M 0.4 nozzle`, GFG03: 255 C, 13 mm^3/s, flow 0.94, fan 30 - 50 %, plate 70 | `Bambu PETG Matte @BBL P1P 0.4 nozzle` (Bambu files the P1S's there), GFG03: 250 C (245), 15 mm^3/s |
+
+- **What the file says**: `filament_settings_id` the preset, `filament_ids` / slice_info's `tray_info_idx` Bambu's id - what the AMS slot
+  mapping and the printer's stored flow dynamics go by - and every preset key the template holds. The cooling is the preset's, read off
+  the overlaid config (`profileCooling`).
+- **The start G-code**: the preset's own text in the file's settings, and expanded for the plate's temperature by the planner's Studio
+  template reader (`studioTemplate`): Bambu's A1 mini PLA sets the aux fan at 200 over a 55 C bed, PETG at 180 over 60.
+- **PETG's support gap** is 0.33 (`tune`), as ELEGOO PETG's.
+- **The nozzle's material**: Calibrate's **Nozzle is** (kept per printer) is a slice setting (`nozzleMat`): hardened steel writes
+  `nozzle_type = hardened_steel` (listed as the printer's change) where the template has the key - the A1 mini's does, the owner's P1S project
+  does not. Studio checks it against a filament's `required_nozzle_HRC`. A filament asking for more than stainless (Glow's 40) on a nozzle
+  set as stainless says so under the filament rows.
+- The presets are the 0.4 nozzle's: another nozzle keeps the 0.4's filament preset (Bambu's 0.2 / 0.8 ones change the max flow).
+- **Profile (PLA)** stays the template's (byte for byte: `print:slice`).
+
+**Held against the owner's own Studio** (2026-12-02): the owner sliced a cube in each of the six on the A1 mini in Bambu Studio 02.09.02.62
+(0.20mm Standard, Textured PEI). Every filament key both files hold (about 130 each) is the same in NSO's file, and so is the expanded filament
+start G-code, line for line (`print:calibrate` section 9; the slices' keys and start blocks kept in
+`fixtures/bambu-filaments/studio-a1mini-slices.json`). The one difference found was a number's form (`filament_dev_chamber_drying_time`
+12.0 in the preset, 12 in Studio's project), now written as Studio writes it. Their Studio writes a few keys the A1 mini template (an
+older Studio's) does not hold (`effect_plate_temp`, `filament_idle_travel_cooling_enabled`, `filament_pre_heating_enabled`, ...); Studio fills
+them when it opens the file. It writes no `nozzle_type`: in Studio 02.09.02 the nozzle comes from the printer (the owner: "the nozzle
+selection is on the printer itself, which is synced to studio"). NSO's file says hardened steel where the A1 mini template held stainless; the
+filament's `required_nozzle_HRC` is in both.
+
+## Calibrate (2026-12-01)
+
+The Print card's Calibrate section prints a test for each setting in turn and keeps what it found per printer, nozzle (size and material),
+filament and spool, filling the rows as the filament's own would ([CALIBRATION.md](CALIBRATION.md)). A value that holds for every spool of a
+filament still belongs in its entry here, with the print it came from.
+
 ## Adding a filament
 
-One entry in `FILAMENTS` (`app-print.js`) and one `<option>` in `#slice-set-filament`
-(`index.html`). Start from the Studio profile it inherits, then put measured values on top and say
+A Bambu filament: see "Bambu's own filaments" (the generator). Another brand: one entry in `FILAMENTS` (`app-print.js`) and one `<option>` in
+`#slice-set-filament` (`index.html`). Start from the Studio profile it inherits, then put measured values on top and say
 where they came from. `tools/print-slice-check.js` section 3c is the pattern for its checks; with a
 Studio slice of the owner's own preset, add it to section 5a (a slim copy: through the first layer,
 the end and the settings).

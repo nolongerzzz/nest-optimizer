@@ -1333,6 +1333,22 @@ mm from the nearest seam on the layer below (to 10 mm), so a loop with no corner
 where the one below was. A gap line whose ends meet is a ring and begins the same way, beside the
 walls' seams. The box's seam stays on one corner, the cylinder's in one line, all the way up.
 
+### Seam position, away from overhangs, holes (`seamPosition`, `seamAwayFromOverhang`, path.hole, 2026-12-02)
+
+`placeSeam` takes Studio's `seam_position`: `aligned` as above; `nearest` scores corners the same way but by the distance to the last loop's
+start on this layer, not the seams below (the nozzle is near there); `back` takes the most hidden corner among the vertices within a line width
+of the loop's highest Y; `random` a vertex picked by a hash of the layer and the loop, so it moves every layer. With
+`seam_placement_away_from_overhangs` a vertex the layer below does not hold scores 10 worse (any held one wins; random tries again). Every part
+wall loop round a hole is marked `path.hole` (`loopIsHole`: a point just inside its own ring is not in its material) for the scarf joint's
+Contour / Contour and hole.
+
+**Embedded seam headroom** (`seamEmbeddedHeadroomMm`, Studio's `seam_embedded_headroom`: "when a seam can be hidden inside the print (e.g. at
+the joint of two materials), prefer the seam position that leaves at least this much hidden wall in the printing direction before the wall
+becomes visible"). Only a colour's region of a painted piece (`P.Sfull`) has walls inside the piece: a point of its outer wall is hidden when
+it is more than 1.5 outer line widths inside the whole piece's outline. When the loop has any vertex from which the next `headroom` mm (sampled
+every 0.25 mm) is all hidden, only those may take the seam (scored as usual among them); else the seam is placed as without it. On the owner's
+Gulf logo (P1S, three filaments): 9 of its 51 colour outer walls have 10 mm of hidden joint, and at 10 all 9 begin there (at 0, 7 did).
+
 ### A top face stops as little as it can (`topRuns`, path.glide, 2026-11-23) - a Rectilinear top
 
 Every place a top run stops is a retraction, a wipe, a lift and a prime on the finished face - a

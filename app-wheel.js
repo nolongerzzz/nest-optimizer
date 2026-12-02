@@ -885,8 +885,16 @@ function NSO_wheelRefineBand(profile, zLo, zHi, step) {
                                L/2 - tangent where it leaves the wall, rounded at the waist,
                                easing in and out the same way. The Wheel's pull uses it, so a pull
                                and a Tube Edge neck of the same Δr and length are the same curve. */
+/* The Lathe (nso_lathe.js) adds three more, so a pull can be any of the shapes a turner cuts:
+     bell      a Gaussian, cut off at u = 1 and lifted so it lands on 0 there   a long soft swell
+     bead      sqrt(1 - u^2)            a half-round bead (or, pulled in, a cove): the profile
+                                        meets the wall square, as a turner's beading tool leaves it
+     vee       1 - u                    a straight-flanked V: a groove, or a ridge with a crisp top */
 function NSO_wheelFalloff(kind) {
   if (kind === 'cosine') return function (u) { return (1 + Math.cos(Math.PI * u)) / 2; };
+  if (kind === 'bell') { var e = Math.exp(-4.5); return function (u) { return (Math.exp(-4.5 * u * u) - e) / (1 - e); }; }
+  if (kind === 'bead') return function (u) { return Math.sqrt(Math.max(0, 1 - u * u)); };
+  if (kind === 'vee') return function (u) { return Math.max(0, 1 - u); };
   return function (u) { var k = 1 - u * u; return k * k; };
 }
 
@@ -925,12 +933,26 @@ function NSO_wheelPull(piece, opts) {
 
   var fit = NSO_wheelPchip(path);
 
+  /* A SHAPED single pull (the Lathe's): a flat top `flat` mm either side of z at the full dr, and its
+     own falloff length below (taperLo) and above (taperHi) - a lopsided belly, a band, a collar.
+     Only taken when one of those is asked for, so the wheel's own pulls stay bit for bit what they were. */
+  var shaped = !opts.points && ((opts.flat > 0) || (opts.taperLo > 0) || (opts.taperHi > 0));
+  var sFlat = shaped ? Math.max(0, opts.flat || 0) : 0;
+  var tLo = shaped && opts.taperLo > 0 ? opts.taperLo : taper;
+  var tHi = shaped && opts.taperHi > 0 ? opts.taperHi : taper;
+  if (shaped) { pLo = opts.z - sFlat; pHi = opts.z + sFlat; }
+
   /* Displacement at a height: inside the drag, the spline minus what is
      there; outside, that edge value faded out over `taper`. */
   var dLo = fit(pLo) - NSO_wheelRadiusAt(piece.outer, pLo);
   var dHi = fit(pHi) - NSO_wheelRadiusAt(piece.outer, pHi);
   var falloff = NSO_wheelFalloff(opts.kernel);
   function disp(z) {
+    if (shaped) {
+      if (z >= pLo && z <= pHi) return opts.dr;
+      var us = z < pLo ? (pLo - z) / tLo : (z - pHi) / tHi;
+      return us >= 1 ? 0 : opts.dr * falloff(us);
+    }
     if (z >= pLo && z <= pHi) return fit(z) - NSO_wheelRadiusAt(piece.outer, z);
     var u, edge;
     if (z < pLo) { u = (pLo - z) / taper; edge = dLo; } else { u = (z - pHi) / taper; edge = dHi; }
@@ -948,8 +970,9 @@ function NSO_wheelPull(piece, opts) {
        ~260 samples across the band, so a rebuild stays fast. */
     var amp = Math.max(Math.abs(dLo), Math.abs(dHi), 1);
     for (var q = 0; q < path.length; q++) amp = Math.max(amp, Math.abs(path[q].r - NSO_wheelRadiusAt(piece.outer, path[q].z)));
-    var want = Math.min(1, Math.max(0.04, 0.07 * taper * taper / (4.93 * amp)));
-    band = { lo: pLo - taper, hi: pHi + taper,
+    var tMin = shaped ? Math.min(tLo, tHi) : taper;
+    var want = Math.min(1, Math.max(0.04, 0.07 * tMin * tMin / (4.93 * amp)));
+    band = { lo: pLo - (shaped ? tLo : taper), hi: pHi + (shaped ? tHi : taper),
              step: (typeof opts.refineStep === 'number' && opts.refineStep > 0) ? opts.refineStep : want };
     band.step = Math.max(band.step, (Math.min(band.hi, span.hi) - Math.max(band.lo, span.lo)) / 260);
     outer = NSO_wheelRefineBand(outer, band.lo, band.hi, band.step);
@@ -1653,8 +1676,7 @@ function NSO_wheelPullClamped(piece, opts) {
   var lo = 0, hi = 1, best = null, i;
   for (i = 0; i < 24; i++) {
     var mid = 0.5 * (lo + hi);
-    var r = NSO_wheelPull(piece, { z: opts.z, dr: opts.dr * mid, taper: opts.taper, reshapeWall: opts.reshapeWall, conserve: opts.conserve,
-                                   kernel: opts.kernel, refine: opts.refine, refineStep: opts.refineStep });
+    var r = NSO_wheelPull(piece, Object.assign({}, opts, { dr: opts.dr * mid }));
     if (r.ok) { lo = mid; best = r; } else hi = mid;
   }
   if (!best || !(lo > 1e-3)) {
@@ -2562,7 +2584,8 @@ function NSO_wheelBuild(recipe) {
   var sp = NSO_wheelSpan(piece.outer), rMax = 0, i;
   for (i = 0; i < piece.outer.length; i++) if (piece.outer[i].r > rMax) rMax = piece.outer[i].r;
   R.pull = { swing: Math.max(5, NSO_wheelStep(rMax / 2, 0.5, false)), slots: NSO_WHEEL_MAX_PULLS };
-  for (var slot = 0; slot < NSO_WHEEL_MAX_PULLS; slot++) {
+  var nSlots = Math.max(NSO_WHEEL_MAX_PULLS, 1 + ((recipe.more && recipe.more.length) || 0));
+  for (var slot = 0; slot < nSlots; slot++) {
     var pl = NSO_wheelPullSlot(recipe, slot, false);
     if (!(Math.abs(pl.dr || 0) > 1e-9)) continue;
     var sp2 = NSO_wheelSpan(piece.outer);
@@ -3093,7 +3116,8 @@ function NSO_wheelRemember(m) {
   m.wheelMemo = { recipe: NSO_wheelCloneRecipe(NSO_wheelHome.recipe), piece: NSO_wheelSession, soup: m.rawTris };
 }
 
-/* PUT A PIECE ON THE WHEEL. The piece that is on the plate (not a new one): if it still wears the memo of the wheel that
+/* PUT A PIECE ON THE WHEEL. (No button calls this any more: "Edit on wheel" became the Lathe, a tool of its own -
+   nso_lathe.js, app-lathe.js, docs/LATHE.md. It stays as API for the checks and the console.) The piece that is on the plate (not a new one): if it still wears the memo of the wheel that
    made it, its whole recipe comes back; otherwise it is read as a solid of revolution (NSO_wheelRelathe) and the wheel starts a
    recipe on top of what it is - Pull, Trim, Rim + and the rest work on it; Flatten / Open / Tall are for a ball and say so.
    Nothing on the plate changes until the first slider moves (then it is one Undo step, like any other). */
@@ -3171,9 +3195,6 @@ if (typeof document !== 'undefined') {
       /* The only button that is not a slider's own preset (app-wheel-live.js):
          the Starter Ball. No height, no selection, no nozzle - the standard ball
          dropped as a piece of its own; Scale and W size it. */
-      on('btn-wheel-load', function () {
-        NSO_wheelPutOn((typeof getActiveModel === 'function') ? getActiveModel() : null);
-      });
       on('btn-wheel-ball', function () {
         NSO_wheelRun('ball', {
           ballRadius: num('rng-wheel-scale', undefined),

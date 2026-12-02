@@ -75,7 +75,7 @@ Scratch outputs: `/tmp/claude-0/-home-claude/bda276fa-4d00-5d03-85d6-68a03f19b0f
 | `filament_shrink` (100 %) | XY scale compensation | no (100 % in fixtures) | no |
 | `filament_soluble`, `filament_is_support` | support material rules | no | no |
 | `temperature_vitrification` | Studio's bed/chamber warnings | stored only | no |
-| `filament_scarf_*` | scarf seam per filament | no | no |
+| `filament_scarf_*` | scarf seam per filament | yes (2026-12-02: `scarfOf`, when the process does not override) | no (the Seam rows' override) |
 | `filament_overhang_*_speed`, `filament_bridge_speed`, `override_process_overhang_speed` (0) | filament overrides of overhang speeds | no (override off in fixtures) | no |
 
 ### Process
@@ -88,7 +88,7 @@ Scratch outputs: `/tmp/claude-0/-home-claude/bda276fa-4d00-5d03-85d6-68a03f19b0f
 | `enable_overhang_speed`, `overhang_1_4..4_4_speed`, `overhang_totally_speed` | wall speed by overhang degree | partly: a wall is `Overhang wall` only when its whole width hangs (`overhangEdgeFrac: 1`), then prints at the 4/4 speed (10) or, if it spans, the bridge speed (50). No 25 / 50 / 75 % bands (see section 4) | hang speed |
 | `vertical_shell_speed` (80 %), `detect_floating_vertical_shell` | Floating vertical shell speed | no: the engine emits no such feature; `featureSpeed` would give it the inner wall's speed. Studio: F12000 (200 mm/s) on the P1S | no |
 | `small_perimeter_speed`, `small_perimeter_threshold` (50 %, 0) | slow small loops | no (threshold 0 = off in both templates) | no |
-| `smooth_speed_discontinuity_area`, `smooth_coefficient` (80 / 150), `; Slow Down Start/End` | speed ramps around slow stretches | no. Studio writes 2-3 marked stretches at F3000 per file; exact rule not verified | no |
+| `smooth_speed_discontinuity_area`, `smooth_coefficient` (80 / 150), `; Slow Down Start/End` | speed ramps around slow stretches | yes, by NSO's own rule (2026-12-02, `smoothSpeeds`: coef / 10 mm/s a mm at a wall-to-wall speed change); Studio's exact rule and its markers not matched | yes (Quality) |
 | `layer_height`, `initial_layer_print_height` | layers | yes | layer (first layer is the profile's) |
 | adaptive / variable layer height | per-layer heights | no (uniform; supports can have their own grid) | no |
 | `line_width` and the eight `*_line_width` keys | bead widths | yes (`engineOptions` l.292-300), one gap on the A1 mini's first-layer infill (section 4) | yes (nine rows) |
@@ -96,8 +96,8 @@ Scratch outputs: `/tmp/claude-0/-home-claude/bda276fa-4d00-5d03-85d6-68a03f19b0f
 | `infill_wall_overlap` (15 %), `minimum_sparse_infill_area` (15), `sparse_infill_anchor_max` (20), `resolution` (0.012), `slice_closing_radius` (0.049), `top_one_wall_type` | geometry constants | partly: the engine has them as fixed defaults equal to Bambu's (`BAMBU_PROFILE_06`, `defaultsFor`); `engineOptions` does not pass the config's value, so a project that changes one is ignored. `sparse_infill_anchor` (400 %) not found | no |
 | `elefant_foot_compensation` (0 / **0.15** on the P1S) | shrinks the first layer's outline | no (no occurrence in any source) | no |
 | `xy_hole_compensation`, `xy_contour_compensation` (0) | XY size trims | no | no |
-| `seam_position` (aligned), `seam_gap` (15 %) | seam | partly: aligned only (`seamAligned`), `seam_gap` yes (l.230); nearest / back / random not offered | no |
-| `seam_slope_*`, scarf keys (`none`) | scarf seam | no | no |
+| `seam_position` (aligned), `seam_gap` (15 %), `seam_placement_away_from_overhangs` | seam | yes (2026-12-02): all four positions (`placeSeam`), the gap, away from overhangs | yes (Quality > Seam) |
+| `seam_slope_*`, scarf keys (`none`), `wipe_speed`, `role_base_wipe_speed` | scarf seam, wipe speed | yes (2026-12-02: `scarfLoop`, docs/PRINT-PLANNER.md "Scarf joints") | yes (Quality > Seam) |
 | `enable_arc_fitting` (1) | `G2`/`G3` for curves | no: `G1` only | no |
 | `precise_outer_wall`, `wall_sequence` (inner/outer), `is_infill_first` (0) | wall order | not read; NSO's fixed order is inner then outer then fill, which equals the templates' values | no |
 | `wall_generator` + Arachne keys, `detect_thin_wall` | walls | yes | yes |

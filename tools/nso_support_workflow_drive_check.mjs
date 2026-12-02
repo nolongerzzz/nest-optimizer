@@ -2,31 +2,36 @@
 /**
  * nest-optimizer / tools / nso_support_workflow_drive_check.mjs   (npm run support:workflow)
  *
- * The SUPPORTS card as a verb with a state (app-supports-card.js), driven in
+ * The SUPPORTS side of the Print card (app-supports-card.js; docs/PRINT-CARD.md -
+ * its one button is Slice, which builds the supports and slices), driven in
  * headless Chromium at 1280 x 800 with real clicks on the page. Piece A is
  * support:beacons' tilted box (40 x 30 x 10, underside at 30 deg, 120 beacons
  * in one area); piece B is that box beside a block with a tunnel through it
  * (the tunnel's ceiling hangs over its own floor, so with "May rest on the
  * part" off the plate cannot reach it); the wedge is library/v9_mirror_factory.stl
- * (187 x 34 x 21 mm, 49k triangles, 10 hanging areas at 35 deg, 25 at the old 60).
+ * (187 x 34 x 21 mm, 49k triangles, 5 hanging areas at the default 30 deg, 25 at the old 60).
  *
  *   1  DETECT FIRST. Opening the card on a plate with one piece detects at
- *      once: "1 hanging area at 35 deg on <piece>", the area outlined (one outline of
- *      the face's own edge, not a grid of cells), nothing generated, nothing in Undo; GENERATE on;
+ *      once: "1 hanging area at 30 deg on <piece>" (the profile's angle), the area outlined (one outline of
+ *      the face's own edge, not a grid of cells), nothing generated, nothing in Undo; SLICE on;
  *      the Paint disclosure is gone; the green build tag and the HUD's copy of
  *      the readout are not drawn.
  *   2  THE ANGLE is editable on the card and re-detects as it changes: 25 deg
  *      is below the underside's 30 deg (nothing hangs), 60 finds the area again,
- *      the label naming Bambu's 30 beside either; back to the default 35.
+ *      the label naming Bambu's 30 beside either; back to the default 30.
  *   3  EDIT BEFORE GENERATE. A click on the outline leaves the area out (it dims,
  *      GENERATE off); a click puts it back; Shift-click on the wall adds a spot
- *      (an area of its own, outlined like the rest). Each is one Undo.
+ *      (an area of its own, outlined like the rest). Each is one Undo. Slice stays
+ *      on with nothing to build: it slices the plate as it is.
  *   4  BUILDING. GENERATE: every control is locked, one bar fills under the
  *      readout (no spinner), the bottom-right status says what the readout says,
  *      the planner runs off the page's thread. (The worker's messages are held
  *      in the middle of building, for the screenshot.)
  *   5  BUILT. "Built: N supports - held H - unsupported K - unreachable U";
- *      REGENERATE replaces (one Undo); REMOVE takes one; REMOVE ALL back to IDLE.
+ *      Slice again with nothing changed builds nothing (it slices); with a lever
+ *      changed it REGENERATES, replacing them (one Undo). A click picks a support.
+ *      (The Print card has no Remove / Remove all: Supports unticked and Slice
+ *      take them off, support:settings-drive.)
  *   6  EVERY BUILD ENDS IN A STATE. A planner that throws, one that refuses, and
  *      one that never answers (the watchdog: 60 s of silence by default, the
  *      readout counts seconds past 10) each end as "Could not build: <why> - nothing was
@@ -40,11 +45,11 @@
  *      Leaving an area out before GENERATE counts it unsupported, with its row.
  *   8  SELECTING A PIECE while the card is open detects there at once (a click
  *      on the piece, or the app's own selection from the Pieces list).
- *   9  THE WEDGE (the piece that used to hang): detect on open, 10 areas at once
- *      (at the default 35 deg; 25 at the old 60, pinned); Generate over all 10
+ *   9  THE WEDGE (the piece that used to hang): detect on open, 5 areas at once
+ *      (at the default 30 deg; 25 at the old 60, pinned); Generate over all 5
  *      ends BUILT in seconds (the planner has a spatial index now), the three
  *      counts pinned. The watchdog is section 8's.
- *      Its build shows well over 10 progress updates, planning 326 / 326 and
+ *      Its build shows well over 10 progress updates, planning n / n and
  *      building n / n both at 100 % before BUILT; Escape in the middle of
  *      planning terminates the real worker and changes nothing.
  *  10  PROGRESS. One bar, 0 to 100 % over the whole build, one phase word at a
@@ -62,8 +67,8 @@
  *  11  THE CLAMP (fixtures/supports/clamp_body.stl, standing as support:interface
  *      stands it), at the card's defaults: GENERATE ends with supports added,
  *      the bar reaches 100 % with at least 3 distinct Planning and 3 distinct
- *      Building counts on the way (Building moves while the sheet is planned,
- *      not only once the trunks are swept), inside CLAMP_BUILD_LOOPS
+ *      Building counts on the way (the flow tree's plan and its mesher count
+ *      as they go), inside CLAMP_BUILD_LOOPS
  *      calibration loops (the time gates are in loops - see below).
  *  12  THE WATCHDOG IS SILENCE. A planner that posts progress every 5 s for
  *      90 s is not stopped (its own refusal ends the build); one that says
@@ -102,8 +107,8 @@ if (ONLY !== null && !GROUPS.includes(ONLY)) {
 }
 const RUN = Object.fromEntries(GROUPS.map((g) => [g, !ONLY || ONLY === g]));
 const SHOTS_ON = process.argv.includes('--shots') || !process.env.CI;
-/* The wedge (section 9) pinned: areas held / unsupported / unreachable over its 10 areas at 35 deg. */
-const WEDGE_HELD = 10, WEDGE_UNSUPPORTED = 0, WEDGE_UNREACHABLE = 0;
+/* The wedge (section 9) pinned: its areas at the card's default 30 deg (10 at the card's old 35), held / unsupported / unreachable. */
+const WEDGE_AREAS = 5, WEDGE_HELD = 5, WEDGE_UNSUPPORTED = 0, WEDGE_UNREACHABLE = 0;
 /* THE TIME GATES ARE IN CALIBRATION LOOPS, not seconds: a loop is a fixed amount of plain JS run in the page
    just before and just after the timed work (tools/nso_pace.js), so a runner starved for CPU slows both and the
    ratio holds where the seconds did not (the planner's silence was red on Tests #301 at 1 s, the builds went with
@@ -112,11 +117,12 @@ const WEDGE_HELD = 10, WEDGE_UNSUPPORTED = 0, WEDGE_UNREACHABLE = 0;
    by design (nso_support_gridpack.js HEARTBEAT_MS: a message goes out once 200 ms have passed, so a gap is the
    beat plus the unit of work in hand), so it is the WORK in a gap, the gap less the beat, that is held to loops. */
 const WEDGE_BUILD_LOOPS = 175;      // the wedge's whole build (was 50 s; 13-17 s, ~48 loops, on that box)
-const CLAMP_BUILD_LOOPS = 105;      // the clamp's (was 30 s; 23 s, ~79 loops, on that box with the weld)
+const CLAMP_BUILD_LOOPS = 155;      // the clamp's: the flow tree's four trees, ~116 loops on the 4-core cloud box (2026-12-02), a third over it as
+                                    // the lattice's 105 was over its 79. (The flow tree read ~44 before: the card counted its building in trunks,
+                                    // one, while it meshes trees, four - the first tree filled the bar and the other three were never heard.)
 const HEARTBEAT_MS = 200;
 const LATE_UNIT_LOOPS = 0.175;      // a beat held up by more work than this is late (was: a gap over 250 ms)
 const SILENCE_UNIT_LOOPS = 6.3;     // the most work between two messages (was: 2 s of silence; ~3.4 loops there)
-const FIRST_SECOND_LOOPS = 3.5;     // Building's "first second" (was 1 s)
 /* THE SILENCE TESTS RUN AT A SIXTH OF THE WATCHDOG. The card reads its limit when a build starts
    (NSO_SUPPORTS_CARD.watchdogMs(ms), 0 puts the default back), so the tests that wait on it - section 6's planner
    that never answers, section 12's that keeps talking - ran the real 60 s (and 90 s) on the clock, ~185 s of a
@@ -220,13 +226,17 @@ function frameChecks(label, fr) {
   const pc = (f) => { const m = /(\d+) %$/.exec(f.line); return m ? Number(m[1]) : null; };
   check(label + ': on all ' + fr.length + ' frames the bar is shown and the status says what the readout says', fr.length > 0 && fr.every((f) => f.shown && f.status === f.line), true);
   check('...a readout with a percent has the bar filled to exactly it', fr.filter((f) => pc(f) != null).every((f) => !f.indeterminate && f.now === String(pc(f)) && f.width === pc(f) + '%'), true);
-  check('...a readout without one is "Building…" or "Detecting · N s" on a bar that sweeps, with no value',
-    fr.filter((f) => pc(f) == null).every((f) => /^(Building…|Detecting \u00b7 \d+ s)$/.test(f.line) && f.indeterminate && f.now === null), true);
+  /* ...and the slice the build ends with (the Print card: Generate is the slice), in the Slice section's own stage words (app-print.js) */
+  check('...a readout without one is "Building…", "Detecting · N s" or the slice\'s stage (loading the profile, slicing, writing the G-code) on a bar that sweeps, with no value',
+    fr.filter((f) => pc(f) == null).every((f) => /^(Building…|Detecting \u00b7 \d+ s|Slicing the plate \u00b7 \d+ s|(Loading the .+ profile|Slicing \d+ objects?|Writing the G-code and packing the file \(\d+ layers\)) - \d+ s)$/.test(f.line) && f.indeterminate && f.now === null), true);
 }
 
 const frames = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DEG = '°';
+/* THE CARD'S DEFAULT ANGLE: the printer profile's support_threshold_angle, Bambu's 30 (the Print card seeds it from the profile, app-print.js
+   showSettings; it was the card's own 35 before the Print card) */
+const ANG = 30;
 /* a progress message's phase and count (section 9's updates, and 10's seam) */
 const key = (m) => m.phase + '|' + m.done + '|' + m.total;
 /* the readout of a finished build (section 5's, and 7's and 9's: they are different steps) */
@@ -284,8 +294,8 @@ async function main() {
         state: $('supports-card').dataset.state, line: $('sup-count').textContent, status: $('status').textContent,
         tagShown: shown($('adjust-status')) && /HUD inside/.test($('adjust-status').textContent),
         go: { text: $('btn-sup-all').textContent, on: !$('btn-sup-all').disabled },
-        removeAll: { shown: shown($('btn-sup-none')), on: !$('btn-sup-none').disabled },
-        remove: { shown: shown($('btn-sup-remove')), on: !$('btn-sup-remove').disabled },
+        /* the Print card has no Remove all / Remove (one): Supports unticked and Slice take them off (support:settings-drive) */
+        removeGone: !$('btn-sup-none') && !$('btn-sup-remove'),
         controls: ['sup-angle', 'sup-style', 'sup-size', 'sup-rest'].map((id) => !$(id).disabled),
         angle: $('sup-angle').value, note: $('sup-angle-note').textContent,
         locked: $('supports-card').classList.contains('is-locked'),
@@ -353,6 +363,10 @@ async function main() {
       }
       return null;
     });
+    /** A field set as a hand sets it (input + change): a setting, not an Undo step. */
+    t.set = (id, v) => page.evaluate(([i, x]) => { const e = document.getElementById(i); e.value = String(x); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+    /** Nudge Size by +-0.1: a lever the supports are built by, so the next Slice builds them again (Slice with nothing changed only slices: printSig). */
+    t.nudgeSize = () => page.evaluate(() => { const e = document.getElementById('sup-size'), v = +e.value; e.value = (v >= 1.5 ? v - 0.1 : v + 0.1).toFixed(1); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
     t.clickUndo = async () => { await page.click('#btn-undo'); await frames(page); await frames(page); };
     /** One step: it must add exactly one Undo entry. */
     t.oneStep = async (label, fn) => {
@@ -472,20 +486,20 @@ async function main() {
   await frames(page);
   c = await T.card();
   v = await T.view();
-  check('opening Supports (the only piece, nothing selected) detects at once: IDLE, "1 hanging area at 35° on tilted"',
-    [c.state, c.line, c.angle], ['idle', '1 hanging area at 35' + DEG + ' on tilted', '35']);
-  check('...the angle defaults to 35\u00b0, Bambu\'s own 30\u00b0 named beside it', c.note, '35\u00b0 \u00b7 Bambu 30\u00b0');
+  check('opening Supports (the only piece, nothing selected) detects at once: IDLE, "1 hanging area at ' + ANG + '° on tilted"',
+    [c.state, c.line, c.angle], ['idle', '1 hanging area at ' + ANG + DEG + ' on tilted', String(ANG)]);
+  check('...the angle starts at the profile\'s ' + ANG + '\u00b0, Bambu\'s own 30\u00b0 named beside it', c.note, ANG + '\u00b0 \u00b7 Bambu 30\u00b0');
   check('...the field says what the number means: faces within it of horizontal get support',
     await page.evaluate(() => /^Faces within this many degrees of horizontal get support\. /.test(document.getElementById('sup-angle').title)), true);
-  check('...GENERATE is the one live button; Angle, Style, Size and May-rest are live; Remove all and Remove are out of sight',
-    [c.go, c.removeAll.shown, c.remove.shown, c.controls, c.locked, c.rows.shown], [{ text: 'Generate', on: true }, false, false, [true, true, true, true], false, false]);
+  check('...SLICE is the card\'s button (the Print card: it builds the supports and slices); Angle, Style, Size and May-rest are live; no Remove all or Remove',
+    [c.go, c.removeGone, c.controls, c.locked, c.rows.shown], [{ text: 'Slice', on: true }, true, [true, true, true, true], false, false]);
   check('...nothing is built and nothing was added to Undo', [(await T.sups()).length, await T.undoDepth()], [0, 0]);
   check('...the card sits wholly inside the 1280 x 800 window', c.inside, true);
   /* the old G-scope Paint disclosure (More, its button and its mode picker) is gone; the card's own brush (supports-footprint, section 10) is the one Paint there is:
-     a row of Paint, a diameter and Clear paint, beside the Raft interface box (support:paint-drive drives it) */
-  check('the Paint disclosure is gone: no More, no Paint button or mode picker of G-scope\'s; the brush row and the Raft box are the card\'s own',
+     a row of Paint, a diameter and Clear paint (support:paint-drive drives it). The Raft is the Print card's slice row (slice-set-raft), not a box of its own */
+  check('the Paint disclosure is gone: no More, no Paint button or mode picker of G-scope\'s; the brush row is the card\'s own, the Raft a slice row',
     await page.evaluate(() => [!!document.getElementById('sup-more'), !!document.getElementById('btn-sup-paint'), !!document.getElementById('sel-sup-paint'),
-      !!document.getElementById('sup-paint') && !!document.getElementById('sup-paint-clear') && !!document.getElementById('sup-brush') && !!document.getElementById('sup-raft')]), [false, false, false, true]);
+      !!document.getElementById('sup-paint') && !!document.getElementById('sup-paint-clear') && !!document.getElementById('sup-brush') && !!document.getElementById('slice-set-raft')]), [false, false, false, true]);
   await T.hudClean('idle');
   ol = await T.outlines();
   const rows = new Set(v.beacons.map((b) => b.p[1].toFixed(3))).size, cols = v.beacons.length / rows;
@@ -504,8 +518,8 @@ async function main() {
   await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().angle === 25, null, { timeout: 10000 });
   await frames(page);
   c = await T.card();
-  check('25° is below the underside\'s 30°: nothing hangs, no outline, GENERATE off',
-    [c.state, c.line.startsWith('Nothing hangs in air'), await T.outlines(), c.go.on], ['nothing', true, null, false]);
+  check('25° is below the underside\'s 30°: nothing hangs, no outline; Slice stays on (it slices the plate as it is)',
+    [c.state, c.line.startsWith('Nothing hangs in air'), await T.outlines(), c.go.on], ['nothing', true, null, true]);
   await T.shot('02-angle-25-nothing.png');
   await page.fill('#sup-angle', '60');
   await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().angle === 60, null, { timeout: 10000 });
@@ -518,10 +532,10 @@ async function main() {
   await frames(page);
   c = await T.card();
   check('an angle outside 1..89 is refused in words and changes nothing', [c.line, (await T.view()).angle], ['The angle is between 1' + DEG + ' and 89' + DEG + '.', 60]);
-  await page.fill('#sup-angle', '35');
-  await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().angle === 35 && window.NSO_SUPPORTS_CARD.view().state === 'idle', null, { timeout: 10000 });
+  await page.fill('#sup-angle', String(ANG));
+  await page.waitForFunction((a) => window.NSO_SUPPORTS_CARD.view().angle === a && window.NSO_SUPPORTS_CARD.view().state === 'idle', ANG, { timeout: 10000 });
   await frames(page);
-  check('back at 35°: the first line again', [(await T.card()).line, (await T.card()).note], ['1 hanging area at 35' + DEG + ' on tilted', '35\u00b0 \u00b7 Bambu 30\u00b0']);
+  check('back at ' + ANG + '°: the first line again', [(await T.card()).line, (await T.card()).note], ['1 hanging area at ' + ANG + DEG + ' on tilted', ANG + '\u00b0 \u00b7 Bambu 30\u00b0']);
   check('the angle is a setting, not an edit: Undo is still empty', await T.undoDepth(), 0);
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
 
@@ -531,19 +545,19 @@ async function main() {
   xy = await T.areaXY(0);
   await T.oneStep('Leaving the area out', async () => { await page.mouse.click(xy[0], xy[1]); });
   c = await T.card();
-  check('the count drops: "0 hanging areas at 35° on tilted · 1 left out", still IDLE', [c.state, c.line], ['idle', '0 hanging areas at 35' + DEG + ' on tilted · 1 left out']);
+  check('the count drops: "0 hanging areas at ' + ANG + '° on tilted · 1 left out", still IDLE', [c.state, c.line], ['idle', '0 hanging areas at ' + ANG + DEG + ' on tilted · 1 left out']);
   check('...the outline dims to grey', (await T.outlines()).areas.map((a) => [a.kind, a.colour]), [['off', 0x7b8494]]);
-  check('...GENERATE is off (nothing to build), and nothing was built', [c.go.on, (await T.sups()).length], [false, 0]);
+  check('...nothing was built; Slice stays on (with nothing to build it slices the plate as it is)', [c.go.on, (await T.sups()).length], [true, 0]);
   await T.hudClean('left out');
   await T.shot('03-area-left-out.png');
   await T.clickUndo();
   c = await T.card();
-  check('Undo puts it back: "1 hanging area", white', [c.line, (await T.outlines()).areas[0].kind], ['1 hanging area at 35' + DEG + ' on tilted', 'on']);
+  check('Undo puts it back: "1 hanging area", white', [c.line, (await T.outlines()).areas[0].kind], ['1 hanging area at ' + ANG + DEG + ' on tilted', 'on']);
   await T.oneStep('Leaving the area out again', async () => { await page.mouse.click(xy[0], xy[1]); });
   await T.oneStep('Putting it back', async () => { await page.mouse.click(xy[0], xy[1]); });
   c = await T.card();
   check('a click on the grey outline puts it back: white, GENERATE on, nothing built',
-    [c.line, (await T.outlines()).areas[0].kind, c.go.on, (await T.sups()).length], ['1 hanging area at 35' + DEG + ' on tilted', 'on', true, 0]);
+    [c.line, (await T.outlines()).areas[0].kind, c.go.on, (await T.sups()).length], ['1 hanging area at ' + ANG + DEG + ' on tilted', 'on', true, 0]);
 
   const wall = await page.evaluate(() => {
     const p = state.placed.find((q) => q.mesh && !state.models.find((m) => m.id === q.sourceId).nsoSupport);
@@ -569,18 +583,18 @@ async function main() {
   c = await T.card();
   v = await T.view();
   check('Shift-click on the wall adds one spot: an area of its own, one Undo step',
-    [c.line, v.areas.length, v.beacons.filter((b) => b.manual).length, await T.undoDepth()], ['2 hanging areas at 35' + DEG + ' on tilted', 2, 1, d3 + 1]);
+    [c.line, v.areas.length, v.beacons.filter((b) => b.manual).length, await T.undoDepth()], ['2 hanging areas at ' + ANG + DEG + ' on tilted', 2, 1, d3 + 1]);
   check('...both areas outlined the same way', (await T.outlines()).areas.map((a) => [a.area, a.kind, a.colour]), [[0, 'on', 0xffffff], [1, 'on', 0xffffff]]);
   await T.hudClean('added spot');
   await T.shot('04-spot-added.png');
   xy = await T.screenOf(wall.p);
   await T.oneStep('Leaving the new area out', async () => { await page.mouse.click(xy[0], xy[1]); });
   check('a click on its outline dims just that area: "1 hanging area ... · 1 left out"',
-    [(await T.card()).line, (await T.outlines()).areas.map((a) => [a.area, a.kind])], ['1 hanging area at 35' + DEG + ' on tilted · 1 left out', [[0, 'on'], [1, 'off']]]);
+    [(await T.card()).line, (await T.outlines()).areas.map((a) => [a.area, a.kind])], ['1 hanging area at ' + ANG + DEG + ' on tilted · 1 left out', [[0, 'on'], [1, 'off']]]);
   await T.clickUndo();
-  check('Undo: both areas again', (await T.card()).line, '2 hanging areas at 35' + DEG + ' on tilted');
+  check('Undo: both areas again', (await T.card()).line, '2 hanging areas at ' + ANG + DEG + ' on tilted');
   await T.clickUndo();
-  check('Undo again takes the spot away', [(await T.card()).line, (await T.view()).beacons.length, await T.undoDepth()], ['1 hanging area at 35' + DEG + ' on tilted', 120, d3]);
+  check('Undo again takes the spot away', [(await T.card()).line, (await T.view()).beacons.length, await T.undoDepth()], ['1 hanging area at ' + ANG + DEG + ' on tilted', 120, d3]);
 
   // =======================================================================
   console.log('\n--- 4. GENERATE: BUILDING ---');
@@ -606,56 +620,53 @@ async function main() {
   check('Generate is one Undo step', await T.undoDepth(), d4 + 1);
 
   // =======================================================================
-  console.log('\n--- 5. BUILT, REGENERATE, REMOVE, REMOVE ALL ---');
+  console.log('\n--- 5. BUILT, SLICE AGAIN, REGENERATE, PICK A SUPPORT ---');
   // =======================================================================
+  /* The Print card (docs/PRINT-CARD.md): its one button is Slice. Slice again with nothing changed slices the plate as it is (printSig);
+     a lever that shapes the supports changed, Slice builds them again. There is no Remove all or Remove (one): Supports unticked and Slice
+     take them off (support:settings-drive), and a support is a plate piece the app's own selection picks. */
   c = await T.card();
   s = await T.sups();
   const N = s.length, built1 = T.ids(s);
   // the card's own plural (app-supports-card.js plural): 1 support, 2 supports
   check('BUILT: "Built: N supports · held 1 · unsupported 0 · unreachable 0", N the supports on the plate',
     [c.state, c.line, N > 0], ['built', BUILT(N, 1, 0, 0), true]);
-  check('...GENERATE reads REGENERATE and REMOVE ALL sits beside it; Remove (one) is shown, off until a support is picked; no rows (nothing needs a look)',
-    [c.go, c.removeAll, c.remove, c.bar.shown, c.locked, c.rows.shown], [{ text: 'Regenerate', on: true }, { shown: true, on: true }, { shown: true, on: false }, false, false, false]);
+  check('...the button still reads Slice, live; no Remove all or Remove; no rows (nothing needs a look)',
+    [c.go, c.removeGone, c.bar.shown, c.locked, c.rows.shown], [{ text: 'Slice', on: true }, true, false, false, false]);
   await T.hudClean('built');
   check('...every spot is held, the area is still outlined in white', [(await T.view()).beacons.every((b) => b.state === 'held'), (await T.outlines()).areas.map((a) => a.kind)], [true, ['on']]);
-  check('...the supports are card supports of area 0', s.length > 0 && (await page.evaluate(() => state.models.filter((m) => m.nsoSupport).every((m) => m.nsoSupport.card && m.nsoSupport.regionId === 0))), true);
+  check('...the supports are card supports of area 0', s.length > 0 && (await page.evaluate(() => state.models.filter((m) => m.nsoSupport && !m.nsoSupport.brim).every((m) => m.nsoSupport.card && m.nsoSupport.regionId === 0))), true);
   /* ONE TRUNK is the default: the tilted box's area (120 spots, 40 x 30 mm at 30 deg) is held by a few tips and ONE support, every spot
      of it held (those the thinned tips do not stand are held through the tip beside them) */
   check('ONE TRUNK (the box is ticked): the area is held by one support, where the lattice stands several',
     [N, await page.evaluate(() => document.getElementById('sup-one').checked)], [1, true]);
   await T.shot('06-built.png');
 
-  await T.oneStep('Regenerate', () => page.click('#btn-sup-all'));
+  const d5 = await T.undoDepth();
+  await page.click('#btn-sup-all');
+  await T.idle();
+  await frames(page);
+  check('SLICE AGAIN, nothing changed: the same supports stand, nothing was built and Undo has nothing new; the card reads BUILT',
+    [T.ids(await T.sups()), await T.undoDepth(), (await T.card()).state, (await T.card()).line], [built1, d5, 'built', BUILT(N, 1, 0, 0)]);
+
+  const size0 = await page.evaluate(() => document.getElementById('sup-size').value);
+  await T.set('sup-size', (+size0 + 0.2).toFixed(1));
+  await T.oneStep('Regenerate (Size changed, then Slice)', () => page.click('#btn-sup-all'));
   s = await T.sups();
   check('REGENERATE: none of the old supports is left, and as many new ones stand', [s.length, T.ids(s).some((id) => built1.includes(id))], [N, false]);
   check('...the card reads BUILT again with the same numbers', [(await T.card()).state, (await T.card()).line], ['built', BUILT(N, 1, 0, 0)]);
   await T.clickUndo();
   check('Undo puts the old ones back, the same pieces; the card reads BUILT', [T.ids(await T.sups()), (await T.card()).state], [built1, 'built']);
+  await T.set('sup-size', size0);
 
   const sup = await T.supportXY();
   check('found a support the camera sees', !!sup, true);
   await page.mouse.click(sup.xy[0], sup.xy[1]);
   await frames(page);
   c = await T.card();
-  check('a click on a built support picks it (the app\'s own selection); Remove is live',
-    [await page.evaluate(() => window.NSO_SUPPORTS_CARD.selected()), c.remove.on, c.state], [sup.id, true, 'built']);
+  check('a click on a built support picks it (the app\'s own selection); the card still reads BUILT',
+    [await page.evaluate(() => window.NSO_SUPPORTS_CARD.selected()), c.state], [sup.id, 'built']);
   await T.shot('07-support-picked.png');
-  await T.oneStep('Remove', () => page.click('#btn-sup-remove'));
-  s = await T.sups();
-  c = await T.card();
-  check('REMOVE took exactly that one', T.ids(s), built1.filter((id) => id !== sup.id));
-  check('...the line follows: one fewer support, the area no longer held - it is unsupported, with a row',
-    [c.line, c.rows.list.map((r) => [r.area, r.kind])], [BUILT(N - 1, 0, 1, 0), [[0, 'unsupported']]]);
-  await T.clickUndo();
-  check('Undo puts it back: N supports, held 1', [T.ids(await T.sups()), (await T.card()).line], [built1, BUILT(N, 1, 0, 0)]);
-
-  await T.oneStep('Remove all', () => page.click('#btn-sup-none'));
-  c = await T.card();
-  check('REMOVE ALL: every support off the plate, the card back in IDLE, the area still outlined',
-    [(await T.sups()).length, c.state, c.line, c.go, c.removeAll.shown, (await T.outlines()).areas.map((a) => a.kind)],
-    [0, 'idle', '1 hanging area at 35' + DEG + ' on tilted', { text: 'Generate', on: true }, false, ['on']]);
-  await T.clickUndo();
-  check('Undo puts the same pieces back and the card reads BUILT', [T.ids(await T.sups()), (await T.card()).state], [built1, 'built']);
 
   // =======================================================================
   console.log('\n--- 6. every build ends in a state ---');
@@ -668,7 +679,7 @@ async function main() {
   await T.idle();
   await frames(page);
   c = await T.failed('a planner that throws', before, 'planner exploded');
-  check('...the old supports still stand, the card still reads BUILT\'s Regenerate', [T.ids(await T.sups()), c.state, c.go.text], [built1, 'built', 'Regenerate']);
+  check('...the old supports still stand, the card still reads BUILT, its button Slice', [T.ids(await T.sups()), c.state, c.go.text], [built1, 'built', 'Slice']);
   await T.shot('08-could-not-build.png');
   await page.evaluate(() => window.NSO_SUPPORTS_CARD.setPlanner(() => { throw new Error('planner threw at once'); }));
   await page.click('#btn-sup-all');
@@ -748,16 +759,16 @@ async function main() {
   /* Into the tunnel from the front, a little above and to the side. */
   await T.look([80, 20, 15], [0.12, -1, 0.3], 150);
   c = await T.card();
-  check('the box and the tunnel block: IDLE at once, "2 hanging areas at 35° on with-tunnel", each outlined in white',
-    [c.state, c.line, (await T.outlines()).areas.map((a) => [a.area, a.kind])], ['idle', '2 hanging areas at 35' + DEG + ' on with-tunnel', [[0, 'on'], [1, 'on']]]);
+  check('the box and the tunnel block: IDLE at once, "2 hanging areas at ' + ANG + '° on with-tunnel", each outlined in white',
+    [c.state, c.line, (await T.outlines()).areas.map((a) => [a.area, a.kind])], ['idle', '2 hanging areas at ' + ANG + DEG + ' on with-tunnel', [[0, 'on'], [1, 'on']]]);
   await T.shot('11-two-areas.png');
   await T.oneStep('Generate', () => page.click('#btn-sup-all'));
   c = await T.card();
   v = await T.view();
   const NB = (await T.sups()).length;
   /* The tunnel's ceiling (96 spots) is held only in part: the planner steers
-     out of the tunnel's mouths to the 28 spots by them and cannot reach the
-     68 between. An area the build held in part gives its lost spots an area
+     out of the tunnel's mouths to the 44 spots by them and cannot reach the
+     52 between. An area the build held in part gives its lost spots an area
      of their own (app-supports-card.js effective(), supports-curved-sheet,
      #265 - an area read "unreachable" whole for its lost spots, the arc of
      simple_overhang.3mf for three at its foot): the mouths read held, the
@@ -769,9 +780,10 @@ async function main() {
     [2, 0, 1, true]);
   /* 28 and 68 (24 and 72 before supports-footprint): the ceiling is a flat area, so the card moves its spots 0.5 mm from the bore's walls and
      from the mouths' edge in to 1 mm (beaconInsetMm); the planner's lean limit is a sharp cutoff, and four more of the spots by the mouths now
-     meet it. The 96 are the same 96. */
-  check('...the ceiling split where the build left off: its 28 spots by the mouths held, its 68 between an area of their own',
-    [v.areas.length, v.areas[1].count, v.areas[1].kind, v.areas[2].count, v.areas[2].kind], [3, 28, 'held', 68, 'unreachable']);
+     meet it. 44 and 52 since the flow tree (ceb53501, 2026-11-13: one program grows every tree), which reaches 16 more of them from the
+     mouths - bisected: its parent gives 28 / 68. The 96 are the same 96. */
+  check('...the ceiling split where the build left off: its 44 spots by the mouths held, its 52 between an area of their own',
+    [v.areas.length, v.areas[1].count, v.areas[1].kind, v.areas[2].count, v.areas[2].kind], [3, 44, 'held', 52, 'unreachable']);
   check('...the unreachable area stays outlined in red; the held ones are white',
     (await T.outlines()).areas.map((a) => [a.area, a.kind, a.colour]), [[0, 'on', 0xffffff], [1, 'on', 0xffffff], [2, 'red', 0xff2d2d]]);
   check('...one row under the readout, for the area that needs a look', [c.rows.shown, c.rows.list.map((r) => [r.area, r.kind, r.text])],
@@ -794,7 +806,9 @@ async function main() {
     [BUILT(NB, 2, 1, 0), [[2, 'unsupported', true]], [[0, 'on'], [1, 'on'], [2, 'off']], dX + 1]);
   await T.clickUndo();
   check('Undo puts the red outline and the unreachable count back', [(await T.card()).line, (await T.outlines()).areas[2].kind], [BUILT(NB, 2, 0, 1), 'red']);
-  await T.oneStep('Remove all', () => page.click('#btn-sup-none'));
+  /* the Print card has no Remove all: Undo takes the build off */
+  await T.clickUndo();
+  check('Undo takes the build off: no supports, the card IDLE again', [(await T.sups()).length, (await T.card()).state], [0, 'idle']);
 
   /* An area left out BEFORE the build is unsupported too. */
   await page.evaluate(() => window.NSO_SUPPORTS_CARD.toggleArea(1));
@@ -818,8 +832,9 @@ async function main() {
   await page.click('#menu-supports > summary');
   await frames(page);
   c = await T.card();
-  check('two pieces, none selected: the card asks for one, GENERATE off, nothing outlined',
-    [c.state, c.line, c.go.on, await T.outlines()], ['pick', 'Click a piece to see where it needs holding.', false, null]);
+  /* the plate is the default (supports-plate-wide, docs/SUPPORTS-CARD.md section 8): with nothing selected the card reads the whole plate */
+  check('two pieces, none selected: the card reads the whole plate, "2 pieces · 2 hanging areas at ' + ANG + '°", no piece\'s outline; Slice is on',
+    [c.state, c.line, c.go.on, await T.outlines()], ['idle', '2 pieces · 2 hanging areas at ' + ANG + DEG, true, null]);
   const centreOf = (id) => page.evaluate((id) => {
     const n = new THREE.Box3().setFromObject(state.placed.find((q) => q.sourceId === id).mesh).getCenter(new THREE.Vector3()).project(state.camera);
     const r = state.renderer.domElement.getBoundingClientRect();
@@ -831,8 +846,8 @@ async function main() {
   await page.mouse.click(cA[0], cA[1]);
   await frames(page);
   c = await T.card();
-  check('a click on the first piece detects there at once: "1 hanging area at 35° on tilted", outlined, nothing generated',
-    [c.state, c.line, (await T.outlines()).kids, (await T.sups()).length, await T.undoDepth()], ['idle', '1 hanging area at 35' + DEG + ' on tilted', 1, 0, dSel]);
+  check('a click on the first piece detects there at once: "1 hanging area at ' + ANG + '° on tilted", outlined, nothing generated',
+    [c.state, c.line, (await T.outlines()).kids, (await T.sups()).length, await T.undoDepth()], ['idle', '1 hanging area at ' + ANG + DEG + ' on tilted', 1, 0, dSel]);
   await T.shot('13-select-a.png');
   await page.evaluate((i) => selectPlaced(i), 1);
   await page.waitForFunction((id) => window.NSO_SUPPORTS_CARD.host() === id, ids[1], { timeout: 10000 });
@@ -861,8 +876,8 @@ async function main() {
   const openMs = Date.now() - tOpen;
   c = await T.card();
   v = await T.view();
-  check('opening Supports on the wedge detects at once: 10 hanging areas outlined, nothing generated',
-    [c.state, c.line, (await T.outlines()).kids, (await T.sups()).length, await T.undoDepth()], ['idle', '10 hanging areas at 35' + DEG + ' on v9_mirror_factory', 10, 0, 0]);
+  check('opening Supports on the wedge detects at once: ' + WEDGE_AREAS + ' hanging areas outlined, nothing generated',
+    [c.state, c.line, (await T.outlines()).kids, (await T.sups()).length, await T.undoDepth()], ['idle', WEDGE_AREAS + ' hanging areas at ' + ANG + DEG + ' on v9_mirror_factory', WEDGE_AREAS, 0, 0]);
   console.log('       detect on open: ' + openMs + ' ms, ' + v.beacons.length + ' spots in ' + v.areas.length + ' areas; biggest area ' + Math.max(...v.areas.map((a) => a.count)) + ' spots');
   await T.shot('15-wedge-detected.png');
   await page.fill('#sup-angle', '60');
@@ -870,10 +885,10 @@ async function main() {
   await frames(page);
   c = await T.card();
   v = await T.view();
-  check('the angle re-detects on the wedge too: at the old default 60°, 25 areas, 427 spots (326 at 35°)',
+  check('the angle re-detects on the wedge too: at the old default 60°, 25 areas, 427 spots',
     [c.line, v.beacons.length], ['25 hanging areas at 60' + DEG + ' on v9_mirror_factory', 427]);
-  await page.fill('#sup-angle', '35');
-  await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().angle === 35, null, { timeout: 15000 });
+  await page.fill('#sup-angle', String(ANG));
+  await page.waitForFunction((a) => window.NSO_SUPPORTS_CARD.view().angle === a, ANG, { timeout: 15000 });
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await frames(page);
 
@@ -887,7 +902,7 @@ async function main() {
   const wedgeCal0 = await pace.inPage(page);
   await T.watch();
   const tb = Date.now();
-  await T.oneStep('Generate over all 10 areas', () => page.click('#btn-sup-all'));
+  await T.oneStep('Generate over all ' + WEDGE_AREAS + ' areas', () => page.click('#btn-sup-all'));
   const buildMs = Date.now() - tb;
   const wedgeRun = await T.unwatch();
   /* The build's own time - its last message, from the start of the job - over the loops run either side of it. */
@@ -899,10 +914,10 @@ async function main() {
   v = await T.view();
   const nSup = (await T.sups()).length;
   console.log('       BUILT: ' + c.line + '  (' + (buildMs / 1000).toFixed(1) + ' s); stats ' + JSON.stringify(v.stats));
-  check('Generate over all 10 areas ends BUILT, inside the watchdog and well inside the old planner\'s minutes: under ' + WEDGE_BUILD_LOOPS + ' calibration loops',
+  check('Generate over all ' + WEDGE_AREAS + ' areas ends BUILT, inside the watchdog and well inside the old planner\'s minutes: under ' + WEDGE_BUILD_LOOPS + ' calibration loops',
     [c.state, c.bar.shown, c.locked, wedgeMs / wedgeCal < WEDGE_BUILD_LOOPS], ['built', false, false, true]);
-  check('...with the three counts pinned, which add up to all 10 areas',
-    [v.stats.held, v.stats.unsupported, v.stats.unreachable, v.stats.held + v.stats.unsupported + v.stats.unreachable], [WEDGE_HELD, WEDGE_UNSUPPORTED, WEDGE_UNREACHABLE, 10]);
+  check('...with the three counts pinned, which add up to all ' + WEDGE_AREAS + ' areas',
+    [v.stats.held, v.stats.unsupported, v.stats.unreachable, v.stats.held + v.stats.unsupported + v.stats.unreachable], [WEDGE_HELD, WEDGE_UNSUPPORTED, WEDGE_UNREACHABLE, WEDGE_AREAS]);
   check('...the line is the three counts', c.line, BUILT(nSup, v.stats.held, v.stats.unsupported, v.stats.unreachable));
   check('...a row for every area that is not held', c.rows.list.length, v.stats.unsupported + v.stats.unreachable);
   await T.shot('17-wedge-built.png');
@@ -936,13 +951,14 @@ async function main() {
   /* Escape in the middle of planning, on the real worker: REGENERATE over the standing supports, stopped at once. */
   const standing = T.ids(await T.sups());
   await page.evaluate(() => { window.__terminated = 0; const t = Worker.prototype.terminate; Worker.prototype.terminate = function () { window.__terminated++; return t.call(this); }; });
+  await T.nudgeSize();                                         // a lever changed, so Slice builds again (with nothing changed it only slices)
   before = await T.plate();
   await T.watch();
   await page.click('#btn-sup-all');
   await page.waitForFunction(() => { const q = window.NSO_SUPPORTS_CARD.progress(); return q && q.phase === 'planning' && q.done > 0; }, null, { timeout: 60000 });
   c = await T.card();
-  check('REGENERATE over the wedge, the bar live in planning: the line is "Planning n / ' + wedgeSpots + ' · p %", REGENERATE and REMOVE ALL are off',
-    [new RegExp('^Planning \\d+ / ' + wedgeSpots + ' \u00b7 \\d+ %$').test(c.line), c.go.on, c.removeAll.shown, c.removeAll.on], [true, false, true, false]);
+  check('REGENERATE over the wedge, the bar live in planning: the line is "Planning n / ' + wedgeSpots + ' · p %", Slice is off',
+    [new RegExp('^Planning \\d+ / ' + wedgeSpots + ' \u00b7 \\d+ %$').test(c.line), c.go.on], [true, false]);
   await T.shot('18a-wedge-planning.png');
   await page.keyboard.press('Escape');
   await T.idle(20000);
@@ -980,21 +996,24 @@ async function main() {
   progressChecks('the box build', boxRun.log, boxSpots);
   frameChecks('the box build, as a person saw it', boxRun.frames);
   c = await T.card();
-  check('...and it ends BUILT: the bar gone, the status line cleared', [c.state, c.bar.shown, c.status], ['built', false, '']);
+  /* the status line ends on the slice's result (the build ends with the slice), not on the build's progress words */
+  check('...and it ends BUILT: the bar gone, the status line the slice\'s result', [c.state, c.bar.shown, /^Sliced for the /.test(c.status)], ['built', false, true]);
   const builtIds = T.ids(await T.sups());
 
-  /* REGENERATE with the worker's messages held in building: the bar is live, and nothing that changes the plate can be pressed. */
+  /* REGENERATE with the worker's messages held in building: the bar is live, and nothing that changes the plate can be pressed.
+     (Size nudged first: Slice with nothing changed would only slice.) */
+  await T.nudgeSize();
   await T.holdBuild();
   before = await T.plate();
   await page.click('#btn-sup-all');
   await page.waitForFunction(() => window.__held === true, null, { timeout: 120000 });
   await frames(page);
   c = await T.card();
-  check('while the bar is live REGENERATE and REMOVE ALL are shown and off, Remove is off, Angle / Style / Size / May-rest are off, the card is locked',
-    [c.go.on, c.removeAll.shown, c.removeAll.on, c.remove.on, c.controls, c.locked, c.bar.shown], [false, true, false, false, [false, false, false, false], true, true]);
-  await page.evaluate(() => { for (const id of ['btn-sup-all', 'btn-sup-none', 'btn-sup-remove']) document.getElementById(id).click(); });
+  check('while the bar is live Slice is off, Angle / Style / Size / May-rest are off, the card is locked',
+    [c.go.on, c.controls, c.locked, c.bar.shown], [false, [false, false, false, false], true, true]);
+  await page.evaluate(() => document.getElementById('btn-sup-all').click());
   await frames(page);
-  check('...a click on any of them (even forced) does nothing: no second build, nothing taken off, nothing new in Undo',
+  check('...a click on it (even forced) does nothing: no second build, nothing taken off, nothing new in Undo',
     [(await T.card()).state, T.ids(await T.sups()), (await T.plate()).undo], ['building', builtIds, before.undo]);
   await T.shot('19-regenerating-held.png');
 
@@ -1004,7 +1023,7 @@ async function main() {
   await frames(page);
   c = await T.card();
   check('Escape cancels: "Build cancelled - nothing was added", the bar gone, the status line cleared, the card live and still BUILT',
-    [c.line, c.bar.shown, c.status, c.locked, c.state, c.go.on, c.go.text], ['Build cancelled - nothing was added', false, '', false, 'built', true, 'Regenerate']);
+    [c.line, c.bar.shown, c.status, c.locked, c.state, c.go.on, c.go.text], ['Build cancelled - nothing was added', false, '', false, 'built', true, 'Slice']);
   let now = await T.plate();
   check('...the plate is exactly as before, Undo has nothing new, the old supports stand', [now.placed, now.models, now.undo, now.top, T.ids(await T.sups())],
     [before.placed, before.models, before.undo, before.top, builtIds]);
@@ -1028,6 +1047,7 @@ async function main() {
       (async () => { for (const m of steps) { say(m); await wait(120); } await wait(400); resolve({ ok: false, reason: 'seam done', inside: [] }); })();
     }));
   }, boxSpots);
+  await T.nudgeSize();                                         // a lever changed, so Slice asks the planner
   before = await T.plate();
   await T.watch();
   await page.click('#btn-sup-all');
@@ -1053,7 +1073,7 @@ async function main() {
   await page.waitForFunction(() => /hanging area/.test(window.NSO_SUPPORTS_CARD.view().count), null, { timeout: 60000 });
   c = await T.card();
   const clampSpots = (await T.view()).beacons.length;
-  check('the clamp, standing: detected at once at the card\'s defaults', /^\d+ hanging areas? at 35° on clamp_body/.test(c.line), true);
+  check('the clamp, standing: detected at once at the card\'s defaults', new RegExp('^\\d+ hanging areas? at ' + ANG + '° on clamp_body').test(c.line), true);
   console.log('       ' + c.line + ', ' + clampSpots + ' spots');
   const clampCal0 = await pace.inPage(page);
   await T.watch();
@@ -1074,9 +1094,9 @@ async function main() {
   check('the clamp ends BUILT with supports added, inside ' + CLAMP_BUILD_LOOPS + ' calibration loops', [c.state, clampSups > 0, clampBuildMs / clampCal < CLAMP_BUILD_LOOPS], ['built', true, true]);
   check('...the bar reached 100 %', Math.max(...clampRun.log.map((m) => m.percent == null ? -1 : m.percent)), 100);
   check('...with at least 3 distinct Planning counts and 3 distinct Building counts on the way', [distinct('planning') >= 3, distinct('building') >= 3], [true, true]);
-  /* the sheet is planned before the first trunk: its tips are counted, so the first second of building is not a still bar */
-  const b1 = firstB.length ? firstB.filter((m) => m.sent - firstB[0].sent <= FIRST_SECOND_LOOPS * clampCal) : [];
-  check('...Building moves within its first ' + FIRST_SECOND_LOOPS + ' loops (a second on this box: the sheet\'s tips are counted while it is planned)', new Set(b1.map((m) => m.done)).size >= 3, true);
+  /* (Gone: "Building moves within its first 3.5 loops - the sheet's tips are counted while it is planned". The flow tree plans no sheet - the
+     slicer lays the interface - and its building opens with one call, the part's probe for keeping the tree off it, ~1.2 s on the clamp; the
+     silence check, over every gap in planning and building, holds that. It was red on the lattice too, just before the flow tree.) */
   progressChecks('the clamp build', clampRun.log, clampSpots);
   frameChecks('the clamp build, as a person saw it', clampRun.frames);
   await T.shot('21-clamp-built.png');

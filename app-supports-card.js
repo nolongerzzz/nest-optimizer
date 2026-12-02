@@ -1151,7 +1151,9 @@ var NSO_SUPPORTS_CARD = (function () {
   /* Recompute what the piece shows, redraw, and say it. On the plate: what each piece shows, summed. */
   function refresh() {
     if (S.wide) {
-      S.wideView = wideRead();
+      /* Supports off: nothing to read. Reading every piece's overhangs held the Print card shut ~9 s on the owner's 36 stars (2026-12-02);
+         ticking Supports reads them then */
+      S.wideView = supportsOn() ? wideRead() : { pieces: [], pending: false, off: true, totals: { pieces: 0, areas: 0, left: 0, blocked: 0, spots: 0, held: 0, unsupported: 0, unreachable: 0, supports: 0, built: 0 } };
       draw();                                // the host is none: nothing of any one piece is drawn - the lit pieces are the picture
       sync();
       S.sig = signature();
@@ -1264,6 +1266,12 @@ var NSO_SUPPORTS_CARD = (function () {
     'slice-set-filament', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow', 'slice-set-temp-step', 'slice-set-temp-band',
     /* tuning: the bridge's speed and flow, the filament's flow ratio, retraction and z-hop (docs/FILAMENTS.md "Bridges and stringing") */
     'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop', 'slice-set-cool-wait', 'slice-set-cool-pillar', 'slice-set-sup-exact', 'slice-set-sup-iface-wait',
+    /* what Calibrate finds that is not a filament key of Studio's: the pressure advance and the fan cap (docs/CALIBRATION.md) */
+    'slice-set-pa', 'slice-set-fan-max', 'slice-set-first-flow', 'slice-set-top-flow',
+    /* the seam, the scarf joint, the wipe speed and the smoothed speed changes (Quality; app-print.js EXTRA_ROWS) */
+    'slice-set-seam-pos', 'slice-set-seam-away', 'slice-set-seam-headroom', 'slice-set-seam-gap', 'slice-set-scarf-smart', 'slice-set-scarf-angle', 'slice-set-scarf-entire', 'slice-set-scarf-steps',
+    'slice-set-scarf-inner', 'slice-set-scarf-override', 'slice-set-scarf-type', 'slice-set-scarf-start', 'slice-set-scarf-gap', 'slice-set-scarf-length',
+    'slice-set-wipe-speed', 'slice-set-wipe-role', 'slice-set-smooth-on', 'slice-set-smooth-coef',
     /* Bambu's Advanced rows */
     'slice-set-sup-density', 'slice-set-sup-expand', 'slice-set-sup-walls', 'slice-set-sup-topz', 'slice-set-sup-bottomz', 'slice-set-sup-base', 'slice-set-sup-base-spacing',
     'slice-set-sup-angle', 'slice-set-sup-iface-pattern', 'slice-set-sup-iface-spacing', 'slice-set-sup-expansion', 'slice-set-sup-xy', 'slice-set-sup-zover',
@@ -1287,10 +1295,15 @@ var NSO_SUPPORTS_CARD = (function () {
   }
   function presetApply(vals) {
     if (!vals || S.busy) return false;
-    PRESET_FIELDS.forEach(function (id) {
+    /* the nozzle and the quality first: a change to either reseeds every slice row (and the card's angle) from Bambu's preset
+       (app-print.js reseedQuality), so they go before the values saved with them, not over them */
+    var FIRST = ['slice-set-nozzle', 'slice-set-quality'];
+    FIRST.concat(PRESET_FIELDS.filter(function (id) { return FIRST.indexOf(id) < 0; })).forEach(function (id) {
       var e = $(id);
       if (!e || vals[id] === undefined) return;
-      if (e.type === 'checkbox') e.checked = !!vals[id]; else e.value = String(vals[id]);
+      /* a preset saved with Profile (PLA): that is Bambu PLA Basic now (app-print.js listedFilament) */
+      var v0 = id === 'slice-set-filament' && vals[id] === 'profile' ? 'bambu-pla-basic' : vals[id];
+      if (e.type === 'checkbox') e.checked = !!v0; else e.value = String(v0);
       if (id === 'sup-angle') setAngle(vals[id], true);                    /* the angle is the card's state as well as its field */
       ['input', 'change'].forEach(function (ev) { try { e.dispatchEvent(new Event(ev, { bubbles: true })); } catch (err) { /* a page without Event: the value is set */ } });
     });
@@ -1965,7 +1978,7 @@ var NSO_SUPPORTS_CARD = (function () {
              it once the build is past that phase. The counts are this
              build's, summed over the areas. */
           J.heard();
-          note(job, m && m.phase === 'planning' ? { phase: 'planning', done: at + m.done, total: spots, own: mine, ownDone: m.done } : m, sent);
+          note(job, m && m.phase === 'planning' ? { phase: 'planning', done: at + Math.min(m.done, mine), total: spots, own: mine, ownDone: Math.min(m.done, mine) } : m, sent);   /* an area's count stays in its share of the spots */
         }, feedFor(hm, beacons, rg.id, o.knobs), false, grp.solidGroups || null).then(function (a) {
           areas.push(a);
           /* MAY REST ON THE PART: the one-trunk build stands on the plate only; what it could not reach is asked of the lattice that may rest on the part */
@@ -3639,7 +3652,15 @@ var NSO_SUPPORTS_CARD = (function () {
     var oneBox = $('sup-one'); if (oneBox) oneBox.checked = true;
     on('btn-sup-all', 'click', function () { generate(); });
     on('sup-style', 'change', function () { sync(); });
-    on('sup-on', 'change', function () { S.printSig = null; sync(); });      /* the Print card's Supports box */
+    /* THE SUPPORTS BOX REMEMBERS (the owner, 2026-12-02: "How do I turn off supports by default? There's still a roughly 10 second delay opening
+       the print card"). Ticked, opening the card reads every piece's overhangs - ~10 s on a plate of 36 stars - and the box came back ticked on
+       every page load. It starts as it was last left; a browser that never set it keeps the page's default (ticked). */
+    var SUP_KEY = 'nso.print.supports', supBox = $('sup-on');
+    try { var was = localStorage.getItem(SUP_KEY); if (supBox && (was === 'on' || was === 'off')) supBox.checked = was === 'on'; } catch (e) { /* private window */ }
+    on('sup-on', 'change', function () {
+      try { localStorage.setItem(SUP_KEY, $('sup-on').checked ? 'on' : 'off'); } catch (e) { /* private window */ }
+      S.printSig = null; if (S.open) refresh(); else sync();
+    });      /* the Print card's Supports box */
     on('print-printer', 'change', function () {
       var mine = $('print-printer'), theirs = $('plate-select');
       if (!mine || !theirs || theirs.value === mine.value) return;

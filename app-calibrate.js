@@ -1,0 +1,1402 @@
+/*
+ * Calibrate - the Print card's tests for dialing a filament in on a printer (docs/CALIBRATION.md).
+ *
+ * The owner (2026-12-01): print quality does not stay the same from one filament or printer to the next. PETG bonds on some layers and not
+ * others, a PLA Glow on a hardened steel nozzle failed six plates in the first few layers, and moving the flow ratio did not change things
+ * the same way twice. Each is a different setting, and a setting found while another one is wrong does not hold. So: one section of the
+ * Print card, five tests in the order they have to be run, each one a model put on the plate with the card's rows set to print it, and a
+ * box for what the print says. What is saved is kept for that printer, nozzle (size and material), filament and spool, and fills the rows
+ * whenever that combination is picked again.
+ *
+ *   1  Temperature      a tower of posts and bridges, the nozzle stepped down band by band (the card's Temp step rows)
+ *   2  Max flow         a long hollow bar, every line of a band at one flow of filament (the card's Flow test row)
+ *   3  Pressure advance a hollow square tower, the K stepped up band by band (the card's PA test row; an M900 at each band)
+ *   4  Flow ratio       squares side by side, each its own share more or less filament (a piece named "Flow ratio test +4 %")
+ *   5  Cooling          a long hollow box, the part fan fixed band by band (the card's Fan test row): snap it to find where layers split
+ *
+ * QUICK START first (the owner, 2026-12-01): First layer, then three-band Temperature, Flow ratio and Cooling - a few minutes each, read by
+ * picking what they show. The five above are the full tests after it.
+ *
+ * TWO HALVES, ONE FILE (as app-print.js). The pure half - the test models, the bands, what a result writes, the advice - has no DOM and
+ * loads in Node (tools/nso_calibrate_test.js). The card half is guarded by `document`.
+ */
+(function (root, factory) {
+  'use strict';
+  var api = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.NSO_Calibrate = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  // ===========================================================================
+  // The pure half
+  // ===========================================================================
+
+  /** A closed box, as a triangle soup (Z up, outward normals). */
+  /*
+   * SHELLS (the owner, 2026-12-02: white patches on the cooling box's labels). Every test model is built of closed shells - boxes, the cup,
+   * the label rows - laid against or into each other; `out.shells` keeps where each starts, so solidify() can merge them into one solid
+   * (Manifold's union) before the model goes on the plate. Stacked or touching shells sliced right but are not one solid: the app's mesh
+   * checker flags them (non-manifold edges, coplanar pairs) and paints the touching faces.
+   */
+  function markShell(out, start) { (out.shells = out.shells || []).push(start); }
+  function shellSoups(soup) {
+    var st = (soup && soup.shells && soup.shells.length) ? soup.shells.slice() : [0], out = [];
+    for (var i = 0; i < st.length; i++) out.push(Float32Array.from(soup.slice(st[i], i + 1 < st.length ? st[i + 1] : soup.length)));
+    return out.filter(function (a) { return a.length >= 36; });
+  }
+  /**
+   * The model as ONE solid: its shells merged by the app's boolean kernel (nso_csg.js NSO_CSG: Manifold). A Promise of { ok, soup, merged };
+   * with no kernel (or one shell) the soup as it is, merged false.
+   */
+  function solidify(soup, CSG) {
+    var shells = shellSoups(soup);
+    if (!CSG || typeof CSG.load !== 'function' || shells.length < 2) return Promise.resolve({ ok: true, soup: Float32Array.from(soup), merged: false });
+    return CSG.load().then(function (wasm) {
+      var mans = [], u = null;
+      try {
+        shells.forEach(function (sh) { mans.push(CSG.soupToManifold(wasm, sh)); });
+        mans.forEach(function (m, i) { if (m.status && m.status() !== 'NoError') throw new Error('shell ' + i + ': ' + m.status()); });
+        u = wasm.Manifold.union(mans);
+        if (u.status && u.status() !== 'NoError') throw new Error(u.status());
+        var parts = typeof u.decompose === 'function' ? (function () { var b = u.decompose(), n = b.length; b.forEach(function (x) { x.delete(); }); return n; })() : 1;
+        return { ok: true, soup: CSG.manifoldToSoup(u), merged: true, parts: parts };
+      } finally {
+        mans.forEach(function (m) { try { m.delete(); } catch (e) { /* gone */ } });
+        if (u) { try { u.delete(); } catch (e) { /* gone */ } }
+      }
+    }).catch(function (err) { return { ok: false, soup: Float32Array.from(soup), merged: false, reason: String(err && err.message || err) }; });
+  }
+
+  /**
+   * A prism along x (x0 to x1) over a convex outline in the (y, z) plane, counter-clockwise seen from +x: one closed shell.
+   */
+  function prismX(poly, x0, x1, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var n = poly.length, P = function (x, q) { return [x, q[0], q[1]]; };
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 1; k + 1 < n; k++) { tri(P(x1, poly[0]), P(x1, poly[k]), P(x1, poly[k + 1])); tri(P(x0, poly[0]), P(x0, poly[k + 1]), P(x0, poly[k])); }
+    for (var i = 0; i < n; i++) {
+      var a = poly[i], b = poly[(i + 1) % n];
+      tri(P(x0, a), P(x0, b), P(x1, b)); tri(P(x0, a), P(x1, b), P(x1, a));
+    }
+    return out;
+  }
+  /**
+   * A RAISED BLOCK ON A WALL with no ledge under it: x0..x1 along the wall, z0..z1 up it, standing d out of the wall's face at y = yFace
+   * (s -1: the face looks to -y, +1: to +y), sunk EMBED into the wall so it is one solid with it once merged, its underside sloped at 45 deg
+   * - a flat underside 0.6 mm proud is an overhang the support detector outlines (the owner's white patches).
+   */
+  var EMBED = 0.2;
+  function wallBlock(x0, x1, z0, z1, yFace, s, d, out) {
+    d = Math.min(d, 0.8 * (z1 - z0));
+    var yIn = yFace - s * EMBED, yOut = yFace + s * d;
+    var poly = [[yIn, z0], [yFace, z0], [yOut, z0 + d], [yOut, z1], [yIn, z1]];
+    if (s > 0) poly = poly.reverse();   /* counter-clockwise from +x either way */
+    /* the outline in (y, z): its signed area decides the winding the prism wants */
+    var a2 = 0; for (var i = 0; i < poly.length; i++) { var p = poly[i], q = poly[(i + 1) % poly.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+    if (a2 < 0) poly = poly.slice().reverse();
+    return prismX(poly, x0, x1, out);
+  }
+
+  function box(x0, y0, z0, x1, y1, z1, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var q = function (a, b, c, d) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]); };
+    var p = function (x, y, z) { return [x, y, z]; };
+    q(p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0), p(x1, y0, z0));      /* bottom, facing down */
+    q(p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1));      /* top */
+    q(p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1));      /* front (-y) */
+    q(p(x1, y1, z0), p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1));      /* back (+y) */
+    q(p(x0, y1, z0), p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1));      /* left (-x) */
+    q(p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1), p(x1, y0, z1));      /* right (+x) */
+    return out;
+  }
+
+  /**
+   * THE SEAM'S RIB (the owner, 2026-12-02: "this spotty seam is visible in the print - was that intended?"). The slicer starts every wall
+   * loop at its most hidden corner, Studio's way, and a test piece's most hidden corners were the ones being read: a front corner of the PA
+   * tower, and where its tally marks and the bands' labels meet the wall - a seam's blip on every mark. A rib up the back face, from the plate
+   * to the top, gives each loop two inside corners nothing else on the piece can beat, layer after layer (the seam stays in a corner - one
+   * started mid-wall leaves a string). w wide, d proud of the face at y = yFace (looking to +y), sunk EMBED into the wall.
+   */
+  var RIB = { w: 1.6, d: 1.2 };
+  function seamRib(out, x, yFace, h) {
+    return box(x - RIB.w / 2, yFace - EMBED, 0, x + RIB.w / 2, yFace + RIB.d, h, out);
+  }
+
+  /** A rectangular ring w x d (outside), `wall` thick, from z0 to z1, centred on the origin: one closed shell with a hole. */
+  function ring(w, d, wall, z0, z1, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var X = w / 2, Y = d / 2, x = X - wall, y = Y - wall;
+    var O = [[-X, -Y], [X, -Y], [X, Y], [-X, Y]], I = [[-x, -y], [x, -y], [x, y], [-x, y]];
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 0; k < 4; k++) {
+      var a = O[k], b = O[(k + 1) % 4], ia = I[k], ib = I[(k + 1) % 4];
+      /* the outside wall, facing out (the outline runs counter-clockwise) */
+      tri([a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1]); tri([a[0], a[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]);
+      /* the inside wall, facing the hole */
+      tri([ib[0], ib[1], z0], [ia[0], ia[1], z0], [ia[0], ia[1], z1]); tri([ib[0], ib[1], z0], [ia[0], ia[1], z1], [ib[0], ib[1], z1]);
+      /* the top rim and the bottom rim, between the two outlines */
+      tri([a[0], a[1], z1], [b[0], b[1], z1], [ib[0], ib[1], z1]); tri([a[0], a[1], z1], [ib[0], ib[1], z1], [ia[0], ia[1], z1]);
+      tri([a[0], a[1], z0], [ib[0], ib[1], z0], [b[0], b[1], z0]); tri([a[0], a[1], z0], [ia[0], ia[1], z0], [ib[0], ib[1], z0]);
+    }
+    return out;
+  }
+
+  /** An open-topped box: a floor `floor` thick and walls up to h - the hollow test pieces (bar, PA tower, cooling box). One closed shell. */
+  function cup(w, d, h, wall, floor) {
+    var out = [];
+    markShell(out, 0);
+    var X = w / 2, Y = d / 2, x = X - wall, y = Y - wall;
+    var O = [[-X, -Y], [X, -Y], [X, Y], [-X, Y]], I = [[-x, -y], [x, -y], [x, y], [-x, y]];
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    var at = function (p, z) { return [p[0], p[1], z]; };
+    for (var k = 0; k < 4; k++) {
+      var a = O[k], b = O[(k + 1) % 4], ia = I[k], ib = I[(k + 1) % 4];
+      tri(at(a, 0), at(b, 0), at(b, h)); tri(at(a, 0), at(b, h), at(a, h));                       /* the outside, plate to rim */
+      tri(at(ib, floor), at(ia, floor), at(ia, h)); tri(at(ib, floor), at(ia, h), at(ib, h));     /* the inside, floor to rim */
+      tri(at(a, h), at(b, h), at(ib, h)); tri(at(a, h), at(ib, h), at(ia, h));                    /* the rim */
+    }
+    tri(at(O[0], 0), at(O[2], 0), at(O[1], 0)); tri(at(O[0], 0), at(O[3], 0), at(O[2], 0));       /* the underside, facing down */
+    tri(at(I[0], floor), at(I[1], floor), at(I[2], floor)); tri(at(I[0], floor), at(I[2], floor), at(I[3], floor));   /* the floor's top */
+    return out;
+  }
+
+  /**
+   * The temperature tower: `bands` bands of `bandMm`, each two posts 8 x 10 mm with a 14 mm gap between them and a 1.6 mm slab over the
+   * gap - a bridge, two outside corners and an overhang edge at every temperature. Prisms stacked on each other's faces, no two overlapping.
+   */
+  var TOWER = { post: 8, gap: 14, depth: 10, slab: 1.6 };
+  function tempTower(bands, bandMm, labels) {
+    /* LABELS (the owner, 2026-12-02: "no temp tagging on the model levels"): each band's temperature raised on the front of its left post,
+       the posts made wide enough for three digits (the bridge's gap is the same) */
+    var px = labels ? tagPx(bandMm) : 0, P = labels ? Math.max(TOWER.post, Math.ceil((11 * px + 2) * 2) / 2) : TOWER.post;
+    var out = [], W = P * 2 + TOWER.gap, x0 = -W / 2, y0 = -TOWER.depth / 2, y1 = TOWER.depth / 2;
+    for (var k = 0; k < bands; k++) {
+      var z = k * bandMm, zs = z + bandMm - TOWER.slab;
+      box(x0, y0, z, x0 + P, y1, zs, out);
+      box(-x0 - P, y0, z, -x0, y1, zs, out);
+      box(x0, y0, zs, -x0, y1, z + bandMm, out);
+      if (labels && labels[k] != null) faceTag(String(labels[k]), x0 + P / 2, z + bandMm / 2, y0, px, out);
+    }
+    /* one behind each post: below the bridge each post is a loop of its own (the labels are on the left one, in front) */
+    seamRib(out, x0 + P / 2, y1, bands * bandMm);
+    return seamRib(out, -x0 - P / 2, y1, bands * bandMm);
+  }
+
+  /**
+   * TALLY MARKS (the owner, 2026-12-02: "for the pressure advance and the max flow, can we use a dot marking system? Anything to remove
+   * confusion once off the plate"). Their bands (2 mm, 3 mm) are too short for a digit: each band n carries n in marks instead, counted from
+   * the plate up - a dash for every five, then a dot for each one more (7: a dash and two dots) - raised TAG_RELIEF on a face, centred on x.
+   * dir -1: the face at y = yFace looks to the front (-y); +1: to the back. The panel names each band by its number.
+   */
+  var TALLY = { u: 1.2 };
+  function tallied(out, bands, bandMm, yFace, dir) {
+    var h = Math.min(1.2, bandMm - 0.8), u = TALLY.u;
+    for (var k = 0; k < bands; k++) {
+      var n = k + 1, dashes = Math.floor(n / 5), dots = n % 5, marks = [];
+      for (var d = 0; d < dashes; d++) marks.push(3 * u);
+      for (var e = 0; e < dots; e++) marks.push(u);
+      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = -w / 2, z0 = k * bandMm + (bandMm - h) / 2;
+      /* read from the face's own side: the marks run left to right as seen from it */
+      marks.forEach(function (m) {
+        var xa = dir < 0 ? x : -x - m;
+        wallBlock(xa, xa + m, z0, z0 + h, yFace, dir, TAG_RELIEF, out);
+        x += m + u;
+      });
+    }
+    return out;
+  }
+
+  /**
+   * A BAND'S TAG on a front face (the face at y = yFace, facing -y: the printer's front): `text` in the 3 x 5 pixel font, centred on (cx, zc),
+   * each pixel `px` square standing TAG_RELIEF out of the face - read left to right from the front, as the flat tags are. The pixel is the
+   * band's height over 5 and a little margin, at most 1.2 mm.
+   */
+  var TAG_RELIEF = 0.6;
+  function tagPx(bandMm) { return Math.min(1.2, Math.max(0.6, (bandMm - 0.6) / 5)); }
+  function faceTag(text, cx, zc, yFace, px, out) {
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+    var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = zc + 2.5 * px;
+    /* a block for each COLUMN's run of pixels (not each row's): nothing in a column stands on a block of its own, so a run's sloped
+       underside never meets the top of the run below it along a line - the merged mesh stays clean */
+    chars.forEach(function (c) {
+      var G = FONT[c];
+      for (var k = 0; k < 3; k++) {
+        for (var r = 0; r < 5; r++) {
+          if (G[r][k] !== '1') continue;
+          var e = r; while (e + 1 < 5 && G[e + 1][k] === '1') e++;
+          wallBlock(x + k * px, x + (k + 1) * px, top - (e + 1) * px, top - r * px, yFace, -1, TAG_RELIEF, out);
+          r = e;
+        }
+      }
+      x += 4 * px;
+    });
+    return out;
+  }
+
+  /**
+   * TAGS (the owner, 2026-12-02: "tagged markings that match the flow input settings so there's no confusion, and can be referenced during
+   * printing and off the plate"). A 3 x 5 pixel font, each pixel a box `px` square: the strokes overlap nothing but each other, and the
+   * slicer's Positive fill rule unions them. Glyphs for the digits, + - and the point.
+   */
+  var FONT = {
+    '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'],
+    '3': ['111', '001', '111', '001', '111'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
+    '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '001', '001', '001'], '8': ['111', '101', '111', '101', '111'],
+    '9': ['111', '101', '111', '001', '111'], '+': ['000', '010', '111', '010', '000'], '-': ['000', '000', '111', '000', '000'],
+    '.': ['000', '000', '000', '000', '010']
+  };
+  /** `text` as raised pixels centred on (cx, cy), from z0 to z1: a soup, and its width. Each row's run of pixels is one box. */
+  function glyphs(text, cx, cy, z0, z1, px, out) {
+    out = out || [];
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+    var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = cy + 2.5 * px;
+    chars.forEach(function (c) {
+      FONT[c].forEach(function (row, r) {
+        for (var k = 0; k < 3; k++) {
+          if (row[k] !== '1') continue;
+          var e = k; while (e + 1 < 3 && row[e + 1] === '1') e++;
+          box(x + k * px, top - (r + 1) * px, z0, x + (e + 1) * px, top - r * px, z1, out);
+          k = e;
+        }
+      });
+      x += 4 * px;
+    });
+    return { soup: out, width: w };
+  }
+  /**
+   * A test square with its tag: the square w x d, h tall, and in front of it (-y) a tab the square's width, tabH tall, carrying `text`
+   * raised digitH over it. The tab is the square's own piece, so the value stays with it off the plate.
+   */
+  var TAG = { px: 1.2, depth: 9 };
+  function tagged(w, d, h, text, tabH, digitH) {
+    var out = box(-w / 2, 0, 0, w / 2, d, h);
+    box(-w / 2, -TAG.depth, 0, w / 2, 0, tabH, out);
+    glyphs(text, 0, -TAG.depth / 2, tabH, tabH + digitH, TAG.px, out);
+    return out;
+  }
+
+  var round = function (v, dp) { var k = Math.pow(10, dp || 0); return Math.round(v * k) / k; };
+  var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+  var num = function (v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; };
+
+  /**
+   * THE TESTS. Each: id, title, fixes (what it settles, in a line), params(ctx) -> its starting numbers, plan(ctx, p) -> { pieces, rows,
+   * bands, words }, result(ctx, value, pending) -> { the record's fields } and resultWords. ctx is the card's: { printer, nozzle,
+   * nozzleMaterial, filament, spool, base (app-print.js filamentBase: the filament's own values on this printer), rows (what the card's
+   * rows hold now) }. A piece is { name, soup (Z-up mm about its own centre), at: [x, y] (mm about the plate's centre) }. `rows` is what
+   * the card's rows are set to: every test row of another test is turned off, so one test prints at a time.
+   */
+  var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '' };
+  var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
+
+  var TESTS = [
+    {
+      id: 'temp', title: 'Temperature',
+      fixes: 'Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.',
+      params: function (ctx) {
+        var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260), mid = num(b.nozzleTemp, 220);
+        /* hardened steel moves heat into the filament more slowly: start the tower 10 C hotter */
+        var start = clamp(Math.round((mid + 10 + (hardened(ctx) ? 10 : 0)) / 5) * 5, lo, hi);
+        var bands = clamp(Math.floor((start - lo) / 5) + 1, 2, 7);
+        return { start: start, step: -5, bands: bands };
+      },
+      plan: function (ctx, p) {
+        var B = p.bandMm || 8, n = clamp(Math.round(p.bands), 2, 10), b = ctx.base || {};
+        var temps = [];
+        for (var k = 0; k < n; k++) temps.push(p.start + k * p.step);
+        var lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity), off = temps.filter(function (t) { return t < lo || t > hi; });
+        return {
+          pieces: [{ name: 'Temperature tower ' + temps[0] + '-' + temps[n - 1], soup: tempTower(n, B, temps), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { nozzleTemp: p.start, tempStep: p.step, tempBand: B }),
+          bands: temps.map(function (t, k) { return { label: t + ' °C', value: t, fromZ: k * B, toZ: (k + 1) * B }; }),
+          refused: off.length ? 'This filament prints between ' + lo + ' and ' + hi + ' °C: ' + off.join(', ') + ' °C is outside it.' : null,
+          words: n + ' bands of ' + B + ' mm, ' + temps[0] + ' °C at the bottom to ' + temps[n - 1] + ' °C at the top.'
+        };
+      },
+      read: 'Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.',
+      unit: '°C', step: 5,
+      result: function (ctx, v) {
+        var b = ctx.base || {}, t = Math.round(v), lift = num(b.firstTemp, t) - num(b.nozzleTemp, t);
+        return { nozzleTemp: t, firstTemp: t + Math.max(0, lift) };
+      },
+      resultWords: function (r) { return 'nozzle ' + r.nozzleTemp + ' °C' + (r.firstTemp != null ? ', first layer ' + r.firstTemp + ' °C' : ''); }
+    },
+    {
+      id: 'maxflow', title: 'Max flow',
+      fixes: 'How much the hotend can melt. Past it, lines come out thin whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.',
+      params: function (ctx) {
+        var b = ctx.base || {}, m = num(b.maxFlow, 12);
+        return { start: Math.max(1, round(m * 0.6, 0)), step: m < 6 ? 0.5 : m < 15 ? 1 : 2, bands: 10 };
+      },
+      plan: function (ctx, p) {
+        var B = 3, n = clamp(Math.round(p.bands), 2, 15), flows = [];
+        for (var k = 0; k < n; k++) flows.push(round(p.start + k * p.step, 2));
+        return {
+          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: seamRib(tallied(cup(100, 14, n * B, 1.2, 0.6), n, B, 7, 1), 40, 7, n * B), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
+          bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
+          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
+        };
+      },
+      read: 'Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.',
+      unit: 'mm³/s', step: 0.5,
+      result: function (ctx, v) { return { maxFlow: round(v * 0.9, 1) }; },
+      resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
+    },
+    {
+      id: 'pa', title: 'Pressure advance',
+      fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
+      params: function (ctx) {
+        var f = ctx.filament || '', tpu = /tpu/i.test(f), petg = /petg/i.test(f);
+        return tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.005, bands: 12 };
+      },
+      plan: function (ctx, p) {
+        var B = 2, n = clamp(Math.round(p.bands), 2, 20), ks = [];
+        for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
+        return {
+          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: seamRib(tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), 0, 20, n * B), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), pa: '' }),
+          bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
+          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. When sending, turn off the printer\'s own flow dynamics calibration.'
+        };
+      },
+      read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
+      unit: 'K', step: 0.005,
+      result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
+      resultWords: function (r) { return 'pressure advance K ' + r.pa; }
+    },
+    {
+      id: 'flow', title: 'Flow ratio',
+      fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
+      params: function () { return { start: -10, step: 5, bands: 5 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 9), pieces = [], perRow = n > 5 ? Math.ceil(n / 2) : n, S = 20, G = 6, T = TAG.depth;
+        var ratio = num(ctx.rows && ctx.rows.flowRatio, num(ctx.base && ctx.base.flowRatio, 1));
+        /* each square at a flow ratio of two decimals - the number on its tag and in the Flow ratio row - its share of the ratio in its name */
+        var targets = [];
+        for (var k = 0; k < n; k++) targets.push(round(clamp(ratio * (1 + (p.start + k * p.step) / 100), 0.8, 1.2), 2));
+        if (p.values && p.values.length) { targets = p.values.map(function (v) { return round(clamp(v, 0.8, 1.2), 2); }).slice(0, 10); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
+        targets.forEach(function (t, k) {
+          var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
+          var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0;
+          pieces.push({ name: 'Flow ratio test ' + signed(round((t / ratio - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, p.h || 3, t.toFixed(2), 0.6, 0.4), at: [x, y] });
+        });
+        return {
+          pieces: pieces,
+          rows: Object.assign({}, TEST_ROWS),
+          bands: targets.map(function (t) { return { label: t.toFixed(2), value: t }; }),
+          pending: { flowRatio: ratio },
+          words: n + ' squares at flow ratio ' + targets.map(function (t) { return t.toFixed(2); }).join(', ') + ' (now ' + ratio + '). Each square\'s tab says its ratio.'
+        };
+      },
+      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.',
+      unit: '', step: 0.01,
+      result: function (ctx, v) { return { flowRatio: round(clamp(v, 0.8, 1.2), 3) }; },
+      resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
+    },
+    {
+      id: 'fan', title: 'Cooling',
+      fixes: 'Flat tops that curl, peel or scar, and layers that split. A staircase: each step\'s flat top finishes in its own fan band, over the same sparse infill a big part has.',
+      params: function (ctx) {
+        var f = ctx.filament || '', soft = /petg|tpu/i.test(f);
+        return soft ? { start: 0, step: 10, bands: 8 } : { start: 20, step: 10, bands: 9 };
+      },
+      /*
+       * COOLING STEPS (the owner, 2026-12-02: "there's no way I can break this with my hands, regardless of any fan speed change. It's PETG. The
+       * problem I was having with PETG before, is layers peeling on flat surfaces" - a monitor riser in PETG Matte, its big top torn and scarred,
+       * its first top layers lifting off the sparse infill). The box's walls were read by snapping them. The staircase's steps are read by their
+       * tops: step k stands (k + 1) bands tall, so its top shell - the top layers over the part's own sparse infill - prints at band k's fan.
+       * Each step's fan % stands on its front, in its own band; the seam's rib runs up the back of the tallest.
+       */
+      plan: function (ctx, p) {
+        var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
+        for (var k = 0; k < n; k++) fans.push(clamp(Math.round(p.start + k * p.step), 0, 100));
+        var bed = ctx.bedMm || 180, W = Math.min(24, Math.floor((bed - 30) / n)), D = 30, x0 = -n * W / 2, px = tagPx(B);
+        return {
+          pieces: [{ name: 'Cooling steps ' + fans[0] + '-' + fans[n - 1] + ' %', soup: (function () {
+            var out = [];
+            fans.forEach(function (f, k) {
+              box(x0 + k * W, -D / 2, 0, x0 + (k + 1) * W, D / 2, (k + 1) * B, out);
+              faceTag(String(f), x0 + k * W + W / 2, k * B + B / 2, -D / 2, px, out);
+            });
+            return seamRib(out, x0 + (n - 0.5) * W, D / 2, n * B);
+          })(), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { fanTest: [p.start, p.step, B].join(', '), fanMax: '' }),
+          bands: fans.map(function (v, k) { return { label: v + ' % fan', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
+          words: n + ' steps of ' + B + ' mm, each step\'s flat top at ' + fans.join(', ') + ' % part fan. Overhang and bridge fan follow the band too.'
+        };
+      },
+      read: 'Look at each step\'s flat top in raking light, and run a nail across it. Too much fan (PETG above all) curls the top lines up - at the edges and over the infill below - and the nozzle scars them on the next pass. Too little leaves the top soft, sagging between the infill lines, its edges rounded. Pick the most fan whose top is flat and closed; less if a step\'s walls split when you bend it.',
+      unit: '%', step: 10,
+      result: function (ctx, v) { return { fanMax: Math.round(clamp(v, 0, 100)) }; },
+      resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
+    }
+  ];
+  TESTS.forEach(function (t) { t.group = 'fine'; });
+  var TEST_BY_ID = {};
+  TESTS.forEach(function (t) { TEST_BY_ID[t.id] = t; });
+
+  /**
+   * QUICK START (the owner, 2026-12-01: "I selected first layers fail, and it wants me to print an entire tower"). Four short prints for a
+   * new filament or nozzle, before the full tests: the first layer's flow, then three-band versions of Temperature, Flow ratio and Cooling.
+   * The owner, the same day: only what a print setting can change - the printer levels its own bed - so the first layer is a flow test,
+   * every square tagged with its value.
+   */
+  var curr = function (ctx, k, d) { return num(ctx.rows && ctx.rows[k], num(ctx.base && ctx.base[k], d)); };
+  var round5 = function (v) { return Math.round(v / 5) * 5; };
+  function quick(id, baseId, o) { return Object.assign({}, TEST_BY_ID[baseId], { id: id, group: 'quick', base: baseId }, o); }
+  var signed = function (m) { return m > 0 ? '+' + m : String(m); };
+  var QUICK = [
+    {
+      id: 'first', group: 'quick', title: 'First layer flow', minutes: 14,
+      fixes: 'Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.',
+      /* the owner's PLA Glow on hardened steel (2026-12-02): still short at 110 - a second row goes on up (115 ... 135), so one plate covers a
+         filament that wants much more on its first layer as well as one that wants a little less */
+      params: function () { return { start: -10, step: 5, bands: 10 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 10), S = 25, G = 4, D = S + TAG.depth, GY = 6, h = ctx.firstLayerMm || 0.2, cur = curr(ctx, 'firstFlow', 100), targets = [];
+        /* each square at a whole per cent of first layer flow - the number on its tag and in the First layer flow row (none twice where 150 caps it) */
+        for (var k = 0; k < n; k++) {
+          var t0 = Math.round(clamp(cur * (1 + (p.start + k * p.step) / 100), 50, 150));
+          if (targets.indexOf(t0) < 0) targets.push(t0);
+        }
+        /* a narrowed round (narrow()): the values it asks for, as they are */
+        if (p.values && p.values.length) targets = p.values.map(function (v) { return Math.round(clamp(v, 50, 150)); }).slice(0, 10);
+        /* five to a row, the lowest values in front (the printer's front, -y): the row each square's tab faces */
+        var perRow = 5, rows = Math.ceil(targets.length / perRow);
+        return {
+          pieces: targets.map(function (t, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, targets.length - r * perRow);
+            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4),
+                     at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + GY)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: targets.map(function (t) { return { label: t + ' %', value: t }; }),
+          pending: { firstFlow: cur },
+          words: targets.length + ' squares, one first layer each (' + h + ' mm), at first layer flow ' + targets.join(', ') + ' % (now ' + cur + ' %), the lowest in the front row. Each tab says its value, raised on the layers after.'
+        };
+      },
+      read: 'Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.',
+      result: function (ctx, v) { return { firstFlow: Math.round(clamp(v, 50, 150)) }; },
+      resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %'; }
+    },
+    quick('qtemp', 'temp', {
+      title: 'Temperature', minutes: 20,
+      fixes: 'A short tower of three bands, 5 °C apart around the filament\'s own temperature: bonding, bridges and strings.',
+      params: function (ctx) {
+        var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
+        var start = clamp(round5(num(b.nozzleTemp, 220) + 5 + (hardened(ctx) ? 5 : 0)), lo + 10, hi);
+        return { start: start, step: -5, bands: 3, bandMm: 5 };
+      },
+      read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
+    }),
+    quick('qflow', 'flow', {
+      title: 'Flow ratio', minutes: 14,
+      fixes: 'Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.',
+      params: function () { return { start: -5, step: 5, bands: 3, h: 2 }; },
+      read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
+    }),
+    quick('qfan', 'fan', {
+      title: 'Cooling', minutes: 20,
+      fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
+      params: function (ctx) { return /petg|tpu/i.test(ctx.filament || '') ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
+      read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.'
+    }),
+    /*
+     * TOP SURFACE (the owner, 2026-12-02, having found Bambu Studio's dev-mode Top surface flow ratio: "a good final tuning if/when needed ...
+     * if the top surface is the final straw without breaking anything else"). OPTIONAL: step 5 of the dial-in, not one of the four a verified
+     * default needs. Tagged squares whose top surface alone prints at its value (a share of the flow ratio; the walls and the solid under it at
+     * the flow ratio): "Top surface flow test +5 % (1.05)", objectTopFlow in the planner. The winner is Top surface flow
+     * (top_solid_infill_flow_ratio in the file).
+     */
+    {
+      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface (optional)', minutes: 14,
+      fixes: 'Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.',
+      params: function () { return { start: -5, step: 5, bands: 4 }; },
+      plan: function (ctx, p) {
+        var cur = num(ctx.rows && ctx.rows.topFlow, 1), S = 20, G = 6, targets = [];
+        for (var k = 0; k < clamp(Math.round(p.bands), 2, 10); k++) targets.push(round(clamp(cur * (1 + (p.start + k * p.step) / 100), 0.5, 1.5), 2));
+        if (p.values && p.values.length) targets = p.values.map(function (v) { return round(clamp(v, 0.5, 1.5), 2); }).slice(0, 10);
+        targets = targets.filter(function (v, i, a) { return a.indexOf(v) === i; });
+        var n = targets.length, perRow = n > 5 ? Math.ceil(n / 2) : n, T = TAG.depth;
+        return {
+          pieces: targets.map(function (t, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
+            return { name: 'Top surface flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, 2, t.toFixed(2), 0.6, 0.4),
+                     at: [(c - (cols - 1) / 2) * (S + G), n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: targets.map(function (t) { return { label: t.toFixed(2), value: t }; }),
+          words: n + ' squares, their top surface alone at ' + targets.map(function (t) { return t.toFixed(2); }).join(', ') + ' of the flow ratio (now ' + cur + '). Each square\'s tab says its value.'
+        };
+      },
+      read: 'In raking light: pick the top that is sealed and smooth, the lines blended, no ridges or a raised edge. Its tag is the top surface flow saved.',
+      result: function (ctx, v) { return { topFlow: round(clamp(v, 0.5, 1.5), 3) }; },
+      resultWords: function (r) { return 'top surface flow ' + r.topFlow; }
+    }
+  ];
+  var ALL = QUICK.concat(TESTS);
+  QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
+
+  /**
+   * ROUNDS (the owner, 2026-12-02: "110, 115, 120 are the finalists. What I'd like is the app to ask which are best, and produce a second set
+   * with choices to pick a final winner. The winner gets locked and taken into the next calibration phase."). A test's plate is picked from
+   * - one or more finalists - and narrow() makes the next round's plate: the finalists' span, in the finest step that keeps it to ten values
+   * or fewer; a single finalist at either end of the plate reaches two of its steps past it (the answer may lie beyond). One winner is locked.
+   *   cat   the setting a test settles (the quick and the full test of it share one)
+   *   step  the finest step worth printing; dp its decimals; lims(ctx) the range a value is held to; down: the values run high to low
+   */
+  var ROUND_RULES = {
+    first: { step: 1, dp: 0, lims: function () { return [50, 150]; } },
+    temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), num(b.rangeHigh, 300)]; } },
+    flow: { step: 0.01, dp: 2, lims: function () { return [0.8, 1.2]; } },
+    fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
+    maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
+    pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
+    top: { step: 0.01, dp: 2, lims: function () { return [0.5, 1.5]; } }
+  };
+  function catOf(test) { return test.base || test.id; }
+  /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
+  var DIAL = [{ cat: 'first', test: 'first' }, { cat: 'temp', test: 'qtemp' }, { cat: 'flow', test: 'qflow' }, { cat: 'fan', test: 'qfan' }];
+
+  /**
+   * The next round from the plate's values and the finalists picked of them: { values, params, words } - or { reason } when the finalists are
+   * already as close as the test prints (lock one).
+   */
+  function narrow(test, ctx, plate, picked) {
+    var R = ROUND_RULES[catOf(test)];
+    if (!R) return { reason: 'This test has no rounds.' };
+    picked = (picked || []).map(Number).filter(isFinite);
+    if (!picked.length) return { reason: 'Tick the finalists first.' };
+    var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
+    var ps = Infinity;
+    for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
+    if (!isFinite(ps)) ps = R.step;
+    var lo = Math.min.apply(null, picked), hi = Math.max.apply(null, picked), L = R.lims(ctx);
+    /* ONE finalist at an end of the plate: the answer may lie past it - the next round reaches two of the plate's steps beyond. Two or more
+       bracket it: the next round stays between them (the owner, 2026-12-02: 110 and 112 ticked, 110 the plate's lowest, put 106 ... 112 on
+       the plate - "it threw all these other numbers in") */
+    if (picked.length === 1 && pl.length && lo <= pl[0] + 1e-9) lo -= 2 * ps;
+    if (picked.length === 1 && pl.length && hi >= pl[pl.length - 1] - 1e-9) hi += 2 * ps;
+    lo = clamp(lo, L[0], L[1]); hi = clamp(hi, L[0], L[1]);
+    if (hi - lo < 2 * R.step - 1e-9) return { reason: 'These are as close as this test prints: lock one.' };
+    var sN = R.step * Math.ceil((hi - lo) / 9 / R.step - 1e-9), n = Math.floor((hi - lo) / sN + 1e-9) + 1;
+    if (lo + (n - 1) * sN < hi - 1e-9) n++;
+    while (n > 10) { sN += R.step; n = Math.floor((hi - lo) / sN + 1e-9) + 1; if (lo + (n - 1) * sN < hi - 1e-9) n++; }
+    /* even steps (a tower's bands are): a run that would pass the top of the range slides down whole; one that then passes the bottom loses
+       its lowest */
+    var top = lo + (n - 1) * sN;
+    if (top > L[1] + 1e-9) lo -= top - L[1];
+    var values = [];
+    for (var k = 0; k < n; k++) { var v = round(lo + k * sN, R.dp); if (v >= L[0] - 1e-9) values.push(v); }
+    if (values.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
+    if (R.down) values.reverse();
+    var d = test.params(ctx), params;
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top') params = Object.assign({}, d, { values: values });
+    else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
+    return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
+  }
+
+  /**
+   * WIDEN (the owner, 2026-12-02, the quick temperature tower 230 / 225 / 220: "I can't call it on this one"). When no band fails, the plate
+   * found no edge: the next round spans its whole range again on each side (230 ... 220 -> 240 ... 210), held to the setting's range, in
+   * steps no finer than the plate's - so the bands show where it gets worse, and the winner lies between. { values, params, words } or
+   * { reason } (already as wide as the setting goes).
+   */
+  function widen(test, ctx, plate) {
+    var R = ROUND_RULES[catOf(test)];
+    if (!R) return { reason: 'This test has no rounds.' };
+    var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
+    if (pl.length < 2) return { reason: 'Nothing on the plate to widen.' };
+    var ps = Infinity;
+    for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
+    var span = pl[pl.length - 1] - pl[0], L = R.lims(ctx);
+    var lo = clamp(pl[0] - span, L[0], L[1]), hi = clamp(pl[pl.length - 1] + span, L[0], L[1]);
+    if (lo >= pl[0] - 1e-9 && hi <= pl[pl.length - 1] + 1e-9) return { reason: 'This plate already spans as far as the setting goes.' };
+    /* on the plate's own grid (its values stay in the round), as many of its steps at a time as keep the round to ten values */
+    var sW = ps * Math.max(1, Math.ceil((hi - lo) / 9 / ps - 1e-9)), values = [];
+    for (var k = Math.ceil((lo - pl[0]) / sW - 1e-9); pl[0] + k * sW <= hi + 1e-9; k++) values.push(round(pl[0] + k * sW, R.dp));
+    if (values.length < 2 || (values[0] >= pl[0] - 1e-9 && values[values.length - 1] <= pl[pl.length - 1] + 1e-9)) return { reason: 'This plate already spans as far as the setting goes.' };
+    if (R.down) values.reverse();
+    var d = test.params(ctx), params;
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top') params = Object.assign({}, d, { values: values });
+    else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
+    return { values: values, params: params };
+  }
+
+  /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
+  function choicesOf(test, ctx, p) {
+    if (test.choices) return test.choices(ctx);
+    var plan = test.plan(ctx, p || test.params(ctx));
+    return plan.bands.map(function (b) { return { value: b.value, label: b.label }; });
+  }
+
+  /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
+  var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
+                      pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
+
+  /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
+  function recordKey(ctx) {
+    return [ctx.printer || '-', String(ctx.nozzle || 0.4), ctx.nozzleMaterial === 'hardened' ? 'hardened' : 'stainless', ctx.filament || NEW_PLA,
+            String(ctx.spool || '').trim().toLowerCase().replace(/\s+/g, ' ')].join('|');
+  }
+
+  /** A record's values in words: "230 °C, max flow 9 mm³/s, flow ratio 0.96, K 0.03, fan at most 60 %". */
+  function recordWords(rec) {
+    if (!rec) return '';
+    var p = [];
+    if (rec.nozzleTemp != null) p.push(rec.nozzleTemp + ' °C' + (rec.firstTemp != null && rec.firstTemp !== rec.nozzleTemp ? ' (first layer ' + rec.firstTemp + ')' : ''));
+    if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
+    if (rec.maxFlow != null) p.push('max flow ' + rec.maxFlow + ' mm³/s');
+    if (rec.pa != null) p.push('K ' + rec.pa);
+    if (rec.firstFlow != null) p.push('first layer flow ' + rec.firstFlow + ' %');
+    if (rec.flowRatio != null) p.push('flow ratio ' + rec.flowRatio);
+    if (rec.topFlow != null) p.push('top surface flow ' + rec.topFlow);
+    if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
+    return p.join(', ');
+  }
+
+  /** The cooling in words, from the planner's cooling keys (percent fans, seconds): how much the part fan swings from layer to layer. */
+  function coolingWords(c, closeFirst) {
+    if (!c) return null;
+    var lo = num(c.fan_min_speed, NaN), hi = num(c.fan_max_speed, NaN), tLo = num(c.fan_cooling_layer_time, NaN), tHi = num(c.slow_down_layer_time, NaN);
+    var oh = num(c.overhang_fan_speed, NaN), ohAt = String(c.overhang_fan_threshold == null ? '' : c.overhang_fan_threshold);
+    if (!isFinite(lo) || !isFinite(hi)) return null;
+    var w = lo === hi ? 'The part fan runs at ' + lo + ' %' : 'The part fan runs at ' + lo + ' % on layers that take more than ' + tLo + ' s, rising to ' + hi + ' % on layers under ' + tHi + ' s';
+    if (isFinite(oh) && oh > Math.max(lo, hi) - 1e-9 && String(c.enable_overhang_bridge_fan) !== '0') w += ', and ' + oh + ' % on bridges and any overhang past ' + (ohAt || '?');
+    if (closeFirst > 0) w += ' (off for the first ' + (closeFirst === 1 ? 'layer' : closeFirst + ' layers') + ')';
+    return { text: w + '.', swings: lo !== hi || (isFinite(oh) && oh > lo + 1e-9), lo: lo, hi: Math.max(hi, isFinite(oh) ? oh : hi) };
+  }
+
+  /**
+   * What the card says before any test: ctx plus { cooling (keys), closeFirst, spool }. A list of { kind, text } - the order to run the
+   * tests in, the fan's swing when it swings, the nozzle's material, a filled filament.
+   */
+  function advice(ctx) {
+    var out = [];
+    var cw = coolingWords(ctx.cooling, ctx.closeFirst || 0);
+    if (cw && cw.swings) {
+      out.push({ kind: 'cooling', text: cw.text + ' A part whose layers change size gets more or less fan from one layer to the next, and bonds more or less with it. ' +
+        'If layers split at some heights and not others, run Cooling and save the most fan that still bonds: every layer, overhang and bridge is then held under it.' });
+    } else if (cw) out.push({ kind: 'cooling', text: cw.text });
+    if (hardened(ctx)) {
+      out.push({ kind: 'nozzle', text: 'Hardened steel moves heat into the filament more slowly than the stock stainless nozzle. Most filaments want 5 - 15 °C more ' +
+        'and melt less per second, so the Temperature tower starts 10 °C hotter, and Max flow is worth printing again. If the first layers fail, start with First layer flow, then Temperature.' });
+    }
+    if (/glow|cf\b|carbon|wood|metal|marble|silk|matte/i.test(ctx.spool || '')) {
+      out.push({ kind: 'spool', text: 'Filled filaments (glow, carbon fibre, wood, metal, silk, matte) are thicker in the melt than plain ones and often want a hotter, slower ' +
+        'nozzle; glow and carbon fibre also wear out brass and stainless nozzles, which is why they get hardened steel. Treat it as its own filament: dial it in from Temperature.' });
+    }
+    out.push({ kind: 'order', text: 'Run the tests in order, saving each before the next. Each one is read with the earlier ones already in the rows: a flow ratio found ' +
+      'at the wrong temperature, or past the hotend\'s max flow, will not hold.' });
+    return out;
+  }
+
+  /**
+   * WHAT IS GOING WRONG -> which test. The card's "What's going wrong?" choice: the tests to run (ids) and why, in a line.
+   */
+  var SYMPTOMS = [
+    { id: 'firstlayer', label: 'The first layers fail', tests: ['first', 'qtemp', 'qflow'],
+      text: 'Start with First layer flow: one layer, five tagged squares, the one you pick sets the first layer\'s flow. Then the short Temperature print (a hotter nozzle bonds the first layers better), then Flow ratio.' },
+    { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['qtemp', 'qfan', 'temp', 'fan'],
+      text: 'Layer bonding is heat: the nozzle\'s temperature and how hard the fan cools each layer. The short Temperature and Cooling prints first; the full ones if it is still unclear.' },
+    { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'qflow', 'flow'],
+      text: 'Once a line asks for more filament than the hotend can melt, the flow ratio stops mattering: lines come out thin anyway, more so on fast, long moves. Find the max flow, then the flow ratio under it.' },
+    { id: 'speed', label: 'Quality changes with speed', tests: ['maxflow', 'pa'],
+      text: 'Every speed is held under the max flow, so the right max flow is what lets a print go fast cleanly. Pressure advance keeps corners and seams the same at every speed.' },
+    { id: 'corners', label: 'Bulging corners or gaps after them', tests: ['pa'], text: 'That is pressure advance.' },
+    { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['qflow', 'flow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
+    { id: 'strings', label: 'Strings and blobs', tests: ['qtemp', 'temp'],
+      text: 'Cooler strings less; find the coolest band that still bonds. Then retraction length and Z hop, under Printer and filament (Print).' }
+  ];
+
+  /** One record store over a storage object (localStorage on the page; a plain object in a test). */
+  var STORE_KEY = 'nso.calibration.v1';
+  /**
+   * PROFILE (PLA) IS BAMBU PLA BASIC (the owner, 2026-12-02: "everything that has been tuned on Profile (PLA) is Bambu PLA Basic. I'd like to
+   * transfer any present defaults ... and delete the profile PLA from the list"). A record kept under the filament 'profile' moves to the same
+   * printer, nozzle and spool's Bambu PLA Basic record. Where both hold a field, Bambu PLA Basic's own wins (a lock, a value, a round in
+   * progress); the profile's fills what it lacks. Done on every read, so it holds for records written by an older page too.
+   */
+  var OLD_PLA = 'profile', NEW_PLA = 'bambu-pla-basic';
+  /* ...unless the spool names another filament: the owner's first PLA Glow tests ran as Profile (PLA) with the spool "PLA Glow", before
+     Bambu's own filaments were on the list - those go to Bambu PLA Glow (and a record an earlier move put on Basic goes on to it) */
+  var SPOOL_NAMES = [[/\bpetg\b.*\bmatte\b|\bmatte\b.*\bpetg\b/, 'bambu-petg-matte'], [/\bpetg\b/, 'bambu-petg-basic'], [/\bglow\b/, 'bambu-pla-glow'],
+                     [/\bsilk\b/, 'bambu-pla-silk'], [/\bmatte\b/, 'bambu-pla-matte']];
+  function spoolFilament(spool) {
+    var s = String(spool || '').toLowerCase();
+    for (var i = 0; i < SPOOL_NAMES.length; i++) if (SPOOL_NAMES[i][0].test(s)) return SPOOL_NAMES[i][1];
+    return NEW_PLA;
+  }
+  function migrate(o) {
+    var moved = false;
+    Object.keys(o).forEach(function (k) {
+      var p = k.split('|');
+      var again = p[3] === NEW_PLA && o[k] && o[k].movedFrom && spoolFilament(p[4]) !== NEW_PLA;
+      if (p[3] !== OLD_PLA && !again) return;
+      p[3] = spoolFilament(p[4]);
+      var nk = p.join('|'), from = o[k] || {}, to = o[nk] || {}, out = Object.assign({}, from, to);
+      ['locked', 'progress'].forEach(function (f) { if (from[f] || to[f]) out[f] = Object.assign({}, from[f] || {}, to[f] || {}); });
+      out.verified = !!(to.verified || from.verified) || undefined;
+      if (!out.verified) delete out.verified;
+      out.movedFrom = 'Profile (PLA)';
+      o[nk] = out; delete o[k]; moved = true;
+    });
+    return moved;
+  }
+  function makeStore(storage) {
+    var write = function (o) { try { if (storage) storage.setItem(STORE_KEY, JSON.stringify(o)); return true; } catch (e) { return false; } };
+    var read = function () {
+      var o;
+      try { var t = storage && storage.getItem(STORE_KEY); o = t ? JSON.parse(t) : {}; o = o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+      if (migrate(o)) write(o);
+      return o;
+    };
+    return {
+      all: read,
+      get: function (ctx) { var o = read(); return o[recordKey(ctx)] || null; },
+      /** Lays `patch` over the record (a null field is taken away), stamps it, and gives it back. */
+      put: function (ctx, patch) {
+        var o = read(), k = recordKey(ctx), rec = Object.assign({}, o[k] || {});
+        Object.keys(patch || {}).forEach(function (f) { if (patch[f] == null) delete rec[f]; else rec[f] = patch[f]; });
+        rec.updated = new Date().toISOString();
+        o[k] = rec;
+        write(o);
+        return rec;
+      },
+      forget: function (ctx) { var o = read(); delete o[recordKey(ctx)]; write(o); },
+      /** IMPORT: records from a calibration file (or a print file's). A combination this browser lacks is taken in; one it has keeps whichever
+       *  was saved later, with any lock only the other holds added. Returns { added, updated, kept }. */
+      take: function (records) {
+        var o = read(), n = { added: 0, updated: 0, kept: 0 };
+        migrate(records = Object.assign({}, records || {}));
+        Object.keys(records).forEach(function (k) {
+          var r = records[k];
+          if (!r || typeof r !== 'object' || k.split('|').length !== 5) return;
+          var have = o[k];
+          if (!have) { o[k] = r; n.added++; return; }
+          var newer = String(r.updated || '') > String(have.updated || ''), win = newer ? r : have, lose = newer ? have : r;
+          var out = Object.assign({}, win);
+          out.locked = Object.assign({}, lose.locked || {}, win.locked || {});
+          if (!Object.keys(out.locked).length) delete out.locked;
+          var same = JSON.stringify(out) === JSON.stringify(have);
+          o[k] = out; if (same) n.kept++; else n.updated++;
+        });
+        write(o);
+        return n;
+      },
+      /** BRING HERE: the record under `fromKey` laid over this combination's - its values and locks win, this one's round in progress stays
+       *  for a test it has not locked; the one it came from stays where it is. */
+      bring: function (fromKey, ctx) {
+        var o = read(), src = o[fromKey], k = recordKey(ctx);
+        if (!src || fromKey === k) return null;
+        var to = o[k] || {}, out = Object.assign({}, to, src);
+        out.locked = Object.assign({}, to.locked || {}, src.locked || {});
+        var pr = Object.assign({}, to.progress || {}, src.progress || {});
+        Object.keys(out.locked).forEach(function (c) { var t = out.locked[c] && out.locked[c].test; if (t) delete pr[t]; });
+        out.progress = pr;
+        out.verified = DIAL.every(function (d) { return out.locked[d.cat]; }) ? (to.verified || src.verified || new Date().toISOString()) : undefined;
+        if (!out.verified) delete out.verified;
+        delete out.movedFrom;
+        out.broughtFrom = fromKey; out.updated = new Date().toISOString();
+        o[k] = out; write(o);
+        return out;
+      },
+      /** The spools a filament has records for on any printer (for the spool box's list). */
+      spools: function (filament) {
+        var seen = {};
+        Object.keys(read()).forEach(function (k) { var p = k.split('|'); if (p[3] === filament && p[4]) seen[p[4]] = 1; });
+        return Object.keys(seen).sort();
+      }
+    };
+  }
+
+  /** The row values a record puts on the card: { row id: value }, only for what it holds. */
+  function recordRows(rec) {
+    var out = {};
+    if (!rec) return out;
+    Object.keys(RECORD_ROWS).forEach(function (f) { if (rec[f] != null && isFinite(+rec[f])) out[RECORD_ROWS[f]] = +rec[f]; });
+    return out;
+  }
+
+  var api = {
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    test: function (id) { return TEST_BY_ID[id] || null; },
+    box: box, ring: ring, cup: cup, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
+  };
+
+
+  // ===========================================================================
+  // The card: Calibrate, the Print card's second mode (#print-mode-cal, #cal-panel)
+  // ===========================================================================
+  //
+  // The owner (2026-12-01): "move this to the top of the print card as its own toggle ... right there when you enter the card so it doesn't
+  // get mixed into the print controls", and a beginner's way in: pick the filament, a few short prints, then "What's wrong?". The card has
+  // two modes, Print and Calibrate (the switch at its top, remembered). In Calibrate the print rows are hidden; the printer, its nozzle and
+  // the Slice / Preview / Export rows stay (.cal-keep), since a test is sliced and sent like any plate.
+
+  if (typeof document === 'undefined' || !document.getElementById) return api;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var storage = null;
+  try { storage = root.localStorage; } catch (e) { storage = null; }
+  var store = makeStore(storage);
+  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
+  var C = { symptom: '', mode: 'print' };
+  /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
+
+  function prefs(key) {
+    var o;
+    try { var t = storage && storage.getItem(key); o = t ? JSON.parse(t) : {}; o = o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+    /* Profile (PLA)'s spool moves (to the filament it names, else Basic); and once (the flag), a spool an earlier move put on Basic that names
+       another filament goes on to it - one named on Basic afterwards is the owner's and stays */
+    if (key === SPOOL_KEY) {
+      var changed = false, first = !o._spoolsMoved;
+      [OLD_PLA, NEW_PLA].forEach(function (f) {
+        if (o[f] == null || (f === NEW_PLA && !first)) return;
+        var t = spoolFilament(o[f]);
+        if (t === f) return;
+        if (o[t] == null) o[t] = o[f];
+        delete o[f]; changed = true;
+      });
+      if (first) { o._spoolsMoved = 1; changed = true; }
+      if (changed) { try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
+    }
+    return o;
+  }
+  function savePref(key, field, value) { var o = prefs(key); o[field] = value; try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
+  function safe(fn) { try { return fn(); } catch (e) { return null; } }
+
+  function P() { return root.NSO_Print || null; }
+  function st() { return typeof state !== 'undefined' && state ? state : null; }   // eslint-disable-line no-undef
+  function printerId() { var s = st(); return s ? s.plate : null; }
+  function rowVal(id) { var el = $(id); return el ? el.value : ''; }
+  function config() { var pr = P(); return pr && pr.card && typeof pr.card.config === 'function' ? pr.card.config() : null; }
+
+  /** The calibration context: what the card is set to now. */
+  function context() {
+    var pr = P(), cfg = config(), fil = rowVal('slice-set-filament') || NEW_PLA, printer = printerId();
+    var mat = prefs(MAT_KEY)[printer || '-'] || 'stainless';
+    /* the spool saved for THIS filament (the panel's box saves it on every change): the box itself still shows the filament picked before
+       while the Print side, on a filament change, asks for its record first - the owner's stars (2026-12-02) sliced at Bambu PLA Glow's own
+       220 C, 0.98 and 100 % first layer, their dialed-in 225 C, 0.96 and 110 % not found under a blank spool */
+    var spool = prefs(SPOOL_KEY)[fil] || '';
+    var base = pr && cfg ? safe(function () { return pr.filamentBase(cfg, fil); }) : null;
+    var settings = pr && pr.card && typeof pr.card.settings === 'function' ? pr.card.settings() : null;
+    var ex = pr && cfg && settings && pr.plannerExtras ? safe(function () { return pr.plannerExtras(cfg, Object.assign({}, settings, { fanMax: null })); }) : null;
+    var raw = function (k) { var v = cfg ? cfg[k] : null; return Array.isArray(v) ? v[0] : v; };
+    var closeFirst = num(raw('close_fan_the_first_x_layers'), 1);
+    if (pr && cfg && fil !== 'profile') { var fk = pr.filamentKeys(cfg, fil); if (fk.close_fan_the_first_x_layers != null) closeFirst = num(fk.close_fan_the_first_x_layers, closeFirst); }
+    var prof = pr && printer ? pr.profileFor(printer) : null;
+    return {
+      printer: printer, printerLabel: prof ? prof.short : printer || 'no printer', bedMm: printer === 'p1s' ? 256 : 180,
+      firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
+      nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
+      filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
+      base: base, rows: settings, cooling: ex ? ex.cooling : null, closeFirst: closeFirst
+    };
+  }
+  function who(ctx) {
+    return ctx.printerLabel + ', ' + ctx.nozzle + ' mm ' + (ctx.nozzleMaterial === 'hardened' ? 'hardened steel' : 'stainless') + ', ' + ctx.filamentLabel + (ctx.spool ? ' (' + ctx.spool + ')' : '');
+  }
+
+  function say(text, bad) {
+    var el = $('cal-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+    el.classList.toggle('is-bad', !!bad);
+  }
+
+  /** A row to a value, as a hand would set it (its change event runs: the card goes stale, its notes follow). */
+  function setRow(id, value) {
+    var el = $(id);
+    if (!el) return;
+    var v = value == null ? '' : String(value);
+    if (el.type === 'checkbox') { if (el.checked === !!value) return; el.checked = !!value; }
+    else { if (el.value === v) return; el.value = v; }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
+                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
+  function applyRows(rows) { Object.keys(rows).forEach(function (id) { setRow(id, rows[id]); }); }
+
+  /** The test's own numbers: a full test's boxes (else its defaults for this filament); a quick test has none to change. */
+  function paramsOf(test, ctx) {
+    var d = test.params(ctx);
+    if (test.group === 'quick') return d;
+    var g = function (k) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d[k]; };
+    return Object.assign({}, d, { start: g('start'), step: g('step'), bands: g('bands') });
+  }
+
+  /** The earlier test pieces off the plate (each its own Undo), so a test prints alone. How many went. */
+  function takeOffTests() {
+    var s = st();
+    if (!s || typeof deleteSelectedPlaced !== 'function') return 0;   // eslint-disable-line no-undef
+    var n = 0;
+    for (var i = s.placed.length - 1; i >= 0; i--) {
+      var p = s.placed[i], m = p && s.models.find(function (x) { return x && x.id === p.sourceId; });
+      if (!TEST_PIECE.test((m && m.name) || (p && p.name) || '')) continue;
+      s.multiSel = null; s.selectedIndex = i;
+      deleteSelectedPlaced();   // eslint-disable-line no-undef
+      n++;
+    }
+    return n;
+  }
+
+  /** What is kept of a test's rounds for this combination: { round, params } of the plate it last put down, or null. */
+  function progressOf(ctx, test) { var rec = store.get(ctx); return rec && rec.progress && rec.progress[test.id] ? rec.progress[test.id] : null; }
+  function keepProgress(ctx, test, value) {
+    var rec = store.get(ctx) || {}, pr = Object.assign({}, rec.progress || {});
+    if (value) pr[test.id] = value; else delete pr[test.id];
+    store.put(ctx, { progress: pr });
+  }
+  /** The plate a test's picks are read from: the round on the plate (kept), else what Put on plate would put down now. */
+  function plateParams(test, ctx) { var pg = progressOf(ctx, test); return pg && pg.params ? pg.params : paramsOf(test, ctx); }
+
+  /**
+   * The test's model onto the plate, as one Undo, and its rows set. `params` and `round`: a narrowed round (narrowRound); none, round 1 from
+   * the test's own numbers. The round is kept with the combination, so the picks after the print are read off the plate that was printed.
+   */
+  function putOnPlate(test, params, round) {
+    var ctx = context(), s = st();
+    if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return Promise.resolve({ ok: false }); }
+    if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return Promise.resolve({ ok: false }); }   // eslint-disable-line no-undef
+    var p = params || paramsOf(test, ctx), plan = test.plan(ctx, p);
+    if (plan.refused) { say(plan.refused, true); return Promise.resolve({ ok: false, reason: plan.refused }); }
+    if (C.placing) return Promise.resolve({ ok: false, reason: 'busy' });
+    /* each model merged into one solid first (solidify: the app's boolean kernel), so the plate, the mesh checker and the supports card see a
+       clean part - not boxes pressed together */
+    C.placing = true;
+    say('Building the ' + test.title.toLowerCase() + ' test\u2026', false);
+    return Promise.all(plan.pieces.map(function (pc) { return solidify(pc.soup, root.NSO_CSG); })).then(function (solids) {
+      C.placing = false;
+      solids.forEach(function (sd, i) { plan.pieces[i] = Object.assign({}, plan.pieces[i], { soup: sd.soup }); });
+      var unmerged = solids.filter(function (sd) { return !sd.merged && sd.reason; }).length;
+      var r = place(test, ctx, s, p, plan, round);
+      if (r.ok && unmerged) say(r.said + ' (The boolean kernel was not available, so ' + unmerged + ' piece' + (unmerged === 1 ? ' is' : 's are') + ' still built of touching parts: it slices the same.)', false);
+      return r;
+    }, function (err) { C.placing = false; say('The test could not be built: ' + (err && err.message || err), true); return { ok: false }; });
+  }
+  function place(test, ctx, s, p, plan, round) {
+    var gone = takeOffTests(), others = s.placed.length;
+    var ids = [], editBefore = s.editId, cutBefore = s.cutT;
+    plan.pieces.forEach(function (pc) {
+      var g = new THREE.BufferGeometry();   // eslint-disable-line no-undef
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pc.soup), 3));   // eslint-disable-line no-undef
+      var id = addModelFromZUpGeometry(pc.name, g, { keepSelection: true, silent: true });   // eslint-disable-line no-undef
+      if (id == null) return;
+      var made = s.models.find(function (x) { return x && x.id === id; });
+      /* the plate's display frame is Y up: a piece's plate Y is the display's -Z */
+      if (made && typeof placeModelMovable === 'function') placeModelMovable(made, pc.at[0], -pc.at[1]);   // eslint-disable-line no-undef
+      ids.push(id);
+    });
+    if (!ids.length) { say('The test piece came out empty - nothing added.', true); return { ok: false, said: '' }; }
+    if (typeof pushUndo === 'function') pushUndo({ type: 'addModels', ids: ids, editId: editBefore, cutT: cutBefore });   // eslint-disable-line no-undef
+    ['renderModelList', 'updateOptimizeButton', 'updateEditSize', 'updateAdjustUI'].forEach(function (f) { if (typeof root[f] === 'function') safe(root[f]); });
+    /* one test at a time: the other tests' rows off, this one's on; no supports (the bridges are the test) */
+    Object.keys(plan.rows).forEach(function (k) { if (ROW_OF[k]) setRow(ROW_OF[k], plan.rows[k]); });
+    setRow('sup-on', false);
+    var r = round || 1;
+    keepProgress(ctx, test, { round: r, params: p, at: new Date().toISOString() });
+    render();
+    var said = (r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
+        (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
+        ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.';
+    say(said, false);
+    return { ok: true, ids: ids, plan: plan, round: r, said: said };
+  }
+
+  function showBands(test, plan) {
+    var el = $('cal-' + test.id + '-bands-list');
+    if (!el) return;
+    var withZ = plan.bands.filter(function (b) { return b.fromZ != null; });
+    el.textContent = withZ.length ? withZ.map(function (b) { return b.fromZ + '-' + b.toZ + ' mm: ' + b.label; }).join(' · ') : '';
+    el.hidden = !withZ.length;
+  }
+
+  /** The finalists to tick: every square or band of the plate (the round on it, else what Put on plate would put down), as it is tagged. */
+  function fillPick(test, ctx) {
+    var el = $('cal-' + test.id + '-pick');
+    if (!el) return;
+    var p = plateParams(test, ctx), list = choicesOf(test, ctx, p), was = picks(test).map(String);
+    el.innerHTML = '';
+    list.forEach(function (c) {
+      var lab = document.createElement('label'), box = document.createElement('input');
+      lab.className = 'cal-chip';
+      box.type = 'checkbox'; box.value = String(c.value); box.checked = was.indexOf(String(c.value)) >= 0;
+      box.addEventListener('change', function () { pickButtons(test); });
+      lab.appendChild(box); lab.appendChild(document.createTextNode(' ' + c.label));
+      el.appendChild(lab);
+    });
+    showBands(test, test.plan(ctx, p));
+    pickButtons(test);
+  }
+  function picks(test) {
+    var el = $('cal-' + test.id + '-pick');
+    return el ? Array.prototype.filter.call(el.querySelectorAll('input[type=checkbox]'), function (b) { return b.checked; }).map(function (b) { return b.value; }) : [];
+  }
+  /** Narrow down: two or more ticked, or one at an end of the plate (the answer may lie past it). Lock: exactly one. */
+  function pickButtons(test) {
+    var n = picks(test), nb = $('cal-' + test.id + '-narrow'), lb = $('cal-' + test.id + '-lock');
+    var ctx = context(), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
+    var can = n.length >= 1 && !narrow(test, ctx, plate, n.map(Number)).reason;
+    if (nb) nb.disabled = !can;
+    if (lb) lb.disabled = n.length !== 1;
+    /* what Narrow down would put on the plate, said before it is pressed */
+    var nx = $('cal-' + test.id + '-next');
+    if (nx) {
+      var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
+      var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
+      var w = !n.length ? widen(test, ctx, plate) : null;
+      /* EVERY BAND PASSED (the owner's widened tower, 2026-12-02: 240 ... 210 "solid and clean on every level"): the window is wider than the
+         plate - its middle leaves the most margin either way */
+      if (n.length >= 3 && n.length === plate.length) {
+        var sorted = plate.slice().sort(function (a, b) { return a - b; }), mid = sorted[Math.floor((sorted.length - 1) / 2)];
+        nx.textContent = 'Every one passed: the middle (' + mid + (unit ? ' ' + unit : '') + ') leaves the most margin either way - tick it alone and Lock.';
+        nx.hidden = false;
+        return;
+      }
+      nx.textContent = r ? (r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.')
+        : w && !w.reason ? 'Can\'t call it? Widen puts ' + w.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate, to find where it gets worse.' : '';
+      nx.hidden = !nx.textContent;
+      var wb = $('cal-' + test.id + '-widen');
+      if (wb) wb.disabled = !(w && !w.reason);
+    }
+  }
+
+  /** Can't call it: a wider round, put on the plate at once. */
+  function widenRound(test) {
+    var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
+    var r = widen(test, ctx, plate);
+    if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
+    return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
+  }
+
+  /** The next round from the finalists ticked: put on the plate at once. */
+  function narrowRound(test) {
+    var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
+    var r = narrow(test, ctx, plate, picks(test).map(Number));
+    if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
+    return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
+  }
+
+  /** The test's own Slice: the card's Slice (the plate as it is), and its line here when it is done - the slice rows are under the tests. */
+  function sliceTest(test) {
+    var go = $('btn-sup-all'), pr = P();
+    if (!go || go.disabled || !pr || !pr.card) { say('Nothing to slice yet: put the test on the plate first.', true); return { ok: false }; }
+    say('Slicing the ' + test.title.toLowerCase() + ' test…', false);
+    go.click();
+    var t0 = Date.now(), started = false;
+    var timer = setInterval(function () {
+      var stt = pr.card.state();
+      if (stt.busy) { started = true; return; }
+      if (!started && Date.now() - t0 < 3000) return;
+      clearInterval(timer);
+      var ro = $('slice-readout');
+      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then tick the finalists.'
+                    : 'The slice did not finish: ' + (ro ? ro.textContent : ''), !stt.fresh);
+    }, 250);
+    return { ok: true };
+  }
+
+  /**
+   * LOCK: the one winner ticked is saved for this printer, nozzle, filament and spool, goes into the rows, and is what every later print starts
+   * from. The dial-in moves on to the next setting; with all four locked the combination is a verified default.
+   */
+  function lockWinner(test, value) {
+    var ctx = context(), p = picks(test);
+    if (value == null) {
+      if (p.length !== 1) { say('Tick exactly one winner to lock.', true); return { ok: false }; }
+      value = p[0];
+    }
+    var v = parseFloat(value), choice = choicesOf(test, ctx, plateParams(test, ctx)).filter(function (c) { return String(c.value) === String(value); })[0];
+    var patch = test.result(ctx, v), pg = progressOf(ctx, test), cat = catOf(test), prev = store.get(ctx) || {};
+    var locked = Object.assign({}, prev.locked || {});
+    locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
+    var pr = Object.assign({}, prev.progress || {}); delete pr[test.id];
+    var all = DIAL.every(function (d) { return locked[d.cat]; });
+    var rec = store.put(ctx, Object.assign({}, patch, { locked: locked, progress: pr, verified: all ? (prev.verified || new Date().toISOString()) : null }));
+    /* its ticks go: the next plate of it is read afresh */
+    var pk = $('cal-' + test.id + '-pick');
+    if (pk) pk.querySelectorAll('input[type=checkbox]').forEach(function (b) { b.checked = false; });
+    /* the test's own rows off again, the found values in */
+    var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest' }[cat];
+    if (off) setRow(ROW_OF[off], TEST_ROWS[off]);
+    applyRows(recordRows(patch));
+    render();
+    var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0];
+    say('Locked: ' + test.resultWords(patch) + ' for ' + who(ctx) + '. ' + (all ? 'All four are locked: this combination is a verified default, and every print of it starts there.'
+      : 'Next: ' + TEST_BY_ID[next.test].title + ' - Put on plate.'), false);
+    return { ok: true, record: rec, verified: all };
+  }
+  function unlock(test) {
+    var ctx = context(), prev = store.get(ctx) || {}, locked = Object.assign({}, prev.locked || {});
+    delete locked[catOf(test)];
+    store.put(ctx, { locked: locked, verified: null });
+    render();
+    say(test.title + ' unlocked: its value stays in the rows until another is locked. The combination is not verified until it is locked again.', false);
+  }
+
+  /** app-print.js asks this when it fills the filament rows: the record's values for what the card is set to now (they win over the filament's own). */
+  root.nsoCalibrationRows = function () { return recordRows(store.get(context())); };
+
+  /* CALIBRATION THAT TRAVELS (the owner, 2026-12-02: the records lived in this browser alone). The file: { kind, version, saved, records:
+     { key: record }, spools: { filament: spool }, nozzles: { printer: material } } - Export writes every record; a slice's file carries the one
+     it was made with (Metadata/nso_calibration.json, app-print.js); Import takes either. */
+  var CAL_KIND = 'nso-calibration', CAL_PART = 'Metadata/nso_calibration.json';
+  function fileOf(records, ctx) {
+    var sp = prefs(SPOOL_KEY), nz = prefs(MAT_KEY), spools = {}, nozzles = {};
+    Object.keys(records).forEach(function (k) {
+      var p = k.split('|');
+      if (sp[p[3]] != null && ctx == null) spools[p[3]] = sp[p[3]];
+      if (nz[p[0]] != null && ctx == null) nozzles[p[0]] = nz[p[0]];
+    });
+    if (ctx) { if (ctx.spool) spools[ctx.filament] = ctx.spool; if (ctx.printer) nozzles[ctx.printer] = ctx.nozzleMaterial; }
+    return { kind: CAL_KIND, version: 1, saved: new Date().toISOString(), records: records, spools: spools, nozzles: nozzles };
+  }
+  /** What a slice made now is calibrated with: the one record, or null. */
+  root.nsoCalibrationNow = function () {
+    var ctx = context(), rec = store.get(ctx);
+    if (!rec) return null;
+    var one = {}; one[recordKey(ctx)] = rec;
+    var f = fileOf(one, ctx); f.slicedWith = who(ctx) + ': ' + (recordWords(rec) || 'nothing locked yet');
+    return f;
+  };
+  function takeFile(obj, from) {
+    if (!obj || obj.kind !== CAL_KIND || !obj.records || typeof obj.records !== 'object') { say(from + ' holds no NSO calibration.', true); return null; }
+    var n = store.take(obj.records);
+    var sp = prefs(SPOOL_KEY), nz = prefs(MAT_KEY), sw = false, nw = false;
+    Object.keys(obj.spools || {}).forEach(function (f) { if (sp[f] == null) { sp[f] = obj.spools[f]; sw = true; } });
+    Object.keys(obj.nozzles || {}).forEach(function (p) { if (nz[p] == null) { nz[p] = obj.nozzles[p]; nw = true; } });
+    try { if (storage && sw) storage.setItem(SPOOL_KEY, JSON.stringify(sp)); if (storage && nw) storage.setItem(MAT_KEY, JSON.stringify(nz)); } catch (e) { /* private window */ }
+    render(); offerRecord();
+    say('From ' + from + ': ' + n.added + ' combination' + (n.added === 1 ? '' : 's') + ' added, ' + n.updated + ' updated (the later save wins, every lock kept), ' + n.kept + ' already here.', false);
+    return n;
+  }
+  function importCalFile(file) {
+    if (!file) return Promise.resolve(null);
+    var name = file.name || 'the file';
+    return file.arrayBuffer().then(function (buf) {
+      var bytes = new Uint8Array(buf);
+      if (bytes[0] === 0x50 && bytes[1] === 0x4B) {                                       /* a ZIP: a .gcode.3mf or .3mf NSO wrote */
+        var R = root.NSO3MFRead, zip = R && R.openZip ? R.openZip(bytes) : null;
+        if (!zip || !zip.has(CAL_PART)) { say(name + ' carries no calibration (it was not sliced by NSO with one dialed in).', true); return null; }
+        return zip.read(CAL_PART).then(function (d) { return takeFile(JSON.parse(new TextDecoder().decode(d)), name); });
+      }
+      return takeFile(JSON.parse(new TextDecoder().decode(bytes)), name);
+    }).catch(function (err) { console.error('[calibration import]', err); say('Could not read ' + name + ': ' + ((err && err.message) || err), true); return null; });
+  }
+  function exportCal() {
+    var all = store.all();
+    if (!Object.keys(all).length) { say('Nothing dialed in on this browser to export yet.', true); return null; }
+    var text = JSON.stringify(fileOf(all), null, 1), name = 'nso-calibration-' + new Date().toISOString().slice(0, 10) + '.json';
+    try {
+      var a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    } catch (e) { say('The download did not start: ' + e.message, true); return null; }
+    say('Exported ' + Object.keys(all).length + ' combination' + (Object.keys(all).length === 1 ? '' : 's') + ' to ' + name + '. Import it on any browser or the desktop app.', false);
+    return text;
+  }
+
+  /** The two modes: Print (the print rows) and Calibrate (this panel, with the printer and the slice rows). */
+  function setMode(mode) {
+    C.mode = mode === 'cal' ? 'cal' : 'print';
+    try { if (storage) storage.setItem(MODE_KEY, C.mode); } catch (e) { /* private window */ }
+    var card = $('supports-card'), panel = $('cal-panel');
+    if (card) card.classList.toggle('is-cal', C.mode === 'cal');
+    if (panel) panel.hidden = C.mode !== 'cal';
+    [['print-mode-print', 'print'], ['print-mode-cal', 'cal']].forEach(function (b) {
+      var el = $(b[0]);
+      if (el) { el.classList.toggle('is-on', C.mode === b[1]); el.setAttribute('aria-pressed', C.mode === b[1] ? 'true' : 'false'); }
+    });
+    if (C.mode === 'cal') render();
+  }
+
+  function render() {
+    var ctx = context();
+    var head = $('cal-for');
+    if (head) head.textContent = 'For ' + who(ctx) + '.';
+    var fil = $('cal-filament');
+    if (fil && fil.value !== ctx.filament) fil.value = ctx.filament;
+    var mat = $('cal-nozzle-material');
+    if (mat && mat.value !== ctx.nozzleMaterial) mat.value = ctx.nozzleMaterial;
+    var dl = $('cal-spools');
+    if (dl) dl.innerHTML = store.spools(ctx.filament).map(function (x) { return '<option value="' + x.replace(/"/g, '&quot;') + '"></option>'; }).join('');
+    savedList(ctx);
+    var rec = store.get(ctx), line = $('cal-record');
+    if (line) line.textContent = rec && recordWords(rec) ? 'Dialed in: ' + recordWords(rec) + '.' : 'Nothing dialed in yet for this combination: it prints with the filament\'s own settings.';
+    ['cal-use', 'cal-forget'].forEach(function (id) { var b = $(id); if (b) b.disabled = !rec; });
+    var adv = $('cal-advice');
+    if (adv) {
+      adv.innerHTML = '';
+      advice(ctx).forEach(function (a) { var p = document.createElement('p'); p.className = 'slice-settings-note cal-advice-' + a.kind; p.textContent = a.text; adv.appendChild(p); });
+    }
+    var sy = SYMPTOMS.filter(function (x) { return x.id === C.symptom; })[0], why = $('cal-symptom-why');
+    if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return (t.group === 'quick' ? 'Quick start, ' : 'Full tests, ') + t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
+    /* THE DIAL-IN: which settings are locked, the next one, and the verified default once all four are */
+    var locked = rec && rec.locked ? rec.locked : {}, progress = rec && rec.progress ? rec.progress : {};
+    var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0], nLocked = DIAL.filter(function (d) { return locked[d.cat]; }).length;
+    var ver = $('cal-verified');
+    if (ver) {
+      ver.textContent = !next ? 'Verified default' + (rec.verified ? ' (' + String(rec.verified).slice(0, 10) + ')' : '') + ': ' + DIAL.map(function (d) { return locked[d.cat].words; }).join(', ') +
+        (locked.top ? ', ' + locked.top.words : '') + '. Every print of this combination starts here; What\'s wrong? is for anything left' + (locked.top ? '.' : ' (and the optional Top surface, if the tops need it).')
+        : 'Dial-in: ' + nLocked + ' of ' + DIAL.length + ' locked. Next: ' + TEST_BY_ID[next.test].title + '.';
+      ver.classList.toggle('is-verified', !next);
+    }
+    ALL.forEach(function (t) {
+      var sec = $('cal-test-' + t.id);
+      if (!sec) return;
+      var lk = locked[catOf(t)], pg = progress[t.id];
+      sec.classList.toggle('is-suggested', !!(sy && sy.tests.indexOf(t.id) >= 0));
+      sec.classList.toggle('is-done', !!lk);
+      sec.classList.toggle('is-next', !!(next && next.test === t.id));
+      if (t.group !== 'quick') {
+        var d = t.params(ctx);
+        ['start', 'step', 'bands'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(d[k]); });
+      }
+      fillPick(t, ctx);
+      var rd = $('cal-' + t.id + '-round');
+      if (rd) {
+        var vals = choicesOf(t, ctx, plateParams(t, ctx));
+        rd.textContent = pg ? 'Round ' + pg.round + ' on the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the finalists.' : '';
+        rd.hidden = !pg;
+      }
+      var dn = $('cal-' + t.id + '-done'), ub = $('cal-' + t.id + '-unlock');
+      if (dn) { dn.textContent = lk ? 'Locked: ' + lk.words + (lk.round > 1 ? ' (round ' + lk.round + ')' : '') : ''; dn.hidden = !lk; }
+      if (ub) ub.hidden = !lk;
+    });
+    /* a symptom opens the groups holding its tests */
+    if (sy) ['quick', 'fine'].forEach(function (g) { var det = $('cal-group-' + g); if (det && sy.tests.some(function (id) { return TEST_BY_ID[id].group === g; })) det.open = true; });
+  }
+
+  function mount() {
+    var panel = $('cal-panel');
+    if (!panel) return;
+    /* the filament: the Print card's own row, picked from here too (one choice) */
+    var fil = $('cal-filament'), src = $('slice-set-filament');
+    if (fil && src) {
+      fil.innerHTML = src.innerHTML;
+      fil.value = src.value;
+      fil.addEventListener('change', function () { setRow('slice-set-filament', fil.value); });
+    }
+    var spool = $('cal-spool');
+    var spoolFor = function () { var f = rowVal('slice-set-filament') || NEW_PLA; return prefs(SPOOL_KEY)[f] || ''; };
+    if (spool) {
+      spool.value = spoolFor();
+      spool.addEventListener('change', function () { savePref(SPOOL_KEY, rowVal('slice-set-filament') || NEW_PLA, spool.value.trim()); render(); offerRecord(); });
+    }
+    var mat = $('cal-nozzle-material');
+    /* the nozzle's material is the printer's: set from what was kept for it now, and whenever the plate's printer changes - the Print side
+       slices with it (nozzle_type in the file), Calibrate open or not */
+    var matFor = function () { var v = prefs(MAT_KEY)[printerId() || '-'] || 'stainless'; if (mat && mat.value !== v) mat.value = v; };
+    matFor();
+    if (mat) mat.addEventListener('change', function () { savePref(MAT_KEY, printerId() || '-', mat.value); render(); offerRecord(); });
+    var sym = $('cal-symptom');
+    if (sym) {
+      sym.innerHTML = '<option value="">Pick one…</option>' + SYMPTOMS.map(function (x) { return '<option value="' + x.id + '">' + x.label + '</option>'; }).join('');
+      sym.addEventListener('change', function () { C.symptom = sym.value; render(); });
+    }
+    ALL.forEach(function (t) {
+      var put = $('cal-' + t.id + '-put'), nb = $('cal-' + t.id + '-narrow'), lb = $('cal-' + t.id + '-lock'), ub = $('cal-' + t.id + '-unlock');
+      if (put) put.addEventListener('click', function () { putOnPlate(t); });
+      if (nb) nb.addEventListener('click', function () { narrowRound(t); });
+      if (lb) lb.addEventListener('click', function () { lockWinner(t); });
+      var wb = $('cal-' + t.id + '-widen');
+      if (wb) wb.addEventListener('click', function () { widenRound(t); });
+      if (ub) ub.addEventListener('click', function () { unlock(t); });
+      var sl = $('cal-' + t.id + '-slice');
+      if (sl) sl.addEventListener('click', function () { sliceTest(t); });
+      ['start', 'step', 'bands'].forEach(function (k) {
+        var el = $('cal-' + t.id + '-' + k);
+        if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
+      });
+    });
+    var ex = $('cal-export'), im = $('cal-import'), imf = $('cal-import-file');
+    if (ex) ex.addEventListener('click', exportCal);
+    if (im && imf) { im.addEventListener('click', function () { imf.value = ''; imf.click(); }); imf.addEventListener('change', function () { importCalFile(imf.files && imf.files[0]); }); }
+    var use = $('cal-use');
+    if (use) use.addEventListener('click', function () { var rec = store.get(context()); if (rec) { applyRows(recordRows(rec)); say('The rows now hold ' + recordWords(rec) + '.', false); } });
+    var forget = $('cal-forget');
+    if (forget) forget.addEventListener('click', function () {
+      var ctx = context();
+      if (typeof confirm === 'function' && !confirm('Forget what was dialed in for ' + who(ctx) + '?')) return;
+      store.forget(ctx); render(); say('Forgotten. The rows keep what they hold; Profile values (Print) puts the filament\'s own back.', false);
+    });
+    var done = $('cal-done');
+    if (done) done.addEventListener('click', function () { Object.keys(TEST_ROWS).forEach(function (k) { setRow(ROW_OF[k], TEST_ROWS[k]); }); say('Test rows off: the next Slice prints normally, with what was saved.', false); });
+    var mp = $('print-mode-print'), mc = $('print-mode-cal');
+    if (mp) mp.addEventListener('click', function () { setMode('print'); });
+    if (mc) mc.addEventListener('click', function () { setMode('cal'); });
+    /* what the card is set to: the printer, its nozzle, the filament - the panel follows */
+    ['slice-set-filament', 'slice-set-nozzle', 'plate-select', 'print-printer'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('change', function () { if (id === 'slice-set-filament' && spool) spool.value = spoolFor(); setTimeout(function () { matFor(); if (C.mode === 'cal') render(); }, 0); });
+    });
+    var menu = $('menu-supports');
+    if (menu) menu.addEventListener('toggle', function () { if (menu.open && C.mode === 'cal') render(); });
+    var saved = null;
+    try { saved = storage && storage.getItem(MODE_KEY); } catch (e) { saved = null; }
+    setMode(saved === 'cal' ? 'cal' : 'print');
+  }
+
+  /** The spool or the nozzle changed: the record for the new combination goes into the rows (app-print.js does it when the filament changes). */
+  /* SAVED ON THIS BROWSER (the owner, 2026-12-02: "None of the calibration locks held it seems" - they were saved under another combination, out
+     of sight): every record, in words, and Bring here for each one that is not the combination the panel is on */
+  function keyWords(k) {
+    var p = k.split('|'), pr = P(), F = pr && pr.FILAMENTS ? pr.FILAMENTS : {};
+    var fl = p[3] === 'profile' ? 'Profile (PLA)' : F[p[3]] ? F[p[3]].label : p[3];
+    return (p[0] === 'p1s' ? 'P1S' : p[0] === 'a1mini' ? 'A1 mini' : p[0]) + ', ' + p[1] + ' mm ' + (p[2] === 'hardened' ? 'hardened steel' : 'stainless') + ', ' + fl + (p[4] ? ' (' + p[4] + ')' : ', no spool name');
+  }
+  function savedList(ctx) {
+    var box = $('cal-saved-list'), head = $('cal-saved-head');
+    if (!box) return;
+    var all = store.all(), here = recordKey(ctx), keys = Object.keys(all).sort();
+    if (head) head.textContent = 'Saved on this browser (' + keys.length + ')';
+    box.innerHTML = '';
+    if (!keys.length) { var none = document.createElement('p'); none.className = 'hint'; none.textContent = 'Nothing dialed in on this browser yet.'; box.appendChild(none); return; }
+    keys.forEach(function (k) {
+      var r = all[k] || {}, row = document.createElement('div'); row.className = 'cal-saved-row';
+      var lk = Object.keys(r.locked || {}), pg = Object.keys(r.progress || {});
+      var p = document.createElement('p'); p.className = 'slice-settings-note';
+      p.textContent = (k === here ? 'This one: ' : '') + keyWords(k) + ' - ' + (recordWords(r) || 'no values') + '. ' + lk.length + ' locked' +
+        (lk.length ? ' (' + lk.join(', ') + ')' : '') + (pg.length ? ', a round on the plate for ' + pg.join(', ') : '') + (r.verified ? ', verified' : '') + '.';
+      row.appendChild(p);
+      if (k !== here) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary cal-saved-bring'; b.dataset.key = k; b.textContent = 'Bring here';
+        b.title = 'Copy these values and locks into ' + who(ctx) + ' (this record stays where it is).';
+        b.addEventListener('click', function () {
+          var c = context();
+          if (typeof confirm === 'function' && !confirm('Bring ' + keyWords(k) + ' into ' + who(c) + '?')) return;
+          var rec = store.bring(k, c);
+          if (rec) { applyRows(recordRows(rec)); render(); say('Brought into ' + who(c) + ': ' + (recordWords(rec) || 'its rounds') + '. The rows hold it.', false); }
+        });
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+  }
+
+  function offerRecord() {
+    var rec = store.get(context());
+    if (rec && recordWords(rec)) { applyRows(recordRows(rec)); say('Dialed in for ' + who(context()) + ': ' + recordWords(rec) + '. The rows hold it.', false); }
+  }
+
+  api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
+               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id) { return widenRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
+               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
+               busy: function () { return !!C.placing; } };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
+  else mount();
+
+  return api;
+});

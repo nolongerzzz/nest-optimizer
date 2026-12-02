@@ -1,0 +1,612 @@
+#!/usr/bin/env node
+/*
+ * print:calibrate - the Print card's Calibrate section (app-calibrate.js, docs/CALIBRATION.md) and what the planner does for it.
+ *
+ *   node tools/nso_calibrate_test.js
+ *
+ *   1  the test models are closed shells, facing out
+ *   2  each test's plan: its bands, its rows, one test at a time; hardened steel starts the tower hotter; a band outside the filament's range
+ *      is refused
+ *   3  each result: what it writes into the record (the flow ratio from the ratio the squares were printed at)
+ *   4  the store: one record per printer x nozzle x material x filament x spool; spools listed; forget
+ *   5  the advice: the fan's swing in words (ELEGOO PETG's 40 - 90 %), hardened steel, a filled spool
+ *   6  the planner, through app-print.js build(): a fan test, a PA test, a dialed-in K, the fan cap, the flow squares - and an untouched card
+ *      still slices without any of it
+ *   2b the quick start: the first layer print and its outcomes, the three-band temperature, flow ratio and cooling prints
+ *   7  the markup: Print / Calibrate at the top of the card, the panel's groups and tests, the four rows, the script after app-print.js
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const L = require('./print-planner/lib.js');
+const { ROOT } = L;
+const PRINT = require(path.join(ROOT, 'app-print.js'));
+const CAL = require(path.join(ROOT, 'app-calibrate.js'));
+
+let pass = 0, fail = 0;
+function check(label, ok, detail) {
+  if (ok) pass++; else fail++;
+  console.log('  ' + (ok ? 'ok    ' : 'FAIL  ') + label + (detail !== undefined && (!ok || process.env.VERBOSE) ? '\n          ' + detail : ''));
+}
+function section(t) { console.log('\n== ' + t); }
+
+/** Closed and facing out: every edge used once each way, and a positive volume. */
+function shellCheck(soup) {
+  const key = (i) => soup[i].toFixed(4) + ',' + soup[i + 1].toFixed(4) + ',' + soup[i + 2].toFixed(4);
+  const edges = new Map();
+  let vol = 0;
+  for (let t = 0; t < soup.length; t += 9) {
+    const v = [key(t), key(t + 3), key(t + 6)];
+    for (let k = 0; k < 3; k++) {
+      const e = v[k] + '>' + v[(k + 1) % 3];
+      edges.set(e, (edges.get(e) || 0) + 1);
+    }
+    const a = [soup[t], soup[t + 1], soup[t + 2]], b = [soup[t + 3], soup[t + 4], soup[t + 5]], c = [soup[t + 6], soup[t + 7], soup[t + 8]];
+    vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  }
+  let open = 0;
+  for (const [e, n] of edges) { const [p, q] = e.split('>'); if (n !== 1 || edges.get(q + '>' + p) !== 1) open++; }
+  return { open, vol };
+}
+
+/** A memory storage, as localStorage. */
+function memStorage() { const m = {}; return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }; }
+
+async function main() {
+  const tpl = PRINT.nsoBaseline(await L.a1Template());
+  const a1 = L.printer('a1mini-0.4');
+  const ctxFor = (filament, more) => Object.assign({ printer: 'a1mini', nozzle: 0.4, nozzleMaterial: 'stainless', filament, spool: '',
+    base: PRINT.filamentBase(tpl, filament), rows: PRINT.cleanSettings(Object.assign(PRINT.settingsFromConfig(tpl), { filament })) }, more || {});
+
+  section('1. The test models are closed shells, facing out');
+  {
+    const b = shellCheck(CAL.box(0, 0, 0, 10, 20, 3));
+    check('a box: closed, volume 600 mm3', b.open === 0 && Math.abs(b.vol - 600) < 1e-6, JSON.stringify(b));
+    const r = shellCheck(CAL.ring(40, 40, 1.2, 0.6, 10));
+    check('a ring: closed, the wall\'s volume', r.open === 0 && Math.abs(r.vol - (40 * 40 - 37.6 * 37.6) * 9.4) < 1e-3, JSON.stringify(r));
+    const c = shellCheck(CAL.cup(100, 14, 30, 1.2, 0.6));
+    check('the max flow bar (a floor and a ring on it): closed', c.open === 0 && c.vol > 0, JSON.stringify(c));
+    const cv = shellCheck(CAL.cup(40, 40, 10, 1.2, 0.6));
+    check('...its volume: the floor and the walls over it', Math.abs(cv.vol - (40 * 40 * 0.6 + (40 * 40 - 37.6 * 37.6) * 9.4)) < 1e-3, JSON.stringify(cv));
+    /* the tower is boxes stacked face to face (as app-print.js's brace is prisms): each box closed on its own, 12 triangles */
+    const tw = CAL.tempTower(6, 8), boxes = [];
+    for (let i = 0; i < tw.length; i += 108) boxes.push(shellCheck(tw.slice(i, i + 108)));
+    check('the temperature tower: 20 boxes (two posts and a slab a band, and a seam rib behind each post), each closed, facing out', boxes.length === 20 && boxes.every(b => b.open === 0 && b.vol > 0),
+      JSON.stringify(boxes.filter(b => b.open || b.vol <= 0)));
+    let top = 0; for (let i = 2; i < tw.length; i += 3) top = Math.max(top, tw[i]);
+    check('...48 mm tall: 6 bands of 8', Math.abs(top - 48) < 1e-9);
+  }
+
+  section('2. Each test\'s plan');
+  {
+    const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
+    const T = id => CAL.test(id);
+    check('five tests, in the order they are run: temperature, max flow, pressure advance, flow ratio, cooling',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,flow,fan');
+    const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
+    check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
+      p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
+    check('...and 10 C hotter again on hardened steel', pH.start === 240, JSON.stringify(pH));
+    const tp = T('temp').plan(pla, p0);
+    check('its rows: the temperature steps from the start, 8 mm bands; every other test off',
+      tp.rows.nozzleTemp === 230 && tp.rows.tempStep === -5 && tp.rows.tempBand === 8 && tp.rows.flowTest === '' && tp.rows.paTest === '' && tp.rows.fanTest === '', JSON.stringify(tp.rows));
+    check('its bands: one per 8 mm, each named for its temperature', tp.bands.length === p0.bands && tp.bands[1].fromZ === 8 && tp.bands[1].value === 225, JSON.stringify(tp.bands.slice(0, 2)));
+    const bad = T('temp').plan(pla, { start: 300, step: -5, bands: 3 });
+    check('a band outside the filament\'s range is refused in words', !!bad.refused && /prints between/.test(bad.refused), bad.refused);
+    const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
+    check('max flow: the card\'s Flow test row, 3 mm bands', /^\d+(\.\d+)?, \d+(\.\d+)?, 3$/.test(mf.rows.flowTest) && mf.pieces.length === 1, mf.rows.flowTest);
+    const pa = T('pa').plan(pla, T('pa').params(pla));
+    check('pressure advance: the PA test row, 2 mm bands, and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.005, 2' && pa.rows.pa === '', JSON.stringify(pa.rows));
+    const fp = T('flow').plan(pla, { start: -10, step: 5, bands: 5 });
+    check('flow ratio: five squares at a two-decimal ratio each (PLA 0.98: 0.88 ... 1.08), the list picks those ratios',
+      JSON.stringify(fp.bands.map(b => b.value)) === '[0.88,0.93,0.98,1.03,1.08]' && fp.pieces[0].name === 'Flow ratio test -10.2 % (0.88)', fp.pieces.map(p => p.name).join('|'));
+    const ofl = PRINT.objectFlowOf(fp.pieces.map(p => ({ name: p.name })));
+    check('...each name\'s share of the ratio prints the square at its tag\'s ratio, as app-print.js reads it', ofl && ofl.every((m, i) => Math.abs(0.98 * m - fp.bands[i].value) < 1e-4), JSON.stringify(ofl));
+    const xs = fp.pieces.map(p => p.at[0]);
+    check('...side by side, 6 mm apart, about the plate\'s centre', Math.abs(xs[0] + xs[4]) < 1e-9 && Math.abs(xs[1] - xs[0] - 26) < 1e-9, xs.join(','));
+    const fp9 = T('flow').plan(pla, { start: -4, step: 1, bands: 9 });
+    const ext = fp9.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 10, Math.abs(p.at[1]) + 10), 0);
+    check('...nine squares go in two rows and stay on an A1 mini\'s 180 mm plate', ext < 90, 'reach ' + ext);
+    check('...and the flow ratio they are printed at is kept for the result', fp.pending.flowRatio === pla.base.flowRatio, JSON.stringify(fp.pending));
+    const fan = T('fan').plan(petg, T('fan').params(petg));
+    check('cooling: the Fan test row from 0 % for PETG, 5 mm bands, the fan cap emptied while it prints', fan.rows.fanTest === '0, 10, 5' && fan.rows.fanMax === '', JSON.stringify(fan.rows));
+  }
+
+  section('2b. Quick start');
+  {
+    const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
+    check('the dial-in\'s prints: first layer flow, temperature, flow ratio, cooling, then the optional top surface', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan,qtop' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
+    const F = CAL.test('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, pla), f = F.plan(fctx, F.params(fctx));
+    check('first layer flow: ten squares, 90 ... 135 % by 5, the list picks those values', f.pieces.length === 10 &&
+      JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110,115,120,125,130,135]', f.pieces.map(p => p.name).join('|'));
+    check('...two rows of five: 90 - 110 in front (the printer\'s front, -y), 115 - 135 behind', f.pieces.slice(0, 5).every(p => p.at[1] < 0) && f.pieces.slice(5).every(p => p.at[1] > 0) &&
+      f.pieces.slice(0, 5).every((p, i) => Math.abs(p.at[0] - f.pieces[i + 5].at[0]) < 1e-9), JSON.stringify(f.pieces.map(p => p.at)));
+    /* each piece is the 25 mm square and its 9 mm tab in front: 34 mm deep, its centre at its `at` once on the plate */
+    const reachX = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5), 0), reachY = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[1]) + 17), 0);
+    const gapY = (f.pieces[5].at[1] - 17) - (f.pieces[0].at[1] + 17);
+    check('...on an A1 mini\'s 180 mm plate, the rows 6 mm apart', reachX < 90 && reachY < 90 && Math.abs(gapY - 6) < 1e-9, reachX + ' / ' + reachY + ' / ' + gapY);
+    const f3 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 125 }) }), F.params(fctx));
+    check('...near the 150 % cap no value twice (125: 113 ... 150, seven squares)', JSON.stringify(f3.bands.map(b => b.value)) === '[113,119,125,131,138,144,150]', JSON.stringify(f3.bands.map(b => b.value)));
+    const zs = new Set(); f.pieces[1].soup.forEach((v, i) => { if (i % 3 === 2) zs.add(+v.toFixed(3)); });
+    check('...the square and its tab one first layer (0.2), the tag\'s digits raised 0.4 over the tab', JSON.stringify([...zs].sort()) === '[0,0.2,0.6]', JSON.stringify([...zs]));
+    const sq = new Set(); const s1 = f.pieces[1].soup; for (let i = 0; i < 108; i += 3) sq.add(+s1[i + 2].toFixed(3));
+    check('...the square itself is the first layer alone', JSON.stringify([...sq].sort()) === '[0,0.2]');
+    const ofl = PRINT.objectFlowOf(f.pieces);
+    check('...each prints at its tag\'s value (app-print.js reads the share in its name)', ofl && ofl.every((m, i) => Math.abs(100 * m - f.bands[i].value) < 1e-3), JSON.stringify(ofl));
+    const f2 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 105 }) }), F.params(fctx));
+    check('...around a first layer flow already set (105): 95 ... 142, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,116,121,126,131,137,142]' &&
+      PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
+    check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
+    check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '' }));
+    const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
+    check('a tag: 3 x 5 pixel digits, 1.2 mm a pixel - "+10" is 13.2 mm wide, its boxes on the pixel grid', Math.abs(tag.width - 13.2) < 1e-9 && tag.soup.length % 108 === 0, tag.width);
+    check('...and fits the 20 mm flow squares\' tab ("1.08": 18 mm)', CAL.glyphs('1.08', 0, 0, 0, 1, 1.2).width <= 20 - 1e-9);
+    const qt = CAL.test('qtemp'), qp = qt.params(pla), qplan = qt.plan(pla, qp);
+    check('quick temperature: three 5 mm bands, 225 / 220 / 215 around PLA\'s 220', JSON.stringify(qplan.bands.map(b => b.value)) === '[225,220,215]' && qplan.rows.tempBand === 5, JSON.stringify(qplan.bands.map(b => b.value)));
+    let qtop = 0; qplan.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) qtop = Math.max(qtop, v); });
+    check('...15 mm tall', Math.abs(qtop - 15) < 1e-9, qtop);
+    check('...hardened steel: 5 C hotter', JSON.stringify(qt.plan(Object.assign({}, pla, { nozzleMaterial: 'hardened' }), qt.params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }))).bands.map(b => b.value)) === '[230,225,220]');
+    check('...its result is the full test\'s (the nozzle, the first layer with it)', JSON.stringify(qt.result(pla, 215)) === '{"nozzleTemp":215,"firstTemp":215}');
+    const qf = CAL.test('qflow').plan(pla, CAL.test('qflow').params(pla));
+    let ftop = 0; qf.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) ftop = Math.max(ftop, v); });
+    check('quick flow ratio: three 2 mm squares at 0.93, 0.98, 1.03', qf.bands.map(b => b.value).join(',') === '0.93,0.98,1.03' && Math.abs(ftop - 2) < 1e-9, qf.pieces.map(p => p.name).join('|'));
+    check('...picked from its squares\' ratios', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.label).join(',') === '0.93,0.98,1.03');
+    const qc = CAL.test('qfan').plan(petg, CAL.test('qfan').params(petg));
+    check('quick cooling: three 5 mm bands, PETG at 20 / 50 / 80 % fan', qc.rows.fanTest === '20, 30, 5' && qc.bands.map(b => b.value).join(',') === '20,50,80', qc.rows.fanTest);
+    check('the symptoms name tests that exist; "first layers fail" starts with the first layer print', CAL.SYMPTOMS.every(x => x.tests.every(id => CAL.test(id))) &&
+      CAL.SYMPTOMS.find(x => x.id === 'firstlayer').tests[0] === 'first');
+  }
+
+  section('2d. The towers\' band tags (temperature, cooling)');
+  {
+    const glow = ctxFor('bambu-pla-glow'), QT = CAL.test('qtemp'), tp = QT.plan(glow, QT.params(glow)), soup = tp.pieces[0].soup;
+    /* the raised pixels: the triangles in front of the tower's front face (y < -5) */
+    const front = [];
+    for (let t = 0; t < soup.length; t += 9) if (soup[t + 1] < -5 - 1e-6 && soup[t + 4] < -5 - 1e-6 && soup[t + 7] < -5 - 1e-6) front.push((soup[t + 2] + soup[t + 5] + soup[t + 8]) / 3);
+    const perBand = tp.bands.map(b => front.filter(z => z > b.fromZ && z < b.toZ).length);
+    check('temperature tower: every band carries raised digits on its front, inside its own band (none across a band\'s edge)', perBand.every(n => n > 0) && perBand.reduce((a, b) => a + b, 0) === front.length, JSON.stringify(perBand));
+    let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < soup.length; i += 3) { x0 = Math.min(x0, soup[i]); x1 = Math.max(x1, soup[i]); }
+    check('...the posts widened for three digits at the quick tower\'s 5 mm bands (0.88 mm pixels): 38 mm wide, the bridge\'s gap still 14', Math.abs(x1 - x0 - 38) < 1e-6 && Math.abs(CAL.tagPx(5) - 0.88) < 1e-9, x1 - x0);
+    check('...a tower without labels is the one it was (18 boxes for 6 bands, and the two ribs)', CAL.tempTower(6, 8).length === 20 * 108);
+    const QF = CAL.test('qfan'), fp = QF.plan(glow, QF.params(glow)), fs2 = fp.pieces[0].soup, ff = [];
+    for (let t = 0; t < fs2.length; t += 9) if (fs2[t + 1] < -15 - 1e-6 && fs2[t + 4] < -15 - 1e-6 && fs2[t + 7] < -15 - 1e-6) ff.push((fs2[t + 2] + fs2[t + 5] + fs2[t + 8]) / 3);
+    check('cooling steps: every step\'s fan % raised on its front, inside its own band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
+    /* COOLING STEPS (the owner, 2026-12-02: PETG's walls would not snap at any fan; its flat tops peel): step k's top is at the top of band k */
+    const tops = []; for (let t = 0; t < fs2.length; t += 9) { const z = fs2[t + 2]; if (z === fs2[t + 5] && z === fs2[t + 8] && z > 0) { const a = [fs2[t + 3] - fs2[t], fs2[t + 4] - fs2[t + 1]], b = [fs2[t + 6] - fs2[t], fs2[t + 7] - fs2[t + 1]]; if (a[0] * b[1] - a[1] * b[0] > 0) tops.push(+z.toFixed(3)); } }
+    const topZ = [...new Set(tops)].sort((a, b) => a - b);
+    check('...a staircase: a flat top at the end of every band (5, 10, 15 mm), so each top shell prints at its own fan', fp.bands.every(b => topZ.includes(+b.toZ.toFixed(3))) && /^Cooling steps/.test(fp.pieces[0].name), JSON.stringify(topZ));
+    const F8 = CAL.test('fan'), f8 = F8.plan(Object.assign({}, glow, { filament: 'bambu-petg-basic', bedMm: 180 }), F8.params({ filament: 'bambu-petg-basic' }));
+    let fx0 = Infinity, fx1 = -Infinity; for (let i = 0; i < f8.pieces[0].soup.length; i += 3) { fx0 = Math.min(fx0, f8.pieces[0].soup[i]); fx1 = Math.max(fx1, f8.pieces[0].soup[i]); }
+    check('...the full PETG test (8 steps, 0 - 70 %) fits the A1 mini\'s bed with room to spare', f8.bands.length === 8 && fx1 - fx0 < 160, (fx1 - fx0).toFixed(1));
+  }
+
+  section('2e. Tally marks: the pressure advance tower and the max flow bar');
+  {
+    const glow = ctxFor('bambu-pla-glow');
+    /* the marks are the boxes after the cup (28 triangles): each its own 12 */
+    /* the marks are the shells after the cup (CAL.shellSoups: each mark its own closed prism until solidify merges them) */
+    const marksOf = (soup) => CAL.shellSoups(soup).slice(1, -1).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
+      for (let j = 0; j < m.length; j += 3) { z += m[j + 2]; x0 = Math.min(x0, m[j]); x1 = Math.max(x1, m[j]); y0 = Math.min(y0, m[j + 1]); y1 = Math.max(y1, m[j + 1]); n++; }
+      return { z: z / n, y: Math.abs(y0) > Math.abs(y1) ? y0 : y1, w: +(x1 - x0).toFixed(2), x0, x1 }; });
+    for (const [id, face, side] of [['pa', -20, 'front'], ['maxflow', 7, 'back']]) {
+      const t = CAL.test(id), plan = t.plan(glow, t.params(glow)), m = marksOf(plan.pieces[0].soup);
+      const per = plan.bands.map(b => m.filter(k => k.z > b.fromZ && k.z < b.toZ));
+      const want = plan.bands.map((b, i) => Math.floor((i + 1) / 5) + (i + 1) % 5);
+      check(id + ': band n carries n in marks - a dash (3.6 mm) a five, a dot (1.2 mm) a one - inside its band (' + plan.bands.length + ' bands)',
+        JSON.stringify(per.map(x => x.length)) === JSON.stringify(want) && per.every((x, i) => x.filter(k => k.w === 3.6).length === Math.floor((i + 1) / 5)) && per.flat().length === m.length,
+        JSON.stringify(per.map(x => x.length)));
+      check('...on the ' + side + ' face, centred (its ends and corners clean)', m.every(k => (face < 0 ? k.y < face : k.y > face)) && Math.abs(Math.min(...m.map(k => k.x0)) + Math.max(...m.map(k => k.x1))) < 1e-6 &&
+        Math.max(...m.map(k => k.x1)) < (id === 'pa' ? 20 : 50) - 5);
+      check('...and the panel names each band by its number', plan.bands.every((b, i) => b.label.startsWith((i + 1) + ' \u00b7 ')), plan.bands[0].label);
+      const rib = CAL.shellSoups(plan.pieces[0].soup).slice(-1)[0];
+      let rx0 = Infinity, rx1 = -Infinity, ry1 = -Infinity; for (let j = 0; j < rib.length; j += 3) { rx0 = Math.min(rx0, rib[j]); rx1 = Math.max(rx1, rib[j]); ry1 = Math.max(ry1, rib[j + 1]); }
+      check('...and the seam\'s rib up its back, clear of the marks', ry1 > Math.abs(face) && Math.abs(rx1 - rx0 - 1.6) < 1e-4 && (id === 'pa' || rx0 > 10), [rx0, rx1, ry1].join(' '));
+    }
+  }
+
+  section('2f. One solid: every test model merged by the shipped boolean kernel, through the app\'s own mesh checker');
+  {
+    /* the owner's white patches on the cooling box (2026-12-02): the labels were blocks pressed against the wall with flat 0.6 mm ledges -
+       the supports card outlined the ledges, and the app's checker failed the touching shells. Built of closed shells, merged by Manifold
+       (solidify, the vendored kernel as the page's), with 45 deg undersides */
+    const vmx = require('vm'), sbx = { window: {} }; vmx.createContext(sbx);
+    for (const f of ['NSO_Repair.js', 'nso-defects.js']) vmx.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sbx, { filename: f });
+    const DEF = sbx.window.NSO_Defects, CSG = require('./nso_csg_node.js').csgContext().NSO_CSG;
+    const hanging = so => { let n = 0, z0 = Infinity; for (let i = 2; i < so.length; i += 3) z0 = Math.min(z0, so[i]);
+      for (let t = 0; t < so.length; t += 9) { const a = [so[t + 3] - so[t], so[t + 4] - so[t + 1], so[t + 5] - so[t + 2]], b = [so[t + 6] - so[t], so[t + 7] - so[t + 1], so[t + 8] - so[t + 2]];
+        const nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], nz);
+        if (L > 0 && nz / L < -Math.cos(Math.PI / 6) && Math.min(so[t + 2], so[t + 5], so[t + 8]) > z0 + 0.05) n++; } return n; };
+    const glowS = ctxFor('bambu-pla-glow');
+    const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
+    check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
+    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 6, 'its six bridge undersides - the test'], ['pa', 0], ['maxflow', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
+      const t = CAL.test(id), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), t.params(glowS)).pieces[0];
+      const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
+      const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
+      /* the first layer squares are one 0.2 mm layer by design: the checker's 0.42 mm wall rule calls them thin, nothing else */
+      const verdictOk = id === 'first' ? d.wall.thinFaces > 0 && clean : d.verdict === 'PASS';
+      check(id + ': ' + (pc.soup.shells || []).length + ' shells -> one solid, closed, no touching or piercing pairs' + (id === 'first' ? ' (thin by design: one layer)' : ', the checker passes it') +
+        ', ' + (hangs ? hangs + ' downward faces (' + why + ')' : 'nothing hangs'), r.merged && r.parts === 1 && clean && verdictOk && hanging(r.soup) === hangs,
+        JSON.stringify({ merged: r.merged, parts: r.parts, verdict: d.verdict, nm: d.nonManifoldEdges, pierce: d.pierce, comp: d.components, hang: hanging(r.soup) }));
+    }
+  }
+
+  section('2c. Rounds: finalists, a finer round, one winner');
+  {
+    const glow = ctxFor('bambu-pla-glow'), T = id => CAL.test(id);
+    const plate = (id, ctx, p) => CAL.choicesOf(T(id), ctx, p).map(c => c.value);
+    const F = T('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, glow);
+    /* the owner's plate of 2026-12-02: 90 ... 135, finalists 110, 115, 120 */
+    const r2 = CAL.narrow(F, fctx, plate('first', fctx), [110, 115, 120]);
+    check('first layer flow, finalists 110 / 115 / 120: round 2 is 110 ... 120 by 2', JSON.stringify(r2.values) === '[110,112,114,116,118,120]', JSON.stringify(r2.values));
+    check('...and the plate it puts down is those six, tagged with them', JSON.stringify(plate('first', fctx, r2.params)) === '[110,112,114,116,118,120]' &&
+      F.plan(fctx, r2.params).pieces.every((p, i) => p.name.endsWith('(' + r2.values[i] + ')')));
+    /* the owner's round 2, 2026-12-02: 110 and 112 the clear choice, 110 the plate's lowest - two finalists bracket it: nothing past them */
+    const own = CAL.narrow(F, fctx, r2.values, [110, 112]);
+    check('...110 and 112 ticked on round 2 (110 its lowest): 110, 111, 112 - nothing past two finalists', JSON.stringify(own.values) === '[110,111,112]', JSON.stringify(own.values));
+    check('...one alone at the plate\'s end (110) still reaches past it: 106 ... 110', JSON.stringify(CAL.narrow(F, fctx, r2.values, [110]).values) === '[106,107,108,109,110]');
+    const r3 = CAL.narrow(F, fctx, r2.values, [114, 116]);
+    check('...round 3 between 114 and 116: by 1', JSON.stringify(r3.values) === '[114,115,116]', JSON.stringify(r3.values));
+    check('...one finalist in the middle of a plate, or two a step apart at the finest step: lock one', !!CAL.narrow(F, fctx, r2.values, [116]).reason && !!CAL.narrow(F, fctx, [113, 114, 115, 116], [114, 115]).reason);
+    const edge = CAL.narrow(F, fctx, plate('first', fctx), [135]);
+    check('...one at the end of the plate (135): the next round reaches past it (135 ... 145)', edge.values && edge.values[0] === 135 && edge.values[edge.values.length - 1] === 145, JSON.stringify(edge.values));
+    const QT = T('qtemp'), tp = plate('qtemp', glow, QT.params(glow));
+    const rt = CAL.narrow(QT, glow, tp, [tp[0], tp[1]]);
+    check('temperature: the hotter two of ' + tp.join(' / ') + ' -> a finer tower between them, high to low, even steps', rt.values && rt.values[0] === tp[0] && rt.values[rt.values.length - 1] === tp[1] && rt.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]) &&
+      rt.params.step < 0 && rt.params.bandMm === 5 && JSON.stringify(plate('qtemp', glow, rt.params)) === JSON.stringify(rt.values), JSON.stringify(rt.values));
+    const hiT = glow.base.rangeHigh, top = CAL.narrow(QT, glow, [hiT - 2, hiT - 7, hiT - 12], [hiT - 2]);
+    check('...one at the hot end reaches past it, but never past the filament\'s range (Glow\'s ' + hiT + ' C): the round stops at its top, even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
+    check('...and a pick already at the top of the range: lock it', !!CAL.narrow(QT, glow, [hiT, hiT - 5, hiT - 10], [hiT]).reason);
+    const rf = CAL.narrow(T('qflow'), glow, [0.93, 0.98, 1.03], [0.93, 0.98]);
+    check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> between them, by 0.01, the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.95,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
+    const rc = CAL.narrow(T('qfan'), glow, [40, 70, 100], [70, 100]);
+    check('cooling: 70 / 100 % -> 70 ... 100 by 5 (100 is the top: nothing past it)', JSON.stringify(rc.values) === '[70,75,80,85,90,95,100]', JSON.stringify(rc.values));
+    /* CAN'T CALL IT (the owner's quick tower, 230 / 225 / 220: no band failed) */
+    const wt = CAL.widen(QT, glow, [230, 225, 220]);
+    check('widen: the tower 230 / 225 / 220 -> 240 ... 210 by 5 (the plate\'s own values kept, its span again each side, in Glow\'s 190 - 240)', JSON.stringify(wt.values) === '[240,235,230,225,220,215,210]' &&
+      JSON.stringify(plate('qtemp', glow, wt.params)) === JSON.stringify(wt.values), JSON.stringify(wt.values));
+    check('...cooling 40 / 70 / 100 keeps its 100 and adds 10 (nothing past 0 or 100)', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100]).values) === '[10,40,70,100]');
+    check('...a plate already at both ends of the setting\'s range: nothing to widen, said', !!CAL.widen(T('qfan'), glow, [0, 50, 100]).reason);
+    check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
+    check('Top surface: an optional fifth, not one the verified default needs', CAL.test('qtop').optional === true && CAL.DIAL.every(d => d.test !== 'qtop') && CAL.catOf(CAL.test('qtop')) === 'top');
+    check('...narrowed like the others: 1.00 / 1.05 -> by 0.01', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.03,1.04,1.05]');
+    check('the dial-in: first layer flow, temperature, flow ratio, cooling - the quick tests, each a setting the full test shares',
+      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'first:first,temp:qtemp,flow:qflow,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
+  }
+
+  section('3. What a result writes');
+  {
+    const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
+    const T = id => CAL.test(id);
+    check('temperature: the nozzle, and the first layer as far over it as the filament\'s own is', JSON.stringify(T('temp').result(pla, 215)) === JSON.stringify({ nozzleTemp: 215, firstTemp: 215 }),
+      JSON.stringify(T('temp').result(pla, 215)));
+    const tpu = ctxFor('cr-tpu');
+    check('...CR-TPU (215, first layer 235): 225 -> first layer 245', JSON.stringify(T('temp').result(tpu, 225)) === JSON.stringify({ nozzleTemp: 225, firstTemp: 245 }));
+    check('max flow: 10 % under the last clean band', T('maxflow').result(petg, 20).maxFlow === 18);
+    check('pressure advance: the band\'s K', T('pa').result(petg, 0.045).pa === 0.045);
+    check('flow ratio: the square\'s ratio, as its tag says', T('flow').result(pla, 1.03).flowRatio === 1.03);
+    check('cooling: the fan cap', T('fan').result(petg, 40).fanMax === 40);
+  }
+
+  section('4. The store');
+  {
+    const st = CAL.makeStore(memStorage());
+    const a = { printer: 'a1mini', nozzle: 0.4, nozzleMaterial: 'hardened', filament: 'bambu-pla-glow', spool: ' PLA  Glow ' };
+    st.put(a, { nozzleTemp: 230 });
+    st.put(Object.assign({}, a, { spool: 'pla glow' }), { maxFlow: 9 });
+    const rec = st.get(Object.assign({}, a, { spool: 'Pla Glow' }));
+    check('one record per spool, whatever its case or spaces: the two saves together', rec && rec.nozzleTemp === 230 && rec.maxFlow === 9 && !!rec.updated, JSON.stringify(rec));
+    check('another nozzle material is another record', st.get(Object.assign({}, a, { nozzleMaterial: 'stainless' })) === null);
+    check('another printer is another record', st.get(Object.assign({}, a, { printer: 'p1s' })) === null);
+    check('the spools a filament has records for', JSON.stringify(st.spools('bambu-pla-glow')) === '["pla glow"]', JSON.stringify(st.spools('bambu-pla-glow')));
+    {
+      /* Profile (PLA) is Bambu PLA Basic (the owner, 2026-12-02): an old page's records under 'profile' move over; Basic's own fields win */
+      const mem = memStorage(), K = (f, sp) => ['a1mini', '0.4', 'stainless', f, sp].join('|');
+      mem.setItem(CAL.STORE_KEY, JSON.stringify({
+        [K('profile', '')]: { nozzleTemp: 215, flowRatio: 0.97, locked: { temp: { value: 215 }, flow: { value: 0.97 } }, verified: true },
+        [K('profile', 'red')]: { firstFlow: 1.05 },
+        [K('bambu-pla-basic', '')]: { flowRatio: 0.98, locked: { flow: { value: 0.98 } } }
+      }));
+      const s2 = CAL.makeStore(mem), all = s2.all(), basic = all[K('bambu-pla-basic', '')];
+      check('a Profile (PLA) record moves to Bambu PLA Basic: its temperature and its temperature lock come over, Basic\'s own flow ratio and lock stay',
+        !Object.keys(all).some(k => k.split('|')[3] === 'profile') && basic.nozzleTemp === 215 && basic.flowRatio === 0.98 && basic.locked.temp.value === 215 &&
+        basic.locked.flow.value === 0.98 && basic.verified === true && all[K('bambu-pla-basic', 'red')].firstFlow === 1.05, JSON.stringify(all));
+      /* ...unless its spool names another filament: the owner's first Glow tests ran as Profile (PLA), spool "PLA Glow" */
+      const mem2 = memStorage();
+      mem2.setItem(CAL.STORE_KEY, JSON.stringify({
+        [K('profile', 'pla glow')]: { firstFlow: 110, locked: { first: { value: 110 } } },
+        [K('bambu-pla-basic', 'pla silk')]: { nozzleTemp: 230, movedFrom: 'Profile (PLA)' },
+        [K('bambu-pla-basic', 'red')]: { nozzleTemp: 210 }
+      }));
+      const a2 = CAL.makeStore(mem2).all();
+      check('a Profile (PLA) record whose spool is "PLA Glow" goes to Bambu PLA Glow; one an earlier move put on Basic with a Silk spool goes on to Silk; Basic\'s own stay',
+        a2[K('bambu-pla-glow', 'pla glow')] && a2[K('bambu-pla-glow', 'pla glow')].locked.first.value === 110 && a2[K('bambu-pla-silk', 'pla silk')].nozzleTemp === 230 &&
+        a2[K('bambu-pla-basic', 'red')].nozzleTemp === 210 && Object.keys(a2).length === 3, JSON.stringify(Object.keys(a2)));
+      check('...the spool words: Glow, Silk, Matte, PETG Matte, PETG, and anything else Basic',
+        JSON.stringify(['PLA Glow', 'silk white', 'PLA Matte', 'PETG matte', 'petg', 'red'].map(CAL.spoolFilament)) ===
+        JSON.stringify(['bambu-pla-glow', 'bambu-pla-silk', 'bambu-pla-matte', 'bambu-petg-matte', 'bambu-petg-basic', 'bambu-pla-basic']));
+      check('...and the move is written back, once', JSON.stringify(JSON.parse(mem.getItem(CAL.STORE_KEY))) === JSON.stringify(s2.all()));
+    }
+    st.put(a, { maxFlow: null });
+    check('a null field is taken away', st.get(a).maxFlow === undefined && st.get(a).nozzleTemp === 230);
+    check('the rows a record fills (not its stamps or the tests it has done)', JSON.stringify(CAL.recordRows({ nozzleTemp: 230, bedTemp: 70, pa: 0.03, fanMax: 50, updated: 'x', done: { first: 'ok' } })) ===
+      JSON.stringify({ 'slice-set-nozzle-temp': 230, 'slice-set-bed-temp': 70, 'slice-set-pa': 0.03, 'slice-set-fan-max': 50 }));
+    check('...in words', CAL.recordWords({ nozzleTemp: 230, firstTemp: 235, maxFlow: 9, flowRatio: 0.97, pa: 0.03, fanMax: 50 }) ===
+      '230 °C (first layer 235), max flow 9 mm³/s, K 0.03, flow ratio 0.97, fan at most 50 %');
+    st.forget(a);
+    check('forget', st.get(a) === null);
+  }
+
+  section('5. The advice');
+  {
+    const petgSet = Object.assign(PRINT.settingsFromConfig(tpl), { filament: 'elegoo-petg' });
+    const cool = PRINT.plannerExtras(tpl, PRINT.cleanSettings(petgSet)).cooling;
+    const adv = CAL.advice(Object.assign(ctxFor('elegoo-petg'), { cooling: cool, closeFirst: 3 }));
+    const c = adv.find(a => a.kind === 'cooling');
+    check('PETG: the fan\'s swing in words - 40 % on slow layers, 90 % on quick ones and on any overhang past 10 %, off for 3 layers',
+      c && /40 %/.test(c.text) && /90 %/.test(c.text) && /past 10%/.test(c.text) && /first 3 layers/.test(c.text) && /Cooling/.test(c.text), c && c.text);
+    const h = CAL.advice(Object.assign(ctxFor('profile'), { nozzleMaterial: 'hardened', spool: 'PLA Glow' }));
+    check('hardened steel and a glow spool each get their line', h.some(a => a.kind === 'nozzle') && h.some(a => a.kind === 'spool'));
+    check('and every combination is told the order', adv.some(a => a.kind === 'order') && h.some(a => a.kind === 'order'));
+  }
+
+  section('6. The planner');
+  {
+    const cupObj = (name, x, h) => {
+      const s = CAL.cup(20, 20, h || 4, 1.2, 0.6), soup = new Float32Array(s.length);
+      for (let i = 0; i < s.length; i += 3) { soup[i] = s[i] + x; soup[i + 1] = s[i + 1]; soup[i + 2] = s[i + 2]; }
+      return { name, soup, sourceId: name };
+    };
+    const sq = (name, x) => {
+      const s = CAL.box(-10, -10, 0, 10, 10, 1.4), soup = new Float32Array(s);
+      for (let i = 0; i < soup.length; i += 3) soup[i] += x;
+      return { name, soup, sourceId: name };
+    };
+    const gcodeOf = async r => L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode'));
+    const body = g => g.slice(g.indexOf('; CHANGE_LAYER'));
+    const slice = async (pieces, extra) => {
+      const r = await PRINT.build(PRINT.pieceObjects(pieces, a1.bed), { config: tpl, printer: a1 },
+        { settings: Object.assign(PRINT.settingsFromConfig(tpl), { brim: 'none' }, extra || {}) });
+      if (!r.ok) throw new Error(r.reason);
+      return { r, g: await gcodeOf(r) };
+    };
+    /* THE SEAM (the owner's PA tower, 2026-12-02: "this spotty seam is visible in the print"): every outer wall loop of the PA tower starts on its
+       rib at the back - not on a front corner (the ones read) or a tally mark */
+    {
+      const pa = CAL.test('pa'), pg = ctxFor('bambu-pla-glow'), pp = pa.plan(pg, pa.params(pg));
+      const so = new Float32Array((await CAL.solidify(pp.pieces[0].soup, require('./nso_csg_node.js').csgContext().NSO_CSG)).soup);
+      const sl = await slice([{ name: pp.pieces[0].name, soup: so, sourceId: 'pa' }], pp.rows);
+      let feat = null, pos = [0, 0], started = false; const starts = [];
+      for (const l of body(sl.g).split('\n')) {
+        if (l.startsWith('; CHANGE_LAYER')) started = false;
+        const f = /^; FEATURE: (.*)/.exec(l); if (f) { feat = f[1]; started = false; }
+        const m = /^G1 (?:X([\d.]+) ?)?(?:Y([\d.]+) ?)?(?:Z[\d.]+ ?)?(?:E(-?[\d.]+))?/.exec(l);
+        if (m && (m[1] || m[2])) { if (feat === 'Outer wall' && m[3] && +m[3] > 0 && !started) { starts.push([pos[0] - a1.bed.x / 2, pos[1] - a1.bed.y / 2]); started = true; } pos = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]]; }
+      }
+      const onRib = starts.filter(q => Math.abs(q[0]) < 1.5 && q[1] > 19).length;
+      check('the PA tower\'s seams: every outer wall loop starts at the rib on its back (' + starts.length + ' loops)', starts.length >= 100 && onRib === starts.length, onRib + ' of ' + starts.length);
+    }
+    {
+      const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
+      const tower = await slice([{ name: 'Temperature tower', soup: tsoup, sourceId: 't' }], { nozzleTemp: 230, tempStep: -5, tempBand: 8 });
+      const lt = CAL.test('qtemp'), lplan = lt.plan(ctxFor('profile'), lt.params(ctxFor('profile')));
+      const labelled = await slice([{ name: 'Temperature tower', soup: new Float32Array(lplan.pieces[0].soup), sourceId: 'tl' }], { nozzleTemp: 225, tempStep: -5, tempBand: 5 });
+      check('the labelled quick tower slices: 15 mm, its bridges, one object', labelled.r.ok && Math.abs(labelled.r.stats.maxZ - 15) < 1e-6 && labelled.r.features.indexOf('Bridge') >= 0 && labelled.r.objects === 1,
+        labelled.r.stats.maxZ + ' ' + labelled.r.features.join(','));
+      check('the temperature tower slices: 16 mm, a bridge over the gap, 230 then 225', tower.r.ok && Math.abs(tower.r.stats.maxZ - 16) < 1e-6 &&
+        tower.r.features.indexOf('Bridge') >= 0 && /M104 S225 ; NSO temperature step/.test(body(tower.g)), tower.r.stats.maxZ + ' ' + tower.r.features.join(','));
+    }
+    const one = [cupObj('cup', 0, 6)];
+    const plain = await slice(one);
+    const bp = body(plain.g);
+    check('an untouched card: no M900 of NSO\'s, no test marks', !/M900/.test(bp) && !/NSO (fan|PA) test/.test(bp) && plain.r.stats.pressureAdvance === null && plain.r.stats.fanTest === null);
+
+    const fan = await slice(one, { fanTest: '0, 50, 2' });
+    const bf = body(fan.g);
+    check('a fan test: each band marked, and its fan set at the band', /; NSO fan test: 0 % from z/.test(bf) && /; NSO fan test: 50 % from z 2/.test(bf) && /; NSO fan test: 100 % from z 4/.test(bf),
+      (bf.match(/; NSO fan test.*/g) || []).join(' | '));
+    const at = bf.indexOf('; NSO fan test: 50 %'), next = bf.slice(at, at + 400);
+    check('...M106 S127.5 right after the 50 % mark', /\nM106 S127\.5\n/.test(next), next.slice(0, 200));
+    const fanS = (bf.match(/^M106 S[\d.]+/gm) || []).map(l => +l.slice(6));
+    check('...and nothing else sets the part fan: no overhang or layer-time fan between bands', fanS.every(v => [0, 127.5, 255].includes(v)), fanS.join(','));
+    check('...the readout\'s bands', fan.r.stats.fanTest && fan.r.stats.fanTest.map(b => b.value).join(',') === '0,50,100', JSON.stringify(fan.r.stats.fanTest));
+
+    {
+      const pt = CAL.test('pa'), pp = pt.plan(ctxFor('profile'), pt.params(ctxFor('profile')));
+      const pat = await slice([{ name: 'PA tower', soup: new Float32Array(pp.pieces[0].soup), sourceId: 'pt' }], pp.rows);
+      check('the tallied PA tower slices: one object, 24 mm, an M900 at each of its 12 bands', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 24) < 1e-6 && (pat.r.stats.paTest || []).length === 12,
+        pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
+    }
+    const pa = await slice(one, { paTest: '0.01, 0.01, 2' });
+    const bpa = body(pa.g), paL = bpa.match(/^M900 .*/gm) || [];
+    check('a PA test: an M900 at each band, Bambu\'s form', paL.length === 3 && paL[0] === 'M900 K0.01 L1000 M10 ; NSO PA test: K 0.01 from z 0.2' && /^M900 K0\.02 L1000 M10/.test(paL[1]) && /^M900 K0\.03 L1000 M10/.test(paL[2]), paL.join(' | '));
+
+    const k = await slice(one, { pa: 0.035 });
+    const bk = body(k.g).match(/^M900 .*/gm) || [];
+    check('a dialed-in K: one M900 at the first layer', bk.length === 1 && bk[0] === 'M900 K0.035 L1000 M10 ; NSO pressure advance' && k.r.stats.pressureAdvance === 0.035, bk.join(' | '));
+    const kFirst = body(k.g).indexOf('M900'), firstMove = body(k.g).search(/\nG1 X[\d.]+ Y[\d.]+ E/);
+    check('...before the first line is laid', kFirst > 0 && kFirst < firstMove, kFirst + ' / ' + firstMove);
+
+    const petg = { filament: 'elegoo-petg' };
+    const free = await slice([cupObj('cup', 0, 8)], petg);
+    const capped = await slice([cupObj('cup', 0, 8)], Object.assign({ fanMax: 30 }, petg));
+    const maxS = g => Math.max(0, ...(body(g).match(/^M106 S[\d.]+/gm) || []).map(l => +l.slice(6)));
+    check('PETG on a small cup runs its fan past 30 % (the quick layers)', maxS(free.g) > 76.5, 'max S' + maxS(free.g));
+    check('...the fan cap holds every layer, overhangs too, to 30 % (S76.5)', maxS(capped.g) <= 76.5 + 1e-9 && maxS(capped.g) > 0, 'max S' + maxS(capped.g));
+    check('PRINT.fanCap leaves a cooling with no cap alone, and caps only what is over it',
+      PRINT.fanCap({ fan_max_speed: '90' }, null).fan_max_speed === '90' && JSON.stringify(PRINT.fanCap({ fan_min_speed: '40', fan_max_speed: '90', overhang_fan_speed: '90' }, 50)) ===
+      JSON.stringify({ fan_min_speed: '40', fan_max_speed: '50', overhang_fan_speed: '50' }));
+
+    /* the flow squares: two the same, one at -10 % and one at +10 % - the extrusion of each, from its own object block (M624) */
+    const eOf = g => {
+      const per = {}; let cur = null;
+      body(g).split('\n').forEach(l => {
+        const m = /^M624 (\S+)/.exec(l);
+        if (m) cur = m[1];
+        if (/^M625/.test(l)) cur = null;
+        const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l);
+        if (e && cur) per[cur] = (per[cur] || 0) + +e[1];
+      });
+      return Object.values(per);
+    };
+    const sqs = await slice([sq('Flow ratio test -10 %', -15), sq('Flow ratio test +10 %', 15)]);
+    const ref = await slice([sq('plain a', -15), sq('plain b', 15)]);
+    const e1 = eOf(sqs.g), e0 = eOf(ref.g);
+    check('flow squares: each square\'s own extrusion is 0.9 and 1.1 of the plain one\'s', e1.length === 2 && e0.length === 2 &&
+      Math.abs(e1[0] / e0[0] - 0.9) < 0.01 && Math.abs(e1[1] / e0[1] - 1.1) < 0.01, e1.map((v, i) => (v / e0[i]).toFixed(4)).join(' / '));
+    check('...and the readout counts them', JSON.stringify(sqs.r.stats.objectFlow) === '[0.9,1.1]', JSON.stringify(sqs.r.stats.objectFlow));
+    check('...plain pieces get no multiplier', ref.r.stats.objectFlow === null);
+
+    /* TOP SURFACE FLOW (the owner, 2026-12-02: Studio's dev-mode Top surface flow ratio) */
+    const featE = (g, feat) => { let cur = null, sum = 0; body(g).split('\n').forEach(l => { const f = /^; FEATURE: (.*)$/.exec(l); if (f) cur = f[1]; const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l); if (e && cur === feat) sum += +e[1]; }); return sum; };
+    const tp0 = await slice([sq('plain', 0)]), tp1 = await slice([sq('plain', 0)], { topFlow: 1.1 });
+    check('top surface flow 1.1: the top surface\'s extrusion 1.1 x, the walls the same', Math.abs(featE(tp1.g, 'Top surface') / featE(tp0.g, 'Top surface') - 1.1) < 0.005 &&
+      Math.abs(featE(tp1.g, 'Outer wall') - featE(tp0.g, 'Outer wall')) < 1e-6 && tp1.r.stats.topSurfaceFlow === 1.1, (featE(tp1.g, 'Top surface') / featE(tp0.g, 'Top surface')).toFixed(4));
+    const pc1 = JSON.parse(L.text(await L.R.openZip(tp1.r.bytes).read('Metadata/project_settings.config')));
+    const ff1 = await slice([sq('plain', 0)], { firstFlow: 110 }), pcf = JSON.parse(L.text(await L.R.openZip(ff1.r.bytes).read('Metadata/project_settings.config')));
+    check('...the file says so as Studio names them: top_solid_infill_flow_ratio 1.1, and First layer flow 110 % is initial_layer_flow_ratio 1.1',
+      String([].concat(pc1.top_solid_infill_flow_ratio)[0]) === '1.1' && String(pcf.initial_layer_flow_ratio) === '1.1', [pc1.top_solid_infill_flow_ratio, pcf.initial_layer_flow_ratio].join(' / '));
+    {
+      /* a Studio project that sets them, sliced with no rows of its own: the planner reads the keys */
+      const PLN = require(path.join(ROOT, 'nso-print-planner.js'));
+      const cfg2 = PRINT.withOverlay(tpl, { top_solid_infill_flow_ratio: '1.1', initial_layer_flow_ratio: '1.05' });
+      const r2 = await PRINT.build(PRINT.pieceObjects([sq('plain', 0)], a1.bed), { config: cfg2, printer: a1 }, {});
+      check('...and a project that sets Studio\'s keys is sliced with them (no rows of its own)', r2.ok && r2.stats.topSurfaceFlow === 1.1 && r2.stats.firstLayerFlow === 1.05, JSON.stringify([r2.stats.topSurfaceFlow, r2.stats.firstLayerFlow]));
+      void PLN;
+    }
+    const qt5 = CAL.test('qtop'), tplan = qt5.plan({ rows: { topFlow: 1 }, base: {} }, qt5.params({}));
+    const tsq = tplan.pieces.map((p, i) => { const s3 = new Float32Array(p.soup); for (let k = 0; k < s3.length; k += 3) { s3[k] += p.at[0]; s3[k + 1] += p.at[1] - 8.5; } return { name: p.name, soup: s3, sourceId: 'q' + i }; });
+    const tq = await slice(tsq), tq0 = await slice(tsq.map((p, i) => Object.assign({}, p, { name: 'plain ' + i })));
+    const topPer = g => { const per = {}; let cur = null, ft = null; body(g).split('\n').forEach(l => { const m = /^M624 (\S+)/.exec(l); if (m) cur = m[1]; if (/^M625/.test(l)) cur = null; const f = /^; FEATURE: (.*)$/.exec(l); if (f) ft = f[1]; const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l); if (e && cur && ft === 'Top surface') per[cur] = (per[cur] || 0) + +e[1]; }); return Object.values(per); };
+    const t1 = topPer(tq.g), t0 = topPer(tq0.g);
+    check('the Top surface squares (0.95 ... 1.10): each square\'s top surface alone at its tag, its walls as a plain square\'s',
+      t1.length === 4 && t1.every((v, i) => Math.abs(v / t0[i] - [0.95, 1, 1.05, 1.1][i]) < 0.01) && Math.abs(featE(tq.g, 'Outer wall') - featE(tq0.g, 'Outer wall')) < 1e-6 && JSON.stringify(tq.r.stats.objectTopFlow) === '[0.95,1,1.05,1.1]',
+      t1.map((v, i) => (v / t0[i]).toFixed(3)).join(' / '));
+
+    /* first layer flow: the first layer's extrusion only */
+    const layerE = g => {
+      const out = []; let n = -1;
+      body(g).split('\n').forEach(l => { if (l === '; CHANGE_LAYER') { n++; out[n] = 0; } const e = /^G1 X\S+ Y\S+ E([\d.]+)/.exec(l); if (e && n >= 0) out[n] += +e[1]; });
+      return out;
+    };
+    const fl0 = await slice([sq('plain', 0)]), fl1 = await slice([sq('plain', 0)], { firstFlow: 110 });
+    const le0 = layerE(fl0.g), le1 = layerE(fl1.g);
+    check('first layer flow 110 %: the first layer\'s extrusion 1.1 x, every other layer the same', Math.abs(le1[0] / le0[0] - 1.1) < 0.005 && le1.slice(1).every((v, i) => Math.abs(v - le0[i + 1]) < 1e-6) &&
+      fl1.r.stats.firstLayerFlow === 1.1 && fl0.r.stats.firstLayerFlow === null, (le1[0] / le0[0]).toFixed(4));
+    const fsq = CAL.test('first'), fplan = fsq.plan({ rows: {}, base: {}, firstLayerMm: 0.2 }, fsq.params({}));
+    /* each piece put down as the app puts it: its box's centre at its `at` */
+    const fpieces = fplan.pieces.map((p, i) => {
+      const s2 = new Float32Array(p.soup); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = 0; k < s2.length; k += 3) { x0 = Math.min(x0, s2[k]); x1 = Math.max(x1, s2[k]); y0 = Math.min(y0, s2[k + 1]); y1 = Math.max(y1, s2[k + 1]); }
+      for (let k = 0; k < s2.length; k += 3) { s2[k] += p.at[0] - (x0 + x1) / 2; s2[k + 1] += p.at[1] - (y0 + y1) / 2; }
+      return { name: p.name, soup: s2, sourceId: 'f' + i };
+    });
+    const fs1 = await slice(fpieces);
+    check('the first layer flow squares slice: their tags raised 2 layers over one first layer (3 layers), ten objects at 0.9 ... 1.35',
+      fs1.r.stats.layers === 3 && fs1.r.objects === 10 && JSON.stringify(fs1.r.stats.objectFlow) === '[0.9,0.95,1,1.05,1.1,1.15,1.2,1.25,1.3,1.35]', fs1.r.stats.layers + ' ' + JSON.stringify(fs1.r.stats.objectFlow));
+    const g1 = fs1.g, l2 = g1.indexOf('; CHANGE_LAYER', g1.indexOf('; CHANGE_LAYER') + 1);
+    const fe = eOf(g1.slice(0, l2));   /* the first layer alone: the raised digits differ from tag to tag */
+    check('...each square\'s first layer in step with its value', fe.length === 10 && fe.every((v, i) => Math.abs(v / fe[2] - (0.9 + 0.05 * i)) < 0.01), fe.map(v => (v / fe[2]).toFixed(3)).join(' / '));
+  }
+
+  section('7. The markup');
+  {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const cardAt = html.indexOf('id="supports-card"'), modeAt = html.indexOf('id="print-mode-cal"'), panelAt = html.indexOf('id="cal-panel"'), printerAt = html.indexOf('for="print-printer"');
+    check('Print / Calibrate is the first thing in the Print card, the panel under it, before the Printer row', cardAt > 0 && modeAt > cardAt && panelAt > modeAt && printerAt > panelAt);
+    check('no Calibrate section left among the print rows', html.indexOf('id="print-sec-calibrate"') < 0);
+    const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
+      'cal-group-quick', 'cal-group-wrong', 'cal-group-fine', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'round', 'pick', 'next', 'narrow', 'lock', 'widen', 'done', 'unlock'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    CAL.TESTS.forEach(t => ['start', 'step', 'bands'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
+    const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
+    check('every id the section reads is on the page, once', !missing.length, missing.join(', '));
+    Object.values(CAL.RECORD_ROWS).forEach(id => check('the record\'s row ' + id + ' is on the page', html.includes('id="' + id + '"')));
+    const sA = html.indexOf('<script src="app-print.js'), sC = html.indexOf('<script src="app-calibrate.js');
+    check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
+    const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"'), fineAt = html.indexOf('id="cal-group-fine"');
+    check('Quick start first and open, then What\'s wrong?, then the full tests', quickAt > 0 && wrongAt > quickAt && fineAt > wrongAt && /id="cal-group-quick" open/.test(html));
+    check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
+    check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
+    const keep = (html.match(/class="cal-keep /g) || []).length;
+    check('what stays in Calibrate: the printer, its nozzle, the profile line and the slice rows (9; the first two at the top)', keep === 9 && (html.match(/cal-keep cal-keep-top /g) || []).length === 2, keep);
+    check('app-calibrate.js is not one of the slice worker\'s files (no DOM half in a worker)', PRINT.ENGINE.indexOf('app-calibrate.js') < 0);
+  }
+
+  section('8. Bambu\'s own filaments (PLA Basic, PLA Glow, PETG Basic, PETG Matte), as Bambu Studio\'s presets have them');
+  {
+    const BBL = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'bambu-filaments', 'bambu-filaments.json'), 'utf8'));
+    const p1s = PRINT.nsoBaseline(await L.p1sTemplate());
+    const v0 = v => String(Array.isArray(v) ? v[0] : v);
+    const cases = [['bambu-pla-glow', tpl, 'Bambu PLA Glow @BBL A1M', 'GFA12'], ['bambu-pla-basic', tpl, 'Bambu PLA Basic @BBL A1M', 'GFA00'],
+                   ['bambu-pla-glow', p1s, 'Bambu PLA Glow @BBL X1C', 'GFA12'], ['bambu-pla-basic', p1s, 'Bambu PLA Basic @BBL P1S 0.4 nozzle', 'GFA00'],
+                   ['bambu-petg-basic', tpl, 'Bambu PETG Basic @BBL A1M 0.4 nozzle', 'GFG00'], ['bambu-petg-basic', p1s, 'Bambu PETG Basic @BBL X1C', 'GFG00'],
+                   ['bambu-petg-matte', tpl, 'Bambu PETG Matte @BBL A1M 0.4 nozzle', 'GFG03'], ['bambu-petg-matte', p1s, 'Bambu PETG Matte @BBL P1P 0.4 nozzle', 'GFG03']];
+    const SKIPK = ['name', 'type', 'compatible_printers', 'compatible_printers_condition', 'description', 'filament_settings_id', 'filament_end_gcode', 'filament_vendor_flag'];
+    for (const [id, cfg, preset, fid] of cases) {
+      const P = BBL[preset], over = PRINT.withOverlay(cfg, PRINT.filamentKeys(cfg, id)), printer = cfg === tpl ? 'A1 mini' : 'P1S';
+      /* every key the template holds is the preset's; filament_id is the file's filament_ids */
+      const off = Object.keys(P).filter(k => !SKIPK.includes(k)).map(k => [k === 'filament_id' ? 'filament_ids' : k, k]).filter(([ck]) => cfg[ck] !== undefined)
+        .filter(([ck, pk]) => v0(over[ck]) !== v0(P[pk]).replace(/^(-?\d+)\.0+$/, '$1'))   /* a number as Studio writes it: 12.0 -> 12 */
+        /* the owner's own measure stands over Bambu's: PLA Basic on the P1S at 30 mm^3/s (the flow bars, 2026-11-26; nsoBaseline) */
+        .filter(([ck]) => !(id === 'bambu-pla-basic' && printer === 'P1S' && ck === 'filament_max_volumetric_speed' && v0(over[ck]) === '30'));
+      check(id + ' on the ' + printer + ': every key the template holds is ' + preset + '\'s', !off.length, off.map(([ck, pk]) => ck + ' ' + v0(over[ck]) + ' / ' + v0(P[pk])).join('; '));
+      check('...the file names it (' + preset + ', ' + fid + ')', v0(PRINT.filamentKeys(cfg, id).filament_settings_id) === preset && v0(over.filament_ids) === fid);
+    }
+    const glow = PRINT.filamentBase(tpl, 'bambu-pla-glow');
+    check('Glow on the A1 mini: 220 C, 18 mm^3/s, flow ratio 0.98 (the rows start there)', glow.nozzleTemp === 220 && glow.maxFlow === 18 && glow.flowRatio === 0.98, JSON.stringify([glow.nozzleTemp, glow.maxFlow, glow.flowRatio]));
+    const sqP = () => { const s3 = new Float32Array(CAL.box(-10, -10, 0, 10, 10, 1)); return [{ name: 'cube', soup: s3, sourceId: 1 }]; };
+    const sliceF = async (extra) => {
+      const r = await PRINT.build(PRINT.pieceObjects(sqP(), a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { brim: 'none' }, extra) });
+      const z = L.R.openZip(r.bytes);
+      return { r, g: L.text(await z.read('Metadata/plate_1.gcode')), si: L.text(await z.read('Metadata/slice_info.config')), pc: JSON.parse(L.text(await z.read('Metadata/project_settings.config'))) };
+    };
+    const g1 = await sliceF({ filament: 'bambu-pla-glow', nozzleMat: 'hardened' });
+    check('a Glow slice on hardened steel: the file says Bambu PLA Glow @BBL A1M, GFA12, nozzle_type hardened_steel, required_nozzle_HRC 40',
+      v0(g1.pc.filament_settings_id) === 'Bambu PLA Glow @BBL A1M' && v0(g1.pc.filament_ids) === 'GFA12' && v0(g1.pc.nozzle_type) === 'hardened_steel' && v0(g1.pc.required_nozzle_HRC) === '40' &&
+      /tray_info_idx="GFA12" type="PLA"/.test(g1.si), [g1.pc.filament_settings_id, g1.pc.nozzle_type].join(' '));
+    check('...nozzle_type listed as the printer\'s change (the last slot of different_settings_to_system)', g1.pc.different_settings_to_system.slice(-1)[0] === 'nozzle_type', JSON.stringify(g1.pc.different_settings_to_system.slice(-1)));
+    const gl = g1.g.split('\n'), at = gl.indexOf('; filament start gcode');
+    check('...its filament start G-code is Bambu\'s A1 mini PLA one, expanded for a 65 C bed by Studio\'s template reader (the aux fan at 200)', JSON.stringify(gl.slice(at, at + 4)) === JSON.stringify(['; filament start gcode', 'M106 P3 S200', '', '']), JSON.stringify(gl.slice(at, at + 4)));
+    const fanS = (g1.g.slice(g1.g.indexOf('; CHANGE_LAYER')).match(/^M106 S[\d.]+/gm) || []).map(l => +l.slice(6));
+    check('...its part fan is the preset\'s 50 - 100 %: a small layer past the template\'s 80 % (S204)', Math.max(...fanS) > 204, fanS.join(','));
+    const g0 = await sliceF({ nozzleMat: 'stainless' });
+    check('the profile on stainless: no nozzle_type written, the template\'s Generic PLA', v0(g0.pc.nozzle_type) === 'stainless_steel' && !g0.r.changed.includes('nozzle_type') && v0(g0.pc.filament_settings_id) === 'Generic PLA @BBL A1M');
+    const g2 = await sliceF({ nozzleMat: 'hardened' });
+    check('the profile on hardened steel: nozzle_type the only change past the brim this check turns off', JSON.stringify(g2.r.changed.filter(k => k !== 'brim_type')) === '["nozzle_type"]', JSON.stringify(g2.r.changed));
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    check('Profile (PLA) is off the Filament list, Bambu PLA Basic picked in its place (the owner, 2026-12-02)', !html.includes('Profile (PLA)</option>') && html.includes('<option value="bambu-pla-basic" selected>') &&
+      PRINT.listedFilament('profile') === 'bambu-pla-basic' && PRINT.listedFilament('bambu-pla-glow') === 'bambu-pla-glow' && PRINT.listedFilament('nonsense') === 'bambu-pla-basic');
+    check('all four are on the Filament list', ['bambu-pla-basic" selected>Bambu PLA Basic', 'bambu-pla-glow">Bambu PLA Glow', 'bambu-petg-basic">Bambu PETG Basic', 'bambu-petg-matte">Bambu PETG Matte']
+      .every(o => html.includes('<option value="' + o + '</option>')));
+    const pg = await sliceF({ filament: 'bambu-petg-matte' }), pl = pg.g.split('\n'), pat = pl.indexOf('; filament start gcode');
+    check('PETG Matte on the A1 mini: the file says the preset and PETG, its start G-code Bambu\'s for a 70 C bed (the aux fan at 180)',
+      v0(pg.pc.filament_settings_id) === 'Bambu PETG Matte @BBL A1M 0.4 nozzle' && v0(pg.pc.filament_type) === 'PETG' && /tray_info_idx="GFG03" type="PETG"/.test(pg.si) &&
+      JSON.stringify(pl.slice(pat, pat + 4)) === JSON.stringify(['; filament start gcode', 'M106 P3 S180', '', '']), JSON.stringify(pl.slice(pat, pat + 4)) + ' ' + v0(pg.pc.filament_settings_id));
+    const pb = PRINT.filamentBase(tpl, 'bambu-petg-basic');
+    check('PETG Basic on the A1 mini: the rows start at its own (its temperatures and max flow), the support gap 0.33', pb.supTopZ === 0.33 && pb.nozzleTemp >= 230, JSON.stringify([pb.nozzleTemp, pb.firstTemp, pb.maxFlow, pb.bedTemp]));
+  }
+
+  section('9. Against the owner\'s own Studio slices (02.09.02.62, A1 mini): every filament key and the start G-code');
+  {
+    const OWN = JSON.parse(fs.readFileSync(path.join(ROOT, 'fixtures', 'bambu-filaments', 'studio-a1mini-slices.json'), 'utf8'));
+    for (const id of Object.keys(OWN).filter(k => k[0] !== '_')) {
+      const s4 = new Float32Array(CAL.box(-10, -10, 0, 10, 10, 2));
+      const r = await PRINT.build(PRINT.pieceObjects([{ name: 'c', soup: s4, sourceId: 1 }], a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { filament: id }) });
+      const z = L.R.openZip(r.bytes), N = JSON.parse(L.text(await z.read('Metadata/project_settings.config'))), g = L.text(await z.read('Metadata/plate_1.gcode')).split('\n');
+      const want = OWN[id].keys, off = Object.keys(want).filter(k => N[k] !== undefined && String(Array.isArray(N[k]) ? N[k][0] : N[k]) !== String(want[k]));
+      const held = Object.keys(want).filter(k => N[k] !== undefined).length;
+      check(id + ': every one of its ' + held + ' keys our template holds is what the owner\'s Studio wrote (' + OWN[id].file + ')', !off.length && held > 100,
+        off.map(k => k + ' ' + JSON.stringify(N[k]) + ' / ' + JSON.stringify(want[k])).join('; '));
+      const a = g.indexOf('; filament start gcode');
+      check('...and its filament start G-code, line for line', JSON.stringify(g.slice(a, a + OWN[id].start.length)) === JSON.stringify(OWN[id].start), JSON.stringify(g.slice(a, a + 4)));
+    }
+  }
+
+  console.log('\n' + pass + ' passed, ' + fail + ' failed');
+  process.exit(fail ? 1 : 0);
+}
+
+main().catch(e => { console.error(e); process.exit(1); });

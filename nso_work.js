@@ -49,6 +49,7 @@
     'self.onmessage = function (e) {',
     '  var d = e.data, out;',
     '  try {',
+    '    self.NSO_WORK_URLS = d.urls;',
     '    d.urls.forEach(function (u) { if (!loaded[u]) { importScripts(u); loaded[u] = 1; } });',
     '    var fn = self, owner = null;',
     '    d.path.split(".").forEach(function (k) { owner = fn; fn = fn[k]; });',

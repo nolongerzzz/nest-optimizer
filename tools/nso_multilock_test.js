@@ -381,7 +381,10 @@ withApp(async (page, logs) => {
   check('locked C kept its exact x/z AND its exact mesh object',
     post.c.x === pre.c.x && post.c.z === pre.c.z && post.c.mesh === pre.c.mesh,
     f3(pre.c.x) + ',' + f3(pre.c.z) + ' -> ' + f3(post.c.x) + ',' + f3(post.c.z));
-  check('the free B was repacked (new mesh, new place)', post.b.mesh !== pre.b.mesh);
+  /* Optimize (app-nest.js) moves the piece's own mesh now - it used to build a new one - so
+     a repacked piece keeps its paint and outline; "repacked" is "moved". */
+  check('the free B was repacked (new place)', post.b.x !== pre.b.x || post.b.z !== pre.b.z,
+    f3(pre.b.x) + ',' + f3(pre.b.z) + ' -> ' + f3(post.b.x) + ',' + f3(post.b.z));
   check('both locks and both outlines survived the repack',
     post.a.locked && post.c.locked && post.a.outline && post.c.outline && post.a.count === 2, 'count ' + post.a.count);
   check('status names the pieces that did not move', /around 2 locked pieces, which did not move/.test(post.a.status), post.a.status);

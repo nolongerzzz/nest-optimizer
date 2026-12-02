@@ -1109,13 +1109,15 @@ withApp(async (page, logs) => {
     check('...and they come back when it opens', (await handles()).length >= 2);
   }
 
-  console.log('\n=== 10f. Edit on wheel: a baked piece goes back on the wheel ===');
+  console.log('\n=== 10f. NSO_wheelPutOn: a baked piece goes back on the wheel ===');
   {
     const set = async (id, v) => { await page.evaluate(([i, x]) => { const e = document.getElementById(i); e.value = String(x); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]); await page.waitForTimeout(450); };
     const status = () => page.evaluate(() => document.getElementById('status').textContent);
     const val = id => page.evaluate(i => parseFloat(document.getElementById(i).value), id);
     const homeInfo = () => page.evaluate(() => NSO_wheelHome ? { id: NSO_wheelHome.modelId, ops: NSO_wheelSession.ops.join('>'), base: !!NSO_wheelHome.recipe.base } : null);
-    check('the Edit on wheel button is there and wired', await page.evaluate(() => { const b = document.getElementById('btn-wheel-load'); return !!b && b.dataset.nsoWired === '1' && /Edit on wheel/.test(b.textContent); }));
+    /* "Edit on wheel" left the card - it is the Lathe now (tools/nso_wire_lathe_test.js). NSO_wheelPutOn stays as API. */
+    check('the Edit on wheel button is gone from the card (it became the Lathe)', await page.evaluate(() => !document.getElementById('btn-wheel-load') && typeof NSO_wheelPutOn === 'function'));
+    const putOn = () => page.evaluate(() => { NSO_wheelPutOn(getActiveModel()); });
 
     /* a vase thrown with several pulls, then another piece takes the wheel */
     await page.click('#btn-wheel-ball');
@@ -1132,7 +1134,7 @@ withApp(async (page, logs) => {
     await page.evaluate(id => { const i = state.placed.findIndex(p => p.sourceId === id); selectPlaced(i); }, vase.id);
     await page.waitForTimeout(300);
     const undo0 = await page.evaluate(() => state.undoStack.length);
-    await page.click('#btn-wheel-load'); await page.waitForTimeout(700);
+    await putOn(); await page.waitForTimeout(700);
     let hi = await homeInfo();
     check('Edit on wheel puts the selected piece (not a new one) back on the wheel', hi && hi.id === vase.id && (await page.evaluate(() => state.placed.length)) >= 2);
     check('...a piece the wheel threw comes back with its whole recipe: Open 85%, Tall x2.5, Wall 2, pull 1 +6 mm, pull 2 -9 mm',
@@ -1151,7 +1153,7 @@ withApp(async (page, logs) => {
     await page.evaluate(id => { selectPlaced(state.placed.findIndex(p => p.sourceId === id)); }, vase.id);
     await page.waitForTimeout(300);
     await page.evaluate(id => { const m = state.models.find(x => x.id === id); window.__before = { tris: m.rawTris, top: state.undoStack[state.undoStack.length - 1] }; }, vase.id);   // references: kept in the page, not copied out
-    await page.click('#btn-wheel-load'); await page.waitForTimeout(800);
+    await putOn(); await page.waitForTimeout(800);
     hi = await homeInfo();
     check('a piece with no memory (an imported mesh) is read from its triangles: the wheel holds it as a loaded piece with a recipe on top',
       hi && hi.id === vase.id && hi.ops === 'loaded' && hi.base && /read from its mesh/.test(await status()), await status());
@@ -1172,7 +1174,7 @@ withApp(async (page, logs) => {
     /* a piece that is not round is refused, by name, and stays as it was */
     const box = await page.evaluate(() => { const d = NSO_wheelDrop(NSO_Stock.boxSoup(40, 40, 30)); return { id: d.modelId }; });
     await page.waitForTimeout(500);
-    await page.click('#btn-wheel-load'); await page.waitForTimeout(600);
+    await putOn(); await page.waitForTimeout(600);
     check('a box is refused: it says it is not round and by how much, and the wheel keeps what it had',
       /cannot go on the wheel - it is not round about its vertical axis/.test(await status()) && (await homeInfo()).id !== box.id, await status());
   }

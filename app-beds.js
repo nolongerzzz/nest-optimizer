@@ -718,6 +718,100 @@ var NSO_BEDS = (function () {
     });
   }
 
+  // ---------------------------------------------------------------- an import over several plates
+
+  /* IMPORT ONTO PLATES (2026-12-02, the owner: "populate the number of plates needed to hold all pieces"). An import is
+     the job that holds the beds still (busyReason: importsPending), so these switch beds without asking it: a new piece
+     is not on any bed's lists yet when it is moved - only in the active bed's models - so nothing is split. */
+  var EDGE = 2, GAP = 3, STEP = 1;      // mm: off the plate's edge, between pieces, and the scan's step
+
+  /* Bed i active (beds added up to it), for the import. */
+  function importTo(i) {
+    ensure();
+    var grew = false;
+    while (beds.length <= i && beds.length < MAX_BEDS) { beds.push(newBed()); grew = true; }
+    if (i >= beds.length) return false;
+    if (i !== active) swap(i);
+    if (grew) { framePlateHome(); syncButtons(); }
+    return true;
+  }
+
+  /* The model the import just made (on the active bed's models, not placed yet) taken to bed i. */
+  function carry(model, i) {
+    if (i === active) return true;
+    var mi = state.models.indexOf(model);
+    if (mi < 0) return false;
+    var picked = state.editId === model.id;
+    state.models.splice(mi, 1);
+    if (picked) state.editId = null;
+    if (!importTo(i)) { state.models.splice(mi, 0, model); if (picked) state.editId = model.id; return false; }
+    state.models.push(model);
+    if (picked) state.editId = model.id;
+    return true;
+  }
+
+  /* Where a project over n plates starts: the active bed when nothing is on it, else a new bed after the last; -1 when
+     there are not n beds left to have. */
+  function importBase(n) {
+    ensure();
+    var b = state.placed.length ? beds.length : active;
+    return b + n <= MAX_BEDS ? b : -1;
+  }
+  function importDone(base) {
+    if (beds[base] && base !== active) swap(base);
+    framePlateHome();
+    syncButtons();
+  }
+  /* A 3MF's piece onto the bed its file puts it on (app-core.js bambuPlates3MF). */
+  function seatOn(model, i) { return carry(model, i); }
+
+  /* The footprints on a bed, in its own frame: [x0, z0, x1, z1] each. */
+  function footprintsOf(h) {
+    var out = [];
+    (h.placed || []).forEach(function (p) {
+      if (!p || !p.mesh || !p.mesh.geometry) return;
+      var g = p.mesh.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      p.mesh.updateMatrix();
+      var b = g.boundingBox.clone().applyMatrix4(p.mesh.matrix);
+      out.push([b.min.x, b.min.z, b.max.x, b.max.z]);
+    });
+    return out;
+  }
+  /* The first free spot for a w x d footprint, back row first, left to right; null when there is none. */
+  function spotOn(h, w, d) {
+    var pl = plate(), rects = footprintsOf(h);
+    var x0 = -pl.w / 2 + EDGE + w / 2, x1 = pl.w / 2 - EDGE - w / 2, z0 = -pl.d / 2 + EDGE + d / 2, z1 = pl.d / 2 - EDGE - d / 2;
+    if (x0 > x1 + 1e-6 || z0 > z1 + 1e-6) return null;
+    for (var z = z0; z <= z1 + 1e-6; z += STEP) {
+      for (var x = x0; x <= x1 + 1e-6; x += STEP) {
+        var hit = null;
+        for (var k = 0; k < rects.length; k++) {
+          var r = rects[k];
+          if (x + w / 2 + GAP > r[0] && x - w / 2 - GAP < r[2] && z + d / 2 + GAP > r[1] && z - d / 2 - GAP < r[3]) { hit = r; break; }
+        }
+        if (!hit) return { x: x, z: z };
+        x = Math.max(x, hit[2] + GAP + w / 2 - STEP);      // past the piece in the way
+      }
+    }
+    return null;
+  }
+  /* SEAT: a new piece (not the first on an empty plate - that stands at the centre, as ever) onto the first free spot of the
+     active bed, else of each bed after it, a bed added when they are all full. Returns where, on the bed it is now on;
+     null when it fits no plate (too big, or six plates full): then it goes where it always went. */
+  function seat(model) {
+    ensure();
+    var pl = plate(), w = model.size.x, d = model.size.z;
+    if (w > pl.w - 2 * EDGE || d > pl.d - 2 * EDGE) return null;
+    for (var i = active; i < MAX_BEDS; i++) {
+      var at;
+      if (i < beds.length) at = spotOn(holder(beds[i]), w, d);
+      else at = { x: -pl.w / 2 + EDGE + w / 2, z: -pl.d / 2 + EDGE + d / 2 };
+      if (at) return carry(model, i) ? at : null;
+    }
+    return null;
+  }
+
   // ---------------------------------------------------------------- the + plate button
 
   function syncButtons() {
@@ -750,7 +844,8 @@ var NSO_BEDS = (function () {
     afterPlateBuilt: afterPlateBuilt, setGridVisible: setGridVisible, plateSizeChanged: plateSizeChanged,
     layoutBox: layoutBox, frameView: frameView, layoutReach: layoutReach, offsetOf: offsetOf, bedAt: bedAt,
     pickBed: pickBed, notePress: notePress, releasePress: releasePress, activateUnder: activateUnder,
-    dropTarget: dropTarget, busyReason: busyReason, stashedRoots: stashedRoots, info: info
+    dropTarget: dropTarget, busyReason: busyReason, stashedRoots: stashedRoots, info: info,
+    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
   };
 })();
 if (typeof window !== 'undefined') window.NSO_BEDS = NSO_BEDS;

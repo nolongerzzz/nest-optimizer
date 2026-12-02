@@ -7,6 +7,7 @@ node_modules/
 tools/wheel-out/
 tools/support-aim-out/
 tools/support-settings-out/
+tools/calibrate-out/
 tools/support-tree-out/
 tools/support-gridpack-out/
 tools/chamfer-band-out/
@@ -40,7 +41,6 @@ tools/right-pan-out/
 tools/curved-branch-out/
 tools/support-ui-out/
 tools/carve-out/
-tools/support-card-out/
 tools/support-interface-out/
 tools/mold-out/
 tools/repair-out/
@@ -83,3 +83,6 @@ tools/asm-editor-out/
 tools/draw-out/
 tools/paint-out/
 desktop/dist/
+tools/lathe-out/
+tools/router-out/
+tools/history-out/

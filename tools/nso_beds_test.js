@@ -86,7 +86,7 @@ vm.runInContext([
   'const PLATES = { a1mini: { name: "A1 Mini", w: 180, d: 180 }, prusa: { name: "Prusa", w: 250, d: 210 } };',
   PLATE_CONSTS,
   ...['updateUndoBtn', 'nsoGeometriesNamed', 'nsoReleaseGeometries', 'nsoPoseBakeGeometries', 'nsoLeavingGeometries', 'nsoDropRedo',
-    'pushUndo', 'undoLast', 'undoLastStep', 'nsoCopyFields', 'nsoWorldFingerprint', 'nsoWorldSnapshot',
+    'pushUndo', 'undoLast', 'undoLastStep', 'undoLastStepCore', 'nsoCopyFields', 'nsoWorldFingerprint', 'nsoWorldSnapshot',
     'modelIsOnPlate', 'modelsOnPlate', 'clearPlaced', 'clearDisplayMeshes', 'nsoPlatesInPlay', 'clearPlateOnly', 'clearSelectionOutline', 'selectPlaced',
     'reindexPlacedMeshes', 'applyPlacedXZ', 'restoreMeshY', 'setPointerFromEvent', 'endMoveDrag',
     'getCurrentPlate', 'buildPlateGrid', 'disposePlateGrid', 'plateGridNow', 'plateGridAutoActive', 'plateGridWantsVisible',

@@ -749,6 +749,10 @@
         var data = key === 'gcode' ? gcodeBytes : pngs[key] || enc.encode(text[key]);
         return { name: PART[key], data: data };
       });
+      /* NSO's own parts after Bambu's (the calibration a slice was made with): a name of its own under Metadata/, text */
+      (opts.extraFiles || []).forEach(function (f) {
+        if (f && /^Metadata\/nso_[a-z_]+\.json$/.test(f.name) && f.text != null) entries.push({ name: f.name, data: enc.encode(String(f.text)) });
+      });
       return W.buildZip(entries).then(function (bytes) {
         return { bytes: bytes, fields: d, text: text, md5: text.md5 };
       });

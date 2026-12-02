@@ -185,6 +185,12 @@
    profileEllipsoid(r, c, n)       -> the spheroid meridian; profileSphere is
                                       its c = r case and delegates to it
    boxSoup(sx, sy, sz, opts)       -> twelve triangles, centred, resting on z = 0
+   FLAT_SHAPES, FLAT_LINES, FLAT_DEFAULTS, isFlat(shape)
+                                   the flat family - plate, disc, ring, bar
+                                      and four lines - sized by stated
+                                      measurements; see "flat stock" below
+   stripRails(points, w)           -> a centreline's mitred rails
+   stripSoup(rails, h, opts)       -> a mitred strip, closed, on z = 0
 
    ---------------------------------------------------------------------------
    OUT OF SCOPE, named so the next ticket does not re-derive it
@@ -486,9 +492,12 @@
   function size(opts) {
     opts = opts || {};
     var shape = opts.shape || 'sphere';
+    /* The flat family is sized from stated measurements, not from a target -
+       see "flat stock" below - so it leaves before the shell estimate. */
+    if (isFlat(shape)) return sizeFlat(opts);
     if (SHAPES.indexOf(shape) < 0) {
       return { ok: false, reason: 'unknown stock shape "' + shape + '" - this version makes ' +
-        SHAPES.join(', ') };
+        SHAPES.concat(FLAT_SHAPES).join(', ') };
     }
     var sh = shell(opts);
     if (!sh.ok) return { ok: false, reason: sh.reason };
@@ -1106,6 +1115,346 @@
     return opts.precise ? t : new Float32Array(t);
   }
 
+  /* ------------------------------------------------------- flat stock
+
+     THE FLAT FAMILY: thin blanks given by their measurements, not by a volume.
+
+     Everything above is sized from a TARGET - a material budget solved for
+     one measurement - and every one of those blanks comes out chunky: a 40 mm
+     target drops a block a few centimetres on every side. Getting from there
+     to a 2 mm plate or a thin strip of wall is several rounds of Scale, which
+     is the complaint this family answers. A flat blank's defining measurement
+     is its THICKNESS, and a thickness is something a person states, not
+     something a shell estimate can solve for - so these take stated
+     dimensions with stated defaults and skip the Pappus step entirely. They
+     still answer to the same two gates: the nozzle floor (thickness and, for
+     a strip, its width) and the build volume.
+
+       plate    a flat square        across x across x thickness
+       disc     a flat circle        across Ø x thickness
+       ring     a flat washer        across Ø, a `band` wide, thickness
+       bar      a flat ribbon        length x width x thickness
+
+     and four LINES - a strip `width` wide and `thickness` tall following a
+     centreline in the plate's XY, running along X. Lying flat they are a
+     path; scaled up in Z they are a shaped wall:
+
+       wave     `amplitude` peak, one wave every `pitch`
+       zigzag   `amplitude` peak, one tooth every `pitch`
+       arc      one circular arc through `sweep` degrees, chord = length
+       scurve   two `sweep`-degree arcs, opposite hands, tangent where they meet
+
+     EXACTNESS, the same bar as the rest of the file. plate and bar are boxes:
+     exact. disc and ring are revolves with straight meridians: exact up to
+     the polygon factor, reported. A line is a MITRED strip - each corner
+     offset along the bisector by (w/2)/cos(half the turn) - and a mitred
+     strip's area is exactly width x centreline length (each segment's
+     quadrilateral has parallel sides averaging the segment's own length), so
+     the solid holds width x length x thickness of the POLYLINE as built, with
+     no deficit to report. The smooth curves (wave, arc, scurve) are sampled,
+     and the length reported is the sampled one - the thing that was built.
+
+     A strip that would fold over itself - a mitre longer than its segment, a
+     curve tighter than half the width, crests close enough to touch - is
+     refused by name rather than meshed inside out: every quad is checked
+     convex and the outline is checked to cross itself nowhere. */
+
+  var FLAT_SHAPES = ['plate', 'disc', 'ring', 'bar', 'wave', 'zigzag', 'arc', 'scurve'];
+  var FLAT_LINES = ['wave', 'zigzag', 'arc', 'scurve'];
+
+  /* Every default stated. THICKNESS 2 mm is five perimeters of a 0.4 mm
+     nozzle and well clear of its floor; ACROSS 40 mm is the shelf's 40 mm
+     target, so a disc sits beside a cylinder at the same width. A line's
+     WIDTH is its wall, 2 mm for the same reason as the thickness. */
+  var FLAT_DEFAULTS = {
+    thickness: 2,
+    across: 40,
+    band: 6,
+    length: 60,
+    barWidth: 10,
+    lineWidth: 2,
+    waveAmplitude: 5,
+    wavePitch: 20,
+    zigzagAmplitude: 5,
+    zigzagPitch: 15,
+    arcSweep: 90,
+    scurveSweep: 90,
+    samplesPerWave: 24,
+    arcSamples: 48
+  };
+
+  function isFlat(shape) { return FLAT_SHAPES.indexOf(shape) >= 0; }
+
+  function pick(v, d) { return positive(v) ? +v : d; }
+
+  /* The centreline of each line, along X from -length/2 to +length/2, as
+     [x, y] points. Curves are sampled; the sample count is stated above. */
+  function lineWave(L, A, p, perWave) {
+    var n = Math.max(8, Math.ceil(L / p * perWave)), out = [];
+    for (var i = 0; i <= n; i++) {
+      var x = -L / 2 + L * i / n;
+      out.push([x, A * Math.sin(2 * Math.PI * (x + L / 2) / p)]);
+    }
+    return out;
+  }
+  function lineZigzag(L, A, p) {
+    /* A triangle wave: on the centre line at the start, heading up, a peak
+       every half-pitch, alternating. Its corners are the peaks inside the
+       span; the two ends sit wherever the wave is at +-L/2. */
+    function y(x) {
+      var u = (x + L / 2) / p + 0.25;
+      return A * (1 - 4 * Math.abs(u - Math.floor(u) - 0.5));
+    }
+    var out = [[-L / 2, 0]];
+    for (var x = -L / 2 + p / 4; x < L / 2 - 1e-9; x += p / 2) out.push([x, y(x)]);
+    out.push([L / 2, y(L / 2)]);
+    return out;
+  }
+  /* One arc of chord c and sweep s (radians), from (x0, 0) to (x0 + c, 0),
+     bulging toward +y when hand = 1 and -y when hand = -1. */
+  function arcPoints(x0, c, s, hand, n) {
+    var R = c / 2 / Math.sin(s / 2), cy = -hand * R * Math.cos(s / 2), out = [];
+    for (var i = 0; i <= n; i++) {
+      var a = Math.PI / 2 + s / 2 - s * i / n;       // from the left end to the right
+      out.push([x0 + c / 2 + R * Math.cos(a), cy + hand * R * Math.sin(a)]);
+    }
+    out[0] = [x0, 0]; out[n] = [x0 + c, 0];
+    return { pts: out, radius: R };
+  }
+
+  /* A centreline -> the mitred strip's two rails. Left is the +90 degree
+     side of the direction of travel. */
+  function stripRails(pts, w) {
+    var n = pts.length, L = [], R = [], h = w / 2;
+    function unit(a, b) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], l = Math.sqrt(dx * dx + dy * dy);
+      return [dx / l, dy / l];
+    }
+    for (var i = 0; i < n; i++) {
+      var t0 = unit(pts[Math.max(0, i - 1)], pts[Math.max(1, i)]);
+      var t1 = unit(pts[Math.min(n - 2, i)], pts[Math.min(n - 1, i + 1)]);
+      var n0 = [-t0[1], t0[0]], n1 = [-t1[1], t1[0]];
+      var m = [n0[0] + n1[0], n0[1] + n1[1]], ml = Math.sqrt(m[0] * m[0] + m[1] * m[1]);
+      m = [m[0] / ml, m[1] / ml];
+      var d = h / (m[0] * n0[0] + m[1] * n0[1]);
+      L.push([pts[i][0] + m[0] * d, pts[i][1] + m[1] * d]);
+      R.push([pts[i][0] - m[0] * d, pts[i][1] - m[1] * d]);
+    }
+    return { L: L, R: R };
+  }
+
+  function polylineLength(pts) {
+    var s = 0;
+    for (var i = 1; i < pts.length; i++) s += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return s;
+  }
+
+  /* The outline, counter-clockwise: up the right rail, back down the left. */
+  function stripOutline(rails) {
+    return rails.R.concat(rails.L.slice().reverse());
+  }
+
+  function shoelace(ring) {
+    var a = 0;
+    for (var i = 0; i < ring.length; i++) {
+      var p = ring[i], q = ring[(i + 1) % ring.length];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return a / 2;
+  }
+
+  /* Why a strip cannot be built, or null when it can. */
+  function stripProblem(rails) {
+    var n = rails.L.length, i, j;
+    for (i = 0; i + 1 < n; i++) {
+      var q = [rails.R[i], rails.R[i + 1], rails.L[i + 1], rails.L[i]];
+      for (var k = 0; k < 4; k++) {
+        var a = q[k], b = q[(k + 1) % 4], c = q[(k + 2) % 4];
+        if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 1e-12) {
+          return 'a corner turns too sharply for the strip\'s width - its mitre runs past the next corner';
+        }
+      }
+    }
+    var ring = stripOutline(rails), m = ring.length;
+    function cross(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+    for (i = 0; i < m; i++) {
+      var a1 = ring[i], a2 = ring[(i + 1) % m];
+      for (j = i + 2; j < m; j++) {
+        if (i === 0 && j === m - 1) continue;          // adjacent through the wrap
+        var b1 = ring[j], b2 = ring[(j + 1) % m];
+        var d1 = cross(b1, b2, a1), d2 = cross(b1, b2, a2), d3 = cross(a1, a2, b1), d4 = cross(a1, a2, b2);
+        if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+          return 'the strip runs into itself - its crests are closer together than its width';
+        }
+      }
+    }
+    return null;
+  }
+
+  /* A strip's rails -> a closed soup, resting on z = 0, outward normals. */
+  function stripSoup(rails, h, opts) {
+    opts = opts || {};
+    var t = [], n = rails.L.length;
+    function tri(a, az, b, bz, c, cz) { t.push(a[0], a[1], az, b[0], b[1], bz, c[0], c[1], cz); }
+    for (var i = 0; i + 1 < n; i++) {
+      var r0 = rails.R[i], r1 = rails.R[i + 1], l0 = rails.L[i], l1 = rails.L[i + 1];
+      tri(r0, h, r1, h, l1, h); tri(r0, h, l1, h, l0, h);      // top, +z
+      tri(r0, 0, l1, 0, r1, 0); tri(r0, 0, l0, 0, l1, 0);      // bottom, -z
+    }
+    var ring = stripOutline(rails), m = ring.length;
+    for (var e = 0; e < m; e++) {
+      var a = ring[e], b = ring[(e + 1) % m];
+      tri(a, 0, b, 0, b, h); tri(a, 0, b, h, a, h);
+    }
+    return opts.precise ? t : new Float32Array(t);
+  }
+
+  function flatGate(rep, opts) {
+    var P = printerModule(), p = resolvePrinter(opts);
+    if (!P || !p) {
+      rep.warnings.push(P ? 'no printer given, so nothing was checked against a build volume'
+                          : 'nso_printer.js is not loaded, so nothing was checked against a build volume');
+      rep.fit = null; rep.checked_build_volume = false;
+      return null;
+    }
+    var f = P.fit(rep.size, p, opts.fitOpts || {});
+    rep.fit = f; rep.checked_build_volume = true;
+    if (f.fits) return null;
+    var line = 'the ' + rep.shape + ' is too big for ' + p.name + ' - ' + f.reason;
+    if (opts.warnOnly) { rep.warnings.push(line + ' (generated anyway: split it with Cut before printing)'); return null; }
+    return { ok: false, reason: line + '. Ask for it smaller, or generate it anyway and split it with Cut.', fit: f };
+  }
+
+  /* opts (every one optional):
+       thickness   Z, mm                         default 2
+       across      plate side / disc Ø / ring outer Ø, default 40
+       band        ring: outer radius - inner radius, default 6
+       length      bar length / a line's end-to-end span along X, default 60
+       width       bar width / a line's wall, default 10 / 2
+       amplitude   wave, zigzag: peak off the centre line
+       pitch       wave: wavelength; zigzag: one tooth (up and down)
+       sweep       arc, scurve: degrees turned by each arc
+       nozzle / floor, printer / plate, warnOnly, segments, precise: as above */
+  function sizeFlat(opts) {
+    var shape = opts.shape, D = FLAT_DEFAULTS;
+    var th = pick(opts.thickness, D.thickness);
+    var fl = positive(opts.floor) ? opts.floor : floor(opts.nozzle);
+    var rep = { ok: true, shape: shape, family: 'flat', thickness: th, nozzle_floor: fl,
+                warnings: [], polygon_factor: 1 };
+    if (th < fl) {
+      return { ok: false, reason: 'a ' + th.toFixed(3) + ' mm thick ' + shape + ' is under the ' +
+        fl.toFixed(3) + ' mm nozzle floor - ask for it thicker, or a finer nozzle' };
+    }
+    var segments = Math.max(12, Math.round(positive(opts.segments) ? opts.segments : DEFAULTS.segments));
+
+    if (shape === 'plate') {
+      var s = pick(opts.across, D.across);
+      rep.measure = { x: s, y: s, z: th };
+      rep.size = { x: s, y: s, z: th };
+      rep.volume = rep.built_volume = s * s * th;
+      rep.measure_text = s.toFixed(1) + ' x ' + s.toFixed(1) + ' x ' + th.toFixed(1) + ' mm';
+
+    } else if (shape === 'disc' || shape === 'ring') {
+      var r = pick(opts.across, D.across) / 2, rIn = 0;
+      if (shape === 'ring') {
+        var band = pick(opts.band, D.band);
+        if (band < fl) {
+          return { ok: false, reason: 'a ' + band.toFixed(3) + ' mm ring band is under the ' +
+            fl.toFixed(3) + ' mm nozzle floor - ask for a wider band' };
+        }
+        if (!(band < r)) {
+          return { ok: false, reason: 'a ' + band.toFixed(3) + ' mm band leaves no hole in a ' +
+            (2 * r).toFixed(3) + ' mm ring - that is a disc, which is its own shape' };
+        }
+        rIn = r - band;
+      }
+      rep.segments = segments;
+      rep.measure = { radius: r, diameter: 2 * r, inner_radius: rIn, height: th };
+      rep.size = { x: 2 * r, y: 2 * r, z: th };
+      rep.volume = Math.PI * (r * r - rIn * rIn) * th;
+      rep.built_volume = loopVolume(rIn > 0 ? profileTube(r, rIn, th) : profileCylinder(r, th));
+      rep.polygon_factor = polygonFactor(segments);
+      rep.measure_text = 'Ø' + (2 * r).toFixed(1) + (rIn > 0 ? ' / Ø' + (2 * rIn).toFixed(1) + ' hole' : '') +
+        ' x ' + th.toFixed(1) + ' mm';
+
+    } else if (shape === 'bar') {
+      var bl = pick(opts.length, D.length), bw = pick(opts.width, D.barWidth);
+      if (bw < fl) {
+        return { ok: false, reason: 'a ' + bw.toFixed(3) + ' mm wide bar is under the ' +
+          fl.toFixed(3) + ' mm nozzle floor - ask for it wider' };
+      }
+      rep.measure = { x: bl, y: bw, z: th, length: bl, width: bw };
+      rep.size = { x: bl, y: bw, z: th };
+      rep.volume = rep.built_volume = bl * bw * th;
+      rep.measure_text = bl.toFixed(1) + ' x ' + bw.toFixed(1) + ' x ' + th.toFixed(1) + ' mm';
+
+    } else {
+      var len = pick(opts.length, D.length), w = pick(opts.width, D.lineWidth), pts, extra = '';
+      if (w < fl) {
+        return { ok: false, reason: 'a ' + w.toFixed(3) + ' mm wall is under the ' + fl.toFixed(3) +
+          ' mm nozzle floor - ask for a wider ' + shape };
+      }
+      var m = { length: len, width: w, height: th };
+      if (shape === 'wave' || shape === 'zigzag') {
+        var A = pick(opts.amplitude, shape === 'wave' ? D.waveAmplitude : D.zigzagAmplitude);
+        var p = pick(opts.pitch, shape === 'wave' ? D.wavePitch : D.zigzagPitch);
+        pts = shape === 'wave' ? lineWave(len, A, p, D.samplesPerWave) : lineZigzag(len, A, p);
+        m.amplitude = A; m.pitch = p;
+        extra = ', ' + A.toFixed(1) + ' mm amplitude every ' + p.toFixed(1) + ' mm';
+      } else {
+        var deg = pick(opts.sweep, shape === 'arc' ? D.arcSweep : D.scurveSweep);
+        if (!(deg < 360)) {
+          return { ok: false, reason: 'an arc sweep is in degrees and has to be under 360 - got ' + opts.sweep };
+        }
+        var sw = deg * Math.PI / 180, nA = D.arcSamples;
+        if (shape === 'arc') {
+          var a1 = arcPoints(-len / 2, len, sw, 1, nA);
+          pts = a1.pts; m.radius = a1.radius;
+        } else {
+          var h1 = arcPoints(-len / 2, len / 2, sw, 1, nA / 2), h2 = arcPoints(0, len / 2, sw, -1, nA / 2);
+          pts = h1.pts.concat(h2.pts.slice(1)); m.radius = h1.radius;
+        }
+        m.sweep = deg;
+        extra = ', ' + deg.toFixed(0) + '° at ' + m.radius.toFixed(1) + ' mm radius';
+      }
+      var rails = stripRails(pts, w);
+      var why = stripProblem(rails);
+      if (why) return { ok: false, reason: 'that ' + shape + ' cannot be built - ' + why + '. Ask for a ' +
+        'narrower wall, a gentler curve, or a longer pitch' };
+      var lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+      rails.L.concat(rails.R).forEach(function (q) {
+        for (var k = 0; k < 2; k++) { if (q[k] < lo[k]) lo[k] = q[k]; if (q[k] > hi[k]) hi[k] = q[k]; }
+      });
+      /* Centred on x and y like every other blank: a curve's outline is not
+         symmetric about its chord, so the rails are shifted to the box's
+         middle before anything is built. */
+      var cx = (lo[0] + hi[0]) / 2, cyy = (lo[1] + hi[1]) / 2;
+      [rails.L, rails.R].forEach(function (rail) { rail.forEach(function (q) { q[0] -= cx; q[1] -= cyy; }); });
+      m.centreline = polylineLength(pts);
+      rep.rails = rails;
+      rep.measure = m;
+      rep.size = { x: hi[0] - lo[0], y: hi[1] - lo[1], z: th };
+      rep.volume = w * m.centreline * th;
+      rep.built_volume = Math.abs(shoelace(stripOutline(rails))) * th;
+      rep.measure_text = len.toFixed(1) + ' mm long, ' + w.toFixed(1) + ' mm wall, ' + th.toFixed(1) +
+        ' mm tall' + extra + ' (' + m.centreline.toFixed(1) + ' mm of centreline)';
+    }
+
+    rep.need_volume = rep.volume;
+    rep.reason = shape + ' ' + rep.measure_text;
+    var bad = flatGate(rep, opts);
+    if (bad) return bad;
+    return rep;
+  }
+
+  function makeFlat(sizing, opt) {
+    var m = sizing.measure, sh = sizing.shape;
+    if (sh === 'plate' || sh === 'bar') return boxSoup(m.x, m.y, m.z, opt);
+    if (sh === 'disc') return revolve(profileCylinder(m.radius, m.height), sizing.segments, opt);
+    if (sh === 'ring') return revolve(profileTube(m.radius, m.inner_radius, m.height), sizing.segments, opt);
+    return stripSoup(sizing.rails, sizing.thickness, opt);
+  }
+
   /* ------------------------------------------------------------- make */
 
   /* size(), then the geometry for whichever shape it sized. The sizing report
@@ -1122,6 +1471,12 @@
     var m = sizing.measure;
     var opt = { precise: precise };
     var soup;
+    if (sizing.family === 'flat') {
+      soup = makeFlat(sizing, opt);
+      var out = { ok: true, reason: sizing.reason, soup: soup, sizing: sizing, size: sizing.size,
+                  fit: sizing.fit, warnings: sizing.warnings };
+      return out;
+    }
     /* One profile per shape and ONE revolve under all of them - the box is the
        only entry here that is not a solid of revolution. Adding a shape is a
        closed form and a meridian, which is the whole claim of this file. */
@@ -1158,6 +1513,12 @@
   var API = {
     SHAPES: SHAPES,
     DEFAULTS: DEFAULTS,
+    FLAT_SHAPES: FLAT_SHAPES,
+    FLAT_LINES: FLAT_LINES,
+    FLAT_DEFAULTS: FLAT_DEFAULTS,
+    isFlat: isFlat,
+    stripRails: stripRails,
+    stripSoup: stripSoup,
     floor: floor,
     shell: shell,
     size: size,

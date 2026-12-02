@@ -133,6 +133,12 @@ Each rule is a print the owner lost on 2026-11-18.
   NSO-sliced TPU file (`capsule 1-A106 - A1 mini.gcode.3mf`, 528 layers) started and printed. First print
   sent from NSO with no Bambu Studio in the path.
 
+- **Send to printer from the Print card** (2026-11-30): Generate Stock, Slice, Send to printer, all inside the app. The
+  print went through.
+
+- **Linux install** (owner's machine, 2026-11-30): install Git, clone, `bash desktop/install.sh`, open from the
+  applications menu. No problems. The printer was added there and the Print card send above was made from the Linux app.
+
 Tests 1 to 3 below are therefore done for the A1 mini; 4 to 6 are open, and the P1S has not been tried.
 
 Known gap: while heating, the Nozzle tile showed no target though the touchscreen did. The A1 mini reports it under a field this

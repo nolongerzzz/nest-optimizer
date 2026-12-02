@@ -309,6 +309,15 @@ NSO_Stock.profileTorus(R, a, n)           -> the torus meridian, closed off the 
 NSO_Stock.profileCapsule(r, h, n)         -> the capsule meridian
 NSO_Stock.profileEllipsoid(r, c, n)       -> the spheroid meridian
 NSO_Stock.boxSoup(sx, sy, sz, opts)       -> twelve triangles, centred, on z = 0
+NSO_Stock.FLAT_SHAPES                     plate, disc, ring, bar, wave, zigzag,
+                                          arc, scurve - see "The flat row"
+NSO_Stock.FLAT_LINES                      wave, zigzag, arc, scurve
+NSO_Stock.FLAT_DEFAULTS                   thickness 2, across 40, band 6,
+                                          length 60, barWidth 10, lineWidth 2,
+                                          wave 5 / 20, zigzag 5 / 15, sweeps 90
+NSO_Stock.isFlat(shape)                   -> true for a FLAT_SHAPES name
+NSO_Stock.stripRails(points, width)       -> a centreline's mitred rails { L, R }
+NSO_Stock.stripSoup(rails, height, opts)  -> the strip as a closed soup on z = 0
 ```
 
 `size()` reports, besides the sizing: `measure` and `measure_text` (the shape's
@@ -539,6 +548,55 @@ tiles *are* `NSO_Stock.SHAPES`, so the two cannot drift.
 node tools/nso_stock_shelf_drive.js   the shelf: tiles, the drop, where it lands, Scale's rows, Undo
 node tools/nso_stock_live_test.js     a dropped piece, sized in Scale, in place
 node tools/nso_wire_stock_test.js     every tile makes a closed ordinary piece; the plate refusal
+```
+
+## The flat row
+
+Under the eight sits a second row of tiles: **thin blanks**, so a thin piece is
+one click and not several rounds of Scale down from a 30–40 mm block.
+
+| tile | shape | default |
+|---|---|---|
+| Flat square | `plate` | 40 × 40 mm, 2 mm thick |
+| Flat circle | `disc` | Ø40 mm, 2 mm thick |
+| Flat ring | `ring` | Ø40 mm, 6 mm band (Ø28 hole), 2 mm thick |
+| Bar (flat ribbon) | `bar` | 60 × 10 mm, 2 mm thick |
+| Wavy line | `wave` | 60 mm along X, ±5 mm every 20 mm |
+| Zigzag line | `zigzag` | 60 mm along X, ±5 mm, a tooth every 15 mm |
+| Curved line | `arc` | a 90° arc, 60 mm end to end |
+| S-curve line | `scurve` | two opposite 90° arcs, 60 mm end to end |
+
+A **line** is a 2 mm wall lying 2 mm tall along its centreline. Scale its
+height and it stands up into a shaped wall; the status line on the drop says
+so.
+
+**Sized by measurement, not from a target.** A flat blank's defining
+measurement is its thickness, which is something you state, not something the
+Pappus shell estimate can solve for. So these skip the target / waste step and
+take `thickness`, `across`, `band`, `length`, `width`, `amplitude`, `pitch` and
+`sweep` (all optional; `NSO_Stock.FLAT_DEFAULTS`). They still pass the same
+two gates: the nozzle floor (thickness, a bar's width, a ring's band, a line's
+wall) and the build volume.
+
+**Exact, by the same bar as the rest.** Plate and bar are boxes; disc and ring
+are straight-meridian revolves (polygon factor reported). A line is a
+**mitred strip** — each corner offset along its bisector by
+(w/2)/cos(half the turn) — and a mitred strip's area is exactly
+width × centreline length, so the solid holds width × length × thickness of
+the polyline as built, with no deficit. The smooth lines are sampled and the
+length reported is the sampled one. A strip that would fold over itself (a
+mitre past the next corner, a curve tighter than half the wall, crests that
+touch) is refused in words: every quad is checked convex and the outline is
+checked to cross itself nowhere.
+
+Flat pieces are named and numbered like the rest (`plate 1`, `wave 2`), and
+the Connect card's **Attach** keeps seating the last *target-sized* shape —
+a flat tile does not change it.
+
+```
+node tools/nso_stock_test.js            §10: each flat shape closed, exact, centred, 2 mm; the refusals
+node tools/nso_stock_canonical_check.js every flat shape at three sizes through the checker, genus and self-intersection
+node tools/nso_stock_shelf_drive.js     §8: the flat row, painted, one row; each tile drops its piece
 ```
 
 ## Out of scope for this first version, named

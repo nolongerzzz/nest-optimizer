@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=f5e6b9c7" />
+  <link rel="stylesheet" href="styles.css?v=544c92bb" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -178,6 +178,298 @@
                  and the Slice section's own (sup-*, slice-set-*): app-supports-card.js and app-print.js drive them as before. -->
             <div class="vp-menu-body vp-top-body sup-card print-card slice-card" id="supports-card" data-state="pick">
               <span id="slice-card" hidden></span>
+              <!-- PRINT / CALIBRATE: the card's two modes (app-calibrate.js setMode, docs/CALIBRATION.md). In Calibrate the print rows are hidden; the
+                   printer, its nozzle and the Slice / Preview / Export rows (.cal-keep) stay. -->
+              <div class="print-mode" role="group" aria-label="Print card mode">
+                <button id="print-mode-print" class="sup-seg is-on" type="button" aria-pressed="true" title="Everything a print is set by: the printer, the filament, the slice and the supports.">Print</button>
+                <button id="print-mode-cal" class="sup-seg" type="button" aria-pressed="false" title="Dial a filament in on this printer: short test prints, and what they show saved for this printer, nozzle, filament and spool.">Calibrate</button>
+              </div>
+              <div id="cal-panel" class="cal-panel" hidden>
+                <label class="vp-bend-field" for="cal-filament">Filament
+                  <select id="cal-filament" class="vp-select" autocomplete="off" title="The filament to dial in: the same choice as the Print side's Filament row."></select></label>
+                <label class="vp-bend-field" for="cal-spool">Spool
+                  <input type="text" id="cal-spool" list="cal-spools" placeholder="any" autocomplete="off"
+                         title="Which spool, in your words (PLA Glow, ELEGOO PETG black...). Each name keeps its own numbers. Empty: one set for the filament."></label>
+                <datalist id="cal-spools"></datalist>
+                <label class="vp-bend-field" for="cal-nozzle-material">Nozzle is
+                  <select id="cal-nozzle-material" class="vp-select" autocomplete="off"
+                          title="What this printer's nozzle is made of. Hardened steel (for glow, carbon fibre and other abrasive filaments) heats the filament more slowly than the stock stainless one, so it is dialed in on its own. Kept per printer.">
+                    <option value="stainless">Stainless (stock)</option><option value="hardened">Hardened steel</option></select></label>
+                <p id="cal-for" class="bend-readout cal-for">&nbsp;</p>
+                <p id="cal-record" class="slice-settings-note cal-record">&nbsp;</p>
+                <p id="cal-verified" class="bend-readout cal-verified" role="status">&nbsp;</p>
+                <div class="sup-go-row print-two">
+                  <button id="cal-use" class="btn btn-secondary" type="button" disabled title="Put what was dialed in for this combination into the rows again.">Use these</button>
+                  <button id="cal-forget" class="btn btn-secondary" type="button" disabled title="Forget what was dialed in for this combination. The rows keep what they hold.">Forget</button>
+                </div>
+                <p id="cal-status" class="hint cal-status" role="status" hidden></p>
+                <!-- every combination dialed in on this browser; Bring here takes one's values and locks into the combination above -->
+                <details class="vp-sec cal-group" id="cal-group-saved">
+                  <summary class="vp-sec-head" id="cal-saved-head" title="Every printer, nozzle, filament and spool this browser has dialed in. Bring here copies one's values and locks into the combination above (its own stay where they were).">Saved on this browser</summary>
+                  <div class="vp-sec-body cal-body">
+                    <div class="sup-go-row print-two">
+                      <button id="cal-export" class="btn btn-secondary" type="button" title="Download every combination dialed in here as one file - keep it, and Import it on any browser, computer or the desktop app.">Export</button>
+                      <button id="cal-import" class="btn btn-secondary" type="button" title="Take in a calibration file, or a .gcode.3mf NSO sliced (it carries the calibration it was made with). A combination already here keeps the later save, with every lock.">Import</button>
+                    </div>
+                    <input type="file" id="cal-import-file" accept=".json,.3mf,application/json" hidden>
+                    <div id="cal-saved-list"></div>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-quick" open>
+                  <summary class="vp-sec-head" title="Four short prints in order: first layer flow, temperature, flow ratio, cooling. Each locked winner carries into the next; all four locked is a verified default.">Dial in</summary>
+                  <div class="vp-sec-body cal-body">
+                    <p class="hint">Start here with a new filament, spool or nozzle, in order. Put the test on the plate, Slice, print. Tick every square or band that looked good: Narrow down prints a finer round between them; when one stands out, Lock it. Each locked winner goes into the next print, and four locked is a verified default.</p>
+                      <div class="cal-test" id="cal-test-first">
+                        <p class="cal-test-head"><span class="cal-n">1</span> First layer flow <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-first-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-first-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-first-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.</p>
+                        <p id="cal-first-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-first-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-first-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-first-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-first-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-first-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-first-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-first-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qtemp">
+                        <p class="cal-test-head"><span class="cal-n">2</span> Temperature <span class="cal-min">about 20 min</span></p>
+                        <p class="hint cal-fixes">A short tower of three bands, 5 °C apart around the filament's own temperature: bonding, bridges and strings.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtemp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qtemp-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qtemp-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.</p>
+                        <p id="cal-qtemp-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qtemp-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qtemp-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtemp-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qtemp-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qtemp-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qtemp-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qtemp-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qflow">
+                        <p class="cal-test-head"><span class="cal-n">3</span> Flow ratio <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qflow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the square whose top is smooth and closed: no ridges, no gaps between lines.</p>
+                        <p id="cal-qflow-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qflow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qflow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qflow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qfan">
+                        <p class="cal-test-head"><span class="cal-n">4</span> Cooling <span class="cal-min">about 20 min</span></p>
+                        <p class="hint cal-fixes">Three steps, each step's flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qfan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qfan-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at each step's flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.</p>
+                        <p id="cal-qfan-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qfan-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qfan-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qfan-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qfan-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qfan-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qfan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qtop" data-optional="1">
+                        <p class="cal-test-head"><span class="cal-n">5</span> Top surface (optional) <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qtop-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qtop-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light: pick the top that is sealed and smooth, the lines blended, no ridges or a raised edge. Its tag is the top surface flow saved.</p>
+                        <p id="cal-qtop-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qtop-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qtop-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtop-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qtop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qtop-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qtop-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qtop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-wrong">
+                  <summary class="vp-sec-head" title="Pick what your prints are doing: the tests that settle it are marked.">What&rsquo;s wrong?</summary>
+                  <div class="vp-sec-body cal-body">
+                    <select id="cal-symptom" class="vp-select" autocomplete="off" aria-label="What is going wrong" title="Pick what the prints are doing: the tests that settle it are marked, with why."></select>
+                    <p id="cal-symptom-why" class="slice-settings-note cal-symptom-why" hidden></p>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-fine">
+                  <summary class="vp-sec-head" title="The full tests: more bands, your own numbers, and max flow and pressure advance.">Full tests</summary>
+                  <div class="vp-sec-body cal-body">
+                    <p class="hint">Taller prints with more bands, for narrowing a setting down or for what Quick start does not cover. Run them in order.</p>
+                      <div class="cal-test" id="cal-test-temp">
+                        <p class="cal-test-head"><span class="cal-n">1</span> Temperature</p>
+                        <p class="hint cal-fixes">Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.</p>
+                        <label class="vp-bend-field" for="cal-temp-start">Start
+                          <input type="number" id="cal-temp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>&deg;C</span></label>
+                        <label class="vp-bend-field" for="cal-temp-step">Step
+                          <input type="number" id="cal-temp-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>&deg;C</span></label>
+                        <label class="vp-bend-field" for="cal-temp-bands">Bands
+                          <input type="number" id="cal-temp-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-temp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-temp-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-temp-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.</p>
+                        <p id="cal-temp-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-temp-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-temp-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-temp-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-temp-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-temp-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-temp-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-temp-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-maxflow">
+                        <p class="cal-test-head"><span class="cal-n">2</span> Max flow</p>
+                        <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
+                        <label class="vp-bend-field" for="cal-maxflow-start">Start
+                          <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-step">Step
+                          <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-bands">Bands
+                          <input type="number" id="cal-maxflow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-maxflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.</p>
+                        <p id="cal-maxflow-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-maxflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-maxflow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-maxflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-maxflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-maxflow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-maxflow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-maxflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-pa">
+                        <p class="cal-test-head"><span class="cal-n">3</span> Pressure advance</p>
+                        <p class="hint cal-fixes">Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.</p>
+                        <label class="vp-bend-field" for="cal-pa-start">Start
+                          <input type="number" id="cal-pa-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first band's value."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-pa-step">Step
+                          <input type="number" id="cal-pa-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-pa-bands">Bands
+                          <input type="number" id="cal-pa-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-pa-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-pa-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.</p>
+                        <p id="cal-pa-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-pa-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-pa-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-pa-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-pa-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-pa-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-pa-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-pa-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-flow">
+                        <p class="cal-test-head"><span class="cal-n">4</span> Flow ratio</p>
+                        <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
+                        <label class="vp-bend-field" for="cal-flow-start">Start
+                          <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-flow-step">Step
+                          <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-flow-bands">Squares
+                          <input type="number" id="cal-flow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many squares."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-flow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.</p>
+                        <p id="cal-flow-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-flow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-flow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-flow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-flow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-flow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-flow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-flow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-fan">
+                        <p class="cal-test-head"><span class="cal-n">5</span> Cooling</p>
+                        <p class="hint cal-fixes">Flat tops that curl, peel or scar, and layers that split. A staircase: each step's flat top finishes in its own fan band, over the same sparse infill a big part has.</p>
+                        <label class="vp-bend-field" for="cal-fan-start">Start
+                          <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-fan-step">Step
+                          <input type="number" id="cal-fan-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-fan-bands">Bands
+                          <input type="number" id="cal-fan-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-fan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-fan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-fan-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at each step's flat top in raking light, and run a nail across it. Too much fan (PETG above all) curls the top lines up - at the edges and over the infill below - and the nozzle scars them on the next pass. Too little leaves the top soft, sagging between the infill lines, its edges rounded. Pick the most fan whose top is flat and closed; less if a step's walls split when you bend it.</p>
+                        <p id="cal-fan-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-fan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-fan-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-fan-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-fan-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-fan-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-fan-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-fan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-notes">
+                  <summary class="vp-sec-head" title="What this filament's fan does, and what the nozzle and spool mean for it.">About this filament and nozzle</summary>
+                  <div class="vp-sec-body cal-body"><div id="cal-advice" class="cal-advice"></div></div>
+                </details>
+                <button id="cal-done" class="btn btn-secondary" type="button" title="Turn every test row off (temperature steps, flow, PA and fan tests): the next Slice prints normally, with what was saved.">Done testing</button>
+              </div>
               <p id="sup-count" class="bend-readout sup-count">Click a piece to see where it needs holding.</p>
               <div id="sup-progress" class="sup-progress" role="progressbar" aria-label="Building supports" aria-valuemin="0" aria-valuemax="100" hidden><div class="sup-progress-fill"></div></div>
               <!-- SAVED SETTINGS (app-supports-card.js PRESETS): every lever of this card under a name, kept in this browser; Export / Import in Tree planner -->
@@ -189,19 +481,24 @@
                 <button id="sup-preset-save" class="sup-seg" type="button" title="Save the card's settings as they stand under a name (a name already there is replaced). Kept in this browser.">Save</button>
                 <button id="sup-preset-delete" class="sup-seg" type="button" disabled title="Take the picked saved settings away.">Delete</button>
               </div>
-              <label class="vp-bend-field print-printer" for="print-printer">Printer
+              <label class="cal-keep cal-keep-top vp-bend-field print-printer" for="print-printer">Printer
                 <select id="print-printer" class="vp-select" autocomplete="off"
                         title="The plate's printer and size: the same choice as the Plate panel's. The settings below start at this printer's profile."></select></label>
-              <label class="vp-bend-field print-printer print-nozzle" for="slice-set-nozzle">Nozzle
+              <label class="cal-keep cal-keep-top vp-bend-field print-printer print-nozzle" for="slice-set-nozzle">Nozzle
                 <select id="slice-set-nozzle" class="vp-select" autocomplete="off"
                         title="The nozzle on the printer: Bambu's printer preset for it (line widths, layer limits, retraction, the start's purge line). The A1 mini: 0.2 / 0.4 / 0.6 / 0.8; the P1S: 0.2 / 0.4 / 0.6. Picking one starts the rows at its standard quality.">
                     <option value="0.4" selected>0.4 mm</option>
                   </select></label>
               <label class="vp-bend-field print-printer print-filament" for="slice-set-filament">Filament
-                <select class="vp-select" id="slice-set-filament" title="The filament the plate prints with. Profile is the printer profile's own (PLA). Another filament brings its own temperatures, max flow, retraction, fan and start G-code, and the file names it so the printer knows what is loaded. Its own settings fill the rows under Printer and filament (and the support's top gap); a number typed there wins." autocomplete="off">
-                    <option value="profile" selected>Profile (PLA)</option>
+                <select class="vp-select" id="slice-set-filament" title="The filament the plate prints with. Each brings its own temperatures, max flow, retraction, fan and start G-code, and the file names it so the printer knows what is loaded. Its own settings fill the rows under Printer and filament (and the support's top gap); a number typed there wins." autocomplete="off">
                     <option value="cr-tpu">Creality CR-TPU 95A</option>
                     <option value="elegoo-petg">ELEGOO PETG</option>
+                    <option value="bambu-pla-basic" selected>Bambu PLA Basic</option>
+                    <option value="bambu-pla-glow">Bambu PLA Glow</option>
+                    <option value="bambu-pla-matte">Bambu PLA Matte</option>
+                    <option value="bambu-pla-silk">Bambu PLA Silk</option>
+                    <option value="bambu-petg-basic">Bambu PETG Basic</option>
+                    <option value="bambu-petg-matte">Bambu PETG Matte</option>
                   </select></label>
               <label class="vp-bend-field print-printer print-quality" for="slice-set-quality">Quality
                 <select id="slice-set-quality" class="vp-select" autocomplete="off"
@@ -213,13 +510,13 @@
                          title="The most filament the hotend is asked to melt, mm³ a second. Every speed is held under it (and the start's purge line follows it). Empty: the filament's own (a 0.2 nozzle holds it to Bambu's 1.6 for PLA, 1 for PETG). Raise it once a max flow test on the spool says the hotend melts more: on a big part it is what sets the time." autocomplete="off"><span>mm&sup3;/s</span></label>
               <label class="vp-check print-on print-first" for="sup-on" title="On: Slice builds the supports first (again, when a setting, the piece or its tips changed) and slices the plate with them - laid by the Supports section below. Off: Slice takes the plate's supports off and slices the pieces alone. One Undo puts them back.">
                 <input type="checkbox" id="sup-on" checked autocomplete="off"> Supports</label>
-              <p id="slice-profile" class="bend-readout slice-profile" title="The printer profile the plate is sliced for.">&nbsp;</p>
+              <p id="slice-profile" class="cal-keep bend-readout slice-profile" title="The printer profile the plate is sliced for.">&nbsp;</p>
               <div id="slice-project" class="slice-project" hidden>
                 <p id="slice-project-note" class="slice-settings-note"></p>
                 <button id="slice-project-use" type="button" class="btn btn-secondary" hidden
                         title="The rows to this Studio project's own settings - every process setting it changed, as Studio sliced it. Profile values goes back to the printer profile's.">Project settings</button>
               </div>
-              <div class="sup-go-row">
+              <div class="cal-keep sup-go-row">
                 <button id="btn-sup-all" class="btn btn-primary sup-go" type="button" disabled
                         title="Slice the plate for its printer. With Supports ticked the supports are built first - again when a setting, a piece or its tips changed - and the plate is sliced with them; unticked, the plate's supports come off and the pieces are sliced alone. One Undo puts the plate back.">Slice</button>
                 <button id="btn-sup-slice-cancel" class="btn btn-secondary" type="button" hidden
@@ -227,7 +524,7 @@
                 <button id="btn-slice-cancel" class="btn btn-secondary" type="button" hidden
                         title="Stop slicing. Nothing is kept.">Cancel</button>
               </div>
-              <div class="sup-go-row sup-slice-row print-two">
+              <div class="cal-keep sup-go-row sup-slice-row print-two">
                 <button id="btn-sup-slice" class="btn btn-secondary" type="button"
                         title="Open the plate's slice in G-scope. If the plate or a setting changed since the last Slice, it slices first.">Preview</button>
                 <button id="btn-slice-export" class="btn btn-secondary" type="button" disabled
@@ -240,10 +537,10 @@
                         title="Open the Printers window: add a printer, see its status, pause or stop a print, and the service tools. Desktop app only.">Printers&hellip;</button>
                 <p id="slice-printer-line" class="hint slice-printer-line" role="status" hidden style="grid-column: 1 / -1; margin: 0;"></p>
               </div>
-              <div id="slice-progress" class="sup-progress is-indeterminate" role="progressbar" aria-label="Slicing" hidden><div class="sup-progress-fill"></div></div>
-              <p id="slice-stage" class="bend-readout" hidden></p>
-              <p id="sup-slice-line" class="hint sup-slice-line" role="status" hidden></p>
-              <p id="slice-readout" class="bend-readout slice-readout" role="status">Press Slice to slice the plate.</p>
+              <div id="slice-progress" class="cal-keep sup-progress is-indeterminate" role="progressbar" aria-label="Slicing" hidden><div class="sup-progress-fill"></div></div>
+              <p id="slice-stage" class="cal-keep bend-readout" hidden></p>
+              <p id="sup-slice-line" class="cal-keep hint sup-slice-line" role="status" hidden></p>
+              <p id="slice-readout" class="cal-keep bend-readout slice-readout" role="status">Press Slice to slice the plate.</p>
               <ul id="sup-rows" class="sup-rows" hidden aria-label="Areas that need a look"></ul>
               <details class="vp-sec print-sec" id="print-sec-printer">
                 <summary class="vp-sec-head" title="The printer profile's nozzle, the filament and its temperatures. An empty temperature is the filament's own.">Printer and filament</summary>
@@ -260,6 +557,12 @@
                   <label class="vp-bend-field" for="slice-set-flow-ratio">Flow ratio
                     <input type="number" id="slice-set-flow-ratio" min="0.8" max="1.2" step="0.01" placeholder="auto" inputmode="decimal"
                              title="How much of the computed filament is extruded (1 = all of it). A little under 1 thins every line: less ooze, fewer blobs and strings. Empty: the filament's own." autocomplete="off"></label>
+                  <label class="vp-bend-field" for="slice-set-first-flow">First layer flow
+                    <input type="number" id="slice-set-first-flow" min="50" max="150" step="1" placeholder="100" inputmode="numeric"
+                           title="The first layer's extrusion only, on top of the flow ratio, %: more fills the gaps between first-layer lines, less takes off ridges and an edge lip. Find it with Calibrate, First layer flow. Empty: 100 (the flow ratio alone)." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-top-flow">Top surface flow
+                    <input type="number" id="slice-set-top-flow" min="0.5" max="1.5" step="0.01" placeholder="1" inputmode="decimal"
+                           title="The top surface's extrusion only, as a share of the flow ratio (Bambu Studio's Top surface flow ratio, a dev-mode setting): a little over 1 seals and smooths a top face without touching the walls or infill. Find it with Calibrate, Top surface. Empty: 1." autocomplete="off"></label>
                   <label class="vp-bend-field" for="slice-set-retract-len">Retraction length
                     <input type="number" id="slice-set-retract-len" min="0" max="3" step="0.1" placeholder="auto" inputmode="decimal"
                              title="How far the filament is pulled back before a travel, mm. Longer pulls more pressure off the nozzle (fewer strings); too long on a soft filament lets it buckle or jam. Empty: the filament's own." autocomplete="off"><span>mm</span></label>
@@ -272,12 +575,18 @@
                   <label class="vp-bend-field" for="slice-set-zhop">Z hop
                     <input type="number" id="slice-set-zhop" min="0" max="2" step="0.1" placeholder="auto" inputmode="decimal"
                              title="How far the nozzle lifts for a travel after retracting, mm. 0: no lift - the nozzle stays on the surface and wipes its ooze off there, at the risk of dragging on the part. Empty: the filament's own." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-bend-field" for="slice-set-speed-pct">Print speed
+                    <input type="number" id="slice-set-speed-pct" value="100" min="10" max="300" step="5" inputmode="numeric"
+                           title="The whole print faster or slower: every line of every layer but the first at this share of its own speed (the filament's max flow still holds it), before the slowing for layer time. 100: as the profile has it." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-speed-ramp">Speed ramp
+                    <input type="number" id="slice-set-speed-ramp" min="0" max="100" step="1" placeholder="off" inputmode="numeric"
+                           title="Eases the slowing for layer time in and out, in steps: no layer is slowed more than this much over the layer beside it, so the print slows down over the layers before a small one and speeds back up over the layers after, instead of crawling on one layer and jumping back. The nozzle never stops. A filament can bring its own (CR-TPU: 10); empty is the filament's, 0 turns it off." autocomplete="off"><span>%/layer</span></label>
                   <label class="vp-bend-field" for="slice-set-cool-wait">Cool wait
                     <input type="number" id="slice-set-cool-wait" min="0" max="60" step="1" placeholder="off" inputmode="decimal"
-                             title="A minimum layer time, s, that is kept even when slowing down cannot reach it: a layer that still prints faster than this at the slowest speed is followed by a wait - the nozzle lifts 1 mm, moves 10 mm off the part and waits out the rest with the fan on - so a thin tip has set before the next layer goes on it. No filament is spent. A filament can bring its own (CR-TPU: 8); empty is the filament's, 0 turns it off." autocomplete="off"><span>s</span></label>
+                             title="A minimum layer time, s, that is kept even when slowing down cannot reach it: a layer that still prints faster than this at the slowest speed is followed by a wait - the nozzle lifts 1 mm, moves 10 mm off the part and waits out the rest with the fan on - so a thin tip has set before the next layer goes on it. No filament is spent. Empty is the filament's own (none brings one now), 0 turns it off." autocomplete="off"><span>s</span></label>
                   <label class="vp-bend-field" for="slice-set-cool-pillar">Cool pillar
                     <select id="slice-set-cool-pillar" class="vp-select" autocomplete="off"
-                            title="With a cool wait: a 6 mm square pillar 12 mm beside the part, as tall as the last layer that needs the wait, printed first on every layer. The nozzle waits over it, then prints it - whatever oozed in the wait goes into the pillar - and goes on to the part clean. Without it the wait is 10 mm off the part. Filament's own: CR-TPU on, others off.">
+                            title="With a cool wait: a 6 mm square pillar 12 mm beside the part, as tall as the last layer that needs the wait, printed first on every layer. The nozzle waits over it, then prints it - whatever oozed in the wait goes into the pillar - and goes on to the part clean. Without it the wait is 10 mm off the part. Filament's own: off.">
                       <option value="">Filament's own</option><option value="on">On</option><option value="off">Off</option></select></label>
                   <label class="vp-bend-field" for="slice-set-brace">Brace every
                     <input type="number" id="slice-set-brace" min="0" max="50" step="1" placeholder="off" inputmode="decimal"
@@ -285,6 +594,18 @@
                   <label class="vp-bend-field" for="slice-set-flow-test">Flow test
                     <input type="text" id="slice-set-flow-test" placeholder="off" inputmode="decimal"
                            title="A max-flow tower from any model: start, step, every - e.g. 8, 2, 3 prints every line from the second layer at exactly 8 mm³/s, then 10 from 3 mm up, 12 from 6 mm ... whatever the speeds and the filament's max flow say, with no slowing for layer time. Where the walls go matte, thin or gappy is the hotend's limit. Best on a single-wall tube (Wall loops 1, infill 0, top 0). Empty: off." autocomplete="off"><span>mm³/s</span></label>
+                  <label class="vp-bend-field" for="slice-set-pa">Pressure advance
+                    <input type="number" id="slice-set-pa" min="0" max="2" step="0.001" placeholder="printer's" inputmode="decimal"
+                           title="Pressure advance K, written at the first layer (M900) over the printer's own flow dynamics calibration: it keeps corners and seams the same at every speed. Find it with Calibrate, Pressure advance. Empty: the printer calibrates it itself when that is ticked on sending." autocomplete="off"><span>K</span></label>
+                  <label class="vp-bend-field" for="slice-set-fan-max">Max fan
+                    <input type="number" id="slice-set-fan-max" min="0" max="100" step="5" placeholder="auto" inputmode="numeric"
+                           title="The most part fan any layer gets, %, overhangs and bridges included. A filament's fan rises on quick layers and over overhangs; on PETG that can be enough to stop layers bonding at some heights. Find it with Calibrate, Cooling. Empty: the filament's own fan." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-fan-test">Fan test
+                    <input type="text" id="slice-set-fan-test" placeholder="off" inputmode="decimal"
+                           title="A cooling tower from any model: start, step, every - e.g. 0, 10, 5 fixes the part fan at 0 % from the layer the filament first runs it, then 10 % from 5 mm up, 20 % from 10 mm ... overhangs and bridges included. Snap the walls band by band to see where layers stop bonding. Empty: off." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-pa-test">PA test
+                    <input type="text" id="slice-set-pa-test" placeholder="off" inputmode="decimal"
+                           title="A pressure advance tower from any model: start, step, every - e.g. 0, 0.005, 2 prints K 0 up to 2 mm, then 0.005, 0.01 ... an M900 at each band. The band with the sharpest corners is the K. Empty: off." autocomplete="off"><span>K</span></label>
                   <label class="vp-bend-field" for="slice-set-pause-at">Pause at
                     <input type="text" id="slice-set-pause-at" placeholder="none" inputmode="decimal"
                            title="Heights, mm, separated by commas (40, 60, 80): before the first layer at or over each, the nozzle retracts, lifts 5 mm, parks and the printer pauses (Bambu's M400 U1) - resume from the printer. For the steady chuck: pause a few mm above where its head will sit, drop it over the stem, close the jaws, resume." autocomplete="off"><span>mm</span></label>
@@ -355,6 +676,59 @@
                       <input type="number" id="slice-set-min-feature" value="25" min="0" max="100" step="5" inputmode="numeric"
                              title="A feature thinner than this, % of the nozzle, is not printed at all." autocomplete="off"><span>%</span></label>
                   </div>
+                  <div class="slice-subhead" title="Studio's Seam section: where each wall loop starts and ends, and the scarf joint that hides it. Each row starts at the profile's value.">Seam</div>
+                    <label class="vp-bend-field" for="slice-set-seam-pos">Seam position
+                      <select class="vp-select" id="slice-set-seam-pos" title="Where each wall loop starts. Aligned: at its most hidden corner, in line with the seams below. Nearest: at the most hidden corner nearest the loop printed before it, not lined up. Back: at the rear of the part (the most hidden corner of its rear-most stretch). Random: somewhere else every layer - no seam line, a rougher wall." autocomplete="off">
+                        <option value="aligned" selected>Aligned</option>
+                        <option value="nearest">Nearest</option>
+                        <option value="back">Back</option>
+                        <option value="random">Random</option>
+                      </select></label>
+                    <label class="vp-check" for="slice-set-seam-away" title="Keep each loop's seam off a stretch the layer below does not hold, so the start and the wipe are not laid over air.">
+                      <input type="checkbox" id="slice-set-seam-away" autocomplete="off"> Seam placement away from overhangs</label>
+                    <label class="vp-bend-field" for="slice-set-seam-headroom">Embedded seam headroom
+                      <input type="number" id="slice-set-seam-headroom" value="10" min="0" max="1000" step="1" inputmode="decimal"
+                             title="On a painted piece of two or more filaments: each colour's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with the next filament) before it comes out where it is seen - the unsteady start after a filament change stays out of sight. 0: off." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-seam-gap">Seam gap
+                      <input type="number" id="slice-set-seam-gap" value="15" min="0" max="100" step="1" inputmode="numeric"
+                             title="A loop stops this short of its own start, % of the nozzle, so the seam does not bulge where the two ends meet. A loop with a scarf joint uses the scarf's gap instead." autocomplete="off"><span>%</span></label>
+                    <label class="vp-check" for="slice-set-scarf-smart" title="A scarf joint only on a loop with no sharp corner (where a corner would not hide a plain seam) - a cylinder gets one, a box does not.">
+                      <input type="checkbox" id="slice-set-scarf-smart" checked autocomplete="off"> Smart scarf seam application</label>
+                    <label class="vp-bend-field" for="slice-set-scarf-angle">Scarf application angle threshold
+                      <input type="number" id="slice-set-scarf-angle" value="155" min="0" max="180" step="1" inputmode="numeric"
+                             title="With smart scarf: a loop whose every corner is at least this open (180 is straight) counts as smooth and gets the scarf joint." autocomplete="off"><span>&deg;</span></label>
+                    <label class="vp-check" for="slice-set-scarf-entire" title="The slope runs the whole way round the loop instead of over the scarf length.">
+                      <input type="checkbox" id="slice-set-scarf-entire" autocomplete="off"> Scarf around entire wall</label>
+                    <label class="vp-bend-field" for="slice-set-scarf-steps">Scarf steps
+                      <input type="number" id="slice-set-scarf-steps" value="10" min="1" max="100" step="1" inputmode="numeric"
+                             title="How many pieces the slope is laid in, each a little higher and a little fuller than the one before." autocomplete="off"></label>
+                    <label class="vp-check" for="slice-set-scarf-inner" title="The inner walls get the scarf joint too, not only the outer wall.">
+                      <input type="checkbox" id="slice-set-scarf-inner" checked autocomplete="off"> Scarf joint for inner walls</label>
+                    <label class="vp-check" for="slice-set-scarf-override" title="Set the scarf joint here instead of taking the filament's (where it goes, its start height, gap and length).">
+                      <input type="checkbox" id="slice-set-scarf-override" autocomplete="off"> Override filament scarf seam setting</label>
+                    <p class="slice-settings-note" id="slice-scarf-note" hidden></p>
+                    <div class="slice-scarf-rows" id="slice-scarf-rows" hidden>
+                      <label class="vp-bend-field" for="slice-set-scarf-type">Scarf joint placement
+                        <select class="vp-select" id="slice-set-scarf-type" title="Which loops get the scarf joint: none, the contours (the part's outside), or the contours and the holes." autocomplete="off">
+                          <option value="none" selected>None</option>
+                          <option value="external">Contour</option>
+                          <option value="all">Contour and hole</option>
+                        </select></label>
+                      <label class="vp-bend-field" for="slice-set-scarf-start">Scarf start height
+                        <input type="number" id="slice-set-scarf-start" value="10" min="0" max="100" step="1" inputmode="numeric"
+                               title="Where the slope begins, % of the layer height over the layer below. The loop starts there and climbs to the layer's height." autocomplete="off"><span>%</span></label>
+                      <label class="vp-bend-field" for="slice-set-scarf-gap">Scarf slope gap
+                        <input type="number" id="slice-set-scarf-gap" value="0" min="0" max="100" step="1" inputmode="numeric"
+                               title="The loop's closing pass over the slope stops this short of its end, % of the nozzle." autocomplete="off"><span>%</span></label>
+                      <label class="vp-bend-field" for="slice-set-scarf-length">Scarf length
+                        <input type="number" id="slice-set-scarf-length" value="10" min="0" max="1000" step="1" inputmode="decimal"
+                               title="How long the slope is, mm (a loop shorter than this slopes all the way round)." autocomplete="off"><span>mm</span></label>
+                    </div>
+                    <label class="vp-bend-field" for="slice-set-wipe-speed">Wipe speed
+                      <input type="number" id="slice-set-wipe-speed" value="80" min="1" max="200" step="5" inputmode="numeric"
+                             title="How fast the nozzle wipes after a line, % of the travel speed. Used when Role-based wipe speed is off." autocomplete="off"><span>%</span></label>
+                    <label class="vp-check" for="slice-set-wipe-role" title="The wipe goes at the speed of the line it ends (an outer wall's wipe at the outer wall's speed). Off: at the Wipe speed.">
+                      <input type="checkbox" id="slice-set-wipe-role" checked autocomplete="off"> Role-based wipe speed</label>
                   <label class="vp-bend-field" for="slice-set-bridge-speed">Bridge speed
                     <input type="number" id="slice-set-bridge-speed" min="1" max="300" step="1" placeholder="auto" inputmode="decimal"
                              title="How fast a bridge (a line laid over air) is printed, mm/s. A bridge never prints faster than the filament's max flow allows, whatever is set here. Slower is not always better: on CR-TPU, 12 mm/s left the strands hanging in curls where 25 mm/s did not." autocomplete="off"><span>mm/s</span></label>
@@ -364,12 +738,17 @@
                   <label class="vp-bend-field" for="slice-set-hang-speed">Hanging wall speed
                     <input type="number" id="slice-set-hang-speed" min="1" max="300" step="1" placeholder="auto" inputmode="decimal"
                              title="How fast a wall that hangs over open air from end to end is printed, mm/s - the edge of a roof over a window, found automatically the way overhangs are. Empty: the filament's own, else the bridge's speed, as Studio prints it (on CR-TPU, 10 made the lip no better and the bridges worse). Never faster than the bridge speed; walls that only partly hang keep the profile's overhang speeds." autocomplete="off"><span>mm/s</span></label>
+                  <label class="vp-check" for="slice-set-smooth-on" title="Where a wall runs straight on into a slower one (a loop cut by an overhang), ease the faster one's speed down to the slower's over a stretch of wall instead of dropping it in one step.">
+                    <input type="checkbox" id="slice-set-smooth-on" checked autocomplete="off"> Smooth speed discontinuity area</label>
+                  <label class="vp-bend-field" for="slice-set-smooth-coef">Smooth coefficient
+                    <input type="number" id="slice-set-smooth-coef" value="80" min="0" max="1000" step="5" inputmode="numeric"
+                           title="How quickly the speed changes: it moves by at most this / 10 mm/s for every mm of wall (80: 8 mm/s a mm - 200 down to 10 mm/s over 24 mm). Smaller is a longer, gentler change; 0 turns it off." autocomplete="off"></label>
                   <label class="vp-bend-field" for="slice-set-bridge-temp">Bridge temp
                     <input type="number" id="slice-set-bridge-temp" min="0" max="300" step="5" placeholder="off" inputmode="numeric"
-                             title="A nozzle temperature for bridges over open air, °C. Before a layer with such a bridge the nozzle waits at the printer's purge position for this temperature, primes and wipes; that layer and the one over it print whole at it; then the same wait brings the layer's own temperature back. One change in and one out for each stretch of bridge layers. A filament can bring its own (CR-TPU: 215 on the A1 mini); empty is the filament's, 0 turns it off. A1 mini only so far." autocomplete="off"><span>&deg;C</span></label>
+                             title="A nozzle temperature for bridges over open air, °C, changed while printing - no stop, as the printer's touchscreen changes it. The change is made a layer before a layer with such a bridge, so the nozzle has cooled by then; that layer and the one over it print at it; then the layer's own temperature is set back. One change in and one out for each stretch of bridge layers. Empty is the filament's own (none brings one now), 0 turns it off." autocomplete="off"><span>&deg;C</span></label>
                   <label class="vp-bend-field" for="slice-set-bridge-temp-from">Bridge temp from layer
                     <input type="number" id="slice-set-bridge-temp-from" min="2" max="100000" step="1" placeholder="bridges only" inputmode="numeric"
-                             title="A layer number, as the preview counts them (the first layer is 1): from it to the top every layer prints at the bridge temperature - one change at the park going in, none coming out. For a part whose walls want it hotter and whose roof wants it cooler: on CR-TPU, 235 for the walls and 215 from the layer after the cone's tip. Empty: only the bridges' own stretches. Needs a Bridge temp." autocomplete="off"></label>
+                             title="A layer number, as the preview counts them (the first layer is 1): from it to the top every layer prints at the bridge temperature - one change going in (while printing, no stop), none coming out. For a part whose walls want it hotter and whose roof wants it cooler: on CR-TPU, 235 for the walls and 215 from the layer after the cone's tip. Empty: only the bridges' own stretches. Needs a Bridge temp." autocomplete="off"></label>
                   <p class="slice-settings-note" id="slice-bridge-note" hidden></p>
                 </div>
               </details>
@@ -687,17 +1066,18 @@
                       title="Every row back to the printer profile's value, the filament included. The saved setting shown is let go.">Profile values</button>
             </div>
           </details>
-          <!-- UNDO with REDO under it, the same stack as REMOVE / CLEAR PLATE and
-               EXPORT / OPTIMIZE: one slab tall in the row, the second below it. -->
+          <!-- UNDO with REDO under it, the same stack as REMOVE / CLEAR PLATE:
+               one slab tall in the row, the second below it. -->
           <div class="vp-shell-stack" id="stack-undo">
             <button id="btn-undo" class="vp-bar-btn" type="button" disabled>↶ Undo</button>
             <button id="btn-redo" class="vp-bar-btn" type="button" disabled
                     title="Nothing to redo">↷ Redo</button>
           </div>
-          <!-- REMOVE with CLEAR PLATE under it, EXPORT with OPTIMIZE under it: two
-               stacks, each as wide as its wider label and one slab tall in the row,
-               so the column still starts under Import. Optimize is the old Pack
-               menu's one button; Clear plate came from the old Plate menu. -->
+          <!-- REMOVE with CLEAR PLATE under it, then EXPORT: each stack as wide as its
+               wider label and one slab tall in the row, so the column still starts
+               under Import. Clear plate came from the old Plate menu; Optimize (the
+               old Pack menu's one button) is at the foot of the Plate panel, under
+               its settings. -->
           <div class="vp-shell-stack">
             <button id="btn-delete-placed" class="vp-bar-btn" type="button" disabled
                     title="Delete the selected piece from the plate. One Undo puts it back.">⌫ Remove</button>
@@ -733,8 +1113,6 @@
               <button id="btn-delete-model" class="btn btn-secondary" type="button">Delete model</button>
             </div>
           </details>
-            <button id="btn-optimize" class="vp-bar-btn" type="button" disabled
-                    title="Optimize plate: nest the pieces on the plate">Optimize</button>
           </div>
           </div>
           <!-- PLATE & PIECES: the old Plate menu's Plate and Pieces members, pinned
@@ -788,6 +1166,33 @@
                 <button id="btn-clone" class="btn btn-secondary" type="button" disabled>Clone piece</button>
               </div>
             </div>
+            <!-- OPTIMIZE's settings (app-nest.js): the OPTIMIZE slab runs the nester with these. -->
+            <div id="menu-optimize" class="vp-plate-sec">
+              <p class="vp-plate-head" title="What OPTIMIZE does: nest the pieces by their real outline at any heading, and optionally fill the plate with copies">Optimize</p>
+              <div class="edit-row opt-row">
+                <label for="opt-gap" title="Space between pieces, mm">Gap</label>
+                <input id="opt-gap" type="number" min="0" max="20" step="0.1" value="1" title="Space between pieces, mm">
+                <label for="opt-edge" title="Space kept clear of the bed's edge, mm">Edge</label>
+                <input id="opt-edge" type="number" min="0" max="30" step="0.1" value="0.5" title="Space kept clear of the bed's edge, mm">
+              </div>
+              <div class="edit-row opt-row">
+                <label for="opt-fill">Fill</label>
+                <select id="opt-fill" title="Off: nest the pieces on the plate, add nothing. All: then add copies of every shape on the plate while any fits - biggest first, so a small one only goes where no bigger one would. Selected: copies of the selected piece only.">
+                  <option value="off">Off</option>
+                  <option value="all">All</option>
+                  <option value="selected">Selected</option>
+                </select>
+                <select id="opt-effort" title="How long Optimize keeps trying other layouts">
+                  <option value="quick">Quick</option>
+                  <option value="normal">Normal</option>
+                  <option value="thorough">Thorough</option>
+                </select>
+              </div>
+              <!-- OPTIMIZE itself, under its settings (it was the slab under Export). A press
+                   while it runs is Stop: the best plate so far is kept. -->
+              <button id="btn-optimize" class="btn btn-primary opt-go" type="button" disabled
+                      title="Optimize plate: nest the pieces on the plate">Optimize</button>
+            </div>
           </section>
           <!-- The column: make/edit (Generate, Scale, Cut / Crop, Punch, Draw, Add, Subtract)
                under Import, surface (Shape .. Sculpt, Assemble), and at the bottom G-scope,
@@ -801,9 +1206,7 @@
               <details class="vp-menu vp-wheel-menu">
               <summary>Wheel</summary>
               <div class="vp-menu-body vp-wheel">
-              <div class="vp-row vp-row-full wh-top">
-              <button id="btn-wheel-load" class="btn btn-secondary" type="button"
-              title="Put the selected piece on the wheel to shape it again. A piece the wheel threw keeps its whole recipe (every slider comes back); any other piece that is a solid of revolution - one saved and re-imported, say - is read from its mesh by cutting it through its axis, and Pull, Trim and Rim + work on it. A piece that is not round, or has an overhang, says so and stays as it is. Nothing changes until you move a slider.">Edit on wheel</button>
+              <div class="vp-row vp-row-full">
               <button id="btn-wheel-ball" class="btn btn-secondary" type="button"
               title="Drop a ball of clay on the plate as a piece of its own - nothing to select. Scale sets its size (the standard ball is 25 mm radius): press it into a plate or open it into a bowl. Every slider below then shapes THIS piece, live and for as long as you like - nothing is baked.">Starter Ball</button>
               </div>
@@ -848,6 +1251,27 @@
               title="Tube: a pipe, bored through. One click puts it on the plate at its default size, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
               <button id="btn-stock-cone" class="stock-tile" type="button" data-shape="cone" aria-label="Cone"
               title="Cone: a cone, to a point. One click puts it on the plate at its default size, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              </div>
+              <!-- The flat family (nso_stock.js, "flat stock"): thin blanks given by their own
+                   measurements rather than sized from a target - a flat square, circle and ring,
+                   a bar (flat ribbon), and four lines that Scale stands up into shaped walls. -->
+              <div id="stock-shelf-flat" class="vp-stock-shelf" role="group" aria-label="Flat stock shapes">
+              <button id="btn-stock-plate" class="stock-tile" type="button" data-shape="plate" aria-label="Flat square"
+              title="Flat square: a 40 x 40 mm plate, 2 mm thick. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-disc" class="stock-tile" type="button" data-shape="disc" aria-label="Flat circle"
+              title="Flat circle: a 40 mm disc, 2 mm thick. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-ring" class="stock-tile" type="button" data-shape="ring" aria-label="Flat ring"
+              title="Flat ring: a 40 mm washer with a 6 mm band, 2 mm thick. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-bar" class="stock-tile" type="button" data-shape="bar" aria-label="Bar"
+              title="Bar: a flat ribbon, 60 x 10 mm, 2 mm thick. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-wave" class="stock-tile" type="button" data-shape="wave" aria-label="Wavy line"
+              title="Wavy line: a 2 mm wall following a wave, 60 mm long and 2 mm tall - scale its height to raise it into a wavy wall. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-zigzag" class="stock-tile" type="button" data-shape="zigzag" aria-label="Zigzag line"
+              title="Zigzag line: a 2 mm wall following a zigzag, 60 mm long and 2 mm tall - scale its height to raise it into a zigzag wall. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-arc" class="stock-tile" type="button" data-shape="arc" aria-label="Curved line"
+              title="Curved line: a 2 mm wall along a 90 degree arc, 60 mm end to end and 2 mm tall - scale its height to raise it into a curved wall. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
+              <button id="btn-stock-scurve" class="stock-tile" type="button" data-shape="scurve" aria-label="S-curve line"
+              title="S-curve line: a 2 mm wall along two opposite arcs, 60 mm end to end and 2 mm tall - scale its height to raise it into an S-shaped wall. One click puts it on the plate, selected - size it with Scale. Click again for another."><canvas width="56" height="56" aria-hidden="true"></canvas></button>
               </div>
               </div>
               </details>
@@ -2502,6 +2926,75 @@
             </div>
             </div>
           </details>
+          <!-- LATHE (app-lathe.js; the geometry is nso_lathe.js on app-wheel.js's profile engine; docs/LATHE.md): turn a round piece.
+               Open it with a solid of revolution selected and the piece is on the Lathe - read from its mesh, or with every pull it had if
+               the Lathe turned it before. As many pulls as you like, each with its own shape; nothing is baked, every Set is one Undo. -->
+          <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-lathe" data-sec="lathe">
+            <summary class="vp-bar-btn" title="Turn a round piece - a vase, a bowl, a spindle: as many pulls as you like (beads, coves, bellies, necks, V grooves, flat bands), each one shaped and placed on its own, plus a trimmed foot and a taller rim. Every pull stays editable; each Set is one Undo">Lathe</summary>
+            <div class="vp-menu-body vp-finish vp-lathe" id="lathe-body">
+              <p id="lathe-readout" class="carve-readout" aria-live="polite" title="What is on the Lathe, or what the control you are moving would make. Nothing is set until you let go.">Select a round piece - a vase, a bowl, a spindle - and it goes on the Lathe.</p>
+              <div class="lathe-head">
+                <span class="lathe-h">Pulls <span id="lathe-count" class="lathe-count"></span></span>
+                <button id="btn-lathe-add" class="btn btn-secondary" type="button" disabled title="Add a pull just after the one selected (double-click the piece to add one at that height). There is no limit.">+ Add pull</button>
+              </div>
+              <div id="lathe-list" class="lathe-list" role="listbox" aria-label="Pulls, cut in this order"></div>
+              <div id="lathe-editor" class="lathe-editor" hidden>
+                <div class="lathe-edhead"><span id="lathe-editor-title" class="lathe-h">Pull 1</span>
+                  <input type="text" id="inp-lathe-name" maxlength="32" placeholder="Pull 1" aria-label="Name this pull" title="Name this pull (blank: Pull n)"></div>
+              <div class="wh-slider" data-wh="pull" title="Where the pull is, as a percentage of the piece&#39;s height: 0 the foot, 100 the rim. Its ball on the piece drags up and down for this."><label for="rng-lathe-z">At</label><input type="range" id="rng-lathe-z" min="0" max="100" step="0.5" value="50" aria-label="At, percent of height"><span id="out-lathe-z" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="How far the wall goes out (+) or in (-) at the centre of the pull. It stops where the wall would go under the nozzle floor, and says so. Its ball on the piece drags out and in for this."><label for="rng-lathe-dr">Amount</label><input type="range" id="rng-lathe-dr" min="-20" max="20" step="0.1" value="0" aria-label="Amount, mm"><span id="out-lathe-dr" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="How far the pull reaches either side of its centre before it fades to nothing, as a percentage of the height. Small is a ring, large is a gentle belly."><label for="rng-lathe-wide">Reach</label><input type="range" id="rng-lathe-wide" min="1" max="100" step="0.5" value="20" aria-label="Reach, percent of height"><span id="out-lathe-wide" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="A flat top: the full Amount held this far either side of the centre (percentage of the height) before the fade starts - a band, a collar, a straight waist."><label for="rng-lathe-flat">Flat</label><input type="range" id="rng-lathe-flat" min="0" max="50" step="0.5" value="0" aria-label="Flat top, percent of height"><span id="out-lathe-flat" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="pull" title="Lopsided: the reach moves above the centre (up) or below it (down) - a belly that sits low, a shoulder under a neck."><label for="rng-lathe-lean">Lean</label><input type="range" id="rng-lathe-lean" min="-100" max="100" step="1" value="0" aria-label="Lean, percent"><span id="out-lathe-lean" class="wh-read">—</span></div>
+                <div class="lathe-seg" id="lathe-shape-row" role="group" aria-label="Shape of the pull"><span class="lathe-lab">Shape</span>
+                  <button type="button" class="btn btn-secondary" data-shape="smooth" title="Smooth: a cosine - leaves the wall tangent and rounds over the top (the Wheel&#39;s own pull)">Smooth</button>
+                  <button type="button" class="btn btn-secondary" data-shape="round" title="Round: fuller than Smooth - more of the reach is near the full Amount">Round</button>
+                  <button type="button" class="btn btn-secondary" data-shape="bell" title="Bell: a Gaussian - a narrow crown on long soft flanks">Bell</button>
+                  <button type="button" class="btn btn-secondary" data-shape="bead" title="Bead: a half-round - out it is a bead, in it is a cove; it meets the wall square">Bead</button>
+                  <button type="button" class="btn btn-secondary" data-shape="vee" title="V: straight flanks - in it is a V groove, out a crisp ridge">V</button>
+                </div>
+                <div class="lathe-seg" id="lathe-wall-row" role="group" aria-label="What the wall does"><span class="lathe-lab">Wall</span>
+                  <button type="button" class="btn btn-secondary" data-wall="follow" data-tip="Follow: the inside moves with the outside, so the wall keeps its thickness.">Follow</button>
+                  <button type="button" class="btn btn-secondary" data-wall="outside" data-tip="Outside only: only the outside moves - the wall gets thicker or thinner there (a groove cut into it, a band proud of it), held by the nozzle floor.">Outside</button>
+                  <button type="button" class="btn btn-secondary" data-wall="rebuild" data-tip="Rebuild: the inside is rebuilt from the new outside at the piece&#39;s wall thickness.">Rebuild</button>
+                </div>
+              </div>
+              <div class="lathe-head lathe-finish-head"><span class="lathe-h">Whole piece</span></div>
+              <div class="lathe-seg" id="lathe-keep-row" role="group" aria-label="What the pulls keep"><span class="lathe-lab">Keep</span>
+                <button type="button" class="btn btn-secondary" data-keep="height" title="Keep height: the pulls move the wall and the piece stays as tall as it is - material comes and goes, as on a lathe.">Height</button>
+                <button type="button" class="btn btn-secondary" data-keep="clay" title="Keep clay: the Wheel&#39;s rule - the volume is conserved, so pulling the wall out makes the piece a little shorter and pushing it in a little taller.">Clay</button>
+              </div>
+              <div class="wh-slider" data-wh="trim" title="Take this much off the base, leaving a flat foot. It stops short of the cavity floor."><label for="rng-lathe-trim">Trim</label><input type="range" id="rng-lathe-trim" min="0" max="10" step="0.1" value="0" aria-label="Trim, mm"><span id="out-lathe-trim" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="open" title="Add this much height at the rim - Extend, on the straightest band of the wall. A wall with no straight band says so."><label for="rng-lathe-rim">Rim +</label><input type="range" id="rng-lathe-rim" min="0" max="60" step="0.5" value="0" aria-label="Rim plus, mm"><span id="out-lathe-rim" class="wh-read">—</span></div>
+              <div class="wh-slider" data-wh="shape" title="How many flats the piece is turned with round its axis. 96 is the Wheel&#39;s; more is smoother and heavier."><label for="rng-lathe-seg">Facets</label><input type="range" id="rng-lathe-seg" min="24" max="256" step="4" value="96" aria-label="Facets round the axis"><span id="out-lathe-seg" class="wh-read">—</span></div>
+              <div class="vp-row vp-row-full">
+                <button id="btn-lathe-reset" class="btn btn-secondary" type="button" disabled title="Take every pull, the trim and the rim off - the piece goes back to what the Lathe read. One Undo.">Reset all</button>
+              </div>
+            </div>
+          </details>
+          <!-- ROUTER (app-router.js; the geometry is nso_router.js, the bits nso_router_bits.js; docs/ROUTER.md): pick a bit, click a
+               flat face, click the edges it runs along, set the depth - the cut previews, Apply makes it. Every cut is kept as an
+               operation on the piece and stays editable; each Apply is one Undo. -->
+          <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-router" data-sec="router">
+            <summary class="vp-bar-btn" title="Router: run a router bit (straight, chamfer, roundover, cove, ball nose) along the edges of a flat face - previewed before it cuts. Every cut is kept on the piece: click a cut on the piece to change its bit, depth or edges. Each change is one Undo">Router</summary>
+            <div class="vp-menu-body vp-finish vp-router" id="router-body">
+              <p id="router-readout" class="carve-readout" aria-live="polite" title="What the Router is doing, or what the cut you are setting up would do. Nothing is cut until Apply.">Select a piece, then click a flat face of it.</p>
+              <div class="router-bits" id="router-bits" role="group" aria-label="Router bit"></div>
+              <div class="vp-row vp-row-pair router-edge-row">
+                <button id="btn-router-all" class="btn btn-secondary" type="button" disabled title="Run the bit round every edge of the picked face">All edges</button>
+                <button id="btn-router-clear" class="btn btn-secondary" type="button" disabled title="Drop the picked edges (the face stays picked)">Clear edges</button>
+              </div>
+              <div class="wh-slider" title="How deep the bit's tip goes below the face, in mm. A roundover at its radius is a full quarter-round; a chamfer is as wide as it is deep."><label for="rng-router-depth">Depth</label><input type="range" id="rng-router-depth" min="0.2" max="8" step="0.1" value="4" aria-label="Depth, mm"><span id="out-router-depth" class="wh-read">—</span></div>
+              <div class="vp-row vp-row-pair">
+                <button id="btn-router-apply" class="btn btn-secondary router-apply" type="button" disabled title="Cut it: one Undo step. The cut is kept on the piece and stays editable in the list below.">Apply</button>
+                <button id="btn-router-new" class="btn btn-secondary" type="button" hidden title="Leave the selected cut as it is and start a new one: then click an uncut flat face">New cut</button>
+                <button id="btn-router-cancel" class="btn btn-secondary" type="button" disabled title="New cut: put the preview away and drop the picked face. Selected cut: deselect it (the cut stays). Escape does the same.">Cancel</button>
+              </div>
+              <p id="router-sel" class="router-sel" hidden aria-live="polite"></p>
+              <div class="lathe-head lathe-finish-head"><span class="lathe-h">Cuts on this piece <span id="router-count" class="lathe-count"></span></span></div>
+              <div id="router-list" class="lathe-list router-list" role="listbox" aria-label="Cuts, made in this order"></div>
+            </div>
+          </details>
           <!-- TEXT (app-text.js, nso_text.js; docs/TEXT.md): type a word, click a face, and it is
                stamped into the surface - any depth, any size, a font from the list or one loaded
                from a file. The menu is the card: open it and a click on a piece places the text
@@ -3556,8 +4049,8 @@
        nso_support_aim.js so its beacons ride along on every detection. See
        docs/SUPPORT-BEACONS.md. -->
   <script src="nso_bvh.js?v=bfafc20d"></script>
-  <script src="nso_work.js?v=ff504301"></script>
-  <script src="nso_csg.js?v=624d27a0"></script>
+  <script src="nso_work.js?v=403300ec"></script>
+  <script src="nso_csg.js?v=90f17dab"></script>
   <script src="nso_box_edges.js?v=77146d82"></script>
   <script src="nso_mesh_edges.js?v=4de9bf08"></script>
   <script src="app-bool-busy.js?v=26c27885"></script>
@@ -3571,7 +4064,7 @@
   <script src="nso_printer.js?v=28b60d44"></script>
   <!-- New stock: the shape-agnostic sizing app-wheel.js's Ball now calls,
        so it loads ahead of it. See docs/STOCK.md. -->
-  <script src="nso_stock.js?v=6eaef717"></script>
+  <script src="nso_stock.js?v=dbdd6044"></script>
   <script src="nso_mold.js?v=1d971032"></script>
   <script src="nso_paint_delete.js?v=24ad7d45"></script>
   <script src="nso_skin_band.js?v=a89ce3fc"></script>
@@ -3585,13 +4078,13 @@
        merged pairwise on a node lattice, plate first. planTree above is
        this; it needs nso_support_tree.js's contactPoints and union. See
        docs/SUPPORT-GRIDPACK.md. -->
-  <script src="nso_support_flow.js?v=514008e8"></script>
-  <script src="nso_support_gridpack.js?v=63094810"></script>
+  <script src="nso_support_flow.js?v=625bea31"></script>
+  <script src="nso_support_gridpack.js?v=e39d3c7d"></script>
   <script src="nso_exif.js?v=22458ef3"></script>
   <script src="nso_photoset.js?v=0974faf1"></script>
   <script src="nso-cooling-profiles.js"></script>
   <script src="nso-3mf.js?v=e68cad99"></script>
-  <script src="nso-3mf-read.js?v=f945827f"></script>
+  <script src="nso-3mf-read.js?v=b2a69dd0"></script>
   <!-- Painted filament colours (Studio's paint_color): the decoder, headless. docs/MULTICOLOR.md. -->
   <script src="nso_paint.js?v=f16517b3"></script>
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
@@ -3600,7 +4093,7 @@
   <script src="nso-gcode-lines.js?v=fe0b823c"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=5b0da451"></script>
+  <script src="nso_slicer.js?v=a3016e5a"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -3615,17 +4108,22 @@
   <script src="nso-helpers.js?v=9c476e39"></script>
   <script src="nso-recent.js?v=f03d6f13"></script>
   <script src="nso-bounds.js?v=85e73836"></script>
-  <script src="app-core.js?v=2dd42263"></script>
+  <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
+  <script src="nso_nest.js?v=4cf50a09"></script>
+  <script src="app-core.js?v=fc84e418"></script>
+  <script src="app-nest.js?v=075d9f4b"></script>
+  <!-- Clone's shape-aware fallback: fits a copy between the real outlines, turned if need be. -->
+  <script src="app-clone-fit.js?v=23f4d883"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
   <script src="app-paint-view.js?v=60c6dc2c"></script>
   <!-- Up to six plates (beds): the active one is state.models / state.placed, the rest are kept beside it. docs/BEDS.md. -->
-  <script src="app-beds.js?v=5b4ec154"></script>
+  <script src="app-beds.js?v=02b1385c"></script>
 
 
 
 
 
-  <script src="app-cut.js?v=7df34f1b"></script>
+  <script src="app-cut.js?v=4b71523a"></script>
   <!-- Cut card, Follow strand: the sized blade put square across a cord and walked along it (nso_strand.js, docs/CUT-FOLLOW.md). After app-cut.js. -->
   <!-- Cut card, Notch From / To: the notch set by its two ends. After app-cut.js. -->
   <script src="app-cut-notch-span.js?v=c62e150e"></script>
@@ -3710,10 +4208,17 @@
   <!-- Limb: nso_limb.js is the tree, the limb and the move (headless, tools/nso_limb_test.js); app-limb.js the pointer session. docs/LIMB.md -->
   <script src="nso_limb.js?v=07938197"></script>
   <script src="app-limb.js?v=9ca0b82c"></script>
-  <script src="app-wheel.js?v=82790461"></script>
+  <script src="app-wheel.js?v=debd9a4e"></script>
   <script src="app-wheel-live.js?v=a6612e99"></script>
+  <script src="nso_lathe.js?v=04f5772f"></script>
+  <script src="app-lathe.js?v=7b0a47f3"></script>
+  <script src="nso_router_bits.js?v=54683969"></script>
+  <script src="nso_router.js?v=23b50ac8"></script>
+  <script src="nso_history.js?v=21722116"></script>
+  <script src="app-history.js?v=fb9b1cd2"></script>
+  <script src="app-router.js?v=113c3ca8"></script>
   <script src="app-fit.js?v=94ef7252"></script>
-  <script src="app-stock.js?v=04f0e346"></script>
+  <script src="app-stock.js?v=2fa886f0"></script>
   <script src="app-piece-preview.js?v=399ded2f"></script>
   <script src="nso_thread_extend.js?v=0420cd94"></script>
   <script src="app-fittings.js?v=d1920e12"></script>
@@ -3785,7 +4290,7 @@
   <!-- After app-defects.js, whose hooks and scan it uses. -->
   <script src="app-findings.js?v=2c020284"></script>
   <script src="app-patch.js?v=c837fc2d"></script>
-  <script src="app-measure.js?v=ba82793a"></script>
+  <script src="app-measure.js?v=8520a5b7"></script>
   <!-- After app-measure.js: the ruler reads its anchors and unit through NSO_MeasureBridge. -->
   <script src="app-ruler.js?v=a42aae05"></script>
   <!-- The library write features. access first: it holds the gate, the
@@ -3822,7 +4327,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=63cd3b47"></script>
+  <script src="app-supports-card.js?v=4942f23c"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -3830,11 +4335,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=705fe70f"></script>
-  <script src="nso-gcode3mf-write.js?v=bd4593c7"></script>
+  <script src="nso-print-planner.js?v=5c88af3c"></script>
+  <script src="nso-gcode3mf-write.js?v=3dd2b8bd"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
-  <script src="app-print.js?v=1c4d84f7"></script>
+  <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
+  <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
+  <script src="app-print.js?v=937ffbc4"></script>
+  <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
+  <script src="app-calibrate.js?v=58632c37"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

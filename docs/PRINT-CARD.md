@@ -26,6 +26,7 @@ There is one now. The card kept its file and its ids (`sup-*`, `slice-set-*`), s
 | **Send to printer** | `#btn-slice-send`, under Save as: **desktop app only** (hidden on the web). Hands the fresh slice's file to the app, which picks the printer, asks before anything moves, uploads and starts it ([DESKTOP.md](DESKTOP.md)) |
 | **Printers...** | `#btn-slice-printers`, beside Send to printer: **desktop app only**. Opens the Printers window. Under the two, `#slice-printer-line` says what each printer is doing ("testmini: printing, 42 %, 18 min left") |
 | Printer and filament | nozzle, temperatures, max flow, flow ratio, retraction length and speed, z-hop, temperature steps |
+| Print / Calibrate | the switch at the top of the card. Calibrate hides the print rows and shows a quick start (first layer, temperature, flow, cooling), What's wrong?, the full tests, and what they found filling the rows per printer, nozzle, filament and spool ([CALIBRATION.md](CALIBRATION.md)) |
 | Quality | layer height, **line width** (Studio's nine: Default, Initial layer, Initial layer infill, Outer wall, Inner wall, Top surface, Sparse infill, Internal solid infill, Support - 0 is the Default), wall generator (Classic / Arachne, and Arachne's six levers when it is picked - [SLICER.md "Arachne"](SLICER.md#arachne-wallgenerator-arachne-2026-11-16)), bridge speed, bridge flow, bridge temp |
 | Strength | walls (0: none, the infill to the outline), infill density and pattern; Studio's surface rows in its order: **top surface pattern** and **density**, top shell layers and thickness, **top paint penetration layers**, **bottom surface pattern** and **density**, bottom shell layers and thickness, **bottom paint penetration layers**, **internal solid infill pattern** (0 layers: no shell - the thickness adds layers only to 1 or more) |
 | Supports (section) | Auto / Assisted / Custom, Paint, Supports Blocker, Angle, Type, Size, May rest on the part, Exclude small overhangs, Interface angle, Tree settings, Advanced (Bambu's 17 rows), Tree planner |
@@ -177,6 +178,18 @@ surface row before them (`surface`, the three surfaces as one) is gone; a saved 
 The surfaces take Monotonic line, Monotonic, Rectilinear, Concentric, Archimedean chords, Hilbert curve, Octagram spiral (Studio's Aligned
 Rectilinear is drawn as Rectilinear). Bambu's profiles: the top Monotonic line, the bottom Monotonic, the solid infill Rectilinear - and
 those are now sliced as themselves ([SLICER.md "Monotonic"](SLICER.md)); before, every surface was NSO's rectilinear.
+
+## Seam (2026-12-02)
+
+Studio's Quality > Seam section, in its order and with its defaults, as more `EXTRA_ROWS` (new kinds: `bool` written `1` / `0`, `enum`, `num`):
+Seam position (`seam_position`: aligned, nearest, back, random), Seam placement away from overhangs, Seam gap, Smart scarf seam application,
+Scarf application angle threshold, Scarf around entire wall, Scarf steps, Scarf joint for inner walls, Override filament scarf seam setting -
+and, shown only when that is ticked, Scarf joint placement (None / Contour / Contour and hole), start height, slope gap and length (without it
+a line says what the filament does: every NSO filament has none) - then Wipe speed and Role-based wipe speed. Under the bridge rows: Smooth
+speed discontinuity area and Smooth coefficient (Studio's Speed > Overhang speed). What each does in the print:
+[PRINT-PLANNER.md "Scarf joints", "Wipe speed", "Smoothed speed changes"](PRINT-PLANNER.md), and
+[SLICER.md "Seam position"](SLICER.md). Embedded seam headroom (`seam_embedded_headroom`, Studio 02.09.02's 10 mm; the templates predate it, so a missing key is 10) sits under Seam
+position ([SLICER.md "Seam position"](SLICER.md)).
 
 ## Nozzle and quality (2026-11-25)
 

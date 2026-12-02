@@ -993,7 +993,7 @@
      same predicates app-core asks, and treats a prevented event as taken. */
   function claimedElsewhere(event) {
     if (event.defaultPrevented) return true;
-    var asks = ['nsoWheelTakesPointer', 'nsoFoamTakesPointer'];
+    var asks = ['nsoWheelTakesPointer', 'nsoLatheTakesPointer', 'nsoRouterTakesPointer', 'nsoFoamTakesPointer'];
     for (var i = 0; i < asks.length; i++) {
       if (typeof window[asks[i]] === 'function' && window[asks[i]](event)) return true;
     }

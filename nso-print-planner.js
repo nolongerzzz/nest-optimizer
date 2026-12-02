@@ -40,14 +40,14 @@
  * change. A step outside the filament's nozzle_temperature_range is refused.
  *
  * BRIDGE TEMPERATURE (opts.bridgeTemp, docs/FILAMENTS.md). A layer's bridges are
- * printed at their own nozzle temperature. A hotend takes tens of seconds to
- * change, so the change is made off the part: the filament is retracted, the nozzle is lifted and parked where the printer
- * purges (PARK), M109 waits there, a little is primed and wiped off, and the
- * nozzle comes back. It is done at a layer change, for a whole stretch: a layer
+ * printed at their own nozzle temperature, changed on the fly (M104, no stop -
+ * as the printer's touchscreen changes it), the change into a stretch written
+ * BRIDGE_TEMP_LEAD layers early so the hotend has cooled by the bridges (until
+ * 2026-11-30 it parked off the part and waited, M109). It is done at a layer change, for a whole stretch: a layer
  * with bridges over open air (BRIDGE_TEMP_MIN_MM or more: one over sparse infill is held from below) prints whole at the bridge
- * temperature, and so does the layer over it; the layer after that the same
- * park brings the layer's own temperature back. One change in and one out a
- * stretch. The park is each printer's own moves: the A1 mini's only, so far.
+ * temperature, and so does the layer over it; at the layer after that an
+ * M104 brings the layer's own temperature back. One change in and one out a
+ * stretch, on any printer.
  *
  * HOW A SPEED IS CHOSEN (measured on the owner's A1 mini and P1S slices)
  *   v = min(feature speed, filament_max_volumetric_speed / bead area)
@@ -83,8 +83,7 @@
   var BRIDGE_TEMP_MIN_MM = 10;         // a layer with less bridge than this is not a bridge layer
   var BRIDGE_TEMP_COVER = 1;           // layers over a bridge layer that stay at the bridge temperature (laid straight onto the bridge)
   var BRIDGE_TEMP_JOIN = 2;            // warm layers between two cold stretches that are not worth coming up for
-  var BRIDGE_TEMP_LIFT = 0.4;          // mm the nozzle is lifted to leave for the park (the timelapse hook's own)
-  var BRIDGE_TEMP_PRIME = 1;           // mm of filament primed at the park once the temperature is reached, beyond the retraction
+  var BRIDGE_TEMP_LEAD = 1;            // layers before a cold stretch its M104 is written, so the hotend is cooling as it reaches the bridges
   /* COOL WAIT (opts.coolWait, s): a layer that, slowed to slow_down_min_speed, still prints faster than this is followed by a wait off the part -
      lifted, moved aside, the fan on - for the rest of it, so the next layer goes down on plastic that has set. The owner's CR-TPU capsule
      (A1 mini, 2026-11-25): necks 1.5 mm across printed in 2 s a layer at 10 mm/s, the tip stayed soft, bent under the nozzle and wound into a knot
@@ -92,7 +91,6 @@
   var COOL_WAIT_LIFT = 1;              // mm above the layer just printed
   var COOL_WAIT_AWAY = 10;             // mm off the layer's own outline, in X
   var COOL_WAIT_MIN = 0.5;             // s: a shorter wait is not worth the moves
-  var BRIDGE_TEMP_SECONDS = 15;        // what one change is counted as in the print's time: the owner timed the wait at 10-12 s (A1 mini, 235 <-> 215), plus the moves
   /* Where a printer waits for a nozzle temperature in the middle of a print, by its frozen id: its own moves, off its own G-code.
      A1 mini: the purge position at the left end of the gantry (the start block purges at X-13.5; the timelapse hook goes there every
      layer by "G1 X0 Y{CY} F18000" then "G1 X-13.0 F3000"), and the wipe is the start block's "wipe and shake", all three passes of it
@@ -228,8 +226,14 @@
         beforeWipe: Math.max(0, Math.min(1, own('filament_retract_before_wipe', 'retract_before_wipe', 0) / 100)),
         // Bambu's seam_gap: a loop stops this short of its start (a % of the nozzle, or mm)
         seamGapMm: (function () { var v = String(raw(config, 'seam_gap') || '15%'); var n = parseFloat(v); if (!(n >= 0)) n = 15; return /%/.test(v) ? n / 100 * num(config, 'nozzle_diameter', 0.4) : n; })(),
-        minTravel: own('filament_retraction_minimum_travel', 'retraction_minimum_travel', 1)
+        minTravel: own('filament_retraction_minimum_travel', 'retraction_minimum_travel', 1),
+        /* Studio's wipe_speed (a % of the travel speed, or mm/s) and role_base_wipe_speed (on: the wipe at the speed of the line it ends) */
+        wipeRoleBased: num(config, 'role_base_wipe_speed', 1) !== 0,
+        wipeSpeed: (function () { var v = String(raw(config, 'wipe_speed') || '80%'), n = parseFloat(v); if (!(n > 0)) n = 80; return /%/.test(v) ? n / 100 * travel : n; })()
       },
+      scarf: scarfOf(config),
+      /* Studio's smooth_speed_discontinuity_area / smooth_coefficient: a wall's speed eased into and out of a slower neighbour (smoothSpeeds) */
+      smooth: { on: num(config, 'smooth_speed_discontinuity_area', 0) === 1, coef: Math.max(0, num(config, 'smooth_coefficient', 80)) },
       filament: {
         diameter: num(config, 'filament_diameter', 1.75),
         flow: num(config, 'filament_flow_ratio', 1),
@@ -335,7 +339,12 @@
       supportInterfaceSpacingMm: num(config, 'support_interface_spacing', 0.5),
       // the stack's first layer turns support_angle + 90; its top crosses the part's bridge, laid at bridge_angle (0: Studio's own choice)
       supportAngleDeg: num(config, 'support_angle', 0),
-      bridgeAngleDeg: num(config, 'bridge_angle', 0)
+      bridgeAngleDeg: num(config, 'bridge_angle', 0),
+      // where a wall loop starts (nso_slicer.js placeSeam): Studio's seam_position and seam_placement_away_from_overhangs
+      seamPosition: ({ nearest: 'nearest', back: 'back', random: 'random' })[raw(config, 'seam_position')] || 'aligned',
+      seamAwayFromOverhang: num(config, 'seam_placement_away_from_overhangs', 0) === 1,
+      /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
+      seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10))
     };
     /* where the G-code's origin is in the slicer's frame: the pieces are placed about the bed's middle (printable_area), the G-code is the plate
        less the extruder offset - a monotonic line top lies on Studio's grid of the G-code itself (docs/SLICER.md "Monotonic") */
@@ -366,6 +375,34 @@
    * The feature's configured speed and acceleration (mm/s, mm/s^2) on a layer,
    * before the volumetric limit and the layer-time slowdown.
    */
+  /**
+   * THE SCARF JOINT (Studio's scarf seam; docs/PRINT-PLANNER.md "Scarf joints"). The process's own keys when override_filament_scarf_seam_setting
+   * is on, else the filament's: { type ('none' | 'external' (contours) | 'all' (contours and holes)), startH (mm, or { pct } of the layer),
+   * gap (mm), length (mm), steps, entire, inner, conditional, angle (deg), circles }.
+   */
+  function scarfOf(config) {
+    var over = num(config, 'override_filament_scarf_seam_setting', 0) === 1;
+    var key = function (proc, fil) { return raw(config, over ? proc : fil); };
+    var type = key('seam_slope_type', 'filament_scarf_seam_type');
+    type = type === 'external' || type === 'all' ? type : 'none';
+    var nozzle = num(config, 'nozzle_diameter', 0.4);
+    var hRaw = key('seam_slope_start_height', 'filament_scarf_height') || '10%', hN = parseFloat(hRaw);
+    var gRaw = key('seam_slope_gap', 'filament_scarf_gap') || '0', gN = parseFloat(gRaw);
+    var len = parseFloat(key('seam_slope_min_length', 'filament_scarf_length'));
+    return {
+      type: type,
+      startH: /%/.test(hRaw) ? { pct: (hN >= 0 ? hN : 10) / 100 } : (hN >= 0 ? hN : 0),
+      gap: !(gN > 0) ? 0 : /%/.test(gRaw) ? gN / 100 * nozzle : gN,
+      length: len > 0 ? len : 10,
+      steps: Math.max(1, Math.round(num(config, 'seam_slope_steps', 10))),
+      entire: num(config, 'seam_slope_entire_loop', 0) === 1,
+      inner: num(config, 'seam_slope_inner_walls', 1) !== 0,
+      conditional: num(config, 'seam_slope_conditional', 1) !== 0,
+      angle: num(config, 'scarf_angle_threshold', 155),
+      circles: num(config, 'apply_scarf_seam_on_circles', 1) !== 0
+    };
+  }
+
   function featureSpeed(S, feature, first) {
     var sp = S.speed, ac = S.accel, v, a;
     switch (feature) {
@@ -651,6 +688,168 @@
   }
 
   // ===========================================================================
+  // Scarf joints and speed smoothing (docs/PRINT-PLANNER.md "Scarf joints", "Smoothed speed changes")
+  // ===========================================================================
+
+  /** Cumulative lengths of a polyline. */
+  function cumOf(pts) { var c = [0]; for (var i = 1; i < pts.length; i++) c.push(c[i - 1] + dist(pts[i - 1], pts[i])); return c; }
+  /** The point `d` along a polyline (cum its cumOf), clamped to its ends. */
+  function pointAt(pts, cum, d) {
+    if (d <= 0) return pts[0].slice();
+    var n = pts.length;
+    if (d >= cum[n - 1]) return pts[n - 1].slice();
+    var lo = 0, hi = n - 1;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (cum[mid] <= d) lo = mid; else hi = mid; }
+    var seg = cum[hi] - cum[lo], u = seg > 0 ? (d - cum[lo]) / seg : 0;
+    return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * u, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * u];
+  }
+  /** The polyline's stretch from d0 to d1 (d0 < d1, both within it), its own points between. */
+  function stretch(pts, cum, d0, d1) {
+    var out = [pointAt(pts, cum, d0)];
+    for (var i = 1; i < pts.length - 1; i++) if (cum[i] > d0 + EPS && cum[i] < d1 - EPS) out.push(pts[i].slice());
+    out.push(pointAt(pts, cum, d1));
+    return out;
+  }
+
+  /**
+   * A closed loop's sharpest corner, as the interior angle in degrees (180: no corner): the turn round each vertex taken ~r either side, so
+   * a curve of many short edges is one gentle turn. And whether it is a circle: every vertex within 5 % of the mean distance from the middle.
+   */
+  function loopShape(ring, r) {
+    var pts = ring.concat([ring[0]]), cum = cumOf(pts), total = cum[cum.length - 1], n = ring.length, worst = 0, cx = 0, cy = 0, i;
+    var at = function (d) { d = ((d % total) + total) % total; return pointAt(pts, cum, d); };
+    for (i = 0; i < n; i++) {
+      var v = ring[i], bk = at(cum[i] - r), fw = at(cum[i] + r);
+      var ux = v[0] - bk[0], uy = v[1] - bk[1], vx = fw[0] - v[0], vy = fw[1] - v[1];
+      var th = Math.abs(Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy));
+      if (th > worst) worst = th;
+      cx += v[0] / n; cy += v[1] / n;
+    }
+    var rs = ring.map(function (q) { return Math.hypot(q[0] - cx, q[1] - cy); }), rm = rs.reduce(function (a, b) { return a + b; }, 0) / n;
+    var circle = n >= 8 && rm > 0 && rs.every(function (x) { return Math.abs(x - rm) <= 0.05 * rm; });
+    return { minAngle: 180 - worst * 180 / Math.PI, circle: circle };
+  }
+
+  /**
+   * Whether a closed wall gets the scarf joint (sc: scarfOf), and its path when it does - as Studio 02.09.02 lays it (the owner's Scarf Seam
+   * Test, fixtures/print-planner/a1mini-0.4/studio-scarf-cylinder-hole.slim.gcode.3mf: docs/PRINT-PLANNER.md "Scarf joints"):
+   *   1. the slope: from the seam the nozzle starts at the start height over the layer below and climbs straight to the layer's height over
+   *      the scarf length - Z by the distance along it, every move ending a little higher; the loop's own points kept, and the slope cut into
+   *      `steps` pieces at least. Each move lays the share of a full bead that the slope's height is where the move ends;
+   *   2. the rest of the loop at the layer's height, full flow;
+   *   3. over the slope again at the layer's height, each move laying the rest (1 less the slope's share where it ends), down to nothing -
+   *      stopping the seam gap and the scarf gap short of the slope's end.
+   * Every point of the slope gets one bead in all. Returns { pts, dz (each point's Z under the layer), ef (each move's share of the flow, by the
+   * point it ends at), tail (the loop on from where it stops, for the wipe) } or null.
+   */
+  function scarfLoop(ring, feature, hole, h, w, sc, seamGapMm) {
+    if (!sc || sc.type === 'none' || ring.length < 3) return null;
+    if (feature !== 'Outer wall' && !(feature === 'Inner wall' && sc.inner)) return null;
+    if (hole && sc.type !== 'all') return null;
+    var startH = typeof sc.startH === 'object' ? sc.startH.pct * h : sc.startH;
+    startH = Math.max(0, Math.min(h, startH));
+    if (startH >= h - 1e-6) return null;
+    var loopPts = ring.concat([ring[0]]), cum = cumOf(loopPts), total = cum[cum.length - 1];
+    if (!(total > 4 * w)) return null;
+    if (sc.conditional) {
+      var shape = loopShape(ring, Math.min(Math.max(0.5, 2 * w), total / 6));
+      if (!(shape.minAngle >= sc.angle || (sc.circles && shape.circle))) return null;
+    }
+    var L = sc.entire ? total : Math.min(sc.length, total), steps = sc.steps, s0 = startH / h, j, k;
+    var share = function (d) { return s0 + (1 - s0) * Math.min(1, d / L); };   /* the slope's bead, a share of the layer's, d along it */
+    var pts = [loopPts[0].slice()], dz = [(startH - h)], ef = [0];
+    // 1. the slope: its points (the loop's own, and a cut every L / steps), Z and flow by where each move ends
+    var along = [];
+    for (k = 1; k < loopPts.length; k++) if (cum[k] < L - EPS) along.push(cum[k]);
+    for (j = 1; j < steps; j++) along.push(L * j / steps);
+    along.push(L);
+    along.sort(function (u, v) { return u - v; });
+    var last = 0;
+    along.forEach(function (d) {
+      if (d - last < 1e-4) return;
+      pts.push(pointAt(loopPts, cum, d)); dz.push((share(d) - 1) * h); ef.push(share(d));
+      last = d;
+    });
+    dz[dz.length - 1] = 0;
+    // 2. the rest of the loop
+    if (L < total - EPS) {
+      var rest = stretch(loopPts, cum, L, total);
+      for (k = 1; k < rest.length; k++) { pts.push(rest[k]); dz.push(0); ef.push(1); }
+    }
+    // 3. over the slope again, laying the rest, to the gaps
+    var end = L - (seamGapMm || 0) - (sc.gap || 0);
+    if (end > EPS) {
+      last = 0;
+      along.forEach(function (d) {
+        if (d > end) d = end;
+        if (d - last < 1e-4) return;
+        pts.push(pointAt(loopPts, cum, d)); dz.push(0); ef.push(1 - share(d));
+        last = d;
+      });
+    }
+    var stopAt = end > EPS ? end : (L < total - EPS ? total : L), tail = [];
+    for (k = 1; k < loopPts.length; k++) if (cum[k] > stopAt + EPS) tail.push(loopPts[k]);
+    tail = tail.concat(loopPts.slice(1));
+    return { pts: pts, dz: dz, ef: ef, tail: tail };
+  }
+
+  var SMOOTH_STEP_MM = 1;   /* the eased stretch is laid in pieces of at most this, each at its own speed */
+  var SMOOTH_WALLS = { 'Outer wall': 1, 'Inner wall': 1, 'Overhang wall': 1 };
+  /**
+   * SMOOTHED SPEED CHANGES (Studio's smooth_speed_discontinuity_area, smooth_coefficient). Where one wall runs straight on into the next
+   * (a loop cut by an overhang: wall, overhang wall, wall) at another speed, the faster one is eased to the slower's speed at the joint
+   * instead of the speed dropping in one step: the speed changes by at most coef / 10 mm/s for every mm along the wall (80: 8 mm/s a mm -
+   * 200 down to 10 mm/s over 24 mm; Studio: "the smaller the number, the longer the transition"). NSO's own rule: Studio's is not read off
+   * its slices. Sets it.vCap (each point's speed cap, for the move ending there) on the faster item, inserting points so each piece is
+   * SMOOTH_STEP_MM at most.
+   */
+  function smoothSpeeds(items, S) {
+    if (!S.smooth || !S.smooth.on || !(S.smooth.coef > 0)) return;
+    var k = S.smooth.coef / 10;
+    for (var i = 1; i < items.length; i++) {
+      var A = items[i - 1], B = items[i];
+      if (A.obj !== B.obj || !SMOOTH_WALLS[A.feature] || !SMOOTH_WALLS[B.feature] || A.closed || B.closed) continue;
+      if (dist(A.pts[A.pts.length - 1], B.pts[0]) > 0.05) continue;
+      if (Math.abs(A.v - B.v) < 1) continue;
+      if (A.v > B.v) ease(A, B.v, false); else ease(B, A.v, true);
+    }
+    function ease(it, vLow, atStart) {
+      var pts = atStart ? it.pts : it.pts.slice().reverse(), cum = cumOf(pts), total = cum[cum.length - 1];
+      var reach = Math.min(total, (it.v - vLow) / k);
+      if (!(reach > EPS)) return;
+      var out = [pts[0]], caps = [Infinity], prevD = 0;
+      var pushTo = function (d, p) {
+        var n = Math.max(1, Math.ceil((d - prevD) / SMOOTH_STEP_MM - 1e-9)), from = out[out.length - 1];
+        for (var q = 1; q <= n; q++) {
+          var u = q / n, mid = prevD + (d - prevD) * (q - 0.5) / n;
+          out.push(q === n ? p : [from[0] + (p[0] - from[0]) * u, from[1] + (p[1] - from[1]) * u]);
+          caps.push(mid < reach ? vLow + k * mid : Infinity);
+        }
+        prevD = d;
+      };
+      for (var m = 1; m < pts.length; m++) {
+        if (cum[m - 1] < reach && cum[m] > reach) pushTo(reach, pointAt(pts, cum, reach));
+        if (cum[m] <= reach + EPS) pushTo(cum[m], pts[m]);
+        else { out.push(pts[m]); caps.push(Infinity); prevD = cum[m]; }
+      }
+      if (!atStart) {
+        /* reversed back: a move's cap belongs to the point it ends at */
+        out.reverse();
+        var c2 = [Infinity];
+        for (var r2 = caps.length - 1; r2 >= 1; r2--) c2.push(caps[r2]);
+        caps = c2;
+      }
+      it.pts = out; it.vCap = caps;
+      it.segs = [];
+      for (var q2 = 1; q2 < out.length; q2++) {
+        var sx = out[q2][0] - out[q2 - 1][0], sy = out[q2][1] - out[q2 - 1][1], sl = Math.hypot(sx, sy);
+        if (sl > 1e-9) it.segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
+      }
+      it.len = pathLength(out);
+    }
+  }
+
+  // ===========================================================================
   // Planning one layer
   // ===========================================================================
 
@@ -689,7 +888,11 @@
            of its start and wipes on FORWARD over its own cooled start (loop) - the wipe back over the bead just laid, retracting, dragged the seam
            open on a 15 mm trunk ring */
         var loop = null;
-        if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
+        /* THE SCARF JOINT (scarfLoop): a wall loop that takes one is laid low-to-high over its seam and closed over it again - no seam gap;
+           the wipe goes on round the loop from where it stops. Not on the first layer: there is no layer under it to start low over. */
+        var scarf = p.closed && !first && !ringNoWipe ? scarfLoop(ring, p.feature, !!p.hole, L.h || plane.h, p.width, S.scarf, S.retract.seamGapMm) : null;
+        if (scarf) { pts = scarf.pts; loop = scarf.tail; }
+        else if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
           var full = pathLength(pts);
           if (full > 4 * S.retract.seamGapMm) { loop = pts; pts = trimEnd(pts, S.retract.seamGapMm); }
         }
@@ -705,12 +908,16 @@
           var sx = pts[q][0] - pts[q - 1][0], sy = pts[q][1] - pts[q - 1][1], sl = Math.hypot(sx, sy);
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
-        items.push({
+        var item = {
           obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans, pts: pts, closed: !!p.closed, loop: loop, segs: segs,
-          bead: bead, vFeature: fs.v, vWipe: v, v: v, a: fs.a, len: pathLength(pts), rings: rings
-        });
+          /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
+          bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
+        };
+        if (scarf) { item.dz = scarf.dz; item.ef = scarf.ef; }
+        items.push(item);
       });
     });
+    smoothSpeeds(items, S);
     return items;
   }
 
@@ -764,16 +971,23 @@
    * to slow_down_layer_time, or null when it needs none.
    */
   var layerSeconds = layerSecondsOf;
-  function coolLayer(items, S, first, extraSeconds) {
+  function coolLayer(items, S, first, extraSeconds, rampCap) {
     var c = S.cooling, ex = extraSeconds || 0;
     /* a filament change on the layer counts towards its time, as Studio's cooling buffer counts the whole layer's G-code: the owner's
        3-colour pyramid's change layers print at full speed where the layers beside them slow down */
     var layerSeconds = function (it, S0, logic, cap) { return layerSecondsOf(it, S0, logic, cap) + ex; };
     var t0 = layerSeconds(items, S, c.cooling_slowdown_logic, null);
     var out = { seconds: t0, cap: null, mode: c.cooling_slowdown_logic };
-    if (first || !c.slow_down_for_layer_cooling || !(t0 < c.slow_down_layer_time) || !items.length) return out;
+    if (first || !c.slow_down_for_layer_cooling || !items.length) return out;
     var quality = c.cooling_slowdown_logic === 'quality_first';
     var lo = quality ? 0 : c.slow_down_min_speed, hi = quality ? 1 : Math.max.apply(null, items.map(function (i) { return i.v; }));
+    /* SPEED RAMP (rampCap, the speed - or quality_first's factor - its neighbours allow it): never faster than that, never under the floor */
+    var floor = lo, top = hi;   /* (the search below moves lo and hi) */
+    var ramp = function (o) {
+      if (rampCap != null && rampCap < (o.cap != null ? o.cap : top)) { o.cap = Math.max(floor, rampCap); o.ramped = true; }
+      return o;
+    };
+    if (!(t0 < c.slow_down_layer_time)) return ramp(out);
     // the layer at its slowest allowed: if even that is too fast, that is the cap
     if (layerSeconds(items, S, c.cooling_slowdown_logic, lo) <= c.slow_down_layer_time) { out.cap = lo; return out; }
     for (var n = 0; n < 40; n++) {
@@ -781,7 +995,7 @@
       if (layerSeconds(items, S, c.cooling_slowdown_logic, mid) > c.slow_down_layer_time) lo = mid; else hi = mid;
     }
     out.cap = hi;
-    return out;
+    return ramp(out);
   }
 
   /** The part-cooling fan for a layer, 0-255 (Bambu: between fan_min_speed at
@@ -1837,17 +2051,21 @@
 
   /** The first layer's box as Studio's bed-leveling line has it (G29 A X Y I J):
    *  the first layer's beads, each widened by half its line width. */
-  function firstLayerBox(res) {
+  /** The box every layer's paths cover (layersBox) or the first layer's (firstLayerBox), widths included. */
+  function layersBox(res) { return pathsBox(res, true); }
+  function firstLayerBox(res) { return pathsBox(res, false); }
+  function pathsBox(res, every) {
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     res.objects.forEach(function (ob) {
-      var L = ob.layers[0];
-      if (!L) return;
+      (every ? ob.layers : ob.layers.slice(0, 1)).forEach(function (L) {
+      if (!L || !L.paths) return;
       L.paths.forEach(function (p) {
         var hw = p.width / 2;
         p.pts.forEach(function (q) {
           if (q[0] - hw < x0) x0 = q[0] - hw; if (q[0] + hw > x1) x1 = q[0] + hw;
           if (q[1] - hw < y0) y0 = q[1] - hw; if (q[1] + hw > y1) y1 = q[1] + hw;
         });
+      });
       });
     });
     return isFinite(x0) ? { x: +x0.toFixed(4), y: +y0.toFixed(4), w: +(x1 - x0).toFixed(4), h: +(y1 - y0).toFixed(4) } : null;
@@ -2040,6 +2258,44 @@
     var flowTest = opts.flowTest && +opts.flowTest.start > 0 && +opts.flowTest.bandMm > 0
       ? { start: +opts.flowTest.start, step: +opts.flowTest.step || 0, bandMm: +opts.flowTest.bandMm } : null;
     var flowBands = [];
+    /* CALIBRATION (docs/CALIBRATION.md; the Print card's Calibrate section). Each is off unless asked for:
+         fanTest { start, step, bandMm } (%): the part fan of every layer from the first the filament lets it run on, fixed at start + step x
+                  (its band) - overhangs and bridges included, whatever the layer's time says. Where the walls stop bonding (snap the tower by
+                  hand) is too much fan for this filament.
+         paTest { start, step, bandMm } (K): the pressure advance of every layer after the first at start + step x (its band), an M900 at the
+                  layer change. The band whose corners are sharpest and fullest is the filament's K.
+         pressureAdvance (K): one M900 at the first layer, the filament's dialed-in value, over the printer's own flow dynamics calibration.
+         objectFlow [multiplier per object]: an object's extrusion times its own multiplier on top of the flow ratio - the flow-ratio squares. */
+    var bandOf = function (t, lo, hi, dp) {
+      return t && +t.bandMm > 0 && isFinite(+t.start) ? { start: +t.start, step: +t.step || 0, bandMm: +t.bandMm, lo: lo, hi: hi, dp: dp } : null;
+    };
+    var fanTest = bandOf(opts.fanTest, 0, 100, 0), paTest = bandOf(opts.paTest, 0, 2, 4);
+    var bandValue = function (t, pl) {
+      var v = t.start + t.step * Math.floor((pl.printZ - pl.h + 1e-6) / t.bandMm);
+      return +Math.max(t.lo, Math.min(t.hi, v)).toFixed(t.dp);
+    };
+    var fanBands = [], paBands = [];
+    var notePush = function (list, v, pl, n) {
+      var lb = list[list.length - 1];
+      if (!lb || lb.value !== v) list.push({ value: v, fromZ: +(pl.printZ - pl.h).toFixed(3), toZ: +pl.printZ.toFixed(3), layerFrom: n });
+      else lb.toZ = +pl.printZ.toFixed(3);
+      return !lb || lb.value !== v;
+    };
+    var paK = opts.pressureAdvance != null && isFinite(+opts.pressureAdvance) && +opts.pressureAdvance >= 0 ? Math.min(2, +opts.pressureAdvance) : null;
+    var paLine = function (k) { return 'M900 K' + (+k).toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') + ' L1000 M10'; };
+    /* FIRST LAYER FLOW (opts.firstLayerFlow, a multiplier): the first layer's extrusion only, on top of the flow ratio - what the Calibrate
+       first-layer squares settle (a first layer is squished onto the plate, the rest onto plastic; one ratio does not suit both) */
+    /* ...the opts' value, else Studio's own key (initial_layer_flow_ratio: a dev-mode setting in Bambu Studio, 1 in every template) */
+    var cfgNum = function (k) { var v = opts.config[k]; if (Array.isArray(v)) v = v[0]; v = parseFloat(v); return isFinite(v) && v > 0 ? v : 1; };
+    var firstK = opts.firstLayerFlow > 0 ? +opts.firstLayerFlow : cfgNum('initial_layer_flow_ratio');
+    firstK = Math.abs(firstK - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, firstK)) : 1;
+    /* TOP SURFACE FLOW (opts.topSurfaceFlow, else Studio's top_solid_infill_flow_ratio): the top surface's extrusion only, on top of the flow
+       ratio - the topmost layer's finish without touching the walls and infill (the owner, 2026-12-02: Studio's dev mode shows it) */
+    var topK = opts.topSurfaceFlow > 0 ? +opts.topSurfaceFlow : cfgNum('top_solid_infill_flow_ratio');
+    topK = Math.abs(topK - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, topK)) : 1;
+    /* the Calibrate squares whose top surface alone is their test (objectTopFlow: a multiplier per object) */
+    var objTop = Array.isArray(opts.objectTopFlow) ? opts.objectTopFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
+    var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
        is easy at every gap; the question is how clean). One wait at each such layer, whatever the number of supports under it. */
@@ -2050,6 +2306,21 @@
        the owner's steady chuck, set over a thin stem by hand; the layer's own travel brings the nozzle back down */
     var pauseAt = (opts.pauseAt || []).map(Number).filter(function (h) { return h > 0; }).sort(function (a, b) { return a - b; }), pauseK = 0, pauseStat = [];
     var pillarObj = opts.coolPillarObj != null && opts.coolPillarObj >= 0 ? +opts.coolPillarObj : -1;
+    /* PRINT SPEED (opts.speedPct, %): every line of every layer but the first at this share of its own speed, the filament's max flow still
+       holding it, before the layer's cooling slowdown - the whole print faster or slower in one row */
+    var speedK = opts.speedPct > 0 && Math.abs(opts.speedPct - 100) > 1e-9 ? Math.max(0.1, Math.min(3, opts.speedPct / 100)) : 1;
+    /* SPEED RAMP (opts.speedRamp, % a layer): the cooling slowdown eased in and out - no layer's speed cap more than this over its
+       neighbour's, so the print slows down over the layers before a small one and speeds up again over the layers after, rather than dropping
+       to a crawl on one layer and jumping back. The owner's small CR-TPU prints, 2026-11-30: the cool waits and the pillar ruined them - the filament
+       oozing while the nozzle hung still; the print has to keep moving, slower or faster, in increments. */
+    var speedRamp = opts.speedRamp > 0 ? Math.min(1, +opts.speedRamp / 100) : 0;
+    function scaleSpeeds(items, first) {
+      if (speedK === 1 || first) return;
+      items.forEach(function (it) {
+        var vCap = S.filament.maxVolumetric > 0 && it.bead && it.bead.area > 0 ? S.filament.maxVolumetric / it.bead.area : Infinity;
+        it.v = speedK > 1 ? Math.min(it.v * speedK, Math.max(it.v, vCap)) : it.v * speedK;
+      });
+    }
     S.speed.hang = opts.hangSpeed > 0 ? Math.min(+opts.hangSpeed, S.speed.bridge) : S.speed.bridge;
     var F = S.filament, R = S.retract;
     var filA = Math.PI * F.diameter * F.diameter / 4;
@@ -2061,6 +2332,13 @@
     if (box.x < 0 || box.y < 0 || box.x + box.w > bed.x || box.y + box.h > bed.y) {
       return { ok: false, reason: 'the first layer (' + box.x.toFixed(1) + ',' + box.y.toFixed(1) + ' to ' + (box.x + box.w).toFixed(1) +
         ',' + (box.y + box.h).toFixed(1) + ') is not on the ' + Pr.printer + '\'s ' + bed.x + ' x ' + bed.y + ' mm bed' };
+    }
+    /* every layer, not only the first: a piece that floats above the plate prints nothing on layer 1, and the owner's stars (36 pieces, most
+       of them left off to the side of the bed) came out with layers 2-8 out at X 1705 - a file Bambu Studio opens but will not print */
+    var all = layersBox(res);
+    if (all.x < 0 || all.y < 0 || all.x + all.w > bed.x || all.y + all.h > bed.y) {
+      return { ok: false, reason: 'the print (' + all.x.toFixed(1) + ',' + all.y.toFixed(1) + ' to ' + (all.x + all.w).toFixed(1) +
+        ',' + (all.y + all.h).toFixed(1) + ') reaches past the ' + Pr.printer + '\'s ' + bed.x + ' x ' + bed.y + ' mm bed' };
     }
     // the layers that print, in order
     var printing = [];
@@ -2103,7 +2381,6 @@
     };
     var bridgeT = opts.bridgeTemp != null && isFinite(+opts.bridgeTemp) ? +opts.bridgeTemp : null;
     if (bridgeT != null) {
-      if (!PARK[Pr.id]) return { ok: false, reason: 'a bridge temperature needs the printer\'s own park and wipe moves, and they are written for the A1 mini only so far. Clear Bridge temp to slice for the ' + Pr.printer + '.' };
       if (bridgeT < S.temp.rangeLow || bridgeT > S.temp.rangeHigh) {
         return { ok: false, reason: 'the bridge temperature is ' + bridgeT + ' \u00b0C; this filament prints between ' + S.temp.rangeLow + ' and ' + S.temp.rangeHigh + ' \u00b0C.' };
       }
@@ -2574,6 +2851,24 @@
       return n > 1 ? 0 : -1;
     }
 
+    /* the speed ramp's cap on each layer: each layer's own cooling slowdown (its speed cap; quality_first's factor), then none more than its
+       neighbour's x (1 + ramp) - forwards and backwards, so the speed climbs back geometrically from a slow layer either way. The first layer
+       is left alone (its own speeds) and holds nothing back. */
+    var rampOf = null, rampStat = null;
+    if (speedRamp && !flowTest && S.cooling.slow_down_for_layer_cooling) {
+      rampOf = printing.map(function (li0, k) {
+        if (k === 0) return Infinity;
+        var its = layerItems(res, li0, S);
+        if (!its.length) return Infinity;
+        its.forEach(function (it) { if (!it.travel) it.travel = { d: 0 }; });   /* the travels are planned in the layer's own pass; counted as none here */
+        scaleSpeeds(its, false);
+        var c0 = coolLayer(its, S, false, 0);
+        return c0.cap != null ? c0.cap : Infinity;
+      });
+      for (var rk = 2; rk < rampOf.length; rk++) rampOf[rk] = Math.min(rampOf[rk], rampOf[rk - 1] * (1 + speedRamp));
+      for (var rb = rampOf.length - 2; rb >= 1; rb--) rampOf[rb] = Math.min(rampOf[rb], rampOf[rb + 1] * (1 + speedRamp));
+      rampStat = { pct: +(speedRamp * 100).toFixed(1), layers: 0 };
+    }
     for (var pj = 0; pj < printing.length; pj++) {
       var li = printing[pj];
       var pl = res.planes[li];
@@ -2581,6 +2876,7 @@
       var lastLayer = pj === printing.length - 1;
       layerNo = pj + 1;
       var items = layerItems(res, li, S);
+      scaleSpeeds(items, first);
       if (MC) {
         /* a layer's filaments: the one loaded first, then the others in slot order (Studio's tool ordering keeps the last of a layer for the
            start of the next); a path before a change ends wiped and retracted */
@@ -2613,10 +2909,14 @@
           cs = it.slot;
         });
       }
-      var cool = coolLayer(items, S, first, changeSec);
+      var cool = coolLayer(items, S, first, changeSec, rampOf && isFinite(rampOf[pj]) ? rampOf[pj] : null);
+      if (cool.ramped) rampStat.layers++;
       var fan = fanFor(S, pj, cool.seconds);
+      /* FAN TEST: the band's fan, fixed (the layers the filament keeps the fan off stay off: the first one has to stick) */
+      var fanTestNow = fanTest && pj >= S.fan.closeFirst ? bandValue(fanTest, pl) : null;
+      if (fanTestNow != null) fan = Math.round(fanTestNow * 255) / 100;
       // reduce_fan_stop_start_freq: a layer keeps the fan it has unless the new one is 2 % or more away
-      if (st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
+      if (fanTestNow == null && st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
       st.layerFan = fan;
       var aux = auxFanFor(S, pj);
       if (cool.cap != null) {
@@ -2653,6 +2953,7 @@
         } else flowNow = null;
       }
       var rec = { index: li, number: layerNo, z: pl.printZ, h: pl.h, seconds: cool.seconds, slowdownCap: cool.cap, fan: fan,
+                  printSeconds: +(layerSecondsOf(items, S, cool.mode, null) + changeSec).toFixed(3),   /* at the speeds it prints at (slowed, ramped) */
                   features: [], items: items.length, lineFrom: W.lines.length };
       layers.push(rec);
       var z = pl.printZ;
@@ -2692,37 +2993,35 @@
         if (!steps) st.nozzleT = S.temp.nozzle;
         if (S.temp.bed !== S.temp.bedInitial) put('M140 S' + fmt(S.temp.bed, 0));
       }
-      /* (a nozzle still at the bridge temperature of the layer before is brought back at the park, not here) */
+      /* (a nozzle still at the bridge temperature of the layer before is brought back by the bridge temperature's own M104 below, not here) */
       if (steps && pj >= 1 && !st.bridgeCold) {
         var wantT = layerTemp(pl);
         if (wantT !== st.nozzleT) { put('M104 S' + fmt(wantT, 0) + ' ; NSO temperature step'); st.nozzleT = wantT; }
       }
       // ----- the bridge temperature: this layer's own, cold through a whole stretch of bridge layers (coldLayer)
       var layerT = pj === 0 ? S.temp.nozzleInitial : layerTemp(pl);
-      /** The temperature the layer prints at, when the nozzle has to go to the park for it: asked before the layer's first path only. */
-      var parkFor = function (k) {
-        if (bridgeT == null || k !== 0) return null;
-        var want = coldLayer[pj] ? bridgeT : layerT;
-        return want !== st.nozzleT && (want === bridgeT || st.bridgeCold) ? want : null;
-      };
-      /** Retracted, lifted, to the park; wait for `temp`; prime and wipe. Ends retracted, lifted, at the park's last move. */
-      var parkAt = function (temp) {
-        if (!st.retracted && R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; }
-        var subP = function (l) { return l.replace(/\{CY\}/g, tnum(vals.cy)); };
-        put('; NSO bridge temperature: ' + fmt(temp, 0) + (temp === bridgeT ? ' for the bridges' : ' after the bridges'));
-        accel(S.accel.travel);
-        put('G1 Z' + fx(z + Math.max(R.hop, BRIDGE_TEMP_LIFT)));
-        PARK[Pr.id].go.forEach(function (l) { put(subP(l)); });
-        put('M109 S' + fmt(temp, 0));
-        var prime = (st.retracted ? R.length : 0) + BRIDGE_TEMP_PRIME;
-        put('G1 E' + fe(prime) + ' F' + gnum(F.flushVolumetric / 2.4053 * 60));
-        st.extruded += BRIDGE_TEMP_PRIME;
-        if (R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; } else st.retracted = false;
-        PARK[Pr.id].wipe.forEach(function (l) { put(subP(l)); });
-        st.nozzleT = temp; st.bridgeCold = temp === bridgeT;
-        bridgeStat.changes++;
-      };
       rec.nozzle = pj === 0 ? S.temp.nozzleInitial : layerTemp(pl);
+      /* THE BRIDGE TEMPERATURE, ON THE FLY (the owner, 2026-11-30: "Any temp changes should happen realtime, rather than stop -> change temp
+         -> continue. That's how it works when you change temps on the printer touchscreen"): an M104 at the layer change, never a stop. A
+         hotend takes 10 - 12 s to swing 20 C, so the change into a stretch is made BRIDGE_TEMP_LEAD layers early, the nozzle cooling while it
+         prints the layers under it; the change back is made at the stretch's end. Outside any object's skip block (st.objId is -1 here). */
+      if (bridgeT != null && pj >= 1) {
+        var tempHere = coldLayer[pj] ? bridgeT : layerT, tempGo = tempHere;
+        for (var lead = 1; lead <= BRIDGE_TEMP_LEAD && pj + lead < printing.length; lead++) if (coldLayer[pj + lead] && !coldLayer[pj]) { tempGo = bridgeT; break; }
+        if (tempGo !== st.nozzleT && (tempGo === bridgeT || st.bridgeCold)) {
+          put('; NSO bridge temperature: ' + fmt(tempGo, 0) + (tempGo === bridgeT ? ' for the bridges' : ' after the bridges'));
+          put('M104 S' + fmt(tempGo, 0));
+          st.nozzleT = tempGo; st.bridgeCold = tempGo === bridgeT;
+          bridgeStat.changes++;
+        }
+      }
+      /* CALIBRATION: the dialed-in pressure advance at the first layer; a PA test's or a fan test's band, marked where it starts */
+      if (first && paK != null && !paTest) put(paLine(paK) + ' ; NSO pressure advance');
+      if (paTest && !first) {
+        var paNow = bandValue(paTest, pl);
+        if (notePush(paBands, paNow, pl, layerNo)) put(paLine(paNow) + ' ; NSO PA test: K ' + paNow + ' from z ' + fc(pl.printZ - pl.h, 4));
+      }
+      if (fanTestNow != null && notePush(fanBands, fanTestNow, pl, layerNo)) put('; NSO fan test: ' + fanTestNow + ' % from z ' + fc(pl.printZ - pl.h, 4));
       if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
@@ -2737,13 +3036,11 @@
         var pt = it.pts[0];
         var tFirst = first;
         var prev = k ? items[k - 1] : null;
-        var parkT = parkFor(k);
         // ----- the boundary and the travel to this path
         if (k === 0 && hookAtStart) {
           /* STUDIO'S CORE-XY LAYER CHANGE (the P1S): lift - on the first layer straight up from the bed, after it the spiral - then the
              timelapse, then a filament change if the layer starts on another, then the object, the travel (its F dropped when the lift's is
              in force, as Studio's cooling buffer drops it) and down to the layer */
-          if (parkT != null) parkAt(parkT);
           var liftF = travelV(first) * 60;
           accel(first ? S.accel.firstTravel : S.accel.travel);
           var lifted = R.hop > 0 && (first || R.onLayerChange);
@@ -2767,7 +3064,6 @@
           put('G1 Z' + fx(z));
           deretract();
         } else if (k === 0) {
-          if (parkT != null) parkAt(parkT);
           var changed0 = MC && it.slot !== st.slot ? changeFilament(it.slot, z, first) : false;
           openObject(it.obj);
           if (first) {
@@ -2801,10 +3097,8 @@
           deretract();
         } else if (MC && it.slot !== st.slot) {
           /* a change between two paths of a layer (two objects of different filaments): closed out, changed, and back down to the layer */
-          if (parkT != null) prev.retractAfter = true;
           flushRetract();
           closeObject();
-          if (parkT != null) parkAt(parkT);
           changeFilament(it.slot, z, first);
           openObject(it.obj);
           accel(travelA(first));
@@ -2812,7 +3106,6 @@
           put('G1 Z' + fx(z));
           deretract();
         } else {
-          if (parkT != null) prev.retractAfter = true;          // the path before a park ends as a travel's does: wiped and retracted
           flushRetract();
           var atHop = false;
           if (k - 1 === hookAt) {
@@ -2828,8 +3121,6 @@
             closeObject();
             openObject(it.obj);
           }
-          /* the park is no object's: a skipped object must not take the temperature change with it */
-          if (parkT != null) { closeObject(); parkAt(parkT); openObject(it.obj); atHop = true; }
           if (t.retract || atHop) {
             accel(travelA(first));
             if (atHop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
@@ -2855,26 +3146,38 @@
         if (Math.abs(st.lh - it.bead.h) > 1e-9) { put('; LAYER_HEIGHT: ' + fc(it.bead.h, 6)); st.lh = it.bead.h; }
         if (st.lw !== it.bead.w) { put('; LINE_WIDTH: ' + fc(it.bead.w, 6)); st.lw = it.bead.w; }
         featuresSeen[it.feature] = 1;
-        var bridgeFan = (it.feature === 'Bridge' || it.feature === 'Overhang wall') &&
+        var bridgeFan = fanTestNow == null && (it.feature === 'Bridge' || it.feature === 'Overhang wall') &&
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
-        if (!(glided && Math.abs(st.lastF - it.v * 60) < 1e-6)) put('G1 F' + fmt(it.v * 60, 3));
-        st.lastF = it.v * 60;
+        /* a smoothed speed change (smoothSpeeds): each move at its own cap, never over the line's speed */
+        var vAt = function (m0) { return it.vCap && it.vCap[m0] < it.v ? it.vCap[m0] : it.v; };
+        var fNow = vAt(1) * 60;
+        if (!(glided && Math.abs(st.lastF - fNow) < 1e-6)) put('G1 F' + fmt(fNow, 3));
         accel(it.a);
         var x = pt[0], y = pt[1];
         var lastPts = [it.pts[0]];
+        /* a scarf joint (scarfLoop): the loop begins under the layer and climbs; each move carries its Z while it differs from the layer's */
+        var zNow = z;
+        if (it.dz && Math.abs(it.dz[0]) > 1e-6) { zNow = z + it.dz[0]; put('G1 Z' + fx(zNow)); }
         for (var m = 1; m < it.pts.length; m++) {
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
-          var e = it.bead.area * d / filA * F.flow;
-          put('G1 X' + gx(tx) + ' Y' + gy(ty) + ' E' + fe(e));
+          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1) *
+            (it.feature === 'Top surface' ? topK * (objTop && objTop[it.obj] ? objTop[it.obj] : 1) : 1) * (it.ef ? it.ef[m] : 1);
+          var fm = vAt(m) * 60;
+          if (Math.abs(fm - fNow) > 1e-6) { put('G1 F' + fmt(fm, 3)); fNow = fm; }
+          var zm = it.dz ? z + it.dz[m] : z, zw = Math.abs(zm - zNow) > 1e-6 ? ' Z' + fx(zm) : '';
+          zNow = zm;
+          if (!(e > 0)) { put('G1 X' + gx(tx) + ' Y' + gy(ty) + zw); x = tx; y = ty; lastPts.push([tx, ty]); continue; }
+          put('G1 X' + gx(tx) + ' Y' + gy(ty) + zw + ' E' + fe(e));
           st.extruded += e;
           st.bySlot[it.slot] = (st.bySlot[it.slot] || 0) + e;
           x = tx; y = ty;
           lastPts.push([tx, ty]);
         }
+        st.lastF = fNow;
         st.x = x; st.y = y; st.z = z;
         st.pending = { it: it, lastPts: lastPts };
         if (bridgeFan && (k + 1 >= items.length || (items[k + 1].feature !== 'Bridge' && items[k + 1].feature !== 'Overhang wall'))) {
@@ -2896,7 +3199,7 @@
     var bodyTo = W.lines.length;
     // the time, from the lines themselves
     var est = estimateLines(W.lines.slice(bodyFrom, bodyTo), { jerk: S.jerk, accel: S.accel.def });
-    var bodySeconds = est.seconds + bridgeStat.changes * BRIDGE_TEMP_SECONDS;   // each change at the park, counted, not measured
+    var bodySeconds = est.seconds;   // the bridge temperature changes on the fly: no time of its own
     /* THE START ROUTINE'S TIME, FOR THIS FILAMENT (the owner, 2026-11-15: Studio read NSO's TPU string test as 6 m 54 s of preparation, NSO
        had counted 5 m 40 s). Pr.timing.startSeconds is measured on the Studio slice the block was frozen from, a PLA one; the block's purges run
        at the filament's own flush speed (3.2 mm^3/s for TPU, 12 for PLA), so the same block takes longer. The difference is the block's own
@@ -3000,9 +3303,18 @@
         towerNote: towerNote,
         pauses: pauseStat.length ? pauseStat : null,
         flowTest: flowTest ? flowBands : null,
+        fanTest: fanTest ? fanBands : null,                    // [{ value (%), fromZ, toZ, layerFrom }]
+        paTest: paTest ? paBands : null,                       // [{ value (K), fromZ, toZ, layerFrom }]
+        pressureAdvance: paK != null && !paTest ? paK : null,
+        objectFlow: objFlow,
+        firstLayerFlow: firstK !== 1 ? firstK : null,
+        topSurfaceFlow: topK !== 1 ? topK : null,
+        objectTopFlow: objTop,
         interfaceWait: ifaceWait ? { seconds: ifaceWait, layers: ifaceStat } : null,
+        speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
+        speedRamp: rampStat,
         coolWait: coolWait ? { seconds: coolWait, layers: waitStat.layers, total: +waitStat.total.toFixed(1) } : null,
-        bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, secondsEach: BRIDGE_TEMP_SECONDS, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
+        bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
         tempBands: steps ? bands : null,                       // the temperature steps as written: [{ temp, fromZ, layer }]
         seconds: { start: startS, body: bodySeconds, end: Pr.timing.endSeconds, total: totalSeconds }
       }
@@ -3036,7 +3348,8 @@
       printer: { model_id: opts.printer.modelId, nozzle: opts.printer.nozzle },
       estimate: { seconds: P.stats.seconds.total, grams: P.stats.grams, firstLayerSeconds: first.clockTo - first.clockFrom },
       wipeTower: P.stats.tower ? { bbox: P.stats.tower.box } : null,
-      date: opts.date
+      date: opts.date,
+      extraFiles: opts.extraFiles || null           /* NSO's own parts (Metadata/nso_calibration.json): Studio and the printer pass them by */
     }).then(function (w) { return { bytes: w.bytes, plan: P, fields: w.fields }; });
   }
 

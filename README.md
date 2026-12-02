@@ -16,6 +16,14 @@ Smart build-plate packing for 3D printing.
 - Drag & drop multiple STL or 3MF files (a 3MF's objects each become a model,
   placed where the slicer had them)
 - Quantity control per model
+- **Optimize** (at the foot of the Plate panel, under its settings) nests pieces by
+  their real footprint (not their bounding box) at any heading about the vertical, so
+  star points go between neighbours' points. **Gap** and **Edge** (mm), **Fill** (Off /
+  All / Selected: add copies while any fits, biggest shape first so small ones fill the
+  gaps) and **Effort**. It recognises copies of the same outline even when they were turned
+  differently, keeps position-locked pieces where they are, and the whole run is one
+  Undo. Glow stars on an A1 Mini at 1 mm gap: 39 small (a box grid fits 25), or
+  11 large + 2 medium + 3 small. Engine `nso_nest.js` (`npm run nest:test`), card `app-nest.js`
 - **Scale card** reads the piece first: `Ring Ø40.0 outer · Ø36.0 bore · wall
   2.0 · length 10.0`, `Bar 60.0 L × 20.0 W × 10.0 H`, or the three sizes and,
   in plain words, why it is neither and what still applies (`its section along
@@ -158,6 +166,13 @@ Smart build-plate packing for 3D printing.
   conserved, and balls on the piece itself to drag it into shape - and a
   live clay budget and the nozzle-safety wall floor enforced on every update
   ([docs/POTTERY-WHEEL.md](docs/POTTERY-WHEEL.md))
+- **Lathe**: turn any round piece - one the wheel threw, a re-imported vase, a
+  spindle - with as many pulls as you like, each its own shape (Smooth, Round,
+  Bell, Bead, V), reach, flat top and lean, and its own wall rule on a vessel;
+  park, duplicate, reorder or remove any of them, drag their balls on the piece,
+  double-click the piece to add one; plus a trimmed foot, Rim + and facets.
+  Nothing is baked: every pull stays editable and each Set is one Undo
+  ([docs/LATHE.md](docs/LATHE.md))
 - **Build-volume warning**: a live check against the selected printer's bed
   and build height, per-printer profiles any tool can query
   ([docs/BUILD-VOLUME.md](docs/BUILD-VOLUME.md))
