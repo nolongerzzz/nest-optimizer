@@ -141,6 +141,11 @@ async function main() {
   check('Slice: 15 mm, its three temperatures, first layer flow 116 %', /75 layers/.test(ro2) && /230, 225, 220/.test(ro2) && /first layer flow 116 %/.test(ro2), true);
   console.log('   ' + ro2);
   check('its bands to tick', await chips('qtemp'), ['230 \u00b0C', '225 \u00b0C', '220 \u00b0C']);
+  check('nothing ticked: Can\'t call it offers a wider tower (the owner\'s 230 / 225 / 220, 2026-12-02)', [await text('cal-qtemp-next'), await page.evaluate(() => document.getElementById('cal-qtemp-widen').disabled)],
+    ['Can\'t call it? Widen puts 240, 235, 230, 225, 220, 215, 210 \u00b0C on the plate, to find where it gets worse.', false]);
+  await page.click('#cal-qtemp-widen');
+  check('...pressed: round 2, a 7-band tower 240 - 210 on the plate, its rows set', [await page.evaluate(() => state.models.map((m) => m.name)), await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), /^Round 2/.test(await text('cal-qtemp-round'))],
+    [['Temperature tower 240-210'], '240', '-5', true]);
   await tick('qtemp', [225]);
   await page.click('#cal-qtemp-lock');
   check('Lock 225: in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);

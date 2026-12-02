@@ -472,6 +472,33 @@
     return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
   }
 
+  /**
+   * WIDEN (the owner, 2026-12-02, the quick temperature tower 230 / 225 / 220: "I can't call it on this one"). When no band fails, the plate
+   * found no edge: the next round spans its whole range again on each side (230 ... 220 -> 240 ... 210), held to the setting's range, in
+   * steps no finer than the plate's - so the bands show where it gets worse, and the winner lies between. { values, params, words } or
+   * { reason } (already as wide as the setting goes).
+   */
+  function widen(test, ctx, plate) {
+    var R = ROUND_RULES[catOf(test)];
+    if (!R) return { reason: 'This test has no rounds.' };
+    var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
+    if (pl.length < 2) return { reason: 'Nothing on the plate to widen.' };
+    var ps = Infinity;
+    for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
+    var span = pl[pl.length - 1] - pl[0], L = R.lims(ctx);
+    var lo = clamp(pl[0] - span, L[0], L[1]), hi = clamp(pl[pl.length - 1] + span, L[0], L[1]);
+    if (lo >= pl[0] - 1e-9 && hi <= pl[pl.length - 1] + 1e-9) return { reason: 'This plate already spans as far as the setting goes.' };
+    /* on the plate's own grid (its values stay in the round), as many of its steps at a time as keep the round to ten values */
+    var sW = ps * Math.max(1, Math.ceil((hi - lo) / 9 / ps - 1e-9)), values = [];
+    for (var k = Math.ceil((lo - pl[0]) / sW - 1e-9); pl[0] + k * sW <= hi + 1e-9; k++) values.push(round(pl[0] + k * sW, R.dp));
+    if (values.length < 2 || (values[0] >= pl[0] - 1e-9 && values[values.length - 1] <= pl[pl.length - 1] + 1e-9)) return { reason: 'This plate already spans as far as the setting goes.' };
+    if (R.down) values.reverse();
+    var d = test.params(ctx), params;
+    if (catOf(test) === 'first' || catOf(test) === 'flow') params = Object.assign({}, d, { values: values });
+    else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
+    return { values: values, params: params };
+  }
+
   /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
   function choicesOf(test, ctx, p) {
     if (test.choices) return test.choices(ctx);
@@ -595,7 +622,7 @@
   }
 
   var api = {
-    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     box: box, ring: ring, cup: cup, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
@@ -789,9 +816,21 @@
     if (nx) {
       var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
       var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
-      nx.textContent = !r ? '' : r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.';
-      nx.hidden = !r;
+      var w = !n.length ? widen(test, ctx, plate) : null;
+      nx.textContent = r ? (r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.')
+        : w && !w.reason ? 'Can\'t call it? Widen puts ' + w.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate, to find where it gets worse.' : '';
+      nx.hidden = !nx.textContent;
+      var wb = $('cal-' + test.id + '-widen');
+      if (wb) wb.disabled = !(w && !w.reason);
     }
+  }
+
+  /** Can't call it: a wider round, put on the plate at once. */
+  function widenRound(test) {
+    var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
+    var r = widen(test, ctx, plate);
+    if (r.reason) { say(r.reason, true); return { ok: false, reason: r.reason }; }
+    return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
   }
 
   /** The next round from the finalists ticked: put on the plate at once. */
@@ -963,6 +1002,8 @@
       if (put) put.addEventListener('click', function () { putOnPlate(t); });
       if (nb) nb.addEventListener('click', function () { narrowRound(t); });
       if (lb) lb.addEventListener('click', function () { lockWinner(t); });
+      var wb = $('cal-' + t.id + '-widen');
+      if (wb) wb.addEventListener('click', function () { widenRound(t); });
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
@@ -1003,7 +1044,7 @@
   }
 
   api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
-               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
+               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id) { return widenRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
                unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);

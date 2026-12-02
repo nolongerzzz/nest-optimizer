@@ -222,6 +222,13 @@ async function main() {
     check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> between them, by 0.01, the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.95,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
     const rc = CAL.narrow(T('qfan'), glow, [40, 70, 100], [70, 100]);
     check('cooling: 70 / 100 % -> 70 ... 100 by 5 (100 is the top: nothing past it)', JSON.stringify(rc.values) === '[70,75,80,85,90,95,100]', JSON.stringify(rc.values));
+    /* CAN'T CALL IT (the owner's quick tower, 230 / 225 / 220: no band failed) */
+    const wt = CAL.widen(QT, glow, [230, 225, 220]);
+    check('widen: the tower 230 / 225 / 220 -> 240 ... 210 by 5 (the plate\'s own values kept, its span again each side, in Glow\'s 190 - 240)', JSON.stringify(wt.values) === '[240,235,230,225,220,215,210]' &&
+      JSON.stringify(plate('qtemp', glow, wt.params)) === JSON.stringify(wt.values), JSON.stringify(wt.values));
+    check('...cooling 40 / 70 / 100 keeps its 100 and adds 10 (nothing past 0 or 100)', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100]).values) === '[10,40,70,100]');
+    check('...a plate already at both ends of the setting\'s range: nothing to widen, said', !!CAL.widen(T('qfan'), glow, [0, 50, 100]).reason);
+    check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
     check('the dial-in: first layer flow, temperature, flow ratio, cooling - the quick tests, each a setting the full test shares',
       CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'first:first,temp:qtemp,flow:qflow,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
   }
@@ -399,7 +406,7 @@ async function main() {
     check('no Calibrate section left among the print rows', html.indexOf('id="print-sec-calibrate"') < 0);
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-fine', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
-    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'round', 'pick', 'narrow', 'lock', 'done', 'unlock'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'round', 'pick', 'next', 'narrow', 'lock', 'widen', 'done', 'unlock'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
     CAL.TESTS.forEach(t => ['start', 'step', 'bands'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
     const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
