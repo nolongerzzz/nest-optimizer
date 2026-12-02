@@ -2812,6 +2812,14 @@ select:focus, input:focus {
   width: max-content;
   max-width: calc(100vw - 16px);
   overflow-x: auto;
+  /* Two shelves, one above the other: the eight blanks, then the flat row. */
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+/* The flat row sits under the first, set off by a hairline. */
+#stock-shelf-flat {
+  padding-top: 3px;
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
 }
 /* The shelf: a row of 56 px tiles, each a canvas app-stock.js paints from
    nso_stock.js's own soup. A tile has no text, so its look is its focus and

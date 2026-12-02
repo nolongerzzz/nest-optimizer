@@ -39,6 +39,15 @@
    (NSO_fitCurrentPrinter): a default block the plate cannot hold is refused
    before any geometry is added.
 
+   A SECOND ROW, THE FLAT FAMILY. Under the eight sits a row of thin blanks
+   - a flat square (plate), a flat circle (disc), a flat ring, a bar (a flat
+   ribbon) and four lines (wave, zigzag, arc, S-curve) - so a thin piece is
+   one click and not several rounds of Scale down from a chunky one. They are
+   given by stated measurements (2 mm thick, 40 mm across, 60 mm long; see
+   "flat stock" in nso_stock.js) rather than sized from a target, so the 40 mm
+   target above is not passed to them. A line is a 2 mm wall lying 2 mm tall;
+   scaling its height in Scale stands it up into a shaped wall.
+
    PAINT SCOPE: NONE. A drop reads no existing geometry (the selected piece is
    read for its footprint only, to find the room beside it) and writes to no
    face of anything. See docs/HANDOFF.md, "Scoping" - `none` is a category
@@ -71,9 +80,23 @@
   var TILE_YAW = 0.62, TILE_ELEV = 0.62; // radians: a three-quarter view from above
   var TILE_LIGHT = [-0.45, 0.55, 0.70];   // view frame: x right, y up, z toward the viewer
 
+  /* Two rows: #stock-shelf is the eight blanks sized from a target, and
+     #stock-shelf-flat is the flat family - plates, a disc, a ring, a bar and
+     four lines (nso_stock.js, "flat stock"). One click path serves both. */
   function shapeButtons() {
-    var shelf = $('stock-shelf');
-    return shelf ? Array.prototype.slice.call(shelf.querySelectorAll('button[data-shape]')) : [];
+    var out = [];
+    ['stock-shelf', 'stock-shelf-flat'].forEach(function (id) {
+      var shelf = $(id);
+      if (shelf) out = out.concat(Array.prototype.slice.call(shelf.querySelectorAll('button[data-shape]')));
+    });
+    return out;
+  }
+  function isFlat(shape) {
+    return !!(typeof NSO_Stock !== 'undefined' && NSO_Stock && NSO_Stock.FLAT_SHAPES &&
+              NSO_Stock.FLAT_SHAPES.indexOf(shape) >= 0);
+  }
+  function allShapes() {
+    return (NSO_Stock.SHAPES || []).concat(NSO_Stock.FLAT_SHAPES || []);
   }
   function shelfShapes() {
     return shapeButtons().map(function (b) { return b.getAttribute('data-shape'); });
@@ -168,6 +191,9 @@
   /* What a tile asks nso_stock.js for: the shape at the default target. */
   function stockOpts(shape) {
     var o = { shape: shape };
+    /* A flat blank is given by its own stated measurements (nso_stock.js's
+       FLAT_DEFAULTS), not by a target - nothing to add. */
+    if (isFlat(shape)) return o;
     for (var k in DEFAULT_TARGET) if (Object.prototype.hasOwnProperty.call(DEFAULT_TARGET, k)) o[k] = DEFAULT_TARGET[k];
     var own = SHAPE_DEFAULTS[shape];
     if (own) for (var j in own) if (Object.prototype.hasOwnProperty.call(own, j)) o[j] = own[j];
@@ -198,7 +224,7 @@
      the plate's pieces already carry, so an Undo hands its number back. */
   function nextName(shape) {
     var top = 0;
-    var re = new RegExp('^(?:' + (NSO_Stock.SHAPES || []).join('|') + ') (\\d+)$');
+    var re = new RegExp('^(?:' + allShapes().join('|') + ') (\\d+)$');
     (state.models || []).forEach(function (m) {
       var hit = m && re.exec(m.name || '');
       if (hit) top = Math.max(top, parseInt(hit[1], 10));
@@ -235,12 +261,14 @@
       say('Stock needs the viewport', true);
       return { ok: false, reason: 'no ingest path' };
     }
-    if (NSO_Stock.SHAPES.indexOf(shape) < 0) {
+    if (allShapes().indexOf(shape) < 0) {
       say('Stock has no shape called "' + shape + '"', true);
       return { ok: false, reason: 'unknown shape' };
     }
 
-    lastShape = shape;
+    /* Attach (app-assemble.js) seats a blank sized from a target, so only a
+       shape of that kind is remembered for it; a flat tile leaves it be. */
+    if (!isFlat(shape)) lastShape = shape;
     var opts = stockOpts(shape);
     if (overrides) for (var ok in overrides) if (Object.prototype.hasOwnProperty.call(overrides, ok)) opts[ok] = overrides[ok];
     /* The machine the Plate card is pointed at, passed in rather than looked
@@ -291,6 +319,9 @@
     var s = r.sizing;
     var txt = 'Dropped ' + name + ' - ' + s.measure_text + (want.beside ? ', beside ' + want.beside : '') +
       '. Size it with Scale.';
+    if (NSO_Stock.FLAT_LINES && NSO_Stock.FLAT_LINES.indexOf(shape) >= 0) {
+      txt += ' Scale its height to raise it into a wall.';
+    }
     if (!at.onBed) txt += ' The plate has no free room left - it sits past the edge.';
     if (s.warnings && s.warnings.length) txt += ' ' + s.warnings.join('; ');
     say(txt, !at.onBed);
