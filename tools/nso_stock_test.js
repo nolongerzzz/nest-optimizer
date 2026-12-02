@@ -97,6 +97,7 @@ const save = (name, made) => {
   MANIFEST.push({
     name: name,
     shape: s.shape,
+    family: s.family || 'target',
     target: { height: s.height, radius: s.radius, wall: s.wall, waste: s.waste },
     measure_text: s.measure_text,
     shell_volume: s.shell_volume,
@@ -830,6 +831,82 @@ console.log('\n== 9. what this version does not do, and says so ==');
      generator - the app file does no sizing of its own. */
   check('app-stock.js asks NSO_Stock.make for both the tile and the drop',
     (app.match(/NSO_Stock\.make\(/g) || []).length >= 2);
+}
+
+/* =====================================================================
+   10. The flat family: thin blanks given by their measurements
+   ===================================================================== */
+console.log('\n== 10. flat stock - plate, disc, ring, bar and four lines ==');
+{
+  /* Every directed edge used once and its reverse used once: closed and
+     2-manifold, counted here rather than taken from the module. */
+  const badEdges = soup => {
+    const key = i => soup[i].toFixed(6) + ',' + soup[i + 1].toFixed(6) + ',' + soup[i + 2].toFixed(6);
+    const m = new Map();
+    for (let t = 0; t < soup.length; t += 9) {
+      const v = [key(t), key(t + 3), key(t + 6)];
+      for (let e = 0; e < 3; e++) { const k = v[e] + '|' + v[(e + 1) % 3]; m.set(k, (m.get(k) || 0) + 1); }
+    }
+    let bad = 0;
+    for (const [k, c] of m) { const [a, b] = k.split('|'); if (c !== 1 || m.get(b + '|' + a) !== 1) bad++; }
+    return bad;
+  };
+  check('FLAT_SHAPES is the eight asked for, and none of them is a target-sized shape',
+    S.FLAT_SHAPES.join() === 'plate,disc,ring,bar,wave,zigzag,arc,scurve' &&
+    S.FLAT_SHAPES.every(sh => S.SHAPES.indexOf(sh) < 0), S.FLAT_SHAPES.join(', '));
+
+  for (const shape of S.FLAT_SHAPES) {
+    const made = S.make({ shape, precise: true, printer: P.get('a1') });
+    check(shape + ' generates at its stated defaults', made.ok, made.ok ? made.sizing.measure_text : made.reason);
+    if (!made.ok) continue;
+    const z = made.sizing;
+    const mv = meshVolume(made.soup), b = bbox(made.soup);
+    check('  ...closed and manifold', badEdges(made.soup) === 0);
+    check('  ...holds exactly as-built x polygon factor',
+      Math.abs(mv - z.built_volume * z.polygon_factor) / mv < 1e-12, mv.toFixed(6) + ' mm^3');
+    check('  ...as-built IS the analytic volume (straight edges, mitred strip = width x centreline)',
+      Math.abs(z.built_volume - z.volume) / z.volume < 1e-12, z.volume.toFixed(6));
+    check('  ...2 mm thick, resting on z = 0, centred, the size it reports',
+      Math.abs(b.lo[2]) < 1e-9 && Math.abs(b.hi[2] - 2) < 1e-9 &&
+      Math.abs(b.lo[0] + b.hi[0]) < 1e-9 && Math.abs(b.lo[1] + b.hi[1]) < 1e-9 &&
+      Math.abs(b.size[0] - z.size.x) < 1e-9 && Math.abs(b.size[1] - z.size.y) < 1e-9,
+      b.size.map(x => x.toFixed(3)).join(' x '));
+    /* Three sizes each, for the canonical checker: the defaults, a small
+       one, and a large one - a line at the large size is a proper wall. */
+    save('flat_' + shape, S.make({ shape, printer: P.get('a1') }));
+    save('flat_' + shape + '_small', S.make({ shape, printer: P.get('a1'), across: 15, length: 30, width: 1.2,
+      thickness: 1, band: 3, amplitude: 3, pitch: 12 }));
+    save('flat_' + shape + '_large', S.make({ shape, printer: P.get('a1'), across: 120, length: 150, width: 4,
+      thickness: 30, band: 15, amplitude: 12, pitch: 50 }));
+  }
+  const zz = S.size({ shape: 'zigzag' });
+  check('a zigzag\'s centreline is its teeth: 60 mm at 5 mm amplitude / 15 mm pitch is 8 x 12.5 = 100 mm',
+    Math.abs(zz.measure.centreline - 100) < 1e-9, zz.measure.centreline.toFixed(9));
+  const arc = S.size({ shape: 'arc' });
+  check('an arc\'s radius is chord / (2 sin(sweep/2))', Math.abs(arc.measure.radius - 30 / Math.sin(Math.PI / 4)) < 1e-12);
+  const tall = S.make({ shape: 'wave', thickness: 25, width: 3, length: 100, amplitude: 8, pitch: 40 });
+  check('a line takes its measurements: a 100 mm wave, 3 mm wall, 25 mm tall', tall.ok &&
+    Math.abs(tall.size.z - 25) < 1e-12 && tall.sizing.measure.width === 3, tall.ok ? tall.sizing.measure_text : tall.reason);
+
+  /* Refusals, in words, and nothing built. */
+  const no = (o, re, what) => {
+    const r = S.make(o);
+    check(what, !r.ok && re.test(r.reason) && !r.soup, r.reason);
+  };
+  no({ shape: 'plate', thickness: 0.2 }, /nozzle floor/, 'a plate under the nozzle floor is refused');
+  no({ shape: 'wave', width: 0.2 }, /nozzle floor/, 'a line wall under the nozzle floor is refused');
+  no({ shape: 'ring', band: 25 }, /no hole/, 'a ring band that closes the hole is refused - that is a disc');
+  no({ shape: 'zigzag', pitch: 3 }, /cannot be built/, 'a zigzag whose teeth are tighter than its wall is refused');
+  no({ shape: 'wave', amplitude: 20, pitch: 8 }, /cannot be built/, 'a wave tighter than its wall is refused');
+  no({ shape: 'arc', sweep: 400 }, /under 360/, 'an arc sweep of a full turn or more is refused');
+  no({ shape: 'bar', length: 400, printer: P.get('a1') }, /too big/, 'a bar longer than the plate is refused');
+  check('...unless warnOnly asks for it anyway, with a warning',
+    S.make({ shape: 'bar', length: 400, printer: P.get('a1'), warnOnly: true }).warnings.some(w => /Cut/.test(w)));
+
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const shelf = (html.match(/<div id="stock-shelf-flat"[\s\S]*?<\/div>/) || [''])[0];
+  const tiles = (shelf.match(/data-shape="([a-z]+)"/g) || []).map(x => x.slice(12, -1));
+  check('index.html\'s flat row is exactly FLAT_SHAPES, in order', tiles.join() === S.FLAT_SHAPES.join(), tiles.join());
 }
 
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(MANIFEST, null, 2));

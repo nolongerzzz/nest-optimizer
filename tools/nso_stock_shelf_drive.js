@@ -26,6 +26,10 @@
         shows and the readout it leads with
      6  Undo removes the last drop and only that one, and hands its number back
      7  a default block the plate cannot hold is refused, and nothing is added
+     8  the FLAT row under it: a flat square, circle and ring, a bar and four
+        lines (nso_stock.js FLAT_SHAPES), each tile painted and different, one
+        row; each drops a closed thin piece at the generator's size, named
+        and numbered like the rest; a line's status says how to make it a wall
 
    Every number is printed; the PR quotes them. */
 
@@ -52,6 +56,8 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: pa
 /* The ticket's order. nso_stock.js offers no wedge, so there is no Wedge tile:
    the shelf is whatever the module offers, in this order. */
 const ORDER = ['box', 'cylinder', 'sphere', 'capsule', 'ellipsoid', 'torus', 'tube', 'cone'];
+/* The flat row under it, in nso_stock.js's FLAT_SHAPES order. */
+const FLAT = ['plate', 'disc', 'ring', 'bar', 'wave', 'zigzag', 'arc', 'scurve'];
 
 /* Every row the Scale card can show (the ids are 'scale-<row>-row'). */
 const ROWS = ['length', 'width', 'height', 'ring-outer', 'ring-bore', 'ring-wall', 'rod-diameter', 'offset',
@@ -142,7 +148,7 @@ withApp(async (page, logs) => {
     await openShelf(page);
     const card = await page.evaluate(() => {
       const menu = document.querySelector('#menu-gen .vp-stock-menu');
-      const tiles = [...menu.querySelectorAll('button')];
+      const tiles = [...menu.querySelectorAll('#stock-shelf button')];
       const px = c => {
         const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         let h = 2166136261 >>> 0, lit = 0;
@@ -344,6 +350,66 @@ withApp(async (page, logs) => {
     await clickTile(page, 'cylinder');
     const c = await look(page);
     check('...and back on a real plate the same tile drops', c.models.length === 1 && c.models[0].name === 'cylinder 1', c.models.map(m => m.name).join());
+  }
+
+  console.log('\n=== 8. the flat row: thin blanks, one click each ===');
+  {
+    await page.evaluate(() => {
+      const sel = document.getElementById('plate-select');
+      sel.value = 'a1'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await openShelf(page);
+    const row = await page.evaluate(() => {
+      const shelf = document.getElementById('stock-shelf-flat'), main = document.getElementById('stock-shelf');
+      const tiles = [...shelf.querySelectorAll('button')];
+      const px = c => {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let h = 2166136261 >>> 0, lit = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          h = Math.imul(h ^ d[i] ^ (d[i + 1] << 8) ^ (d[i + 2] << 16), 16777619) >>> 0;
+          if (Math.abs(d[i] - 20) + Math.abs(d[i + 1] - 23) + Math.abs(d[i + 2] - 28) > 40) lit++;
+        }
+        return { h, lit };
+      };
+      const top = b => Math.round(b.getBoundingClientRect().top);
+      return {
+        order: tiles.map(b => b.dataset.shape), generator: NSO_Stock.FLAT_SHAPES.slice(),
+        tiles: tiles.map(b => ({ shape: b.dataset.shape, id: b.id, name: b.getAttribute('aria-label'), text: b.textContent.trim(),
+                                 drawn: b.querySelector('canvas').dataset.drawn, ...px(b.querySelector('canvas')) })),
+        oneRow: new Set(tiles.map(top)).size === 1,
+        below: tiles.length > 0 && top(tiles[0]) > Math.round(main.getBoundingClientRect().bottom) - 1,
+        inside: tiles.every(b => { const r = b.getBoundingClientRect(); return r.right <= window.innerWidth && r.left >= 0; })
+      };
+    });
+    await shot(page, '8-flat-row');
+    console.log('   flat tiles: ' + row.order.join(', '));
+    check('one flat tile per flat shape the module makes, in its order', row.order.join() === FLAT.join() && row.generator.join() === FLAT.join(), row.order.join());
+    check('...each a named button with no text, id btn-stock-<shape>', row.tiles.every(t => t.name && !t.text && t.id === 'btn-stock-' + t.shape));
+    check('...one row, under the first, on screen', row.oneRow && row.below && row.inside);
+    check('...every one painted, and every one a different picture',
+      row.tiles.every(t => t.drawn === '1' && t.lit > 60) && new Set(row.tiles.map(t => t.h)).size === FLAT.length,
+      row.tiles.map(t => t.shape + ':' + t.lit).join(' '));
+
+    for (const sh of FLAT) {
+      await clearPlate(page);
+      const gen = await generated(page, sh);
+      await clickTile(page, sh);
+      const a = await look(page);
+      const made = a.models[a.models.length - 1];
+      const want = [gen.span[0], gen.span[2], gen.span[1]];
+      const closed = await page.evaluate(i => { const m = state.models.find(x => x.id === i); const e = NSO_edgeStats(m.rawTris); return e.open + e.nm; }, made.id);
+      console.log('   ' + sh.padEnd(8) + made.name.padEnd(10) + made.size.map(v => v.toFixed(2)).join(' x ') + '   ' + gen.text);
+      check(sh + ': one closed piece, the generator\'s size, selected, named "' + sh + ' 1"',
+        gen.ok && a.models.length === 1 && closed === 0 && made.name === sh + ' 1' && a.editId === made.id &&
+        made.size.every((v, k) => Math.abs(v - want[k]) < 1e-3) && made.tris === gen.tris,
+        made.size.map(v => v.toFixed(3)).join(' x ') + ' vs ' + want.map(v => v.toFixed(3)).join(' x ') + ', ' + closed + ' open/nm');
+      check('  ...and it is flat: 2 mm tall', Math.abs(made.size[1] - 2) < 1e-6, made.size[1] + ' mm');
+      if (/wave|zigzag|arc|scurve/.test(sh)) check('  ...and the status says how to make it a wall', /raise it into a wall/.test(a.status), a.status.slice(0, 120));
+    }
+    await clickTile(page, 'disc');
+    const b = await look(page);
+    check('a second flat click carries the number on: "scurve 1", then "disc 2"', b.models.map(m => m.name).join() === 'scurve 1,disc 2', b.models.map(m => m.name).join());
+    check('a flat tile does not become what Attach seats', await page.evaluate(() => nsoStockShelf.lastShape() !== 'disc' && NSO_Stock.FLAT_SHAPES.indexOf(nsoStockShelf.lastShape()) < 0));
   }
 
   const errs = logs.filter(l => l.startsWith('[pageerror]') || l.startsWith('[error]'));

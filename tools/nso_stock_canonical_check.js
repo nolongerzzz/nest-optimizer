@@ -97,7 +97,10 @@ const CLEAN = ['open_edges', 'nonmanifold_edges', 'odd_edges',
    was generated. A tube and a torus have a hole through them; everything else
    here is a ball with the corners pushed around. */
 const GENUS = { sphere: 0, box: 0, cylinder: 0, cone: 0, ellipsoid: 0, capsule: 0,
-                tube: 1, torus: 1 };
+                tube: 1, torus: 1,
+                /* The flat family: a ring is a washer, a hole through it; a
+                   line is a strip, however it winds, and has none. */
+                plate: 0, disc: 0, ring: 1, bar: 0, wave: 0, zigzag: 0, arc: 0, scurve: 0 };
 
 const byShape = {};
 for (const m of MANIFEST) {
@@ -129,6 +132,10 @@ for (const m of MANIFEST) {
   check('the checker\'s volume is the as-built volume x the polygon factor',
     rel < 1e-6, v.signed_volume.toFixed(6) + ' vs ' + wanted.toFixed(6) +
     ' (' + rel.toExponential(2) + ' relative, float32 STL storage)');
+  /* A flat blank is given by its measurements, not sized from a target, so
+     the material-budget and enclose-the-target claims are not its to make. */
+  const flat = m.family === 'flat';
+  if (!flat) {
   check('...and the as-built volume is at most the material the sizing asked for',
     m.built_volume <= m.analytic_volume + 1e-9 &&
     Math.abs(m.analytic_volume - m.need_volume) / m.need_volume < 1e-9,
@@ -138,6 +145,11 @@ for (const m of MANIFEST) {
     Math.abs(m.need_volume - m.shell_volume * (1 + m.target.waste)) / m.need_volume < 1e-12,
     m.shell_volume.toFixed(1) + ' x ' + (1 + m.target.waste).toFixed(2) + ' = ' +
     m.need_volume.toFixed(1) + ' mm^3');
+  } else {
+    check('...and a flat blank\'s as-built volume is its analytic volume',
+      Math.abs(m.built_volume - m.analytic_volume) / m.analytic_volume < 1e-12,
+      m.built_volume.toFixed(6) + ' vs ' + m.analytic_volume.toFixed(6));
+  }
 
   /* Where it sits, measured off the mesh. This is the box the build-volume
      gate ruled on, so a drift here means the gate ruled on a piece that was
@@ -156,19 +168,21 @@ for (const m of MANIFEST) {
 
   /* Round shapes are round: a solid of revolution is as wide as it is deep,
      and a box built from explicit proportions is not required to be. */
-  if (m.shape !== 'box') {
+  if (m.shape !== 'box' && (!flat || m.shape === 'disc' || m.shape === 'ring')) {
     check('a revolved blank is as wide as it is deep',
       Math.abs(v.bbox_size[0] - v.bbox_size[1]) < 1e-9,
       v.bbox_size[0].toFixed(6) + ' vs ' + v.bbox_size[1].toFixed(6));
   }
 
   /* And "does this block enclose the target" is a claim about the same box. */
+  if (!flat) {
   const enc = v.bbox_size[0] >= 2 * m.target.radius - 1e-3 &&
               v.bbox_size[2] >= m.target.height - 1e-3;
   check('the enclose-the-target claim matches the mesh the checker measured',
     enc === m.encloses_target,
     m.encloses_target ? 'encloses the ' + m.target.height + ' x ' + (2 * m.target.radius) + ' mm target'
                       : 'does not enclose it, and does not claim to');
+  }
 
   console.log('   NOT GATED: sliver_tris ' + v.sliver_tris + ', worst aspect ' +
     v.worst_aspect_ratio.toFixed(3) + ' (a 96-segment ring near the axis is thin by construction; ' +
