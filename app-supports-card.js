@@ -1151,7 +1151,9 @@ var NSO_SUPPORTS_CARD = (function () {
   /* Recompute what the piece shows, redraw, and say it. On the plate: what each piece shows, summed. */
   function refresh() {
     if (S.wide) {
-      S.wideView = wideRead();
+      /* Supports off: nothing to read. Reading every piece's overhangs held the Print card shut ~9 s on the owner's 36 stars (2026-12-02);
+         ticking Supports reads them then */
+      S.wideView = supportsOn() ? wideRead() : { pieces: [], pending: false, off: true, totals: { pieces: 0, areas: 0, left: 0, blocked: 0, spots: 0, held: 0, unsupported: 0, unreachable: 0, supports: 0, built: 0 } };
       draw();                                // the host is none: nothing of any one piece is drawn - the lit pieces are the picture
       sync();
       S.sig = signature();
@@ -3644,7 +3646,7 @@ var NSO_SUPPORTS_CARD = (function () {
     var oneBox = $('sup-one'); if (oneBox) oneBox.checked = true;
     on('btn-sup-all', 'click', function () { generate(); });
     on('sup-style', 'change', function () { sync(); });
-    on('sup-on', 'change', function () { S.printSig = null; sync(); });      /* the Print card's Supports box */
+    on('sup-on', 'change', function () { S.printSig = null; if (S.open) refresh(); else sync(); });      /* the Print card's Supports box */
     on('print-printer', 'change', function () {
       var mine = $('print-printer'), theirs = $('plate-select');
       if (!mine || !theirs || theirs.value === mine.value) return;

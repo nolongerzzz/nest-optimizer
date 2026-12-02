@@ -78,6 +78,24 @@ camera by the step the beds move.
 - **Supports card.** Its memory is keyed by piece id, so another bed's pieces keep theirs; Clear plate / Delete plate
   with other beds standing call `NSO_SUPPORTS_CARD.forget(ids)` for the wiped bed's pieces instead of `forgetAll()`.
 
+## An import over several plates
+
+(2026-12-02, the owner: "populate the number of plates needed to hold all pieces".)
+
+- **A Bambu project laid out over several plates** (`model_settings.config` has two or more `<plate>`s) that does not fit
+  one plate: each piece goes onto the plate its footprint stands on in Studio's grid, at its place there
+  (`bambuPlates3MF`, app-core.js). Studio's plates with nothing on them are dropped. The first plate is the active bed
+  when it is empty, else a new bed after the last. Not done (the old route) when a piece stands in a gap, would not fit
+  this app's plate, or more than six plates would be needed.
+- **Any other new piece** - an STL, a 3MF's objects that do not fit at their saved places - goes to the first free spot
+  (back row first, left to right, 3 mm apart, 2 mm off the edge) on the active bed, else on the next bed, a bed added
+  when all are full (`NSO_BEDS.seat`). The first piece on an empty plate still stands at its centre. Past six full plates
+  a piece goes beside the last, as before. Each new piece used to go 4 mm right of the last: 36 stars ran off the screen.
+- These switch beds while the import holds them still (`importsPending`): the piece is moved between beds before it is
+  placed, so no list is split. No Undo entry (an import has none).
+- Slice leaves out a piece of the active bed that stands wholly off it, and says how many (app-print.js `offBed`).
+- Gates: `import:plates-drive`, `import:keep-positions` 3b.
+
 ## Undo, per bed
 
 Each bed has its own Undo and Redo line (they are swapped in with the bed), so Undo / Redo act on the active bed and

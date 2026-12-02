@@ -60,7 +60,7 @@ const LIFTED = [
   'nsoPoseBelow', 'readSceneBlock', 'restoreSceneFrom3MF', 'restoreSceneObject', 'restoreScenePlate',
   'applyModelSceneState', 'applyPlacedOrientation', 'applyMeshRotation', 'clearPlaced', 'clearDisplayMeshes',
   'buildPlateSceneJson', 'capturePieceState', 'pieceBasis3MF', 'modelOfPlaced', 'geometryCenter',
-  'nsoBelowOrigin'
+  'nsoBelowOrigin', 'bambuPlates3MF'
 ].filter(n => core.indexOf('function ' + n + '(') >= 0);   // an older core has no savedPlacements3MF
 
 /* One app per call: a state of its own, the real modules, the real functions. */
@@ -204,7 +204,7 @@ function plateHash(app) {
     check('six pieces still come in', s3.placed.length === 6, String(s3.placed.length));
     check('all on the one line z = 0, each beside the last (the old placement)',
       s3.placed.every(p => p.z === 0) && xs.every((x, i) => i === 0 || x > xs[i - 1] + 10), xs.map(x => x.toFixed(1)).join(' '));
-    check('the status says so', /did not fit the plate at its saved positions; arranged inside it/.test(lastSay), lastSay);
+    check('the status says so', /did not fit one plate at its saved positions; laid out over as many plates as it needs/.test(lastSay), lastSay);
     // and a file with one piece past the edge, on the plate that is selected
     const W = newApp().ctx.NSO3MF;
     const box = (x, y) => {
@@ -227,8 +227,25 @@ function plateHash(app) {
       const pb = a2.state().placed;
       check('one box over the edge: the whole set goes in as before, and says so',
         pb.length === 2 && pb[0].z === 0 && pb[1].z === 0 && pb[1].x > pb[0].x + 10 &&
-        /did not fit the plate at its saved positions; arranged inside it/.test(a2.status[a2.status.length - 1]), a2.status[a2.status.length - 1]);
+        /did not fit one plate at its saved positions; laid out over as many plates as it needs/.test(a2.status[a2.status.length - 1]), a2.status[a2.status.length - 1]);
     }
+  }
+
+  console.log('3b. a Bambu project over several plates: each piece onto its own plate (bambuPlates3MF)');
+  if (app.bambuPlates3MF) {
+    /* Studio's grid for three A1 mini plates: two columns (compute_colum_count(3) = 2), a plate and a fifth apart (216 mm),
+       rows going -Y. The owner's stars (2026-12-02): plate 1 empty, the stars on 2 and 3 */
+    const sq = (x, y) => ({ positions: new Float32Array([x, y, 0, x + 10, y, 0, x + 10, y + 10, 0, x, y + 10, 2]) });
+    const A = { w: 180, d: 180 };
+    const cfg = { printable_area: ['0x0', '180x0', '180x180', '0x180'] };
+    const r = app.bambuPlates3MF([sq(216 + 20, 20), sq(216 + 150, 150), sq(30, -216 + 40)], 3, cfg, A, 6);
+    check('plate 2 (column 1) and plate 3 (row 1) come in as Plates 1 and 2, the empty plate 1 dropped',
+      !!r && r.plates === 2 && JSON.stringify(r.bed) === '[0,0,1]', JSON.stringify(r && r.bed));
+    check('...each at its place on its plate, plate-centred', !!r && near(r.at[0].x, 25 - 90, 1e-6) && near(r.at[0].z, 90 - 25, 1e-6) &&
+      near(r.at[2].x, 35 - 90, 1e-6) && near(r.at[2].z, 90 - 45, 1e-6), JSON.stringify(r && r.at));
+    check('a piece in the gap between plates: no plates (the old route)', app.bambuPlates3MF([sq(20, 20), sq(185, 20)], 3, cfg, A, 6) === null);
+    check('one plate used, or not a Bambu project: no plates', app.bambuPlates3MF([sq(20, 20), sq(60, 20)], 3, cfg, A, 6) === null &&
+      app.bambuPlates3MF([sq(20, 20), sq(236, 20)], 0, cfg, A, 6) === null);
   }
 
   console.log('4. an NSO export and a single-object file are untouched');

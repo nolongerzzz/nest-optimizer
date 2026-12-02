@@ -2083,6 +2083,56 @@ function savedPlacements3MF(objects, plate) {
 }
 
 /**
+ * A Bambu project laid out over several plates, as NSO's beds (app-beds.js). Studio stands its plates in a grid -
+ * compute_colum_count: ceil-ish of the square root of the count - plate i at column i % cols, row i / cols, each a
+ * plate and a fifth further on (x right, rows going -Y), and writes every piece in that one frame. Each object is put
+ * on the plate its footprint stands on, at its place there, re-centred on this app's plate. Plates with nothing on
+ * them are dropped (the owner's stars, 2026-12-02: Studio's plate 1 empty, the stars on 2 and 3 - they come in as
+ * Plates 1 and 2). The bed size is the project's printable_area when it has one, else this app's plate.
+ *
+ * @returns {{bed:number[], at:Array<{x:number,z:number}>, plates:number}|null} null when a piece stands on no plate,
+ *          would not fit this app's plate, or the file uses more plates than the app holds
+ */
+function bambuPlates3MF(objects, plateCount, projectSettings, plate, maxBeds) {
+  if (!(plateCount > 1)) return null;
+  let bw = plate.w, bd = plate.d;
+  const area = projectSettings && projectSettings.printable_area;
+  if (Array.isArray(area) && area.length >= 3) {
+    const pts = area.map(v => String(v).split('x').map(Number));
+    if (pts.every(q => q.length === 2 && isFinite(q[0]) && isFinite(q[1]))) {
+      bw = Math.max(...pts.map(q => q[0])) - Math.min(...pts.map(q => q[0]));
+      bd = Math.max(...pts.map(q => q[1])) - Math.min(...pts.map(q => q[1]));
+    }
+  }
+  const root = Math.sqrt(plateCount), cols = root > Math.round(root) ? Math.round(root) + 1 : Math.round(root);
+  const sx = bw * 1.2, sy = bd * 1.2, SLACK = 0.05;
+  const studio = [], at = [];
+  for (const obj of objects) {
+    const p = obj.positions;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i + 2 < p.length; i += 3) {
+      if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i];
+      if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1];
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const col = Math.floor(cx / sx), row = Math.floor((bd - cy) / sy);
+    if (col < 0 || col >= cols || row < 0) return null;
+    const k = row * cols + col;
+    if (k >= plateCount) return null;
+    const ox = col * sx, oy = -row * sy;
+    const lx0 = x0 - ox, lx1 = x1 - ox, ly0 = y0 - oy, ly1 = y1 - oy;
+    if (lx0 < -SLACK || ly0 < -SLACK || lx1 > bw + SLACK || ly1 > bd + SLACK) return null;
+    /* on this app's plate: the piece where it stood, the plates' centres matched */
+    const x = (lx0 + lx1) / 2 - bw / 2, z = bd / 2 - (ly0 + ly1) / 2;
+    if (Math.abs(x) + (x1 - x0) / 2 > plate.w / 2 + SLACK || Math.abs(z) + (y1 - y0) / 2 > plate.d / 2 + SLACK) return null;
+    studio.push(k); at.push({ x, z });
+  }
+  const used = [...new Set(studio)].sort((a, b) => a - b);
+  if (used.length < 2 || used.length > (maxBeds || 6)) return null;
+  return { bed: studio.map(k => used.indexOf(k)), at, plates: used.length };
+}
+
+/**
  * 3MF import. nso-3mf-read.js pulls one triangle soup per build item out of the
  * archive (millimetres, Z up, transforms applied); each becomes its own model,
  * named from the file's own object names.
@@ -2151,6 +2201,12 @@ function import3MF(filename, arrayBuffer) {
          then the whole set goes in as it always did. */
       const kept = (!scene && result.objects.length > 1)
         ? savedPlacements3MF(result.objects, getCurrentPlate()) : null;
+      /* ...a project over several plates: each piece onto its own plate (bambuPlates3MF), the beds added as they are
+         needed - from the active one when it is empty, else after the last */
+      const B = typeof NSO_BEDS !== 'undefined' ? NSO_BEDS : null;
+      let onPlates = kept && !kept.at && B ? bambuPlates3MF(result.objects, result.plateCount, result.projectSettings, getCurrentPlate(), B.MAX) : null;
+      const base = onPlates ? B.importBase(onPlates.plates) : -1;
+      if (base < 0) onPlates = null;
       let loaded = 0;
       const painted = [];
       let chain = Promise.resolve();
@@ -2162,17 +2218,20 @@ function import3MF(filename, arrayBuffer) {
           /* paint: a Studio project's painted colours, and each part's own filament (nso_paint.js, docs/MULTICOLOR.md) */
           const paint = obj.paint && window.NSO_Paint ? window.NSO_Paint.make(obj.paint.codes, obj.paint.flip, obj.paint.ext, obj.paint.colours) : null;
           if (paint) painted.push(obj.name + ': ' + window.NSO_PaintView.describe({ paint }));
-          const o3 = Object.assign({ srcVertexIds: obj.vertexIds || null, sourceFile: filename, paint }, kept && kept.at ? { at: kept.at[i] } : {});
+          const o3 = Object.assign({ srcVertexIds: obj.vertexIds || null, sourceFile: filename, paint }, kept && kept.at ? { at: kept.at[i] } : {},
+                                   onPlates ? { at: onPlates.at[i], bed: base + onPlates.bed[i] } : kept && !kept.at ? { pack: true } : {});
           return addModelFromZUpGeometryAsync(obj.name, geometry, o3)
             .then(id => { if (id) loaded++; });
         });
       });
       return chain.then(() => {
+        if (onPlates) B.importDone(base);
         if (loaded > 1) {
           setStatus(`Loaded ${loaded} objects from ${filename}` +
                     (result.application ? ` (${result.application})` : '') +
-                    (kept ? (kept.at ? ' - each at its position in the file'
-                                     : ' - did not fit the plate at its saved positions; arranged inside it') : ''));
+                    (onPlates ? ` - on Plates ${base + 1} to ${base + onPlates.plates}, each where the file has it`
+                      : kept ? (kept.at ? ' - each at its position in the file'
+                                        : ' - did not fit one plate at its saved positions; laid out over as many plates as it needs') : ''));
         } else if (!loaded) {
           setStatus(`${filename}: no usable geometry found`, true);
         }
@@ -2262,15 +2321,24 @@ function placeNewModel(id, name, options) {
   } else if (!options.keepSelection) {
     // Offset new uploads so they don't stack on existing plate pieces
     let x = 0, z = 0;
+    const B = typeof NSO_BEDS !== 'undefined' ? NSO_BEDS : null;
     if (options.at) {
-      // A 3MF import that keeps the file's own positions (savedPlacements3MF) says where.
+      // A 3MF import that keeps the file's own positions (savedPlacements3MF, bambuPlates3MF) says where - and on which plate.
+      if (options.bed != null && B) B.seatOn(model, options.bed);
       x = options.at.x;
       z = options.at.z;
-    } else if (state.placed.length) {
-      const maxX = Math.max(...state.placed.map(p => p.x + (p.width || 0) / 2));
-      x = maxX + size2.x / 2 + 4;
+    } else if (state.placed.length || options.pack) {
+      /* the first free spot on this plate, else on the next - a plate added when they are all full (app-beds.js seat). Each new
+         piece used to go 4 mm right of the last: 36 stars ran off the plate and off the screen (the owner, 2026-12-02) */
+      const spot = B ? B.seat(model) : null;
+      if (spot) { x = spot.x; z = spot.z; }
+      else if (state.placed.length) {
+        const maxX = Math.max(...state.placed.map(p => p.x + (p.width || 0) / 2));
+        x = maxX + size2.x / 2 + 4;
+      }
     }
     placeModelMovable(model, x, z);
+    if (B && B.count() > 1 && typeof renderModelList === 'function') renderModelList();
     setStatus(`Loaded: ${name} (${size2.x.toFixed(0)}x${size2.y.toFixed(0)}x${size2.z.toFixed(0)} mm) - drag to move, Open cutter, or Optimize`);
   }
 }

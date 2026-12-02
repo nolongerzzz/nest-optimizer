@@ -366,6 +366,7 @@
     "support:reach": {"weight":120000,"note":"the six heads built as a plate (~16 s) and read against Bambu's own slice, band by band, with an alignment search per head (~40 s locally x 2); supports-footprint"},
     "support:paint-drive": {"weight":90000,"note":"headless Chromium: the supp_ref plate loaded, the Negative Sphere painted with real pointer events, built once; ~25 s locally x 3, estimate; supports-footprint"},
     "support:onetrunk": {"weight":150000,"note":"~1.5 min locally x 1.7, rounded up: the reference read, the six real parts built twice (box off, one trunk) and the one-trunk builds sliced and measured; supports-one-trunk"},
+    "import:plates-drive": {"weight":15000,"note":"a browser: the page, 240 cubes over six plates, the Print card opened"},
     "print:calibrate-drive": {"weight":60000,"note":"a browser: the page, the Calibrate section, two slices in the worker (a 24 mm temperature tower and three flow squares), about 30 s on the cloud box"},
     "support:settings-drive": {"weight":120000,"note":"estimate (supports-advanced): a browser; the page loaded twice, the owner's Supporttest built once in the worker (27 s on the cloud box)"},
     "print:card": {"weight":60000,"note":"estimate (print-card): Node only; the shelter built eight times through the headless card"},

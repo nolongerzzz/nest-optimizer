@@ -581,12 +581,13 @@
       ? zip.read('_rels/.rels').then(function (d) { return parseRootModelPart(decoder.decode(d)); })
       : Promise.resolve('3D/3dmodel.model');
 
-    var objectSettings = [], extruders = {};
+    var objectSettings = [], extruders = {}, plateCount = 0;
     var bambuNames = zip.has('Metadata/model_settings.config')
       ? zip.read('Metadata/model_settings.config').then(function (d) {
           try {
             var xml = decoder.decode(d);
             objectSettings = parseModelSettingsOverrides(xml);
+            plateCount = (xml.match(/<plate>/g) || []).length;      // Bambu's plates (Studio lays them out in a grid; app-core.js bambuPlates3MF)
             try { extruders = parseModelSettingsExtruders(xml); } catch (e2) { extruders = {}; }
             return parseModelSettingsNames(xml);
           }
@@ -712,6 +713,7 @@
             sceneJson: scene,
             projectSettings: project,                  // Studio's project_settings.config, or null
             objectSettings: objectSettings,            // [{ id, name, keys }]: an object's own setting overrides in model_settings.config
+            plateCount: plateCount,                    // how many plates a Bambu project has (0: not one)
             warnings: warnings
           };
         });
