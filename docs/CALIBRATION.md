@@ -114,7 +114,10 @@ calibration phase. Goal is to take a filament through any tests needed to secure
 
 - **Narrow down** (two or more ticked, or one at an end of the plate): `narrow()` makes the next round - the finalists' span in the finest
   step that keeps it to ten values (first layer flow by 1 %, temperature by 1 C, flow ratio by 0.01, fan by 5 %, max flow by 0.5, K by
-  0.001), reaching two of the plate's steps past a finalist at either end of it (the answer may lie beyond), held to the setting's range
+  0.001). Two or more finalists bracket the answer: the round stays between them. A single finalist at an end of the plate reaches two
+  of its steps past it (the answer may lie beyond) - the owner's round 2 (2026-12-02) had 110 and 112 ticked, 110 the plate's lowest, and the
+  first version reached past it to 106 ... 112; now 110, 111, 112. The line under the ticks says what the next plate will be before Narrow
+  down is pressed. Held to the setting's range
   (a temperature round against the filament's top slides down whole: a tower's bands are even). It goes on the plate at once, the earlier
   round taken off. 110 / 115 / 120 -> 110, 112, 114, 116, 118, 120. Finalists already as close as the test prints: lock one.
 - **Lock winner** (one ticked): saved for the combination, into the rows, the test marked locked (with its round), and every later print
@@ -155,13 +158,13 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 
 ## Held by
 
-- `npm run print:calibrate` (142, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
+- `npm run print:calibrate` (144, Node): the quick start (the first layer flow squares, their tags and values, a second run around a value
   set, the three-band prints, their words and times on the page - `node tools/nso_calibrate_markup.js` writes those from the code), first
   layer flow in the planner (the first layer's E alone), the models are closed shells; each test's plan, rows and bands; hardened steel; the range refusal;
   each result; the store; the advice (PETG's 40 - 90 %); and six slices through `build()`: the tower (its bridge, 230 then 225), the fan test's
   M106s, the PA test's M900s, a dialed-in K before the first line, the fan cap on PETG, the squares at 0.9 and 1.1 of a plain square's
   extrusion. The markup.
-- `npm run print:calibrate-drive` (43, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
+- `npm run print:calibrate-drive` (46, the page): the switch and what it hides, "The first layers fail" marking the first layer flow print,
   its tag in front of its square and reading left to right, its own Slice, the picked tag in First layer flow and a second run around it,
   the short tower replacing it and read from a list, the filament picked in the
   panel, a spool's record coming back, a full test, Done testing, the mode remembered, no page error. Screenshots in `tools/calibrate-out/`.

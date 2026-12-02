@@ -110,6 +110,7 @@ async function main() {
   check('nothing ticked: neither Narrow down nor Lock', await btns('first'), [true, true]);
   await tick('first', [110, 115, 120]);
   check('110, 115, 120 ticked (the owner\'s finalists): Narrow down, not Lock', await btns('first'), [false, true]);
+  check('...and it says what Narrow down will put on the plate', await text('cal-first-next'), 'Narrow down puts 110, 112, 114, 116, 118, 120 % on the plate.');
   await page.click('#cal-first-narrow');
   check('Narrow down: round 2 on the plate at once - 110 ... 120 by 2, the old squares off', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))), ['110', '112', '114', '116', '118', '120']);
   check('...its finalists to tick are those six, and it says round 2', [await chips('first'), /^Round 2 on the plate/.test(await text('cal-first-round'))], [['110 %', '112 %', '114 %', '116 %', '118 %', '120 %'], true]);
@@ -122,8 +123,11 @@ async function main() {
   await page.evaluate(() => window.NSO_Calibrate.card.render());
   check('after a reload: still round 2, its six to tick (Calibrate open, as it was left)', [await page.evaluate(() => window.NSO_Calibrate.card.mode()), await chips('first'), /^Round 2/.test(await text('cal-first-round'))],
     ['cal', ['110 %', '112 %', '114 %', '116 %', '118 %', '120 %'], true]);
+  await tick('first', [110, 112]);
+  check('110 and 112 ticked (110 the plate\'s lowest - the owner\'s second plate): Narrow down puts 110, 111, 112, nothing past them', await text('cal-first-next'), 'Narrow down puts 110, 111, 112 % on the plate.');
   await tick('first', [116]);
   check('one ticked in the middle: Lock, not Narrow down', await btns('first'), [true, false]);
+  check('...and says so', await text('cal-first-next'), 'Lock it, or tick more to narrow down.');
   await page.click('#cal-first-lock');
   check('Lock 116: the First layer flow row holds 116, the test locked (round 2), the round cleared', [await val('slice-set-first-flow'), await text('cal-first-done'), await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-round')],
     ['116', 'Locked: first layer flow 116 % (round 2)', true, '']);

@@ -168,6 +168,10 @@ async function main() {
     check('first layer flow, finalists 110 / 115 / 120: round 2 is 110 ... 120 by 2', JSON.stringify(r2.values) === '[110,112,114,116,118,120]', JSON.stringify(r2.values));
     check('...and the plate it puts down is those six, tagged with them', JSON.stringify(plate('first', fctx, r2.params)) === '[110,112,114,116,118,120]' &&
       F.plan(fctx, r2.params).pieces.every((p, i) => p.name.endsWith('(' + r2.values[i] + ')')));
+    /* the owner's round 2, 2026-12-02: 110 and 112 the clear choice, 110 the plate's lowest - two finalists bracket it: nothing past them */
+    const own = CAL.narrow(F, fctx, r2.values, [110, 112]);
+    check('...110 and 112 ticked on round 2 (110 its lowest): 110, 111, 112 - nothing past two finalists', JSON.stringify(own.values) === '[110,111,112]', JSON.stringify(own.values));
+    check('...one alone at the plate\'s end (110) still reaches past it: 106 ... 110', JSON.stringify(CAL.narrow(F, fctx, r2.values, [110]).values) === '[106,107,108,109,110]');
     const r3 = CAL.narrow(F, fctx, r2.values, [114, 116]);
     check('...round 3 between 114 and 116: by 1', JSON.stringify(r3.values) === '[114,115,116]', JSON.stringify(r3.values));
     check('...one finalist in the middle of a plate, or two a step apart at the finest step: lock one', !!CAL.narrow(F, fctx, r2.values, [116]).reason && !!CAL.narrow(F, fctx, [113, 114, 115, 116], [114, 115]).reason);
@@ -175,13 +179,13 @@ async function main() {
     check('...one at the end of the plate (135): the next round reaches past it (135 ... 145)', edge.values && edge.values[0] === 135 && edge.values[edge.values.length - 1] === 145, JSON.stringify(edge.values));
     const QT = T('qtemp'), tp = plate('qtemp', glow, QT.params(glow));
     const rt = CAL.narrow(QT, glow, tp, [tp[0], tp[1]]);
-    check('temperature: the hotter two of ' + tp.join(' / ') + ' -> a finer tower from past the hottest down, high to low, even steps', rt.values && rt.values[0] > tp[0] && rt.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]) &&
+    check('temperature: the hotter two of ' + tp.join(' / ') + ' -> a finer tower between them, high to low, even steps', rt.values && rt.values[0] === tp[0] && rt.values[rt.values.length - 1] === tp[1] && rt.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]) &&
       rt.params.step < 0 && rt.params.bandMm === 5 && JSON.stringify(plate('qtemp', glow, rt.params)) === JSON.stringify(rt.values), JSON.stringify(rt.values));
-    const hiT = glow.base.rangeHigh, top = CAL.narrow(QT, glow, [hiT - 2, hiT - 7, hiT - 12], [hiT - 2, hiT - 7]);
-    check('...never past the filament\'s range (Glow\'s ' + hiT + ' C): the round stops at its top, even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
+    const hiT = glow.base.rangeHigh, top = CAL.narrow(QT, glow, [hiT - 2, hiT - 7, hiT - 12], [hiT - 2]);
+    check('...one at the hot end reaches past it, but never past the filament\'s range (Glow\'s ' + hiT + ' C): the round stops at its top, even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
     check('...and a pick already at the top of the range: lock it', !!CAL.narrow(QT, glow, [hiT, hiT - 5, hiT - 10], [hiT]).reason);
     const rf = CAL.narrow(T('qflow'), glow, [0.93, 0.98, 1.03], [0.93, 0.98]);
-    check('flow ratio: 0.93 / 0.98 -> past 0.93 down, by 0.01 or 0.02, the squares tagged with them', rf.values && rf.values[0] < 0.93 && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
+    check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> between them, by 0.01, the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.95,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
     const rc = CAL.narrow(T('qfan'), glow, [40, 70, 100], [70, 100]);
     check('cooling: 70 / 100 % -> 70 ... 100 by 5 (100 is the top: nothing past it)', JSON.stringify(rc.values) === '[70,75,80,85,90,95,100]', JSON.stringify(rc.values));
     check('the dial-in: first layer flow, temperature, flow ratio, cooling - the quick tests, each a setting the full test shares',

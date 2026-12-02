@@ -218,6 +218,7 @@
                         <p class="hint cal-read">Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.</p>
                         <p id="cal-first-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-first-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-first-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-first-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-first-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -236,6 +237,7 @@
                         <p class="hint cal-read">Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.</p>
                         <p id="cal-qtemp-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-qtemp-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qtemp-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-qtemp-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-qtemp-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -254,6 +256,7 @@
                         <p class="hint cal-read">Pick the square whose top is smooth and closed: no ridges, no gaps between lines.</p>
                         <p id="cal-qflow-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-qflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qflow-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-qflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-qflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -272,6 +275,7 @@
                         <p class="hint cal-read">Squeeze and try to snap the walls band by band. Pick the most fan whose layers did not split.</p>
                         <p id="cal-qfan-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-qfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qfan-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-qfan-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-qfan-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -309,6 +313,7 @@
                         <p class="hint cal-read">Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.</p>
                         <p id="cal-temp-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-temp-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-temp-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-temp-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-temp-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -333,6 +338,7 @@
                         <p class="hint cal-read">Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.</p>
                         <p id="cal-maxflow-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-maxflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-maxflow-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-maxflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-maxflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -357,6 +363,7 @@
                         <p class="hint cal-read">Look at the four corners: too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.</p>
                         <p id="cal-pa-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-pa-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-pa-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-pa-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-pa-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -381,6 +388,7 @@
                         <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.</p>
                         <p id="cal-flow-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-flow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-flow-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-flow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-flow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -405,6 +413,7 @@
                         <p class="hint cal-read">Squeeze the long walls band by band, then try to snap them along a layer. Pick the most fan whose layers did not split; overhangs and bridges look better with more, so take the highest that still holds.</p>
                         <p id="cal-fan-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-fan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-fan-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-fan-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
                           <button id="cal-fan-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
@@ -4202,7 +4211,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=a3cf6d1a"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=dedb8878"></script>
+  <script src="app-calibrate.js?v=d6678d0f"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

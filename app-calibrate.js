@@ -361,7 +361,7 @@
    * ROUNDS (the owner, 2026-12-02: "110, 115, 120 are the finalists. What I'd like is the app to ask which are best, and produce a second set
    * with choices to pick a final winner. The winner gets locked and taken into the next calibration phase."). A test's plate is picked from
    * - one or more finalists - and narrow() makes the next round's plate: the finalists' span, in the finest step that keeps it to ten values
-   * or fewer, reaching two of the plate's steps past a finalist at either end of it (the answer may lie beyond). One winner is locked.
+   * or fewer; a single finalist at either end of the plate reaches two of its steps past it (the answer may lie beyond). One winner is locked.
    *   cat   the setting a test settles (the quick and the full test of it share one)
    *   step  the finest step worth printing; dp its decimals; lims(ctx) the range a value is held to; down: the values run high to low
    */
@@ -391,8 +391,11 @@
     for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
     if (!isFinite(ps)) ps = R.step;
     var lo = Math.min.apply(null, picked), hi = Math.max.apply(null, picked), L = R.lims(ctx);
-    if (pl.length && lo <= pl[0] + 1e-9) lo -= 2 * ps;                    /* the plate's lowest picked: the answer may be under it */
-    if (pl.length && hi >= pl[pl.length - 1] - 1e-9) hi += 2 * ps;       /* ...its highest: over it */
+    /* ONE finalist at an end of the plate: the answer may lie past it - the next round reaches two of the plate's steps beyond. Two or more
+       bracket it: the next round stays between them (the owner, 2026-12-02: 110 and 112 ticked, 110 the plate's lowest, put 106 ... 112 on
+       the plate - "it threw all these other numbers in") */
+    if (picked.length === 1 && pl.length && lo <= pl[0] + 1e-9) lo -= 2 * ps;
+    if (picked.length === 1 && pl.length && hi >= pl[pl.length - 1] - 1e-9) hi += 2 * ps;
     lo = clamp(lo, L[0], L[1]); hi = clamp(hi, L[0], L[1]);
     if (hi - lo < 2 * R.step - 1e-9) return { reason: 'These are as close as this test prints: lock one.' };
     var sN = R.step * Math.ceil((hi - lo) / 9 / R.step - 1e-9), n = Math.floor((hi - lo) / sN + 1e-9) + 1;
@@ -724,6 +727,14 @@
     var can = n.length >= 1 && !narrow(test, ctx, plate, n.map(Number)).reason;
     if (nb) nb.disabled = !can;
     if (lb) lb.disabled = n.length !== 1;
+    /* what Narrow down would put on the plate, said before it is pressed */
+    var nx = $('cal-' + test.id + '-next');
+    if (nx) {
+      var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
+      var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
+      nx.textContent = !r ? '' : r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.';
+      nx.hidden = !r;
+    }
   }
 
   /** The next round from the finalists ticked: put on the plate at once. */
