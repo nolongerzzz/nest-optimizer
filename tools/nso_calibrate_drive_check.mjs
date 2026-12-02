@@ -58,10 +58,10 @@ async function main() {
   check('Calibrate: the panel; the printer, its nozzle and Slice stay; the print rows and sections go',
     [await shown('cal-panel'), await shown('print-printer'), await shown('slice-set-nozzle'), await shown('btn-sup-all'), await shown('slice-readout'),
      await shown('slice-set-filament'), await shown('sup-on'), await shown('print-sec-printer'), await shown('sup-preset')], [true, true, true, true, true, false, false, false, false]);
-  check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, the profile\'s PLA', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Profile (PLA).');
+  check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, Bambu PLA Basic (Profile (PLA) is off the list)', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Bambu PLA Basic.');
   check('Quick start is open; What\'s wrong?, Full tests and the notes are shut',
     await page.evaluate(() => ['quick', 'wrong', 'fine', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false, false]);
-  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['profile', 'cr-tpu', 'elegoo-petg', 'bambu-pla-basic', 'bambu-pla-glow', 'bambu-pla-matte', 'bambu-pla-silk', 'bambu-petg-basic', 'bambu-petg-matte']);
+  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['cr-tpu', 'elegoo-petg', 'bambu-pla-basic', 'bambu-pla-glow', 'bambu-pla-matte', 'bambu-pla-silk', 'bambu-petg-basic', 'bambu-petg-matte']);
   await set('cal-nozzle-material', 'hardened');
   await set('cal-spool', 'PLA Glow');
   check('hardened steel and a glow spool: their notes', [/Hardened steel moves heat/.test(await text('cal-advice')), /glow and carbon fibre also wear/.test(await text('cal-advice'))], [true, true]);
@@ -181,7 +181,7 @@ async function main() {
   await page.waitForTimeout(100);
   check('PETG from the panel: the Print side follows, its own rows, nothing dialed in', [await val('slice-set-filament'), await val('slice-set-nozzle-temp'), /Nothing dialed in/.test(await text('cal-record'))], ['elegoo-petg', '245', true]);
   check('...PETG\'s fan swing in the notes', /40 % on layers that take more than 30 s, rising to 90 %/.test(await text('cal-advice')), true);
-  await page.selectOption('#cal-filament', 'profile');
+  await page.selectOption('#cal-filament', 'bambu-pla-basic');
   await page.waitForTimeout(100);
   await set('cal-spool', 'PLA Glow');
   check('back to PLA Glow: the record fills the rows again', [await val('slice-set-nozzle-temp'), await val('slice-set-first-flow')], ['225', '116']);
@@ -195,7 +195,7 @@ async function main() {
   await set('cal-nozzle-material', 'hardened');
   check('...set hardened: the line goes', /asks for a hardened steel nozzle/.test(await text('slice-filament-note')), false);
   check('...and the slice settings carry it', await page.evaluate(() => window.NSO_Print.card.settings().nozzleMat), 'hardened');
-  await page.selectOption('#cal-filament', 'profile');
+  await page.selectOption('#cal-filament', 'bambu-pla-basic');
   await page.waitForTimeout(100);
   await set('cal-spool', 'PLA Glow');
 
@@ -241,7 +241,7 @@ async function main() {
   await page.click('#cal-done');
   check('Done testing: the test rows off', [await val('slice-set-fan-test'), await val('slice-set-flow-test'), await val('slice-set-pa-test'), await val('slice-set-temp-step')], ['', '', '', '0']);
   check('the record is in localStorage under its combination', await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nso.calibration.v1') || '{}')).sort()),
-    ['a1mini|0.4|hardened|profile|pla glow']);
+    ['a1mini|0.4|hardened|bambu-pla-basic|pla glow']);
   await page.locator('#supports-card').screenshot({ path: join(SHOTS, 'calibrate-done.png') });
   await page.click('#print-mode-print');
   check('back to Print: the print rows, the panel hidden', [await shown('slice-set-filament'), await shown('cal-panel')], [true, false]);

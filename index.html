@@ -478,11 +478,10 @@
                     <option value="0.4" selected>0.4 mm</option>
                   </select></label>
               <label class="vp-bend-field print-printer print-filament" for="slice-set-filament">Filament
-                <select class="vp-select" id="slice-set-filament" title="The filament the plate prints with. Profile is the printer profile's own (PLA). Another filament brings its own temperatures, max flow, retraction, fan and start G-code, and the file names it so the printer knows what is loaded. Its own settings fill the rows under Printer and filament (and the support's top gap); a number typed there wins." autocomplete="off">
-                    <option value="profile" selected>Profile (PLA)</option>
+                <select class="vp-select" id="slice-set-filament" title="The filament the plate prints with. Each brings its own temperatures, max flow, retraction, fan and start G-code, and the file names it so the printer knows what is loaded. Its own settings fill the rows under Printer and filament (and the support's top gap); a number typed there wins." autocomplete="off">
                     <option value="cr-tpu">Creality CR-TPU 95A</option>
                     <option value="elegoo-petg">ELEGOO PETG</option>
-                    <option value="bambu-pla-basic">Bambu PLA Basic</option>
+                    <option value="bambu-pla-basic" selected>Bambu PLA Basic</option>
                     <option value="bambu-pla-glow">Bambu PLA Glow</option>
                     <option value="bambu-pla-matte">Bambu PLA Matte</option>
                     <option value="bambu-pla-silk">Bambu PLA Silk</option>
@@ -4227,7 +4226,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=27c647e7"></script>
+  <script src="app-supports-card.js?v=da44081c"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -4241,9 +4240,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=1094da06"></script>
+  <script src="app-print.js?v=e532670d"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=bf93ec7c"></script>
+  <script src="app-calibrate.js?v=ed728291"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

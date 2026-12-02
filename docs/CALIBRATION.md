@@ -198,6 +198,16 @@ else."*
   rounds like the others (by 0.01). Not one of the four a verified default needs: the verified line names it as optional until it is locked,
   then lists it.
 
+## Profile (PLA) is Bambu PLA Basic (2026-12-02)
+
+The owner: "everything that has been tuned on Profile (PLA) is Bambu PLA Basic ... transfer any present defaults ... and delete the
+profile PLA from the list". The Filament list no longer offers Profile (PLA) - on the A1 mini that wrote Bambu's Generic PLA preset; Bambu
+PLA Basic writes Bambu's own, so Studio and the AMS read the spool right. Bambu PLA Basic is picked in its place, and a saved setting, a
+preset or a reset to the template that names 'profile' shows Bambu PLA Basic (app-print.js `listedFilament`; the engine's own default stays
+the template's filament, which the slice checks hold against Studio). A calibration record under 'profile' moves to the same printer,
+nozzle and spool's Bambu PLA Basic record on the first read (`migrate`): Basic's own fields and locks win, the profile's fill what it
+lacks; the spool named for it moves too. Held by `print:calibrate` 4.
+
 ## The record
 
 `localStorage['nso.calibration.v1']`: `{ "printer|nozzle|material|filament|spool": { nozzleTemp, firstTemp, maxFlow, flowRatio, pa, fanMax,
