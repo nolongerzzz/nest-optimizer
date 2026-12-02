@@ -72,7 +72,7 @@ async function main() {
     /* the tower is boxes stacked face to face (as app-print.js's brace is prisms): each box closed on its own, 12 triangles */
     const tw = CAL.tempTower(6, 8), boxes = [];
     for (let i = 0; i < tw.length; i += 108) boxes.push(shellCheck(tw.slice(i, i + 108)));
-    check('the temperature tower: 18 boxes (two posts and a slab a band), each closed, facing out', boxes.length === 18 && boxes.every(b => b.open === 0 && b.vol > 0),
+    check('the temperature tower: 20 boxes (two posts and a slab a band, and a seam rib behind each post), each closed, facing out', boxes.length === 20 && boxes.every(b => b.open === 0 && b.vol > 0),
       JSON.stringify(boxes.filter(b => b.open || b.vol <= 0)));
     let top = 0; for (let i = 2; i < tw.length; i += 3) top = Math.max(top, tw[i]);
     check('...48 mm tall: 6 bands of 8', Math.abs(top - 48) < 1e-9);
@@ -168,7 +168,7 @@ async function main() {
     check('temperature tower: every band carries raised digits on its front, inside its own band (none across a band\'s edge)', perBand.every(n => n > 0) && perBand.reduce((a, b) => a + b, 0) === front.length, JSON.stringify(perBand));
     let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < soup.length; i += 3) { x0 = Math.min(x0, soup[i]); x1 = Math.max(x1, soup[i]); }
     check('...the posts widened for three digits at the quick tower\'s 5 mm bands (0.88 mm pixels): 38 mm wide, the bridge\'s gap still 14', Math.abs(x1 - x0 - 38) < 1e-6 && Math.abs(CAL.tagPx(5) - 0.88) < 1e-9, x1 - x0);
-    check('...a tower without labels is the one it was (18 boxes for 6 bands)', CAL.tempTower(6, 8).length === 18 * 108);
+    check('...a tower without labels is the one it was (18 boxes for 6 bands, and the two ribs)', CAL.tempTower(6, 8).length === 20 * 108);
     const QF = CAL.test('qfan'), fp = QF.plan(glow, QF.params(glow)), fs2 = fp.pieces[0].soup, ff = [];
     for (let t = 0; t < fs2.length; t += 9) if (fs2[t + 1] < -6 - 1e-6 && fs2[t + 4] < -6 - 1e-6 && fs2[t + 7] < -6 - 1e-6) ff.push((fs2[t + 2] + fs2[t + 5] + fs2[t + 8]) / 3);
     check('cooling box: every band\'s fan % raised on its front wall, inside its band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
@@ -179,7 +179,7 @@ async function main() {
     const glow = ctxFor('bambu-pla-glow');
     /* the marks are the boxes after the cup (28 triangles): each its own 12 */
     /* the marks are the shells after the cup (CAL.shellSoups: each mark its own closed prism until solidify merges them) */
-    const marksOf = (soup) => CAL.shellSoups(soup).slice(1).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
+    const marksOf = (soup) => CAL.shellSoups(soup).slice(1, -1).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
       for (let j = 0; j < m.length; j += 3) { z += m[j + 2]; x0 = Math.min(x0, m[j]); x1 = Math.max(x1, m[j]); y0 = Math.min(y0, m[j + 1]); y1 = Math.max(y1, m[j + 1]); n++; }
       return { z: z / n, y: Math.abs(y0) > Math.abs(y1) ? y0 : y1, w: +(x1 - x0).toFixed(2), x0, x1 }; });
     for (const [id, face, side] of [['pa', -20, 'front'], ['maxflow', 7, 'back']]) {
@@ -192,6 +192,9 @@ async function main() {
       check('...on the ' + side + ' face, centred (its ends and corners clean)', m.every(k => (face < 0 ? k.y < face : k.y > face)) && Math.abs(Math.min(...m.map(k => k.x0)) + Math.max(...m.map(k => k.x1))) < 1e-6 &&
         Math.max(...m.map(k => k.x1)) < (id === 'pa' ? 20 : 50) - 5);
       check('...and the panel names each band by its number', plan.bands.every((b, i) => b.label.startsWith((i + 1) + ' \u00b7 ')), plan.bands[0].label);
+      const rib = CAL.shellSoups(plan.pieces[0].soup).slice(-1)[0];
+      let rx0 = Infinity, rx1 = -Infinity, ry1 = -Infinity; for (let j = 0; j < rib.length; j += 3) { rx0 = Math.min(rx0, rib[j]); rx1 = Math.max(rx1, rib[j]); ry1 = Math.max(ry1, rib[j + 1]); }
+      check('...and the seam\'s rib up its back, clear of the marks', ry1 > Math.abs(face) && Math.abs(rx1 - rx0 - 1.6) < 1e-4 && (id === 'pa' || rx0 > 10), [rx0, rx1, ry1].join(' '));
     }
   }
 
@@ -333,6 +336,22 @@ async function main() {
       if (!r.ok) throw new Error(r.reason);
       return { r, g: await gcodeOf(r) };
     };
+    /* THE SEAM (the owner's PA tower, 2026-12-02: "this spotty seam is visible in the print"): every outer wall loop of the PA tower starts on its
+       rib at the back - not on a front corner (the ones read) or a tally mark */
+    {
+      const pa = CAL.test('pa'), pg = ctxFor('bambu-pla-glow'), pp = pa.plan(pg, pa.params(pg));
+      const so = new Float32Array((await CAL.solidify(pp.pieces[0].soup, require('./nso_csg_node.js').csgContext().NSO_CSG)).soup);
+      const sl = await slice([{ name: pp.pieces[0].name, soup: so, sourceId: 'pa' }], pp.rows);
+      let feat = null, pos = [0, 0], started = false; const starts = [];
+      for (const l of body(sl.g).split('\n')) {
+        if (l.startsWith('; CHANGE_LAYER')) started = false;
+        const f = /^; FEATURE: (.*)/.exec(l); if (f) { feat = f[1]; started = false; }
+        const m = /^G1 (?:X([\d.]+) ?)?(?:Y([\d.]+) ?)?(?:Z[\d.]+ ?)?(?:E(-?[\d.]+))?/.exec(l);
+        if (m && (m[1] || m[2])) { if (feat === 'Outer wall' && m[3] && +m[3] > 0 && !started) { starts.push([pos[0] - a1.bed.x / 2, pos[1] - a1.bed.y / 2]); started = true; } pos = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]]; }
+      }
+      const onRib = starts.filter(q => Math.abs(q[0]) < 1.5 && q[1] > 19).length;
+      check('the PA tower\'s seams: every outer wall loop starts at the rib on its back (' + starts.length + ' loops)', starts.length >= 100 && onRib === starts.length, onRib + ' of ' + starts.length);
+    }
     {
       const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
       const tower = await slice([{ name: 'Temperature tower', soup: tsoup, sourceId: 't' }], { nozzleTemp: 230, tempStep: -5, tempBand: 8 });

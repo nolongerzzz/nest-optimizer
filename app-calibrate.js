@@ -114,6 +114,18 @@
     return out;
   }
 
+  /**
+   * THE SEAM'S RIB (the owner, 2026-12-02: "this spotty seam is visible in the print - was that intended?"). The slicer starts every wall
+   * loop at its most hidden corner, Studio's way, and a test piece's most hidden corners were the ones being read: a front corner of the PA
+   * tower, and where its tally marks and the bands' labels meet the wall - a seam's blip on every mark. A rib up the back face, from the plate
+   * to the top, gives each loop two inside corners nothing else on the piece can beat, layer after layer (the seam stays in a corner - one
+   * started mid-wall leaves a string). w wide, d proud of the face at y = yFace (looking to +y), sunk EMBED into the wall.
+   */
+  var RIB = { w: 1.6, d: 1.2 };
+  function seamRib(out, x, yFace, h) {
+    return box(x - RIB.w / 2, yFace - EMBED, 0, x + RIB.w / 2, yFace + RIB.d, h, out);
+  }
+
   /** A rectangular ring w x d (outside), `wall` thick, from z0 to z1, centred on the origin: one closed shell with a hole. */
   function ring(w, d, wall, z0, z1, out) {
     out = out || [];
@@ -170,7 +182,9 @@
       box(x0, y0, zs, -x0, y1, z + bandMm, out);
       if (labels && labels[k] != null) faceTag(String(labels[k]), x0 + P / 2, z + bandMm / 2, y0, px, out);
     }
-    return out;
+    /* one behind each post: below the bridge each post is a loop of its own (the labels are on the left one, in front) */
+    seamRib(out, x0 + P / 2, y1, bands * bandMm);
+    return seamRib(out, -x0 - P / 2, y1, bands * bandMm);
   }
 
   /**
@@ -323,7 +337,7 @@
         var B = 3, n = clamp(Math.round(p.bands), 2, 15), flows = [];
         for (var k = 0; k < n; k++) flows.push(round(p.start + k * p.step, 2));
         return {
-          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: tallied(cup(100, 14, n * B, 1.2, 0.6), n, B, 7, 1), at: [0, 0] }],
+          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: seamRib(tallied(cup(100, 14, n * B, 1.2, 0.6), n, B, 7, 1), 40, 7, n * B), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
@@ -345,13 +359,13 @@
         var B = 2, n = clamp(Math.round(p.bands), 2, 20), ks = [];
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
         return {
-          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), at: [0, 0] }],
+          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: seamRib(tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), 0, 20, n * B), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), pa: '' }),
           bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
-      read: 'Look at the four corners: too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
+      read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
       unit: 'K', step: 0.005,
       result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
@@ -400,7 +414,7 @@
             /* each band's fan % raised on the box's front wall, at its left end */
             var out = cup(60, 12, n * B, 1.2, 0.6), px = tagPx(B);
             fans.forEach(function (f, k) { faceTag(String(f), -30 + 3 + 6 * px, k * B + B / 2, -6, px, out); });
-            return out;
+            return seamRib(out, 20, 6, n * B);
           })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { fanTest: [p.start, p.step, B].join(', '), fanMax: '' }),
           bands: fans.map(function (v, k) { return { label: v + ' % fan', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),

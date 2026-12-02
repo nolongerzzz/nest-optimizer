@@ -134,6 +134,17 @@ non-manifold edges and 498 piercing pairs in 9 shells.
 - Merged, every model is one closed solid with no touching or piercing pairs, and the checker passes it - but the first layer squares, one
   0.2 mm layer by design (its 0.42 mm wall rule), and the temperature tower keeps its six bridge undersides, which are the test.
 
+### The seam's rib (2026-12-02)
+
+The owner's PA tower showed a spotty seam up its front: the slicer starts each wall loop at its most hidden corner (Studio's
+seam_position aligned), and on the test pieces those were the ones being read - the PA tower's front-right corner, and the inside
+corners where the tally marks and the labels meet the wall (a seam's blip on every mark). Each test piece now has a rib up its back,
+1.6 mm wide and 1.2 mm proud (`seamRib`): its two inside corners beat every other corner, layer after layer, so the seam stays in a
+corner (a seam started mid-wall leaves a string - the owner) and off everything read. The PA tower, the max flow bar and the cooling
+box have one; the temperature tower one behind each post (below the bridge the posts are loops of their own). The bridge layer still
+starts its loop where it is held, at the gap's edge, once a band - that is the slicer's seamOffOverhang, on purpose. Held by
+`print:calibrate` 6 (every outer wall loop of the PA tower starts on the rib).
+
 ## Rounds, locking, and a verified default (2026-12-02)
 
 The owner, with the second first-layer plate (Bambu PLA Glow, hardened steel, A1 mini): *"110, 115, 120 are the finalists. What I'd like is
