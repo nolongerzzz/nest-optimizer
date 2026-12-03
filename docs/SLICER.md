@@ -1448,4 +1448,11 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   speed (no slowing for the layer's time - it is slow already) under its own fan.
 
 One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
-straight out each side; the doorway). Not printed yet.
+straight out each side; the doorway).
+
+**First print (the owner, 2026-12-03, P1S, PLA):** an L - a thick post with a flat plate straight out
+from its top, about as far again as the post is wide, brim on, supports off, the Unlayered defaults
+(0.35 / 0.15 / 2 mm/s / 100 %). The plate grew out flat and square from the post, no visible droop
+side-on; the only strays were the P1S's own start-of-line strings (its nozzle not cleaning itself, a
+separate fault). The owner: "This is an insane discovery." Still to measure: caliper the plate at the
+root and the tip (a sag shows as a thicker tip), the underside's finish, and a round post (curved fronts).
