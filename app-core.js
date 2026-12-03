@@ -6235,10 +6235,13 @@ function export3MF() {
   const plate = getCurrentPlate();
   const sceneJson = buildPlateSceneJson();
   const overlapNote = typeof nsoExportOverlapNote === 'function' ? nsoExportOverlapNote({ objects }) : '';
-  return window.NSO3MF.build3MF({ objects, profileId, plateName: plate.name, sceneJson, template: nsoBambuTemplateFor() })
+  /* a calibration test's bands as Studio's per-layer custom G-code (app-print.js studioLayerCodes): Studio slices the test with the same steps */
+  const studio = typeof window.nsoStudioLayerCodes === 'function' ? window.nsoStudioLayerCodes() : null;
+  return window.NSO3MF.build3MF({ objects, profileId, plateName: plate.name, sceneJson, template: nsoBambuTemplateFor(), layerGcode: studio ? studio.codes : null })
     .then(result => {
       const blob = new Blob([result.bytes], { type: 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' });
       const filename = plateExportFilename('3mf');
+      if (studio && (studio.codes.length || studio.notes.length)) setTimeout(() => setStatus(`${filename}: ${studio.codes.length} band change${studio.codes.length === 1 ? '' : 's'} for Studio's layer slider (open it as a project). ${studio.notes.join(' ')}`), 0);
       downloadBlob(blob, filename);
       nsoCloseTopCard('menu-export');
       const profile = window.NSOCoolingProfiles.getProfile(result.profileId);

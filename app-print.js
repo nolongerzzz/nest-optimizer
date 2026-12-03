@@ -2548,6 +2548,45 @@
   }
 
   api.sliceOptionsForPlate = sliceOptionsForPlate;
+  /**
+   * THE TEST'S BANDS FOR STUDIO (the owner, 2026-12-03: a MakerWorld PETG temperature tower slices in Bambu Studio with its temperature steps,
+   * Metadata/custom_gcode_per_layer.xml - "Custom" on Studio's layer slider). The calibration rows as Studio's per-layer custom G-code, so the
+   * plate's 3MF export slices in Studio with the same steps NSO's slice has, for a side by side: each band from the first layer whose bottom is
+   * at or past k x band mm (the planner's own rule, nso-print-planner.js bandValue / layerTemp). Temperature steps M104, the fan test M106 (from
+   * the layer the fan comes on), pressure advance M900 (Bambu's K L1000 M10). The max flow test changes speeds, which no G-code line can: said.
+   * Returns { codes: [{ z, gcode }], notes: [] }; null when no test row is set or nothing is on the plate.
+   */
+  function studioLayerCodes() {
+    var st = readSettings(), cfg = knownConfig();
+    if (!st || !(st.tempStep || st.fanTest || st.paTest || st.flowTest)) return null;
+    var pieces = null; try { pieces = readPieces(); } catch (e) { pieces = null; }
+    /* the tallest piece, from the plate (its lowest point: the viewport may hold a piece a hair above it) */
+    var top = 0, bot = Infinity; (pieces || []).forEach(function (p) { var q = p.soup || []; for (var i = 2; i < q.length; i += 3) { if (q[i] > top) top = q[i]; if (q[i] < bot) bot = q[i]; } });
+    if (isFinite(bot)) top -= Math.max(0, bot);
+    if (!(top > 0)) return null;
+    var raw = function (k) { var v = cfg ? cfg[k] : null; return Array.isArray(v) ? v[0] : v; };
+    var h = st.layer > 0 ? st.layer : 0.2, first = parseFloat(raw('initial_layer_print_height')) || h;
+    var zAt = function (k, B) { return k ? +(k * B + h).toFixed(4) : first; };      /* band k's first layer's print_z (k * B a layer boundary) */
+    var codes = [], notes = [];
+    var bands = function (B, each) { for (var k = 0; k * B < top - 0.05; k++) each(k, zAt(k, B)); };
+    if (st.tempStep && st.tempBand > 0) {
+      var base = cfg ? filamentBase(cfg, st.filament) : null, t0 = st.nozzleTemp != null ? st.nozzleTemp : base ? base.nozzleTemp : null;
+      if (t0 != null) bands(st.tempBand, function (k, z) { codes.push({ z: k ? z : +(first + h).toFixed(4), gcode: 'M104 S' + Math.round(t0 + k * st.tempStep) }); });
+    }
+    if (st.fanTest) {
+      var fk = filamentKeys(cfg || {}, st.filament), closeFirst = parseInt(fk.close_fan_the_first_x_layers != null ? fk.close_fan_the_first_x_layers : raw('close_fan_the_first_x_layers'), 10) || 1;
+      bands(st.fanTest[2], function (k, z) {
+        var v = Math.max(0, Math.min(100, st.fanTest[0] + k * st.fanTest[1]));
+        codes.push({ z: k ? z : +(first + closeFirst * h).toFixed(4), gcode: 'M106 S' + Math.round(v * 255 / 100) });
+      });
+      notes.push('Fan: in Studio set the filament\'s fan speed min and max to the same value, so Studio does not send its own fan changes between the bands.');
+    }
+    if (st.paTest) bands(st.paTest[2], function (k, z) { codes.push({ z: z, gcode: 'M900 K' + (+Math.max(0, st.paTest[0] + k * st.paTest[1]).toFixed(4)) + ' L1000 M10' }); });
+    if (st.flowTest) notes.push('The max flow test changes speed band by band; Studio cannot be told that by a G-code line, so its file carries no flow bands.');
+    return codes.length ? { codes: codes, notes: notes } : (notes.length ? { codes: [], notes: notes } : null);
+  }
+  root.nsoStudioLayerCodes = function () { try { return studioLayerCodes(); } catch (e) { console.error('[studio layer codes]', e); return null; } };
+
   api.card = { raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
                exportSlice: exportSlice, exportFromCard: exportFromCard, indicesFor: indicesFor,
                config: function () { return knownConfig(); }, settings: function () { return readSettings(); },

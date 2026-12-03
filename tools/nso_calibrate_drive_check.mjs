@@ -303,6 +303,22 @@ async function main() {
     return window.NSO_Calibrate.card.importCalFile(new File([b], 'cube - A1 mini.gcode.3mf')).then((n) => [n && n.added, !!window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context())]); });
   check('...and Import of that print file brings it back to an emptied browser', fromFile, [1, true]);
 
+  console.log('-- a test for Studio: the plate\'s 3MF carries its bands as Studio\'s per-layer custom G-code');
+  /* the owner's MakerWorld PETG temperature tower (2026-12-03) slices in Studio with its steps: Metadata/custom_gcode_per_layer.xml */
+  await page.evaluate(() => { const e = document.getElementById('slice-set-filament'); e.value = 'bambu-petg-basic'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.click('#cal-qfan-put').catch(() => page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qfan')));
+  await settle();
+  const studio = await page.evaluate(() => window.nsoStudioLayerCodes());
+  check('the cooling steps for Studio: the fan at 20, 50, 80 % (M106 S51 / S128 / S204), from the layer the fan comes on, then at 5.2 and 10.2 mm',
+    studio && studio.codes.map((c) => c.z + ' ' + c.gcode), ['0.8 M106 S51', '5.2 M106 S128', '10.2 M106 S204']);
+  const xml = await page.evaluate(() => new Promise((go) => {
+    const keep = window.downloadBlob;
+    window.downloadBlob = (blob) => { window.downloadBlob = keep; blob.arrayBuffer().then((b) => { const z = window.NSO3MFRead.openZip(new Uint8Array(b)); return z.has('Metadata/custom_gcode_per_layer.xml') ? z.read('Metadata/custom_gcode_per_layer.xml').then((d) => go(new TextDecoder().decode(d))) : go(null); }); };
+    window.export3MF();
+  }));
+  check('...the plate\'s 3MF export carries them as Studio writes them (type 4, extra and gcode, SingleExtruder)',
+    !!xml && /<plate_info id="1"\/>/.test(xml) && /<layer top_z="5\.2" type="4" extruder="1" color="" extra="M106 S128" gcode="M106 S128"\/>/.test(xml) && /<mode value="SingleExtruder"\/>/.test(xml), true);
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);

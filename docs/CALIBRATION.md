@@ -219,6 +219,17 @@ infill lines too little. Steps 24 mm wide (narrower to fit eight on the A1 mini)
 by `print:calibrate` 2 (a top at the end of every band; the PETG full test fits the bed) and by slicing: the quick PETG test's tops print
 at 20, 50 and 80 %.
 
+## A test for Studio (2026-12-03)
+
+The owner's MakerWorld PETG temperature tower slices in Bambu Studio with its steps: `Metadata/custom_gcode_per_layer.xml`, one `<layer
+top_z type="4" extruder="1" color="" extra gcode>` a band ("Custom" on Studio's layer slider; the format is bbs_3mf.cpp's own, matched
+against that file). The plate's 3MF export (Export > .3mf) now carries a calibration test's bands the same way (`studioLayerCodes`,
+app-print.js; `layerGcode` in nso-3mf.js build3MF), so the same test slices in Studio with the same steps for a side by side: temperature
+steps `M104`, the cooling steps `M106` (from the layer the fan comes on - set Studio's fan min and max equal, or it sends its own), pressure
+advance `M900 K.. L1000 M10`. Each band from the first layer whose bottom is at or past k x band (the planner's rule). The max flow test
+changes speeds, which no G-code line can - its file carries no bands, and says so. Open the 3MF in Studio as a project. Held by
+`print:calibrate-drive` (the quick cooling steps for PETG: 0.8 / 5.2 / 10.2 mm, M106 S51 / S128 / S204, in Studio's form).
+
 ## Calibration that travels (2026-12-02)
 
 The records lived in the browser alone (its localStorage): another browser, the desktop app (its own origin, its own storage) or a cleared

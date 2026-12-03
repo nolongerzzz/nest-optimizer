@@ -412,6 +412,7 @@
   var PART_PROJECT_SETTINGS = 'Metadata/project_settings.config';
   var PART_MODEL = '3D/3dmodel.model';
   var PART_MODEL_SETTINGS = 'Metadata/model_settings.config';
+  var PART_CUSTOM_GCODE = 'Metadata/custom_gcode_per_layer.xml';
   var PART_NSO_PROFILE = 'Metadata/nso_profile.json';
   var PART_NSO_SCENE = 'Metadata/nso_scene.json';
 
@@ -973,6 +974,18 @@
     // NSO's own parts close every archive. The scene block is optional and
     // opaque here: nso-3mf-scene.js validated it on the way in.
     function nsoParts(entries) {
+      /* STUDIO'S PER-LAYER G-CODE (Metadata/custom_gcode_per_layer.xml, bbs_3mf.cpp _add_custom_gcode_per_print_z_file_to_archive; the owner's
+         MakerWorld PETG temperature tower carries one): a calibration test's band changes, so Studio slices the same test with the same steps.
+         opts.layerGcode: [{ z: the first layer's print_z, gcode }] - type 4 (Custom), Studio's own form */
+      var lg = (opts.layerGcode || []).filter(function (c) { return c && isFinite(+c.z) && c.gcode; });
+      if (lg.length) {
+        var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '&#10;'); };
+        var xml = '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n<plate>\n<plate_info id="1"/>\n' +
+          lg.slice().sort(function (a, b) { return a.z - b.z; }).map(function (c) {
+            return '<layer top_z="' + (+(+c.z).toFixed(4)) + '" type="4" extruder="1" color="" extra="' + esc(c.gcode) + '" gcode="' + esc(c.gcode) + '"/>';
+          }).join('\n') + '\n<mode value="SingleExtruder"/>\n</plate>\n</custom_gcodes_per_layer>\n';
+        entries.push({ name: PART_CUSTOM_GCODE, data: utf8(xml) });
+      }
       entries.push({ name: PART_NSO_PROFILE, data: utf8(provenance) });
       if (hasScene) entries.push({ name: PART_NSO_SCENE, data: utf8(String(opts.sceneJson)) });
       return entries;
@@ -1054,6 +1067,7 @@
     PART_MODEL: PART_MODEL,
     PART_MODEL_SETTINGS: PART_MODEL_SETTINGS,
     PART_NSO_PROFILE: PART_NSO_PROFILE,
+    PART_CUSTOM_GCODE: PART_CUSTOM_GCODE,
     PART_NSO_SCENE: PART_NSO_SCENE,
     // The Bambu project envelope (docs/BAMBU-PROJECT-EXPORT.md)
     loadTemplate: loadTemplate,
