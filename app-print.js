@@ -208,6 +208,12 @@
     { key: 'seamAway', id: 'slice-set-seam-away', cfg: 'seam_placement_away_from_overhangs', kind: 'bool', def: false },
     /* WAVE OVERHANGS (Quality > Overhangs; the owner, 2026-12-03): the WaveOverhangs build of Studio's key (nso_slicer.js waveZoneOf) */
     { key: 'waveOverhangs', id: 'slice-set-wave', cfg: 'wave_overhangs', kind: 'bool', def: false },
+    /* ...and the Unlayered Slicer's own rows, its names and defaults (the owner's file of 2026-12-03) */
+    { key: 'waveBridges', id: 'slice-set-wave-bridges', cfg: 'wave_overhangs_instead_of_bridges', kind: 'bool', def: false },
+    { key: 'waveSpeed', id: 'slice-set-wave-speed', cfg: 'wave_overhang_print_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
+    { key: 'waveSpacing', id: 'slice-set-wave-spacing', cfg: 'wave_overhang_line_spacing', kind: 'num', lo: 0.1, hi: 1, def: 0.35 },
+    { key: 'waveFlow', id: 'slice-set-wave-flow', cfg: 'wave_overhang_flow_mm3_per_mm', kind: 'num', lo: 0.02, hi: 0.5, def: 0.15 },
+    { key: 'waveFan', id: 'slice-set-wave-fan', cfg: 'wave_overhang_fan_speed', kind: 'int', lo: 0, hi: 100, def: 100 },
     { key: 'seamHeadroom', id: 'slice-set-seam-headroom', cfg: 'seam_embedded_headroom', kind: 'num', lo: 0, hi: 1000, def: 10 },
     { key: 'seamGap', id: 'slice-set-seam-gap', cfg: 'seam_gap', kind: 'pct', lo: 0, hi: 100, def: 15 },
     { key: 'scarfSmart', id: 'slice-set-scarf-smart', cfg: 'seam_slope_conditional', kind: 'bool', def: true },

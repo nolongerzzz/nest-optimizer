@@ -347,6 +347,11 @@
       seamAwayFromOverhang: num(config, 'seam_placement_away_from_overhangs', 0) === 1,
       /* wave overhangs (nso_slicer.js waveZoneOf): the WaveOverhangs build of Studio's wave_overhangs */
       waveOverhangs: num(config, 'wave_overhangs', 0) === 1,
+      waveInsteadOfBridges: num(config, 'wave_overhangs_instead_of_bridges', 0) === 1,
+      waveSpacingMm: num(config, 'wave_overhang_line_spacing', 0.35),
+      waveFlowMm3: num(config, 'wave_overhang_flow_mm3_per_mm', 0.15),
+      waveSpeedMm: num(config, 'wave_overhang_print_speed', 2),
+      waveFanPct: num(config, 'wave_overhang_fan_speed', 100),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10))
     };
@@ -902,6 +907,11 @@
         }
         var bead = beadOf(S, p.feature, p.width, L.h || plane.h, !!p.free);
         var fs = featureSpeed(S, p.feature, first);
+        /* A WAVE (the slicer's path.wave): its own strand - so many mm^3 a mm, its width the round strand that is - and its own speed */
+        if (p.wave) {
+          if (p.waveArea > 0) bead = { w: Math.max(bead.w, 2 * Math.sqrt(p.waveArea / Math.PI)), h: bead.h, area: p.waveArea };
+          if (p.waveSpeed > 0) fs = { v: p.waveSpeed, a: fs.a };
+        }
         /* a hanging wall that spans (the slicer's path.span) is a bridge: the bridge's speed, and no slowing for the layer's time */
         var spans = p.feature === 'Overhang wall' && !!p.span && !first;
         if (spans) fs = { v: S.speed.hang != null ? S.speed.hang : S.speed.bridge, a: S.accel.bridge };
@@ -913,7 +923,8 @@
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
         var item = {
-          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans, pts: pts, closed: !!p.closed, loop: loop, segs: segs,
+          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, pts: pts,
+          wave: !!p.wave, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
         };
@@ -3153,6 +3164,7 @@
         var bridgeFan = fanTestNow == null && (it.feature === 'Bridge' || it.feature === 'Overhang wall') &&
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
+        if (fanTestNow == null && it.wave && it.waveFan != null && pj >= S.fan.closeFirst) fanNow = Math.round(it.waveFan * 255) / 100;   /* a wave under its own fan */
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
         /* a smoothed speed change (smoothSpeeds): each move at its own cap, never over the line's speed */
         var vAt = function (m0) { return it.vCap && it.vCap[m0] < it.v ? it.vCap[m0] : it.v; };
@@ -3184,7 +3196,7 @@
         st.lastF = fNow;
         st.x = x; st.y = y; st.z = z;
         st.pending = { it: it, lastPts: lastPts };
-        if (bridgeFan && (k + 1 >= items.length || (items[k + 1].feature !== 'Bridge' && items[k + 1].feature !== 'Overhang wall'))) {
+        if ((bridgeFan || (it.wave && st.fan !== layerFan)) && (k + 1 >= items.length || (items[k + 1].feature !== 'Bridge' && items[k + 1].feature !== 'Overhang wall'))) {
           put(fanLine(layerFan)); st.fan = layerFan;
         }
       });

@@ -339,6 +339,8 @@
       seamAligned: true,                   // each wall loop starts at its most hidden corner, in line with the seams below (Studio's seam_position aligned); false: where its polygon began
       seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
+      waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
+      waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
       seamEmbeddedHeadroomMm: 0,           // Studio's seam_embedded_headroom: a colour region's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with another filament); 0 off
       bridgeFirst: false,                  // a layer's open-air bridges laid before its walls (a soft filament's: the walls first, the nozzle rides a hanging wall down); false: walls first, as Studio
@@ -3007,7 +3009,7 @@
           /* WAVE OVERHANGS (waveZoneOf): the air grown as waves is out of this layer's walls and fill - the walls stop at the held edge */
           var waveZone = null, regionFull = region;
           if (o.waveOverhangs && P.role === 'part' && below && !g.isEmpty(below)) {
-            waveZone = waveZoneOf(g, region, below, oW.outerWallWidthMm, spacingOf(oW.infillWidthMm, h));
+            waveZone = waveZoneOf(g, region, below, oW.outerWallWidthMm, spacingOf(oW.infillWidthMm, h), !!o.waveInsteadOfBridges);
             if (waveZone) region = g.diff(region, waveZone);
           }
           var thin = P.thin && !arachne ? thinWalls(g, region, oW) : null;
@@ -3545,7 +3547,7 @@
             });
           }
           if (waveZone) {
-            var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h);
+            var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, o);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
           }
@@ -4020,13 +4022,17 @@
      so it is held at its side by a line that has already set, never hung between two ends. NSO's own: the fronts are offsets of the layer
      below, clipped to the open air; the walls of that layer stop at the held edge (they would hang over the air) and the air's own outline
      is traced last, round the fronts' ends. One layer of it; the layers over it are this part's bottom shell as over any bridge. */
-  var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it
-  var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge
+  /* THE UNLAYERED SLICER'S DEFAULTS (the owner's file of 2026-12-03, Support_Test_Model_0.20mm_50_PLA: Unlayered Slicer 0.1.10, an Orca
+     fork - its WAVE_OVERHANG_CONFIG header): fronts 0.35 apart, each a heavy strand of 0.15 mm^3 a mm (about twice a 0.42 line's) laid at
+     2 mm/s under the fan at 100 %, a wave no narrower than 0.7 mm. Its fronts are the same as NSO's - offsets of the held layer, clipped,
+     each its own run - and its outline is traced too (outer_perimeters 1). The keys are its own (wave_overhang_*), read by the planner. */
+  var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it (Unlayered: 0.7 mm)
+  var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge (unless o.waveInsteadOfBridges)
   var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
   var WAVE_MAX_FRONTS = 600;
 
   /** The pieces of a layer's open air that are grown as waves: wide enough, touching the layer below, and not a bridge. */
-  function waveZoneOf(g, region, below, w, sInf) {
+  function waveZoneOf(g, region, below, w, sInf, noBridges) {
     var air = g.diff(region, below);
     if (g.isEmpty(air)) return null;
     var belowPolys = g.polys(below), belowIn = insideIndex(belowPolys);
@@ -4051,14 +4057,14 @@
     var keep = g.parts(air).filter(function (pc) {
       if (g.isEmpty(g.offset(pc, -WAVE_MIN_LINES * w / 2))) return false;
       if (g.isEmpty(g.inter(g.offset(pc, w), below))) return false;      /* nothing to grow from: the supports' */
-      return bridgeHold(pc) < WAVE_BRIDGE_HOLD;
+      return noBridges || bridgeHold(pc) < WAVE_BRIDGE_HOLD;   /* (instead of bridges: every piece, a roof held at both ends too) */
     });
     return keep.length ? g.unionAll(keep) : null;
   }
 
   /** The wave paths of a zone: the fronts, nearest first and each from where the last ended, then the zone's outline. */
-  function wavePaths(g, zone, regionFull, below, w, h) {
-    var sp = spacingOf(w, h), room = g.inter(zone, g.offset(regionFull, -w / 2));
+  function wavePaths(g, zone, regionFull, below, w, h, o) {
+    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), room = g.inter(zone, g.offset(regionFull, -w / 2));
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
@@ -4074,7 +4080,9 @@
         });
         var pts = pieces.splice(bi, 1)[0].pts.slice();
         if (rev) pts.reverse();
-        out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true });
+        /* the strand's own flow, speed and fan ride on the path for the planner (path.wave) */
+        out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true, waveArea: o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
+                   waveSpeed: o.waveSpeedMm > 0 ? o.waveSpeedMm : null, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
         here = pts[pts.length - 1];
       }
     };

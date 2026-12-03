@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -711,6 +711,8 @@ async function main() {
       const tOff = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
       const dOn = await PRINT.build(dw, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true }) });
       const dOff = await PRINT.build(dw, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      const dWB = await PRINT.build(dw, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveBridges: true }) });
+      const t5 = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveSpeed: 5, waveSpacing: 0.5, waveFlow: 0.1, waveFan: 80 }) });
       check('wave overhangs: a T and a doorway slice with it on, the T with it off; the row writes Studio\'s wave_overhangs 1, and nothing when off',
         tOn.ok && tOff.ok && dOn.ok && tOn.changed.indexOf('wave_overhangs') >= 0 && tOff.changed.indexOf('wave_overhangs') < 0 &&
           PRINT.cleanSettings({ waveOverhangs: true }).waveOverhangs === true && PRINT.cleanSettings({}).waveOverhangs === false, [tOn.reason, tOff.reason, dOn.reason].join(' | '));
@@ -725,6 +727,9 @@ async function main() {
             x = nx; y = ny; });
           return out; };
         const cx = a1.bed ? null : null;
+        const roofWB = await movesAt(dWB, 5.2);
+        check('...Wave overhangs instead of bridges: the doorway\'s roof is grown as waves too, no bridge left', !roofWB.some(m => m.ft === 'Bridge') && roofWB.filter(m => m.ft === 'Overhang wall').reduce((a, m) => a + m.len, 0) > 400,
+          JSON.stringify([...new Set(roofWB.map(m => m.ft))]));
         const on = await movesAt(tOn, 5.2), off = await movesAt(tOff, 5.2), up = await movesAt(tOn, 5.4), door = await movesAt(dOn, 5.2), door0 = await movesAt(dOff, 5.2);
         const mid = (on.reduce((a, m) => a + m.x0, 0) / on.length);                          /* the part's middle, x */
         const out5 = m => Math.min(Math.abs(m.x0 - mid), Math.abs(m.x1 - mid)) > 5.5;          /* wholly over the cantilevers */
@@ -734,10 +739,22 @@ async function main() {
             on.filter(m => /wall/.test(m.ft) && m.ft !== 'Overhang wall').every(m => Math.abs(m.x0 - mid) < 5.1 && Math.abs(m.x1 - mid) < 5.1),
           JSON.stringify([Math.round(waveLen), [...new Set(on.map(m => m.ft))]]));
         /* the fronts run along the column's edge (here straight lines across the slab, y), one spacing apart, out to the slab's end */
-        const fronts = new Set(wave.filter(m => Math.abs(m.x1 - m.x0) < 1e-3 && m.len > 8).map(m => Math.round(Math.abs(m.x0 - mid) * 100) / 100));
-        const fx = [...fronts].sort((a, b) => a - b);
-        check('...the fronts lie across the slab one spacing apart, from the column\'s edge (' + fx[0] + ' mm from the middle) to its end (' + fx[fx.length - 1] + ')',
-          fx.length >= 40 && fx[0] > 5 && fx[0] < 5.3 && fx[fx.length - 1] > 14.4 && fx.slice(1).every((v, k) => k % 1 !== 0 || Math.abs(v - fx[k]) < 0.6), JSON.stringify(fx.slice(0, 6)));
+        const fronts = new Set(wave.filter(m => Math.abs(m.x1 - m.x0) < 1e-3 && m.len > 8 && m.x0 > mid).map(m => Math.round((m.x0 - mid) * 100) / 100));   /* (one side) */
+        const fx = [...fronts].sort((a, b) => a - b), steps = fx.slice(1).map((v, k) => +(v - fx[k]).toFixed(2));
+        check('...the fronts lie across the slab 0.35 apart (the Unlayered Slicer\'s spacing), from the column\'s edge (' + fx[0] + ' mm from the middle) to its end (' + fx[fx.length - 1] + ')',
+          fx.length >= 26 && fx[0] > 5 && fx[0] < 5.3 && fx[fx.length - 1] > 14.4 && steps.slice(0, -1).every(d => Math.abs(d - 0.35) < 0.02)   /* (the last front, at the slab's end, takes what is left) */, JSON.stringify(steps));
+        /* the strand: each front at 2 mm/s (F120), 0.15 mm^3 a mm (E a mm = 0.15 / the filament's area x the flow ratio), the fan at 100 % (S255) */
+        const strand = async r => { const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ft = '', f = 0, fan = null, x = null, y = null; const st = { f: new Set(), epm: [], fan: new Set() };
+          gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; else if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; else if ((m = /^M106 S(\d+)/.exec(l))) fan = +m[1];
+            if (!/^G1 /.test(l)) return; const d = {}; l.split(';')[0].replace(/([XYEF])(-?\.?[\d.]+)/g, (a, k, v) => { d[k] = +v; return a; }); if (d.F != null) f = d.F;
+            const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y, len = x != null ? Math.hypot(nx - x, ny - y) : 0;
+            if (Math.abs(z - 5.2) < 1e-6 && ft === 'Overhang wall' && d.E > 0 && len > 2) { st.f.add(f); st.epm.push(d.E / len); st.fan.add(fan); }
+            x = nx; y = ny; });
+          return { f: [...st.f], epm: +(st.epm.reduce((a, b) => a + b, 0) / st.epm.length).toFixed(4), fan: [...st.fan] }; };
+        const s2 = await strand(tOn), s5 = await strand(t5), fil = Math.PI * 1.75 * 1.75 / 4;
+        check('...each front is the Unlayered Slicer\'s strand: 2 mm/s (F' + s2.f + '), ' + (s2.epm * fil).toFixed(3) + ' mm^3 a mm with the flow ratio, the fan at ' + s2.fan + '; the rows move each (5 mm/s, 0.1, 80 %: F' + s5.f + ', ' + (s5.epm * fil).toFixed(3) + ', ' + s5.fan + ')',
+          s2.f.length === 1 && s2.f[0] === 120 && Math.abs(s2.epm * fil - 0.15 * 0.98) < 0.01 && s2.fan.length === 1 && s2.fan[0] === 255 &&
+            s5.f.length === 1 && s5.f[0] === 300 && Math.abs(s5.epm * fil - 0.1 * 0.98) < 0.01 && s5.fan[0] === 204 && t5.changed.indexOf('wave_overhang_line_spacing') >= 0, JSON.stringify([s2, s5]));
         check('...off: the same layer is the profile\'s (no waves - bridge and hanging walls over the air)', off.some(m => m.ft === 'Bridge' || m.ft === 'Overhang wall') && !off.filter(out5).every(m => m.ft === 'Overhang wall'),
           JSON.stringify([...new Set(off.map(m => m.ft))]));
         check('...the layer over the waves is the bottom shell: solid infill, not sparse, over the cantilevers', up.filter(out5).some(m => m.ft === 'Internal solid infill') && !up.filter(out5).some(m => m.ft === 'Sparse infill'),

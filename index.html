@@ -679,6 +679,20 @@
                   <div class="slice-subhead" title="How a part that hangs out over open air is printed.">Overhangs</div>
                     <label class="vp-check" for="slice-set-wave" title="Experimental. A shelf or ledge that sticks straight out over open air - one no bridge can span end to end - is grown out from the edge that holds it, one line at a time, each line laid alongside the last one so it is held at its side instead of hanging: up to 90° overhangs with no support under them. The walls on that layer stop at the held edge, and the shelf's own outline is traced last. A gap held at both ends stays a bridge; supports are only made where no wave can reach. Best with PLA and the part fan high; slow (the overhang speed).">
                       <input type="checkbox" id="slice-set-wave" autocomplete="off"> Use wave overhangs</label>
+                    <label class="vp-check" for="slice-set-wave-bridges" title="Waves for a gap held at both ends too - a roof between two pillars grown out from both sides instead of bridged across. Off: a bridge stays a bridge.">
+                      <input type="checkbox" id="slice-set-wave-bridges" autocomplete="off"> Wave overhangs instead of bridges</label>
+                    <label class="vp-bend-field" for="slice-set-wave-speed">Wave speed
+                      <input type="number" id="slice-set-wave-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
+                             title="How fast each wave line is laid, mm/s. Slow, so each line sets before the next leans on it (the Unlayered Slicer's 2)." autocomplete="off"><span>mm/s</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-spacing">Wave line spacing
+                      <input type="number" id="slice-set-wave-spacing" value="0.35" min="0.1" max="1" step="0.01" inputmode="decimal"
+                             title="How far apart the wave lines are, centre to centre, mm (the Unlayered Slicer's 0.35)." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-flow">Wave flow
+                      <input type="number" id="slice-set-wave-flow" value="0.15" min="0.02" max="0.5" step="0.01" inputmode="decimal"
+                             title="How much plastic each mm of wave line gets, mm³ - 0.15 is about twice a 0.42 mm line at 0.2: a heavy round strand that holds its own weight (the Unlayered Slicer's 0.15)." autocomplete="off"><span>mm³/mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-fan">Wave fan
+                      <input type="number" id="slice-set-wave-fan" value="100" min="0" max="100" step="5" inputmode="numeric"
+                             title="The part fan while the waves are laid, % (the Unlayered Slicer's 100)." autocomplete="off"><span>%</span></label>
                   <div class="slice-subhead" title="Studio's Seam section: where each wall loop starts and ends, and the scarf joint that hides it. Each row starts at the profile's value.">Seam</div>
                     <label class="vp-bend-field" for="slice-set-seam-pos">Seam position
                       <select class="vp-select" id="slice-set-seam-pos" title="Where each wall loop starts. Aligned: at its most hidden corner, in line with the seams below. Nearest: at the most hidden corner nearest the loop printed before it, not lined up. Back: at the rear of the part (the most hidden corner of its rear-most stretch). Random: somewhere else every layer - no seam line, a rougher wall." autocomplete="off">
@@ -4096,7 +4110,7 @@
   <script src="nso-gcode-lines.js?v=fe0b823c"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=65cd7cb5"></script>
+  <script src="nso_slicer.js?v=5e6aa95e"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -4338,13 +4352,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=589535a9"></script>
+  <script src="nso-print-planner.js?v=6be1b007"></script>
   <script src="nso-gcode3mf-write.js?v=3dd2b8bd"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=3d22e410"></script>
+  <script src="app-print.js?v=5751510b"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=58632c37"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

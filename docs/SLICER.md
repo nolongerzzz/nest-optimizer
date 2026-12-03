@@ -1438,5 +1438,14 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   as on a bridge, and the bottom shell counts from it (solid infill over the waves, not sparse).
 - `L.overhangCs` leaves the zone out, so the supports card does not ask for support under it.
 
+- **The strand: the Unlayered Slicer's.** The owner's file from the Unlayered Slicer (0.1.10, an Orca
+  fork; `Support_Test_Model_0.20mm_50_PLA`, 2026-12-03) lays the same fronts - offsets of the held layer,
+  clipped, each its own run, its outline traced - but as a heavy strand: 0.35 mm apart, 0.15 mm³ a mm
+  (twice a 0.42 line at 0.2), at 2 mm/s, the fan at 100 %. NSO takes its keys and defaults
+  (`wave_overhang_line_spacing`, `wave_overhang_flow_mm3_per_mm`, `wave_overhang_print_speed`,
+  `wave_overhang_fan_speed`, rows under Quality > Overhangs) and its `wave_overhangs_instead_of_bridges`
+  (a roof held at both ends grown as waves too). The planner lays a `path.wave` at its own area and
+  speed (no slowing for the layer's time - it is slow already) under its own fan.
+
 One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
 straight out each side; the doorway). Not printed yet.
