@@ -371,6 +371,32 @@ async function main() {
       if (!r.ok) throw new Error(r.reason);
       return { r, g: await gcodeOf(r) };
     };
+    /* A WALL RISING OUT OF A FLAT TOP STANDS ON SOLID (ensure vertical shell thickness; the owner's PETG cooling steps, 2026-12-03: torn along
+       every step's back edge, the next step's outer wall laid on sparse infill). On the first step's top layer (5 mm), the band under the
+       second step's walls - 0 to 0.85 mm past their boundary - is solid infill, not sparse */
+    {
+      const qf = CAL.test('qfan'), pg = ctxFor('bambu-petg-basic'), pq = qf.plan(pg, qf.params(pg));
+      const so = new Float32Array((await CAL.solidify(pq.pieces[0].soup, require('./nso_csg_node.js').csgContext().NSO_CSG)).soup);
+      const sl = await slice([{ name: pq.pieces[0].name, soup: so, sourceId: 'steps' }], pq.rows);
+      let x0 = Infinity; for (let i = 0; i < so.length; i += 3) x0 = Math.min(x0, so[i]);
+      const edge = x0 + 24 + a1.bed.x / 2, at = { solid: 0, sparse: 0 };
+      let z = 0, feat = null, pos = [0, 0];
+      for (const l of body(sl.g).split('\n')) {
+        let m;
+        if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1];
+        if ((m = /^; FEATURE: (.*)/.exec(l))) feat = m[1];
+        m = /^G1 (?:X([\d.]+) ?)?(?:Y([\d.]+) ?)?(?:Z[\d.]+ ?)?(?:E(-?[\d.]+))?/.exec(l);
+        if (m && (m[1] || m[2])) {
+          const p = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]];
+          if (Math.abs(z - 5) < 1e-6 && m[3] && +m[3] > 0) {
+            const mx = (p[0] + pos[0]) / 2;
+            if (mx > edge + 0.05 && mx < edge + 0.8) { if (feat === 'Internal solid infill') at.solid++; else if (feat === 'Sparse infill') at.sparse++; }
+          }
+          pos = p;
+        }
+      }
+      check('the cooling steps: on a step\'s top layer, the band the next step\'s walls stand on is solid infill (ensure vertical shell thickness)', at.solid > 10 && at.solid > 5 * at.sparse, JSON.stringify(at));
+    }
     /* THE SEAM (the owner's PA tower, 2026-12-02: "this spotty seam is visible in the print"): every outer wall loop of the PA tower starts on its
        rib at the back - not on a front corner (the ones read) or a tally mark */
     {

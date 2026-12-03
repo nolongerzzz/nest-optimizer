@@ -1401,3 +1401,14 @@ against Studio's 18762 / 19378 - the top detection, not the pattern).
 
 The engine also takes each feature's own line width now (`topWidthMm`, `solidWidthMm`, `firstLayerWidthMm`, `firstLayerInfillWidthMm`;
 null: as before) and the surfaces' densities (`topDensity`, `bottomDensity`: the lines spacing / density apart).
+
+## Ensure vertical shell thickness (2026-12-03)
+
+Studio's `ensure_vertical_shell_thickness` (on in every Bambu process; `none` turns it off, read by `engineOptions` as `ensureVerticalShell`).
+The owner's PETG cooling steps tore along every step's back edge: on the first step's top layer the slicer left the band the second step's
+walls would stand on as sparse infill (15 %), so those walls - and the top's edge beside them - were laid on almost nothing. Now, for the top
+shell's layers under it, the band a wall of a layer above fills (outer wall plus the inner ones: `wallBandOf`) is solid where it would be
+sparse - only where that wall starts well inside the layer (deeper than twice the wall band from its outline). A slope's walls step in a
+fraction of a band a layer; making the band under them solid thickened slopes beyond Studio's (a painted P1S model's tower lengths +15 %).
+Held by `print:calibrate` 6 (the cooling steps' band is solid infill) and the pinned slices of `slicer:test` (the sphere's cap, the torus's top
+and the coupon's ledge changed; the box, cylinder, tube, hinge and clips did not).

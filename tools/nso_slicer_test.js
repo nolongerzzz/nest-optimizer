@@ -466,15 +466,19 @@ function frustum(n, r0, r1, z0, z1) {
     // seam_position aligned: the cylinder's seam in one line all the way up; the box's was on a corner already and is as it was), and a top surface run was laid to end on
     // its long line (since undone: it moved the wipe into the middle of the letters). Again the same day when a top face began to be filled piece by
     // piece from an end, a concave piece gliding run to run inside itself (topRuns, path.glide: the logo's top layer 40 stops -> 14).
+    // ...and on 2026-12-03, ensure vertical shell thickness (Studio's ensure_vertical_shell_thickness): the band a wall of a layer above will
+    // stand on is solid for the top shell's layers under it, where that wall starts well inside the layer (the owner's PETG cooling steps tore
+    // along each step's back edge, the next step's wall laid on sparse infill): the sphere's near-flat cap at both nozzles, the torus's top and
+    // the coupon's ledge @0.4. The box, cylinder, tube, hinge and the clips are as they were.
     const PINS = {
       'fixtures/box-20mm.stl': ['bf4fa6385480d9a1', '1ce8c7eb4eca30e8'],
       'fixtures/cylinder_r10h30_s64.stl': ['a7733b6013bb2178', '68c8495358f7f205'],
-      'fixtures/fixture_sphere_curved.stl': ['2f1c42a460e49977', '2378d00c26f04ea3'],
+      'fixtures/fixture_sphere_curved.stl': ['4a081a52daad797a', '83fb58a3fce30db3'],
       'fixtures/hinge_knuckle_box.stl': ['49e3e35c89de1f87', '286edb2f7e331a5d'],
-      'fixtures/quick/shape-torus.stl': ['f02abc35cb4b8f59', '9b7395305023f22e'],
+      'fixtures/quick/shape-torus.stl': ['4cb98851488390ea', '9b7395305023f22e'],
       'fixtures/quick/shape-tube.stl': ['998e799525db1289', '3bf086f28f00df14'],
       'fixtures/supports/top_clip_x2.stl': ['f2e0f2a3fa01b21f', '970e78e801afadf4'],
-      'fixtures/supports/top_clip_x2_coupon.stl': ['c890489ef6e0ba4a', '196d5db127e28341']
+      'fixtures/supports/top_clip_x2_coupon.stl': ['39f569a306052787', '196d5db127e28341']
     };
     const bad = [];
     let n = 0;

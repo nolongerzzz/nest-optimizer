@@ -180,6 +180,8 @@
       nozzleMm: num(config, 'nozzle_diameter', 0.4),
       infillWidthMm: num(config, 'sparse_infill_line_width', 0.45),   // the width the slicer lays a bridge's lines at (beadOf of a bridge over open air)
       layerMm: num(config, 'layer_height', 0.2),
+      /* Studio's ensure_vertical_shell_thickness ('enabled' in every Bambu process; 'none' turns it off): solid under the walls a layer above starts */
+      ensureVerticalShell: (function () { var v = config.ensure_vertical_shell_thickness; v = Array.isArray(v) ? v[0] : v; return v == null ? true : !/^(none|0|false)$/i.test(String(v)); })(),
       firstLayerMm: num(config, 'initial_layer_print_height', 0.2),
       speed: {
         outer: num(config, 'outer_wall_speed', 60),

@@ -2979,6 +2979,15 @@
           if (g.isEmpty(region)) { L.wallCount = 0; sparsePrev = g.empty(); continue; }
 
           var SF = P.Sfull || S;                       /* a colour's region: what is above and below it is the whole piece */
+          /* the band a layer's walls fill (outer wall plus the inner ones, to their inner edge), for ensure vertical shell thickness above */
+          var wallBandOf = function (j) {
+            var C = P._wallBands || (P._wallBands = []);
+            if (C[j] !== undefined) return C[j];
+            var sj = SF[j];
+            if (!sj || g.isEmpty(sj)) return (C[j] = null);
+            var band = oW.outerWallWidthMm + Math.max(0, (oS.wallLoops || 1) - 1) * spacingOf(oW.innerWallWidthMm, PL[j].h);
+            return (C[j] = g.diff(sj, g.offset(sj, -band)));
+          };
           var above = i + 1 < n ? SF[i + 1] : g.empty();
           var below = i > 0 ? SF[i - 1] : null;
           // Detect thin wall: the thin islands come out of the region and
@@ -3117,6 +3126,25 @@
           if (!cover) cover = region;
           var solid = g.diff(inner, cover);
           var sparse = g.inter(inner, cover);
+          /* ENSURE VERTICAL SHELL THICKNESS (Studio's ensure_vertical_shell_thickness, on in every Bambu process). A wall that starts on this
+             part's own interior - a step rising out of a flat top - stood on sparse infill: the owner's PETG cooling steps (2026-12-03) tore
+             along every step's back edge, the next step's outer wall laid over 15 % infill and the top's edge beside it held by nothing. As
+             Studio, for the top shell's layers under it, the band each wall of a layer above will stand on is solid where it would be sparse. */
+          if (o.ensureVerticalShell !== false && P.role === 'part' && TT > 0 && !g.isEmpty(sparse)) {
+            var shellUp = null;
+            for (var ku = 1; ku <= TT && i + ku < n; ku++) {
+              var rg = wallBandOf(i + ku);
+              if (rg && !g.isEmpty(rg)) shellUp = shellUp ? g.union(shellUp, rg) : rg;
+            }
+            /* ...a wall that starts well inside this layer - a step rising out of a flat top - not one a little inside its edge: a slope's
+               walls step in a fraction of a band a layer, and the solid under them made a slope's shell thick where Studio's is not (a painted
+               P1S model's tower lengths went 15 % over Studio's). Inside this layer's own wall band by as much again. */
+            if (shellUp) shellUp = g.inter(shellUp, g.offset(SF[i], -2 * (oW.outerWallWidthMm + Math.max(0, (oS.wallLoops || 1) - 1) * spacingOf(oW.innerWallWidthMm, h))));
+            if (shellUp && !g.isEmpty(shellUp)) {
+              var vsh = g.inter(sparse, shellUp);
+              if (g.area(vsh) > 1e-6) { solid = g.union(solid, vsh); sparse = g.diff(sparse, vsh); }
+            }
+          }
           // A sparse strip too narrow to hold infill is printed solid. The width
           // is bracketed by the two real slices: 0.875 mm strips (under
           // supportwithinsupport's ribs) came out solid, 1.0 mm strips (over the
