@@ -338,6 +338,7 @@
       seamOffOverhang: true,               // a wall loop cut by an overhang begins at a piece on the layer below, not at one hanging over air; false: where its seam fell
       seamAligned: true,                   // each wall loop starts at its most hidden corner, in line with the seams below (Studio's seam_position aligned); false: where its polygon began
       seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
+      waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
       seamEmbeddedHeadroomMm: 0,           // Studio's seam_embedded_headroom: a colour region's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with another filament); 0 off
       bridgeFirst: false,                  // a layer's open-air bridges laid before its walls (a soft filament's: the walls first, the nozzle rides a hanging wall down); false: walls first, as Studio
@@ -3003,6 +3004,12 @@
             if (o.firstLayerWidthMm > 0) { oW.outerWallWidthMm = o.firstLayerWidthMm; oW.innerWallWidthMm = o.firstLayerWidthMm; }
             if (o.firstLayerInfillWidthMm > 0) { oW.infillWidthMm = o.firstLayerInfillWidthMm; oW.topWidthMm = null; oW.solidWidthMm = null; }
           }
+          /* WAVE OVERHANGS (waveZoneOf): the air grown as waves is out of this layer's walls and fill - the walls stop at the held edge */
+          var waveZone = null, regionFull = region;
+          if (o.waveOverhangs && P.role === 'part' && below && !g.isEmpty(below)) {
+            waveZone = waveZoneOf(g, region, below, oW.outerWallWidthMm, spacingOf(oW.infillWidthMm, h));
+            if (waveZone) region = g.diff(region, waveZone);
+          }
           var thin = P.thin && !arachne ? thinWalls(g, region, oW) : null;
           /* a support has one loop and no top shell: the one-wall-on-top rule has no loop to drop there, and left to run it kept the fill out from under
              whatever stands on the layer - a pad with a pocket between its trunks printed hollow under every trunk, their second layer over air */
@@ -3537,6 +3544,11 @@
               L.paths.push({ feature: 'Sparse infill', width: wInf, closed: false, pts: pth.pts });
             });
           }
+          if (waveZone) {
+            var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h);
+            wv.paths.forEach(function (pa) { L.paths.push(pa); });
+            L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
+          }
           sparsePrev = sparse;
           L.sparseCs = sparse;                                     /* where a travel need not retract (the planner: Studio's reduce_infill_retraction) */
         }
@@ -4000,6 +4012,84 @@
       acc += l;
     }
     return { head: [pts[0]], tail: pts.slice() };
+  }
+
+  /* WAVE OVERHANGS (o.waveOverhangs; the owner, 2026-12-03: "It's said to allow up to 90 degree overhangs to print without supports").
+     The idea of the WaveOverhangs project (waveoverhangs.com; Arc Overhangs before it): a cantilever over open air is not bridged or
+     supported but grown out from the edge that holds it, a front at a time - each line laid one spacing out from the last, alongside it,
+     so it is held at its side by a line that has already set, never hung between two ends. NSO's own: the fronts are offsets of the layer
+     below, clipped to the open air; the walls of that layer stop at the held edge (they would hang over the air) and the air's own outline
+     is traced last, round the fronts' ends. One layer of it; the layers over it are this part's bottom shell as over any bridge. */
+  var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it
+  var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge
+  var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
+  var WAVE_MAX_FRONTS = 600;
+
+  /** The pieces of a layer's open air that are grown as waves: wide enough, touching the layer below, and not a bridge. */
+  function waveZoneOf(g, region, below, w, sInf) {
+    var air = g.diff(region, below);
+    if (g.isEmpty(air)) return null;
+    var belowPolys = g.polys(below), belowIn = insideIndex(belowPolys);
+    var held = function (p, ux, uy) {
+      for (var q = 0; q < BRIDGE_REACH_MM.length; q++) if (belowIn(p[0] + ux * BRIDGE_REACH_MM[q], p[1] + uy * BRIDGE_REACH_MM[q])) return true;
+      return false;
+    };
+    var bridgeHold = function (pc) {
+      var pp = g.polys(pc), best = 0;
+      for (var deg = 0; deg < 180; deg += 15) {
+        var both = 0, all = 0;
+        scanFill(pp, deg * Math.PI / 180, sInf, 0).forEach(function (sg) {
+          var dx = sg.b[0] - sg.a[0], dy = sg.b[1] - sg.a[1], len = Math.hypot(dx, dy);
+          if (!(len > 1e-6)) return;
+          all += len;
+          if (held(sg.a, -dx / len, -dy / len) && held(sg.b, dx / len, dy / len)) both += len;
+        });
+        if (all > 0 && both / all > best) best = both / all;
+      }
+      return best;
+    };
+    var keep = g.parts(air).filter(function (pc) {
+      if (g.isEmpty(g.offset(pc, -WAVE_MIN_LINES * w / 2))) return false;
+      if (g.isEmpty(g.inter(g.offset(pc, w), below))) return false;      /* nothing to grow from: the supports' */
+      return bridgeHold(pc) < WAVE_BRIDGE_HOLD;
+    });
+    return keep.length ? g.unionAll(keep) : null;
+  }
+
+  /** The wave paths of a zone: the fronts, nearest first and each from where the last ended, then the zone's outline. */
+  function wavePaths(g, zone, regionFull, below, w, h) {
+    var sp = spacingOf(w, h), room = g.inter(zone, g.offset(regionFull, -w / 2));
+    if (g.isEmpty(room)) return { paths: [], fronts: 0 };
+    var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
+    var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
+    var lay = function (pieces) {
+      pieces = pieces.filter(function (pc) { return pc.pts.length > 1; });
+      while (pieces.length) {
+        var bi = 0, rev = false, bd = Infinity;
+        pieces.forEach(function (pc, k) {
+          var a = pc.pts[0], b = pc.pts[pc.pts.length - 1];
+          var da = here ? Math.hypot(a[0] - here[0], a[1] - here[1]) : 0, db = here ? Math.hypot(b[0] - here[0], b[1] - here[1]) : 1;
+          if (da < bd) { bd = da; bi = k; rev = false; }
+          if (db < bd) { bd = db; bi = k; rev = true; }
+        });
+        var pts = pieces.splice(bi, 1)[0].pts.slice();
+        if (rev) pts.reverse();
+        out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true });
+        here = pts[pts.length - 1];
+      }
+    };
+    for (var k = 0; k < WAVE_MAX_FRONTS; k++) {
+      var d = WAVE_FIRST * w + k * sp, grown = g.offset(below, d);
+      var pieces = [];
+      ringsOf(grown).forEach(function (r) { pieces = pieces.concat(clipLine(r, roomPolys)); });
+      if (pieces.length) { lay(pieces); fronts++; }
+      if (g.isEmpty(g.diff(room, g.offset(below, d + sp / 2)))) break;
+    }
+    /* the outline round the fronts' ends: the part's own edge over the air */
+    var rim = [];
+    ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
+    lay(rim);
+    return { paths: out, fronts: fronts };
   }
 
   function spanPieces(piece, belowIn, width, minMm) {

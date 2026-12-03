@@ -206,6 +206,8 @@
        The scarf joint's placement, start height, gap and length are the filament's (filament_scarf_*) unless Override is ticked */
     { key: 'seamPos', id: 'slice-set-seam-pos', cfg: 'seam_position', kind: 'enum', opts: ['aligned', 'nearest', 'back', 'random'], def: 'aligned' },
     { key: 'seamAway', id: 'slice-set-seam-away', cfg: 'seam_placement_away_from_overhangs', kind: 'bool', def: false },
+    /* WAVE OVERHANGS (Quality > Overhangs; the owner, 2026-12-03): the WaveOverhangs build of Studio's key (nso_slicer.js waveZoneOf) */
+    { key: 'waveOverhangs', id: 'slice-set-wave', cfg: 'wave_overhangs', kind: 'bool', def: false },
     { key: 'seamHeadroom', id: 'slice-set-seam-headroom', cfg: 'seam_embedded_headroom', kind: 'num', lo: 0, hi: 1000, def: 10 },
     { key: 'seamGap', id: 'slice-set-seam-gap', cfg: 'seam_gap', kind: 'pct', lo: 0, hi: 100, def: 15 },
     { key: 'scarfSmart', id: 'slice-set-scarf-smart', cfg: 'seam_slope_conditional', kind: 'bool', def: true },

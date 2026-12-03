@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -694,6 +694,55 @@ async function main() {
             gp && gp.m === 0 && gq && gq.m === 0 && Object.values(zf).every(ok8) && Object.values(zp).every(ok8), JSON.stringify([gp, gq]));
         }
         check('...Cool pillar off keeps the wait off the part, as above', w0.stats.coolPillar == null && waits(g0).every(i => !/pillar/.test(g0[i])));
+      }
+    }
+
+    // WAVE OVERHANGS (nso_slicer.js waveZoneOf; Quality > Overhangs): a cantilever grown out from its held edge, a bridge left a bridge
+    {
+      const bxT = (x0, x1, y0, y1, z0, z1) => { const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], t = []; const q = (a, b, cc, d) => t.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+        const P = (k, z) => [c[k][0], c[k][1], z];
+        q(P(0, z0), P(3, z0), P(2, z0), P(1, z0)); q(P(0, z1), P(1, z1), P(2, z1), P(3, z1));
+        for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; q(P(k, z0), P(j, z0), P(j, z1), P(k, z1)); }
+        return t; };
+      /* a T: a 10 mm column 5 mm tall, a 30 x 10 slab on it - 10 mm straight out each side, over nothing; and a doorway: two pillars, a roof across */
+      const tee = PRINT.pieceObjects([{ name: 'tee', file: 'tee.stl', soup: Float32Array.from([...bxT(-5, 5, -5, 5, 0, 5), ...bxT(-15, 15, -5, 5, 5, 7)]), sourceId: 21 }], a1.bed);
+      const dw = PRINT.pieceObjects([{ name: 'door', file: 'door.stl', soup: Float32Array.from([...bxT(-15, -9, -5, 5, 0, 5), ...bxT(9, 15, -5, 5, 0, 5), ...bxT(-15, 15, -5, 5, 5, 7)]), sourceId: 22 }], a1.bed);
+      const tOn = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true }) });
+      const tOff = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      const dOn = await PRINT.build(dw, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true }) });
+      const dOff = await PRINT.build(dw, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      check('wave overhangs: a T and a doorway slice with it on, the T with it off; the row writes Studio\'s wave_overhangs 1, and nothing when off',
+        tOn.ok && tOff.ok && dOn.ok && tOn.changed.indexOf('wave_overhangs') >= 0 && tOff.changed.indexOf('wave_overhangs') < 0 &&
+          PRINT.cleanSettings({ waveOverhangs: true }).waveOverhangs === true && PRINT.cleanSettings({}).waveOverhangs === false, [tOn.reason, tOff.reason, dOn.reason].join(' | '));
+      if (tOn.ok && tOff.ok && dOn.ok) {
+        /* each extruding move of a layer: its feature and where it lies (x from the bed's centre of the part) */
+        const movesAt = async (r, zt) => { const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n');
+          let z = 0, ft = '', x = null, y = null; const out = [];
+          gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; else if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+            if (!/^G1 /.test(l)) return; const d = {}; l.split(';')[0].replace(/([XYE])(-?\.?[\d.]+)/g, (a, k, v) => { d[k] = +v; return a; });
+            const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+            if (Math.abs(z - zt) < 1e-6 && d.E > 0 && x != null && (d.X != null || d.Y != null)) out.push({ ft, x0: x, x1: nx, len: Math.hypot(nx - x, ny - y) });
+            x = nx; y = ny; });
+          return out; };
+        const cx = a1.bed ? null : null;
+        const on = await movesAt(tOn, 5.2), off = await movesAt(tOff, 5.2), up = await movesAt(tOn, 5.4), door = await movesAt(dOn, 5.2), door0 = await movesAt(dOff, 5.2);
+        const mid = (on.reduce((a, m) => a + m.x0, 0) / on.length);                          /* the part's middle, x */
+        const out5 = m => Math.min(Math.abs(m.x0 - mid), Math.abs(m.x1 - mid)) > 5.5;          /* wholly over the cantilevers */
+        const wave = on.filter(m => m.ft === 'Overhang wall'), waveLen = wave.reduce((a, m) => a + m.len, 0);
+        check('...on: the slab\'s first layer lays the cantilevers as waves (' + Math.round(waveLen) + ' mm of Overhang wall, no Bridge), everything over them is wave, and the walls stop at the column',
+          waveLen > 450 && !on.some(m => m.ft === 'Bridge') && on.filter(out5).every(m => m.ft === 'Overhang wall') &&
+            on.filter(m => /wall/.test(m.ft) && m.ft !== 'Overhang wall').every(m => Math.abs(m.x0 - mid) < 5.1 && Math.abs(m.x1 - mid) < 5.1),
+          JSON.stringify([Math.round(waveLen), [...new Set(on.map(m => m.ft))]]));
+        /* the fronts run along the column's edge (here straight lines across the slab, y), one spacing apart, out to the slab's end */
+        const fronts = new Set(wave.filter(m => Math.abs(m.x1 - m.x0) < 1e-3 && m.len > 8).map(m => Math.round(Math.abs(m.x0 - mid) * 100) / 100));
+        const fx = [...fronts].sort((a, b) => a - b);
+        check('...the fronts lie across the slab one spacing apart, from the column\'s edge (' + fx[0] + ' mm from the middle) to its end (' + fx[fx.length - 1] + ')',
+          fx.length >= 40 && fx[0] > 5 && fx[0] < 5.3 && fx[fx.length - 1] > 14.4 && fx.slice(1).every((v, k) => k % 1 !== 0 || Math.abs(v - fx[k]) < 0.6), JSON.stringify(fx.slice(0, 6)));
+        check('...off: the same layer is the profile\'s (no waves - bridge and hanging walls over the air)', off.some(m => m.ft === 'Bridge' || m.ft === 'Overhang wall') && !off.filter(out5).every(m => m.ft === 'Overhang wall'),
+          JSON.stringify([...new Set(off.map(m => m.ft))]));
+        check('...the layer over the waves is the bottom shell: solid infill, not sparse, over the cantilevers', up.filter(out5).some(m => m.ft === 'Internal solid infill') && !up.filter(out5).some(m => m.ft === 'Sparse infill'),
+          JSON.stringify([...new Set(up.filter(out5).map(m => m.ft))]));
+        check('...a doorway\'s roof, held at both ends, stays a bridge: its layer is the same with waves on as off', door.some(m => m.ft === 'Bridge') && JSON.stringify(door) === JSON.stringify(door0), JSON.stringify([door.length, door0.length]));
       }
     }
 

@@ -1412,3 +1412,31 @@ sparse - only where that wall starts well inside the layer (deeper than twice th
 fraction of a band a layer; making the band under them solid thickened slopes beyond Studio's (a painted P1S model's tower lengths +15 %).
 Held by `print:calibrate` 6 (the cooling steps' band is solid infill) and the pinned slices of `slicer:test` (the sphere's cap, the torus's top
 and the coupon's ledge changed; the box, cylinder, tube, hinge and clips did not).
+
+## Wave overhangs (`waveOverhangs`, `waveZoneOf` / `wavePaths`, 2026-12-03)
+
+The owner asked for Studio's **Use wave overhangs** (the WaveOverhangs project's `wave_overhangs`,
+waveoverhangs.com, which follows Arc Overhangs): an overhang straight out over air printed with no
+support under it. NSO's version is its own, written from the idea, not ported (the fork is AGPL):
+
+- **Which air.** On a part's layer, the air is its section less the layer below. A piece of it is
+  grown as waves when it is at least `WAVE_MIN_LINES` (2) lines wide (narrower is a sloping wall's
+  sliver: the overhang walls have it), touches the layer below (else there is nothing to grow from),
+  and is not a bridge: scan lines every 15 degrees, a line held when both ends land on the layer
+  below (`BRIDGE_REACH_MM`); if no direction holds `WAVE_BRIDGE_HOLD` (half) of its lines, it is a
+  cantilever. A doorway's roof stays a bridge, its layer the same with the row on as off.
+- **The walls stop at the held edge.** That layer's walls and fill are made for the section less the
+  wave zone, so no wall hangs over the air; the walls along the cut lie on the layer below and anchor
+  the first front.
+- **The fronts.** Front k is the outline of the layer below grown by `WAVE_FIRST` (0.35) of a line plus
+  k spacings, clipped to the zone (bead centres half a line in from the part's outline): parallel to a
+  straight edge, rings round a column. Each is laid alongside the last, held at its side, never between
+  two ends; the nearest end first, so the nozzle zig-zags front to front. Then the part's own outline
+  round the zone is traced, over the fronts' ends. All are `Overhang wall` with `path.wave`: the
+  planner's overhang 4/4 speed (Bambu's 10 mm/s) and the overhang fan.
+- **The layers over it.** The zone is in the layer's section for the layers above, so they stand on it
+  as on a bridge, and the bottom shell counts from it (solid infill over the waves, not sparse).
+- `L.overhangCs` leaves the zone out, so the supports card does not ask for support under it.
+
+One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
+straight out each side; the doorway). Not printed yet.
