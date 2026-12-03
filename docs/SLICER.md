@@ -1454,5 +1454,10 @@ straight out each side; the doorway).
 from its top, about as far again as the post is wide, brim on, supports off, the Unlayered defaults
 (0.35 / 0.15 / 2 mm/s / 100 %). The plate grew out flat and square from the post, no visible droop
 side-on; the only strays were the P1S's own start-of-line strings (its nozzle not cleaning itself, a
-separate fault). The owner: "This is an insane discovery." Still to measure: caliper the plate at the
+separate fault). The owner: "This is an insane discovery." The underside: even rows of strands, "almost
+equal or better than with supports on". It held to about 32.5 mm out; there the outer few mm - a band of
+strands several layers deep - came away whole, along a front (the fronts join only side to side, so a
+crack runs along one), after the tip had sagged a little and the layers over it were laid out of reach
+of it. Next: `models/wave-reach` (10-40 mm, a short post) to find the reach; then spacing 0.3 and slower
+layers over the waves (Unlayered's `wave_overhang_floor_*`). Still to measure: caliper the plate at the
 root and the tip (a sag shows as a thicker tip), the underside's finish, and a round post (curved fronts).
