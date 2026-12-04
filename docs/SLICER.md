@@ -1462,6 +1462,11 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   at the profile's 120-130 mm/s, round the lip before any fill. Floor wall speed 20, all else the same:
   flat all the way through (2026-12-04). So on PETG: Floor speed 20 and Floor wall speed 20 (both 0 -
   the profile's - by default, as Unlayered); to be made NSO's default once the 20-40 mm plates agree.
+  `wave_reach_20`, the same settings: flat, a success - but its far back corner "springboarded" on the
+  first floor layers (bouncy under the nozzle, flattened as the fill went on). One wave layer is a thin
+  sheet; on the A1 mini the bed itself is what moves in Y, at the profile's full acceleration, between
+  the slow floor moves. Next if 30 mm bounces more: the floor layers' acceleration lowered (a row), or
+  the plate pointed along X so the bed's travel does not swing it.
 
 One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
 straight out each side; the doorway).
