@@ -84,6 +84,7 @@
   var BRIDGE_TEMP_COVER = 1;           // layers over a bridge layer that stay at the bridge temperature (laid straight onto the bridge)
   var BRIDGE_TEMP_JOIN = 2;            // warm layers between two cold stretches that are not worth coming up for
   var NP_LIFT_MM = 0.6;                // off a curved line the head goes up at least this over the layer's highest point (nonplanar)
+  var NP_STEP_MM = 1.0;                // a curved line this close to the last one's end is stepped to along the surface, not lifted to
   var NP_HOP_MM = 0.2;                 // ...and to a curved line close by, this much over the highest the surface between can be
   var NP_Z_FRAC = 0.6;                 // a curved line asks Z for no more than this share of machine_max_speed_z
   var BRIDGE_TEMP_LEAD = 1;            // layers before a cold stretch its M104 is written, so the hotend is cooling as it reaches the bridges
@@ -3207,6 +3208,10 @@
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             if (atHop || t.hop) put('G1 Z' + fx(z));
             deretract();
+          } else if (it.np && st.npStep && !atHop) {
+            /* a curved line's step from the one before (npStep): straight to its start and its height, no lift */
+            put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + it.dz[0]) + (it.glide ? '' : ' F' + fmt(it.v * 60, 3)));
+            glided = !!it.glide;
           } else if (it.glide && !atHop) {
             /* a monotonic line's step to its next line (the slicer's path.glide): Studio's ExtrusionMultiPath writes it as a bare move at the line's
                own speed and acceleration - "G1 X Y", no F, no M204 - so the nozzle steps across and goes on */
@@ -3270,13 +3275,17 @@
              than the higher end plus the layer's steepest slope over half the way (a glide to the next fill line is a hop of a few tenths) */
           var nIt = items[k + 1], zEnd = z + it.dz[it.dz.length - 1];
           st.z = z + Math.max(R.hop, NP_LIFT_MM);
-          if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract)) {
+          st.npStep = false;
+          /* ...and to the next line a step away (a fill line's turn to the one beside it), no lift at all: a straight step to its start, along the
+             surface - the owner's first NSO dome (2026-12-04) had a blob on the top wherever the lines were short and every end lifted and came back */
+          if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract) && dist(nIt.pts[0], [x, y]) <= NP_STEP_MM) { st.npStep = true; st.z = z; }
+          else if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract)) {
             var dn = dist(nIt.pts[0], [x, y]), steepL = S.np.maxTan;
             items.forEach(function (q) { if (q.npSteep > steepL) steepL = q.npSteep; });
             var zHop = Math.max(zEnd, z + nIt.dz[0]) + steepL * dn / 2 + NP_HOP_MM;
             if (zHop < st.z) st.z = zHop;
           }
-          put('G1 Z' + fx(st.z) + ' F' + fmt(Math.min(S.speed.travel, S.np.zMax) * 60, 0));
+          if (!st.npStep) put('G1 Z' + fx(st.z) + ' F' + fmt(Math.min(S.speed.travel, S.np.zMax) * 60, 0));
           npStat.lines++;
         }
         var nextIt = k + 1 < items.length ? items[k + 1] : null;
