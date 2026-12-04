@@ -150,8 +150,8 @@ async function main() {
     check('...its result is the full test\'s (the nozzle, the first layer with it)', JSON.stringify(qt.result(pla, 215)) === '{"nozzleTemp":215,"firstTemp":215}');
     const qf = CAL.test('qflow').plan(pla, CAL.test('qflow').params(pla));
     let ftop = 0; qf.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) ftop = Math.max(ftop, v); });
-    check('quick flow ratio: three 2 mm squares at 0.93, 0.98, 1.03', qf.bands.map(b => b.value).join(',') === '0.93,0.98,1.03' && Math.abs(ftop - 2) < 1e-9, qf.pieces.map(p => p.name).join('|'));
-    check('...picked from its squares\' ratios', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.label).join(',') === '0.93,0.98,1.03');
+    check('quick flow ratio (the owner, 2026-12-04): five 2 mm squares at 0.90, 0.95, 1.00, 1.05, 1.10 on any filament', qf.bands.map(b => b.value).join(',') === '0.9,0.95,1,1.05,1.1' && Math.abs(ftop - 2) < 1e-9, qf.pieces.map(p => p.name).join('|'));
+    check('...picked from its squares\' ratios', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.label).join(',') === '0.90,0.95,1.00,1.05,1.10');
     const qc = CAL.test('qfan').plan(petg, CAL.test('qfan').params(petg));
     check('quick cooling: three 5 mm bands, PETG at 20 / 50 / 80 % fan', qc.rows.fanTest === '20, 30, 5' && qc.bands.map(b => b.value).join(',') === '20,50,80', qc.rows.fanTest);
     check('the symptoms name tests that exist; "first layers fail" starts with the first layer print', CAL.SYMPTOMS.every(x => x.tests.every(id => CAL.test(id))) &&
@@ -280,7 +280,7 @@ async function main() {
     check('...one at the hot end reaches past it, but never past the filament\'s range (Glow\'s ' + hiT + ' C): the round stops at its top, even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
     check('...and a pick already at the top of the range: lock it', !!CAL.narrow(QT, glow, [hiT, hiT - 5, hiT - 10], [hiT]).reason);
     const rf = CAL.narrow(T('qflow'), glow, [0.93, 0.98, 1.03], [0.93, 0.98]);
-    check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> between them, by 0.01, the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.95,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
+    check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> five between them (no more: the owner\'s 8 squares, 2026-12-04), the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
     const rc = CAL.narrow(T('qfan'), glow, [40, 70, 100], [70, 100]);
     check('cooling: 70 / 100 % -> 70 ... 100 by 5 (100 is the top: nothing past it)', JSON.stringify(rc.values) === '[70,75,80,85,90,95,100]', JSON.stringify(rc.values));
     /* CAN'T CALL IT (the owner's quick tower, 230 / 225 / 220: no band failed) */
@@ -291,7 +291,8 @@ async function main() {
     check('...a plate already at both ends of the setting\'s range: nothing to widen, said', !!CAL.widen(T('qfan'), glow, [0, 50, 100]).reason);
     check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
     check('Top surface: an optional fifth, not one the verified default needs', CAL.test('qtop').optional === true && CAL.DIAL.every(d => d.test !== 'qtop') && CAL.catOf(CAL.test('qtop')) === 'top');
-    check('...narrowed like the others: 1.00 / 1.05 -> by 0.01', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.03,1.04,1.05]');
+    check('...narrowed like flow ratio: 1.00 / 1.05 -> five between them', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.04,1.05]');
+    check('...and 0.90 / 1.10 on the quick flow plate stays five, not eight', CAL.narrow(CAL.test('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.9, 1.1]).values.length === 5);
     check('the dial-in: temperature, flow ratio, first layer flow, cooling - the quick tests, each a setting the full test shares',
       CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'temp:qtemp,flow:qflow,first:first,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
   }

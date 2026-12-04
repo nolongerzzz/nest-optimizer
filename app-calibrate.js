@@ -498,8 +498,9 @@
     }),
     quick('qflow', 'flow', {
       title: 'Flow ratio', minutes: 14,
-      fixes: 'Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.',
-      params: function () { return { start: -5, step: 5, bands: 3, h: 2 }; },
+      fixes: 'Five 20 mm squares in a row at flow ratio 0.90, 0.95, 1.00, 1.05 and 1.10, each tagged with its ratio. The tops show too much or too little.',
+      /* the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1" - the same five on any filament, one row */
+      params: function () { return { start: -5, step: 5, bands: 5, h: 2, values: [0.9, 0.95, 1, 1.05, 1.1] }; },
       read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
     }),
     {
@@ -588,11 +589,13 @@
   var ROUND_RULES = {
     first: { step: 1, dp: 0, lims: function () { return [50, 150]; } },
     temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), num(b.rangeHigh, 300)]; } },
-    flow: { step: 0.01, dp: 2, lims: function () { return [0.8, 1.2]; } },
+    /* flow ratio and top surface: a narrowed round is five squares at most (the owner, 2026-12-04: ".9 and 1.1 ... makes me print 8 squares
+       instead of 5"), evenly between the finalists, each to the hundredth */
+    flow: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.8, 1.2]; } },
     fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
     maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
     pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
-    top: { step: 0.01, dp: 2, lims: function () { return [0.5, 1.5]; } }
+    top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } }
   };
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
@@ -622,6 +625,13 @@
     if (picked.length === 1 && pl.length && hi >= pl[pl.length - 1] - 1e-9) hi += 2 * ps;
     lo = clamp(lo, L[0], L[1]); hi = clamp(hi, L[0], L[1]);
     if (hi - lo < 2 * R.step - 1e-9) return { reason: 'These are as close as this test prints: lock one.' };
+    if (R.maxN) {
+      var nE = Math.min(R.maxN, Math.round((hi - lo) / R.step) + 1), ev = [];
+      for (var q = 0; q < nE; q++) { var vq = round(lo + q * (hi - lo) / (nE - 1), R.dp); if (!ev.length || vq > ev[ev.length - 1] + 1e-9) ev.push(vq); }
+      if (ev.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
+      var dE = test.params(ctx);
+      return { values: ev, params: Object.assign({}, dE, { values: ev }), words: ev.length + ' values, ' + ev[0] + ' to ' + ev[ev.length - 1] };
+    }
     var sN = R.step * Math.ceil((hi - lo) / 9 / R.step - 1e-9), n = Math.floor((hi - lo) / sN + 1e-9) + 1;
     if (lo + (n - 1) * sN < hi - 1e-9) n++;
     while (n > 10) { sN += R.step; n = Math.floor((hi - lo) / sN + 1e-9) + 1; if (lo + (n - 1) * sN < hi - 1e-9) n++; }

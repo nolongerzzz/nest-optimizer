@@ -295,3 +295,8 @@ Raised (digits 0.4 mm on a 0.6 mm tab, as before) or Stamped - the digits sunk 0
 clear, transparent or translucent starts Stamped. The recess's edges catch the light, and a marker rubbed over it stays in the digits and
 wipes off the flat. The flow tests' tabs (flow ratio, first layer flow, top surface); the towers' face labels and tally marks are still raised.
 Held by `print:calibrate` 2d2 and `print:filament-add`.
+
+**Five flow squares** (the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1 - if I try to narrow between .9 and 1.1 it
+makes me print 8 squares instead of 5"). The quick Flow ratio test puts five 20 mm squares in a row at 0.90, 0.95, 1.00, 1.05 and 1.10 on any
+filament (it was three, 5 % either side of the filament's ratio). A narrowed round of flow ratio or top surface (`ROUND_RULES` maxN 5) is five
+values at most, evenly between the finalists to the hundredth (0.95 / 1.05 -> 0.95, 0.98, 1.00, 1.02, 1.05). Held by `print:calibrate` 2.
