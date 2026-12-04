@@ -61,7 +61,7 @@ async function main() {
   check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, Bambu PLA Basic (Profile (PLA) is off the list)', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Bambu PLA Basic.');
   check('Quick start is open; What\'s wrong?, Full tests and the notes are shut',
     await page.evaluate(() => ['quick', 'wrong', 'fine', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false, false]);
-  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['cr-tpu', 'elegoo-petg', 'bambu-pla-basic', 'bambu-pla-glow', 'bambu-pla-matte', 'bambu-pla-silk', 'bambu-petg-basic', 'bambu-petg-matte']);
+  check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['cr-tpu', 'elegoo-petg', 'bambu-pla-basic', 'bambu-pla-glow', 'bambu-pla-matte', 'bambu-pla-silk', 'bambu-petg-basic', 'bambu-petg-matte', '__add']);
   await set('cal-nozzle-material', 'hardened');
   await set('cal-spool', 'PLA Glow');
   check('hardened steel and a glow spool: their notes', [/Hardened steel moves heat/.test(await text('cal-advice')), /glow and carbon fibre also wear/.test(await text('cal-advice'))], [true, true]);

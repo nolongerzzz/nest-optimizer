@@ -427,6 +427,72 @@
     if (f) FILAMENTS[e[0]] = f;
   });
 
+  /*
+   * THE OWNER'S OWN FILAMENTS (2026-12-04: "an off brand PETG on the mini right now - can you make an 'add filament' option to the filament
+   * dropdown, so I can add filaments and go into calibration?"). Each is a name and the filament it starts from: it prints as that filament
+   * does - its keys, cooling, start G-code and the preset its file names - until the Calibrate section dials it in, under its own id
+   * ('custom-<type>-<name>', so a test that reads PETG or TPU in the id reads it). Kept in this browser (nso.filaments.custom); a calibration
+   * file carries them too (app-calibrate.js).
+   */
+  var CUSTOM_KEY = 'nso.filaments.custom', ADD_VALUE = '__add';
+  function customList() {
+    try { var a = JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem(CUSTOM_KEY)) || '[]'); return Array.isArray(a) ? a.filter(function (c) { return c && c.id && c.label && c.base; }) : []; }
+    catch (e) { return []; }
+  }
+  function saveCustomList(a) { try { if (typeof localStorage !== 'undefined') localStorage.setItem(CUSTOM_KEY, JSON.stringify(a)); } catch (e) { /* private window */ } }
+  function filamentType(id) {
+    var f = FILAMENTS[id]; if (!f) return 'PLA';
+    if (f.custom) return filamentType(f.base);
+    if (f.keys && f.keys.filament_type) return String(f.keys.filament_type);
+    var B = lazy('nso-bambu-filaments.js', 'NSO_BAMBU_FILAMENTS'), d = B && B.data[id];
+    return d && d.type ? String(d.type) : 'PLA';
+  }
+  function registerCustom(c) {
+    if (!c || !FILAMENTS[c.base] || FILAMENTS[c.base].custom) return false;
+    FILAMENTS[c.id] = Object.assign({}, FILAMENTS[c.base], { id: c.id, label: c.label, custom: true, base: c.base });
+    return true;
+  }
+  customList().forEach(registerCustom);
+  /** A filament added: its id (an existing one's when the same name and base is there already), or null with no name or base. */
+  function addCustomFilament(label, base, id) {
+    label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!label || !FILAMENTS[base] || FILAMENTS[base].custom || base === 'profile') return null;
+    var list = customList();
+    if (id && FILAMENTS[id] && FILAMENTS[id].custom) return id;                 /* an import naming one already here */
+    var same = id ? null : list.filter(function (c) { return c.label.toLowerCase() === label.toLowerCase() && c.base === base; })[0];
+    if (same) { registerCustom(same); return same.id; }
+    if (!id) {
+      var slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'filament';
+      id = 'custom-' + filamentType(base).toLowerCase() + '-' + slug;
+      for (var n = 2; FILAMENTS[id]; n++) id = 'custom-' + filamentType(base).toLowerCase() + '-' + slug + '-' + n;
+    } else if (FILAMENTS[id] && !FILAMENTS[id].custom) return null;
+    var c = { id: id, label: label, base: base };
+    list.push(c); saveCustomList(list); registerCustom(c);
+    renderFilamentOptions();
+    return id;
+  }
+  function removeCustomFilament(id) {
+    var list = customList(), left = list.filter(function (c) { return c.id !== id; });
+    if (left.length === list.length) return false;
+    saveCustomList(left); delete FILAMENTS[id];
+    renderFilamentOptions();
+    return true;
+  }
+  /** Both filament lists (the Print card's and the Calibrate panel's): the built-in ones, the owner's, and Add filament... last. */
+  function renderFilamentOptions() {
+    if (typeof document === 'undefined') return;
+    ['slice-set-filament', 'cal-filament'].forEach(function (sid) {
+      var sel = document.getElementById(sid);
+      if (!sel) return;
+      var was = sel.value;
+      Array.prototype.slice.call(sel.querySelectorAll('option[data-custom], option[value="' + ADD_VALUE + '"]')).forEach(function (o) { o.remove(); });
+      customList().forEach(function (c) { if (!FILAMENTS[c.id]) return; var o = document.createElement('option'); o.value = c.id; o.textContent = c.label; o.dataset.custom = '1'; sel.appendChild(o); });
+      var add = document.createElement('option'); add.value = ADD_VALUE; add.textContent = '+ Add filament\u2026'; sel.appendChild(add);
+      if (was && was !== ADD_VALUE && sel.querySelector('option[value="' + was.replace(/"/g, '') + '"]')) sel.value = was;
+    });
+  }
+  root.nsoCustomFilaments = { list: customList, add: addCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions };
+
   /* the rows that are a filament's: each the config key the planner reads (the bed's is its plate's, bedKeyOf) */
   var BED_KEYS = { 'Cool Plate': 'cool_plate_temp', 'Engineering Plate': 'eng_plate_temp', 'High Temp Plate': 'hot_plate_temp',
                    'Textured PEI Plate': 'textured_plate_temp', 'Supertack Plate': 'supertack_plate_temp' };
@@ -1558,7 +1624,7 @@
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
-    FILAMENTS: FILAMENTS, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
+    FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
     plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf
   };
 
@@ -2530,6 +2596,60 @@
     });
   }
 
+  /* ADD FILAMENT... in either list: the list goes back to the filament it was on, and a small form opens under it - a name, the filament it
+     starts from (the one that was picked), Add. The new one is picked on both lists at once. A filament of the owner's has Remove beside it. */
+  function filamentAdder() {
+    renderFilamentOptions();
+    var form = $('filament-add'), name = $('filament-add-name'), base = $('filament-add-base'), last = {};
+    var main = $('slice-set-filament');
+    var pick = function (v) { if (!main) return; main.value = v; main.dispatchEvent(new Event('change', { bubbles: true })); var c = $('cal-filament'); if (c) c.value = v; };
+    var showRemove = function () { var rm = $('filament-remove'), f = FILAMENTS[(main || {}).value]; if (rm) { rm.hidden = !(f && f.custom); if (f && f.custom) rm.textContent = 'Remove ' + f.label; } };
+    var open = function (sel) {
+      if (!form) return;
+      sel.value = last[sel.id] || (main ? main.value : '');
+      var host = sel.closest('label') || sel.parentNode;
+      host.parentNode.insertBefore(form, host.nextSibling);
+      if (base) {
+        base.innerHTML = Array.prototype.slice.call((main || sel).options).filter(function (o) { var f = FILAMENTS[o.value]; return f && !f.custom && o.value !== 'profile'; })
+          .map(function (o) { return '<option value="' + o.value + '">' + o.textContent + '</option>'; }).join('');
+        var cur = FILAMENTS[sel.value]; base.value = cur && cur.custom ? cur.base : sel.value;
+        if (!base.value && base.options.length) base.value = base.options[0].value;
+      }
+      if (name) name.value = '';
+      form.hidden = false;
+      if (name) name.focus();
+    };
+    /* first in line (capture, on the document): the other lists' own change handlers never see Add filament... */
+    document.addEventListener('change', function (ev) {
+      var sel = ev.target;
+      if (!sel || (sel.id !== 'slice-set-filament' && sel.id !== 'cal-filament')) return;
+      if (sel.value === ADD_VALUE) { ev.stopImmediatePropagation(); open(sel); return; }
+      last[sel.id] = sel.value;
+      setTimeout(showRemove, 0);
+    }, true);
+    ['slice-set-filament', 'cal-filament'].forEach(function (sid) { var e = $(sid); if (e) last[sid] = e.value; });
+    var go = function () {
+      var id = addCustomFilament(name ? name.value : '', base ? base.value : '');
+      if (!id) { say('Give the filament a name, and pick the one it starts from.', true); return; }
+      form.hidden = true;
+      pick(id); last['slice-set-filament'] = last['cal-filament'] = id;
+      showRemove();
+      say('Added ' + FILAMENTS[id].label + ' - it prints as ' + FILAMENTS[FILAMENTS[id].base].label + ' until Calibrate dials it in.');
+    };
+    var ok = $('filament-add-ok'), no = $('filament-add-cancel'), rm = $('filament-remove');
+    if (ok) ok.addEventListener('click', go);
+    if (name) name.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); go(); } if (ev.key === 'Escape') form.hidden = true; });
+    if (no) no.addEventListener('click', function () { form.hidden = true; });
+    if (rm) rm.addEventListener('click', function () {
+      var f = FILAMENTS[(main || {}).value];
+      if (!f || !f.custom) return;
+      if (typeof confirm === 'function' && !confirm('Remove ' + f.label + ' from the list? What was dialed in for it stays saved (Saved on this browser).')) return;
+      var b = f.base; removeCustomFilament(f.id); pick(b); showRemove();
+      say('Removed ' + f.label + '.');
+    });
+    showRemove();
+  }
+
   function mount() {
     /* the Slice card is the supports card's last section (Generate slices the plate; this re-slices it with changed settings, and exports) */
     if (!$('slice-card')) return;
@@ -2550,6 +2670,7 @@
     bind('slice-settings-toggle', function () { var box = $('slice-settings'); setSettingsOpen(!!(box && box.hidden)); });
     bind('slice-settings-reset', function () { seedSettings(profileFor(plateId()), true); refresh(); });
     bind('slice-project-use', function () { var pj = plateProject(); if (pj) useProject(pj); });
+    filamentAdder();
     SET_IDS.forEach(function (id) {
       var el = $(id);
       if (!el) return;

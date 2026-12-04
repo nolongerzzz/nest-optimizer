@@ -501,3 +501,13 @@ A Bambu filament: see "Bambu's own filaments" (the generator). Another brand: on
 where they came from. `tools/print-slice-check.js` section 3c is the pattern for its checks; with a
 Studio slice of the owner's own preset, add it to section 5a (a slim copy: through the first layer,
 the end and the settings).
+
+## Your own filaments (2026-12-04)
+
+The owner: "an off brand PETG on the mini right now - can you make an 'add filament' option to the filament dropdown, so I can add filaments
+and go into calibration?" Both Filament lists (the Print card's and the Calibrate panel's) end in **+ Add filament...**: a name and the
+filament it **starts as** (the one that was picked). It prints as that filament - its keys, cooling, start G-code and the preset its file
+names (Studio sees the base's preset) - until Calibrate dials it in, under its own id `custom-<type>-<name>` (the type the base's: a test that
+reads PETG or TPU in the filament reads it). Kept in this browser (`nso.filaments.custom`); **Remove** beside the list takes one off (what was
+dialed in for it stays saved). A calibration file (Calibrate > Saved on this browser > Export) carries the filaments its records name, and
+Import adds them back. app-print.js `filamentAdder` / `addCustomFilament`; held by `print:filament-add`.

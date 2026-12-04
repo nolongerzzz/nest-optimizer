@@ -1161,7 +1161,11 @@
       if (nz[p[0]] != null && ctx == null) nozzles[p[0]] = nz[p[0]];
     });
     if (ctx) { if (ctx.spool) spools[ctx.filament] = ctx.spool; if (ctx.printer) nozzles[ctx.printer] = ctx.nozzleMaterial; }
-    return { kind: CAL_KIND, version: 1, saved: new Date().toISOString(), records: records, spools: spools, nozzles: nozzles };
+    /* the owner's own filaments a record names (app-print.js nsoCustomFilaments): imported with it, the record has its filament again */
+    var CF = root.nsoCustomFilaments, used = {};
+    Object.keys(records).forEach(function (k) { used[k.split('|')[3]] = 1; });
+    var filaments = CF ? CF.list().filter(function (c) { return used[c.id]; }) : [];
+    return { kind: CAL_KIND, version: 1, saved: new Date().toISOString(), records: records, spools: spools, nozzles: nozzles, filaments: filaments };
   }
   /** What a slice made now is calibrated with: the one record, or null. */
   root.nsoCalibrationNow = function () {
@@ -1173,6 +1177,8 @@
   };
   function takeFile(obj, from) {
     if (!obj || obj.kind !== CAL_KIND || !obj.records || typeof obj.records !== 'object') { say(from + ' holds no NSO calibration.', true); return null; }
+    var CF = root.nsoCustomFilaments;
+    (obj.filaments || []).forEach(function (c) { if (CF && c && c.id && c.label && c.base) CF.add(c.label, c.base, c.id); });
     var n = store.take(obj.records);
     var sp = prefs(SPOOL_KEY), nz = prefs(MAT_KEY), sw = false, nw = false;
     Object.keys(obj.spools || {}).forEach(function (f) { if (sp[f] == null) { sp[f] = obj.spools[f]; sw = true; } });
