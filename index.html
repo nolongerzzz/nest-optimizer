@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=ed7a9692" />
+  <link rel="stylesheet" href="styles.css?v=16a67209" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -508,12 +508,23 @@
                 <label class="vp-bend-field" for="filament-add-base">Starts as
                   <select id="filament-add-base" class="vp-select" autocomplete="off"
                           title="The filament it prints as until Calibrate dials it in: its temperatures, cooling, start G-code and the preset its file names. For an off-brand PETG, ELEGOO PETG (Bambu's Generic PETG) or Bambu PETG Basic."></select></label>
+                <label class="vp-bend-field filament-range" for="filament-add-lo">Temp range
+                  <span><input type="number" id="filament-add-lo" min="150" max="350" step="1" inputmode="numeric" autocomplete="off" title="The lowest nozzle temperature on the spool's label.">
+                  &ndash; <input type="number" id="filament-add-hi" min="150" max="350" step="1" inputmode="numeric" autocomplete="off" title="The highest nozzle temperature on the spool's label."> &deg;C</span></label>
                 <div class="sup-go-row print-two">
                   <button id="filament-add-ok" class="btn btn-secondary" type="button">Add</button>
                   <button id="filament-add-cancel" class="btn btn-secondary" type="button">Cancel</button>
                 </div>
               </div>
-              <button id="filament-remove" class="btn btn-secondary filament-remove" type="button" hidden>Remove</button>
+              <!-- one of the owner's filaments picked: what it starts as, its range, Remove (app-print.js filamentAdder showRemove) -->
+              <div id="filament-own" class="filament-add" hidden>
+                <label class="vp-bend-field" for="filament-own-base">Starts as
+                  <select id="filament-own-base" class="vp-select" autocomplete="off" title="The filament it prints as, under what Calibrate dialed in. Changing it keeps what was dialed in."></select></label>
+                <label class="vp-bend-field filament-range" for="filament-own-lo">Temp range
+                  <span><input type="number" id="filament-own-lo" min="150" max="350" step="1" inputmode="numeric" autocomplete="off" title="The lowest nozzle temperature on the spool's label.">
+                  &ndash; <input type="number" id="filament-own-hi" min="150" max="350" step="1" inputmode="numeric" autocomplete="off" title="The highest nozzle temperature on the spool's label."> &deg;C</span></label>
+                <button id="filament-remove" class="btn btn-secondary filament-remove" type="button">Remove</button>
+              </div>
               <label class="vp-bend-field print-printer print-quality" for="slice-set-quality">Quality
                 <select id="slice-set-quality" class="vp-select" autocomplete="off"
                         title="Bambu's quality presets for this printer and nozzle: the layer height and everything that goes with it (speeds, walls, line widths). Extra Draft is fastest, Extra Fine finest; Strength adds walls and infill; High Quality slows the outer wall. Picking one starts the rows at it; a row changed afterwards wins.">
@@ -4384,9 +4395,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=06ca3d37"></script>
+  <script src="app-print.js?v=5d71b2b6"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=bed3ccd3"></script>
+  <script src="app-calibrate.js?v=5193a816"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

@@ -294,6 +294,9 @@
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
+  /* what a filament is, for the tests that differ for PETG and TPU: its type (app-print.js filamentType - an added filament's base's), and its id */
+  var kindOf = function (ctx) { return ((ctx && ctx.filamentType) || '') + ' ' + ((ctx && ctx.filament) || ''); };
+
   var TESTS = [
     {
       id: 'temp', title: 'Temperature',
@@ -352,7 +355,7 @@
       id: 'pa', title: 'Pressure advance',
       fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
       params: function (ctx) {
-        var f = ctx.filament || '', tpu = /tpu/i.test(f), petg = /petg/i.test(f);
+        var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
         return tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.005, bands: 12 };
       },
       plan: function (ctx, p) {
@@ -403,7 +406,7 @@
       id: 'fan', title: 'Cooling',
       fixes: 'Flat tops that curl, peel or scar, and layers that split. A staircase: each step\'s flat top finishes in its own fan band, over the same sparse infill a big part has.',
       params: function (ctx) {
-        var f = ctx.filament || '', soft = /petg|tpu/i.test(f);
+        var f = kindOf(ctx), soft = /petg|tpu/i.test(f);
         return soft ? { start: 0, step: 10, bands: 8 } : { start: 20, step: 10, bands: 9 };
       },
       /*
@@ -504,7 +507,7 @@
     quick('qfan', 'fan', {
       title: 'Cooling', minutes: 20,
       fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
-      params: function (ctx) { return /petg|tpu/i.test(ctx.filament || '') ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
+      params: function (ctx) { return /petg|tpu/i.test(kindOf(ctx)) ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
       read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.'
     }),
     /*
@@ -900,6 +903,7 @@
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
+      filamentType: pr && pr.filamentType ? safe(function () { return pr.filamentType(fil); }) : null,
       base: base, rows: settings, cooling: ex ? ex.cooling : null, closeFirst: closeFirst
     };
   }

@@ -43,6 +43,29 @@ check('Add: on both lists and picked, its own id (PETG in it, so the tests read 
 check('...Remove is offered for it', await page.evaluate(() => { const b = document.getElementById('filament-remove'); return !b.hidden && b.textContent; }), 'Remove Overture PETG');
 check('...the PETG cooling steps for it are PETG\'s (20, 50, 80 %)', await page.evaluate(() => { const t = window.NSO_Calibrate.test('qfan'); return t.plan(window.NSO_Calibrate.card.context(), t.params(window.NSO_Calibrate.card.context())).bands.map((b) => b.value); }), [20, 50, 80]);
 
+console.log('-- it slices as what it starts as (the slice runs in a worker, which has no localStorage)');
+/* the owner's JAYO PETG (2026-12-04), added starting as ELEGOO PETG: its slice was the profile's PLA - 190 to 240 C, its tower refused */
+const sliceCfg = async () => {
+  await page.evaluate(() => { if (!state.placed.length) addModelFromZUpGeometry('cube', new THREE.BoxGeometry(10, 2, 10).toNonIndexed()); });
+  await page.click('#btn-sup-all');
+  await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(() => !window.NSO_Print.card.state().busy && window.NSO_Print.card.fresh(), null, { timeout: 180000 });
+  return page.evaluate(() => { const z = window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()); return z.read('Metadata/project_settings.config').then((d) => { const c = JSON.parse(new TextDecoder().decode(d)); return [c.filament_type[0], c.nozzle_temperature_range_low[0], c.nozzle_temperature_range_high[0], c.nozzle_temperature[0]]; }); });
+};
+await page.evaluate(() => { document.getElementById('sup-on').checked = false; });
+check('sliced: PETG, ELEGOO PETG\'s range and temperature (220 - 270, 245) - not the profile\'s PLA (190 - 240, 220)', await sliceCfg(), ['PETG', '220', '270', '245']);
+check('its own panel: starts as ELEGOO PETG, its range 220 - 270', await page.evaluate(() => [!document.getElementById('filament-own').hidden, document.getElementById('filament-own-base').value, document.getElementById('filament-own-lo').value, document.getElementById('filament-own-hi').value]),
+  [true, 'elegoo-petg', '220', '270']);
+await page.fill('#filament-own-lo', '220'); await page.fill('#filament-own-hi', '250');
+await page.evaluate(() => document.getElementById('filament-own-hi').dispatchEvent(new Event('change', { bubbles: true })));
+await page.waitForTimeout(150);
+check('the spool\'s own range (220 - 250, the owner\'s JAYO\'s label) goes into the slice', await sliceCfg(), ['PETG', '220', '250', '245']);
+await page.evaluate(() => window.NSO_Calibrate.card.store.put(window.NSO_Calibrate.card.context(), { firstFlow: 115 }));
+await page.selectOption('#filament-own-base', 'bambu-petg-basic');
+await page.waitForTimeout(150);
+check('...starts as Bambu PETG Basic instead: its id and what was dialed in stay, its range is the new base\'s', [await val('slice-set-filament'), await page.evaluate(() => (window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context()) || {}).firstFlow), await val('filament-own-lo')],
+  ['custom-petg-overture-petg', 115, '230']);
+
 console.log('-- from the Calibrate panel\'s list, and a reload');
 await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
 await page.selectOption('#cal-filament', '__add');
@@ -55,7 +78,7 @@ await page.waitForTimeout(150);
 check('...picked on both lists, starting as Bambu PLA Basic', [await val('cal-filament'), await val('slice-set-filament')], ['custom-pla-sunlu-pla', 'custom-pla-sunlu-pla']);
 await page.evaluate(() => window.NSO_Calibrate.card.store.put(window.NSO_Calibrate.card.context(), { nozzleTemp: 215 }));
 const exported = await page.evaluate(() => window.NSO_Calibrate.card.exportCal());
-check('a calibration file carries the filament its record names', JSON.parse(exported).filaments.map((c) => c.id), ['custom-pla-sunlu-pla']);
+check('a calibration file carries the filaments its records name', JSON.parse(exported).filaments.map((c) => c.id), ['custom-petg-overture-petg', 'custom-pla-sunlu-pla']);
 await page.reload({ waitUntil: 'load' });
 await ready();
 check('after a reload both are still on the lists, before Add filament...', await page.evaluate(() => [...document.getElementById('slice-set-filament').options].slice(-3).map((o) => o.value)),
@@ -64,7 +87,7 @@ await page.evaluate(() => { localStorage.removeItem('nso.filaments.custom'); loc
 await page.reload({ waitUntil: 'load' });
 await ready();
 const taken = await page.evaluate((t) => window.NSO_Calibrate.card.takeFile(JSON.parse(t), 'nso-calibration.json'), exported);
-check('Import of that file into an emptied browser: the filament comes back with its record', [taken && taken.added, await page.evaluate(() => window.nsoCustomFilaments.list().map((c) => c.id))], [1, ['custom-pla-sunlu-pla']]);
+check('Import of that file into an emptied browser: the filaments come back with their records', [taken && taken.added, await page.evaluate(() => window.nsoCustomFilaments.list().map((c) => c.id))], [2, ['custom-petg-overture-petg', 'custom-pla-sunlu-pla']]);
 
 console.log('-- Remove');
 await page.evaluate(() => { window.NSO_Calibrate.card.mode('print'); const e = document.getElementById('slice-set-filament'); e.value = 'custom-pla-sunlu-pla'; e.dispatchEvent(new Event('change', { bubbles: true })); });

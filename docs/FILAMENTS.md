@@ -511,3 +511,10 @@ names (Studio sees the base's preset) - until Calibrate dials it in, under its o
 reads PETG or TPU in the filament reads it). Kept in this browser (`nso.filaments.custom`); **Remove** beside the list takes one off (what was
 dialed in for it stays saved). A calibration file (Calibrate > Saved on this browser > Export) carries the filaments its records name, and
 Import adds them back. app-print.js `filamentAdder` / `addCustomFilament`; held by `print:filament-add`.
+
+Later the same day (the owner's JAYO PETG, added starting as ELEGOO PETG: its tower refused at 249 C, "this filament prints between 190 and
+240" - the profile's PLA): the slice runs in a worker, which has no localStorage, so it never knew an added filament and sliced it as the
+profile's own. Every job now carries the owner's filaments to the worker (`runAway` extra.customFilaments, registered in `buildForWorker`).
+And an added filament has its own **temperature range** (the spool's label: written as its nozzle_temperature_range_low / _high), and what
+it **starts as** can be changed afterwards - both under the list while it is picked (`#filament-own`), its id and what was dialed in for it
+kept. The tests that differ for PETG and TPU read the filament's type (its base's), not its id (app-calibrate.js `kindOf`).

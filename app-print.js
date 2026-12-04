@@ -449,12 +449,31 @@
   }
   function registerCustom(c) {
     if (!c || !FILAMENTS[c.base] || FILAMENTS[c.base].custom) return false;
-    FILAMENTS[c.id] = Object.assign({}, FILAMENTS[c.base], { id: c.id, label: c.label, custom: true, base: c.base });
+    var B = FILAMENTS[c.base], f = Object.assign({}, B, { id: c.id, label: c.label, custom: true, base: c.base });
+    /* ITS OWN TEMPERATURE RANGE (the owner's JAYO PETG, 2026-12-04: the spool says 220 - 250 C; it had its base's, a PLA's 190 - 240, and its
+       tower would not slice): written as the filament's nozzle_temperature_range_low / _high, which is what the tests and the planner hold to */
+    if (c.range && isFinite(+c.range[0]) && isFinite(+c.range[1]) && +c.range[1] > +c.range[0]) {
+      var pk = B.printerKeys, lo = String(Math.round(+c.range[0])), hi = String(Math.round(+c.range[1]));
+      f.printerKeys = function (config) { return Object.assign({}, pk ? pk(config) : {}, { nozzle_temperature_range_low: lo, nozzle_temperature_range_high: hi }); };
+    }
+    FILAMENTS[c.id] = f;
+    return true;
+  }
+  /** An added filament changed: what it starts as, its temperature range [lo, hi] (null: its base's), its name. Its id - and so what was
+   *  dialed in for it - stays. */
+  function updateCustomFilament(id, patch) {
+    var list = customList(), c = list.filter(function (x) { return x.id === id; })[0];
+    if (!c) return false;
+    if (patch.base && FILAMENTS[patch.base] && !FILAMENTS[patch.base].custom && patch.base !== 'profile') c.base = patch.base;
+    if (patch.range !== undefined) { if (patch.range && +patch.range[1] > +patch.range[0]) c.range = [Math.round(+patch.range[0]), Math.round(+patch.range[1])]; else delete c.range; }
+    if (patch.label) c.label = String(patch.label).replace(/\s+/g, ' ').trim().slice(0, 60) || c.label;
+    saveCustomList(list); delete FILAMENTS[id]; registerCustom(c);
+    renderFilamentOptions();
     return true;
   }
   customList().forEach(registerCustom);
   /** A filament added: its id (an existing one's when the same name and base is there already), or null with no name or base. */
-  function addCustomFilament(label, base, id) {
+  function addCustomFilament(label, base, id, range) {
     label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!label || !FILAMENTS[base] || FILAMENTS[base].custom || base === 'profile') return null;
     var list = customList();
@@ -467,6 +486,7 @@
       for (var n = 2; FILAMENTS[id]; n++) id = 'custom-' + filamentType(base).toLowerCase() + '-' + slug + '-' + n;
     } else if (FILAMENTS[id] && !FILAMENTS[id].custom) return null;
     var c = { id: id, label: label, base: base };
+    if (range && +range[1] > +range[0]) c.range = [Math.round(+range[0]), Math.round(+range[1])];
     list.push(c); saveCustomList(list); registerCustom(c);
     renderFilamentOptions();
     return id;
@@ -491,7 +511,7 @@
       if (was && was !== ADD_VALUE && sel.querySelector('option[value="' + was.replace(/"/g, '') + '"]')) sel.value = was;
     });
   }
-  root.nsoCustomFilaments = { list: customList, add: addCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions };
+  root.nsoCustomFilaments = { list: customList, add: addCustomFilament, update: updateCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions };
 
   /* the rows that are a filament's: each the config key the planner reads (the bed's is its plate's, bedKeyOf) */
   var BED_KEYS = { 'Cool Plate': 'cool_plate_temp', 'Engineering Plate': 'eng_plate_temp', 'High Temp Plate': 'hot_plate_temp',
@@ -1617,6 +1637,7 @@
 
   /** Worker entry (see the card): build, with the file's bytes moved rather than copied. */
   function buildForWorker(objects, assets, onStage, settings, extra) {
+    ((extra && extra.customFilaments) || []).forEach(function (c) { if (!FILAMENTS[c.id]) registerCustom(c); });
     return build(objects, assets, { onStage: onStage, settings: settings || null, stacks: !!(extra && extra.stacks), calibration: extra && extra.calibration || null }).then(function (r) {
       var b = r.bytes, move = [];
       if (b) {
@@ -1633,7 +1654,7 @@
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
-    FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
+    FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, updateCustomFilament: updateCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
     plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf
   };
 
@@ -2092,6 +2113,9 @@
    * (and freezes while it does).
    */
   function runAway(objects, assets, onStage, settings, extra) {
+    /* THE OWNER'S OWN FILAMENTS GO WITH THE JOB (2026-12-04: JAYO PETG, added starting as ELEGOO PETG, sliced as the profile's PLA - 190 to
+       240 C, its tower refused at 249). A worker has no localStorage, so it never knew them, and an unknown filament is the profile's own */
+    extra = Object.assign({}, extra || {}, { customFilaments: customList() });
     var urls = engineUrls();
     var canWorker = urls && typeof Worker === 'function' && typeof Blob === 'function' && root.URL && URL.createObjectURL;
     if (!canWorker) {
@@ -2607,12 +2631,42 @@
 
   /* ADD FILAMENT... in either list: the list goes back to the filament it was on, and a small form opens under it - a name, the filament it
      starts from (the one that was picked), Add. The new one is picked on both lists at once. A filament of the owner's has Remove beside it. */
+  /* a filament's temperature range into two boxes (its own, or what it would have starting as `id`) */
+  function rangeOf(id) { var b = knownConfig() ? filamentBase(knownConfig(), id) : null; return b && b.rangeLow != null ? [b.rangeLow, b.rangeHigh] : null; }
+  function fillRange(id, lo, hi) { var r = id ? rangeOf(id) : null; if (lo) lo.value = r ? r[0] : ''; if (hi) hi.value = r ? r[1] : ''; }
   function filamentAdder() {
     renderFilamentOptions();
     var form = $('filament-add'), name = $('filament-add-name'), base = $('filament-add-base'), last = {};
     var main = $('slice-set-filament');
     var pick = function (v) { if (!main) return; main.value = v; main.dispatchEvent(new Event('change', { bubbles: true })); var c = $('cal-filament'); if (c) c.value = v; };
-    var showRemove = function () { var rm = $('filament-remove'), f = FILAMENTS[(main || {}).value]; if (rm) { rm.hidden = !(f && f.custom); if (f && f.custom) rm.textContent = 'Remove ' + f.label; } };
+    /* ONE OF THE OWNER'S FILAMENTS PICKED: what it starts as, its temperature range, and Remove - under the list (#filament-own) */
+    var showRemove = function () {
+      var own = $('filament-own'), rm = $('filament-remove'), f = FILAMENTS[(main || {}).value];
+      if (own) own.hidden = !(f && f.custom);
+      if (!(f && f.custom)) return;
+      if (rm) rm.textContent = 'Remove ' + f.label;
+      var ob = $('filament-own-base');
+      if (ob) {
+        ob.innerHTML = Array.prototype.slice.call(main.options).filter(function (o) { var g = FILAMENTS[o.value]; return g && !g.custom && o.value !== 'profile'; })
+          .map(function (o) { return '<option value="' + o.value + '">' + o.textContent + '</option>'; }).join('');
+        ob.value = f.base;
+      }
+      fillRange(f.id, $('filament-own-lo'), $('filament-own-hi'));
+    };
+    var ownChange = function (what) {
+      var f = FILAMENTS[(main || {}).value];
+      if (!f || !f.custom) return;
+      var patch = {};
+      if (what === 'base') { patch.base = ($('filament-own-base') || {}).value; patch.range = null; }
+      else patch.range = rangeIn($('filament-own-lo'), $('filament-own-hi'));
+      if (what !== 'base' && !patch.range) { say('The range is two temperatures, the low one first.', true); return; }
+      updateCustomFilament(f.id, patch);
+      pick(f.id); showRemove();
+      var g = FILAMENTS[f.id], r = rangeOf(f.id);
+      say(g.label + ': starts as ' + FILAMENTS[g.base].label + (r ? ', prints between ' + r[0] + ' and ' + r[1] + ' \u00b0C' : '') + '. What was dialed in for it stays.');
+    };
+    ['filament-own-lo', 'filament-own-hi'].forEach(function (i) { var e = $(i); if (e) e.addEventListener('change', function () { ownChange('range'); }); });
+    var obs = $('filament-own-base'); if (obs) obs.addEventListener('change', function () { ownChange('base'); });
     var open = function (sel) {
       if (!form) return;
       sel.value = last[sel.id] || (main ? main.value : '');
@@ -2625,6 +2679,7 @@
         if (!base.value && base.options.length) base.value = base.options[0].value;
       }
       if (name) name.value = '';
+      fillRange(base ? base.value : null, $('filament-add-lo'), $('filament-add-hi'));
       form.hidden = false;
       if (name) name.focus();
     };
@@ -2637,8 +2692,10 @@
       setTimeout(showRemove, 0);
     }, true);
     ['slice-set-filament', 'cal-filament'].forEach(function (sid) { var e = $(sid); if (e) last[sid] = e.value; });
+    if (base) base.addEventListener('change', function () { fillRange(base.value, $('filament-add-lo'), $('filament-add-hi')); });
+    var rangeIn = function (lo, hi) { var a = parseFloat((lo || {}).value), b = parseFloat((hi || {}).value); return isFinite(a) && isFinite(b) && b > a ? [a, b] : null; };
     var go = function () {
-      var id = addCustomFilament(name ? name.value : '', base ? base.value : '');
+      var id = addCustomFilament(name ? name.value : '', base ? base.value : '', null, rangeIn($('filament-add-lo'), $('filament-add-hi')));
       if (!id) { say('Give the filament a name, and pick the one it starts from.', true); return; }
       form.hidden = true;
       pick(id); last['slice-set-filament'] = last['cal-filament'] = id;

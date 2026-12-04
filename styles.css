@@ -4873,6 +4873,7 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
 .sup-card.print-card .filament-add { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 8px; padding: 8px; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 6px; }
 .sup-card.print-card .filament-remove { align-self: flex-start; padding: 2px 10px; margin: 2px 0 6px; }
 .sup-card.print-card .filament-add[hidden], .sup-card.print-card .filament-remove[hidden] { display: none; }
+.sup-card.print-card .filament-range input { width: 4.2em; }
 .sup-card.print-card .cal-advice p { margin: 2px 0; line-height: 1.4; }
 .sup-card.print-card .cal-status { margin: 2px 0; font-size: 11px; line-height: 1.4; color: #bfdbfe; }
 .sup-card.print-card .cal-status.is-bad { color: #fca5a5; }
