@@ -1223,6 +1223,8 @@
     try { if (storage) storage.setItem(MODE_KEY, C.mode); } catch (e) { /* private window */ }
     var card = $('supports-card'), panel = $('cal-panel');
     if (card) card.classList.toggle('is-cal', C.mode === 'cal');
+    /* an added filament's own panel (Starts as, Temp range, Remove) under the list this mode shows (app-print.js) */
+    if (typeof root.nsoFilamentOwnPlace === 'function') { try { root.nsoFilamentOwnPlace(); } catch (e) { /* the Print card is not up */ } }
     if (panel) panel.hidden = C.mode !== 'cal';
     [['print-mode-print', 'print'], ['print-mode-cal', 'cal']].forEach(function (b) {
       var el = $(b[0]);

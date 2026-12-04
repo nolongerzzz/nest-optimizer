@@ -66,6 +66,18 @@ await page.waitForTimeout(150);
 check('...starts as Bambu PETG Basic instead: its id and what was dialed in stay, its range is the new base\'s', [await val('slice-set-filament'), await page.evaluate(() => (window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context()) || {}).firstFlow), await val('filament-own-lo')],
   ['custom-petg-overture-petg', 115, '230']);
 
+/* the owner's JAYO PETG (2026-12-04): in Calibrate the panel was under the Print side's list, hidden there - its range never showed */
+await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
+await page.waitForTimeout(100);
+check('in Calibrate its panel is under Calibrate\'s list, shown', await page.evaluate(() => { const o = document.getElementById('filament-own'); return [!o.hidden, !!o.closest('#cal-panel'), !!(o.offsetWidth || o.offsetHeight)]; }), [true, true, true]);
+await page.fill('#filament-own-lo', '220'); await page.fill('#filament-own-hi', '250');
+await page.evaluate(() => document.getElementById('filament-own-hi').dispatchEvent(new Event('change', { bubbles: true })));
+await page.waitForTimeout(150);
+check('...its range set there is the temperature test\'s: the tower from 250 down to 220', await page.evaluate(() => { const t = window.NSO_Calibrate.test('temp'), c = window.NSO_Calibrate.card.context(); const p = t.params(c); return [p.start, p.start + (p.bands - 1) * p.step]; }), [250, 220]);
+await page.evaluate(() => window.NSO_Calibrate.card.mode('print'));
+await page.waitForTimeout(100);
+check('...and back in Print it is under the Print card\'s list', await page.evaluate(() => { const o = document.getElementById('filament-own'); return [!o.hidden, !o.closest('#cal-panel')]; }), [true, true]);
+
 console.log('-- from the Calibrate panel\'s list, and a reload');
 await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
 await page.selectOption('#cal-filament', '__add');

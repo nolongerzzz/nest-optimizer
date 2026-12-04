@@ -2640,8 +2640,18 @@
     var main = $('slice-set-filament');
     var pick = function (v) { if (!main) return; main.value = v; main.dispatchEvent(new Event('change', { bubbles: true })); var c = $('cal-filament'); if (c) c.value = v; };
     /* ONE OF THE OWNER'S FILAMENTS PICKED: what it starts as, its temperature range, and Remove - under the list (#filament-own) */
+    /* ...under the list the card shows: Calibrate's in Calibrate (the Print side's rows are hidden there - the owner's JAYO PETG never showed
+       its range, 2026-12-04), the Print card's otherwise */
+    var placeOwn = function () {
+      var own = $('filament-own'), card = $('supports-card'), sel = card && card.classList.contains('is-cal') ? $('cal-filament') : main;
+      if (!own || !sel) return;
+      var host = sel.closest('label') || sel.parentNode;
+      if (own.previousSibling !== host) host.parentNode.insertBefore(own, host.nextSibling);
+    };
+    root.nsoFilamentOwnPlace = function () { placeOwn(); showRemove(); };
     var showRemove = function () {
       var own = $('filament-own'), rm = $('filament-remove'), f = FILAMENTS[(main || {}).value];
+      placeOwn();
       if (own) own.hidden = !(f && f.custom);
       if (!(f && f.custom)) return;
       if (rm) rm.textContent = 'Remove ' + f.label;
