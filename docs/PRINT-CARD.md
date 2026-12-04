@@ -211,3 +211,15 @@ An untouched card writes no preset: the template is 0.4 at its own 0.20mm Standa
 box on every nozzle of both printers: Bambu's standard quality, its line (0.22 / 0.42 / 0.62 / 0.82), its retraction, the file's
 nozzle_diameter and slice_info, the P1S's purge (E25 at 0.6) and header; Extra Draft is layer_height 0.28; a nozzle with no profile is refused.
 Not checked against a Studio slice at another nozzle yet - one from the owner would pin the start block and the speeds.
+
+## Plate (2026-12-04)
+
+The owner, going to a smooth plate (or tape) for clear PETG. **Plate** (Printer section, `slice-set-plate`, settings `plateType` ->
+`curr_bed_type`): the printer's own plates (those its preset gives a bed temperature; the A1 mini has no Engineering Plate) - Textured PEI,
+Smooth PEI / High Temp, Cool Plate, Cool Plate SuperTack. The bed is the filament's temperature for that plate (`bedKeyOf`); the file names it
+(project_settings, the CONFIG_BLOCK, plate_1.json's bed_type, the start's `;curr_bed_type=` line); the start's texture offset
+(`G29.1 Z-0.02` on the A1 mini, `-0.04` on the P1S - Bambu's "the nozzle was touching topmost of the texture when homing") is written on the
+Textured PEI plate only (nso-print-planner.js `thaw`). A filament with no bed temperature for the plate (Bambu's PETG on the Cool Plate: 0)
+is refused in words. Held by `print:slice` 3b.
+
+The added filament's Starts as / Temp range / Remove panel is Calibrate's alone (the owner: "kinda funky on the print card").

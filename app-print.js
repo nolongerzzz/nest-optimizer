@@ -154,7 +154,7 @@
                            /* TOP SURFACE FLOW (a ratio over the flow ratio, the top surface only; null 1): Studio's top_solid_infill_flow_ratio */
                            topFlow: null,
                            /* THE NOZZLE'S MATERIAL ('stainless' | 'hardened'; null the template's): Calibrate's "Nozzle is", written as nozzle_type */
-                           nozzleMat: null,
+                           nozzleMat: null, plateType: 'Textured PEI Plate',
                            /* BAMBU'S ADVANCED SUPPORT ROWS (docs/SUPPORT-ADVANCED.md). They start at the printer profile's values (settingsFromConfig);
                               these are Bambu's own defaults, for a card with no profile. NSO's old numbers (top 0.18, first layer solid, a bridge of
                               5 mm not held) are the Print card's built-in saved setting "NSO classic" */
@@ -572,7 +572,7 @@
       angle: o.supportThresholdDeg, brim: o.brimType, raft: Math.round(o.raftLayers || 0), raftGap: o.raftContactMm != null ? o.raftContactMm : 0.1, ifaceAngle: 'studio36', interfaceRule: null,
       filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
       bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null,
-      pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null, topFlow: null, nozzleMat: null,
+      pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: cfgRaw(config, 'curr_bed_type') || null,
       /* the support rows start at the PROFILE's values (the owner's: the Print card's rows are the profile's until changed), read off Bambu's own
          keys; a key the profile does not hold is this slicer's own default */
       supDensity: pctOf(cfgRaw(config, 'raft_first_layer_density'), D0.supDensity), supExpand: numOf(cfgRaw(config, 'raft_first_layer_expansion'), D0.supExpand),
@@ -738,6 +738,7 @@
       speedPct: (function (v) { v = parseFloat(v); return !isFinite(v) || v <= 0 ? 100 : Math.round(Math.max(10, Math.min(300, v))); })(s.speedPct),
       speedRamp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(100, Math.max(1, v))); })(s.speedRamp),   /* 0: none */
       pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
+      plateType: Object.prototype.hasOwnProperty.call(BED_KEYS, s.plateType) ? s.plateType : null,
       fanTest: bandTriple(s.fanTest, 0, 100, 0, -50, 50, 0),
       paTest: bandTriple(s.paTest, 0, 2, 4, -0.5, 0.5, 4),
       supDensity: Math.round(n(s.supDensity, D.supDensity, 10, 100)),
@@ -781,6 +782,9 @@
     /* A PROJECT'S CHANGES FIRST: every key it changed, as it has it - the rows then start at the project's values, and a row moved off
        one writes its own over it */
     var s = cleanSettings(settings), proj = s.project ? s.project.keys : null, out = {};
+    /* THE PLATE (curr_bed_type; the owner, 2026-12-04: a smooth plate or tape for clear PETG): the bed's temperature keys are the plate's
+       (bedKeyOf), the start's texture offset follows it (nso-print-planner.js thaw), and the file names it */
+    if (s.plateType && s.plateType !== cfgRaw(config, 'curr_bed_type')) { out.curr_bed_type = s.plateType; config = Object.assign({}, config, { curr_bed_type: s.plateType }); }
     /* THE NOZZLE AND THE QUALITY FIRST (qualityOverlay): Bambu's printer preset for the nozzle and its quality preset over the template - none
        when they are the template's own (an untouched card writes nothing) */
     var nz = nozzleName(s.nozzle), tplNz = nozzleName(cfgRaw(config, 'nozzle_diameter') || '0.4');
@@ -1130,7 +1134,7 @@
       };
       /* [process, each filament ..., printer]: a filament's key is its filament's own change, any other the process's */
       var fil = keys.filter(function (k) { return FILAMENT_KEY.test(k) && k !== 'filament_settings_id'; });
-      add(0, keys.filter(function (k) { return !FILAMENT_KEY.test(k) && !PRINTER_KEY.test(k); }));
+      add(0, keys.filter(function (k) { return !FILAMENT_KEY.test(k) && !PRINTER_KEY.test(k) && k !== 'curr_bed_type'; }));   /* the plate is the project's, no preset's */
       add(diffs.length - 1, keys.filter(function (k) { return PRINTER_KEY.test(k); }));
       for (var fi = 1; fi < diffs.length - 1; fi++) add(fi, fil);
       out.different_settings_to_system = diffs;
@@ -1707,7 +1711,7 @@
 
   var SET_IDS = ['slice-set-nozzle', 'slice-set-quality', 'slice-set-layer', 'slice-set-walls', 'slice-set-density', 'slice-set-pattern'].concat(EXTRA_ROWS.map(function (R) { return R.id; })).concat([
                  'slice-set-angle', 'slice-set-brim', 'slice-set-raft', 'slice-set-raft-gap', 'slice-set-iface-angle', 'slice-set-iface',
-                 'slice-set-filament', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow',
+                 'slice-set-filament', 'slice-set-plate', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow',
                  'slice-set-temp-step', 'slice-set-temp-band',
                  'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop',
                  'slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-first-flow', 'slice-set-top-flow', 'cal-nozzle-material',
@@ -1777,8 +1781,23 @@
   function knownConfig() {
     var t = templateConfig();
     if (!t) return null;
-    var nz = $('slice-set-nozzle'), q = $('slice-set-quality');
-    return presetConfig(t, nz ? nz.value : null, q ? q.value : null);
+    var nz = $('slice-set-nozzle'), q = $('slice-set-quality'), pt = $('slice-set-plate');
+    var c = presetConfig(t, nz ? nz.value : null, q ? q.value : null);
+    /* the plate picked: the filament's bed temperature is that plate's (bedKeyOf) */
+    return pt && pt.value && BED_KEYS[pt.value] && c ? Object.assign({}, c, { curr_bed_type: pt.value }) : c;
+  }
+  /* THE PLATES a printer takes (Bambu's printer presets: the A1 mini has no Engineering Plate - its eng_plate_temp is 0) */
+  var PLATE_NAMES = { 'Textured PEI Plate': 'Textured PEI', 'High Temp Plate': 'Smooth PEI / High Temp', 'Cool Plate': 'Cool Plate',
+                      'Supertack Plate': 'Cool Plate SuperTack', 'Engineering Plate': 'Engineering Plate' };
+  function platesFor(config) {
+    return Object.keys(PLATE_NAMES).filter(function (k) { var v = parseFloat(cfgRaw(config, BED_KEYS[k])); return k === 'Textured PEI Plate' || v > 0; });
+  }
+  function plateRow(config) {
+    var sel = $('slice-set-plate');
+    if (!sel || !config) return;
+    var was = sel.value || cfgRaw(config, 'curr_bed_type') || 'Textured PEI Plate', list = platesFor(templateConfig() || config);
+    sel.innerHTML = list.map(function (k) { return '<option value="' + k + '">' + PLATE_NAMES[k] + '</option>'; }).join('');
+    sel.value = list.indexOf(was) >= 0 ? was : 'Textured PEI Plate';
   }
   /** The plate's printer's template settings, as the template has them. */
   function templateConfig() {
@@ -1870,7 +1889,7 @@
       filament: v('slice-set-filament'), nozzleTemp: v('slice-set-nozzle-temp'), firstTemp: v('slice-set-first-temp'),
       bedTemp: v('slice-set-bed-temp'), maxFlow: v('slice-set-max-flow'), tempStep: v('slice-set-temp-step'), tempBand: v('slice-set-temp-band'),
       bridgeSpeed: v('slice-set-bridge-speed'), bridgeFlow: v('slice-set-bridge-flow'), hangSpeed: v('slice-set-hang-speed'), bridgeTemp: v('slice-set-bridge-temp'), bridgeTempFrom: v('slice-set-bridge-temp-from'), coolWait: v('slice-set-cool-wait'), coolPillar: v('slice-set-cool-pillar'), pauseAt: v('slice-set-pause-at'), braceEvery: v('slice-set-brace'), flowTest: v('slice-set-flow-test'), supExactGap: v('slice-set-sup-exact'), ifaceWait: v('slice-set-sup-iface-wait'), speedPct: v('slice-set-speed-pct'), speedRamp: v('slice-set-speed-ramp'),
-      nozzleMat: v('cal-nozzle-material'),
+      nozzleMat: v('cal-nozzle-material'), plateType: v('slice-set-plate') || null,
       pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
       project: S.project
@@ -1900,6 +1919,7 @@
     set('slice-set-brim', st.brim); set('slice-set-raft', st.raft); set('slice-set-raft-gap', st.raftGap); set('slice-set-iface-angle', st.ifaceAngle);
     set('slice-set-iface', interfaceRule() || '');
     /* the filament: a null row shows the filament's own value (empty until the template is fetched) */
+    var tc = templateConfig(); if (tc) { plateRow(tc); set('slice-set-plate', full.plateType || cfgRaw(tc, 'curr_bed_type') || 'Textured PEI Plate'); }
     set('slice-set-filament', listedFilament(st.filament)); set('slice-set-temp-step', st.tempStep == null ? 0 : st.tempStep); set('slice-set-temp-band', st.tempBand == null ? 10 : st.tempBand);
     set('slice-set-bridge-temp-from', st.bridgeTempFrom == null ? '' : st.bridgeTempFrom);
     set('slice-set-cool-pillar', st.coolPillar == null ? '' : st.coolPillar ? 'on' : 'off');
@@ -2643,7 +2663,7 @@
     /* ...under the list the card shows: Calibrate's in Calibrate (the Print side's rows are hidden there - the owner's JAYO PETG never showed
        its range, 2026-12-04), the Print card's otherwise */
     var placeOwn = function () {
-      var own = $('filament-own'), card = $('supports-card'), sel = card && card.classList.contains('is-cal') ? $('cal-filament') : main;
+      var own = $('filament-own'), card = $('supports-card'), sel = $('cal-filament') || main;
       if (!own || !sel) return;
       var host = sel.closest('label') || sel.parentNode;
       if (own.previousSibling !== host) host.parentNode.insertBefore(own, host.nextSibling);
@@ -2652,7 +2672,9 @@
     var showRemove = function () {
       var own = $('filament-own'), rm = $('filament-remove'), f = FILAMENTS[(main || {}).value];
       placeOwn();
-      if (own) own.hidden = !(f && f.custom);
+      /* Calibrate's only (the owner, 2026-12-04: "kinda funky on the print card ... out of place when going to slice") */
+      var calMode = !!($('supports-card') && $('supports-card').classList.contains('is-cal'));
+      if (own) own.hidden = !(f && f.custom && calMode);
       if (!(f && f.custom)) return;
       if (rm) rm.textContent = 'Remove ' + f.label;
       var ob = $('filament-own-base');
@@ -2753,7 +2775,7 @@
       el.addEventListener('change', function () {
         if (id !== 'slice-set-iface') S.touched = true;           // the interface is a preference, not a profile value
         if (id === 'slice-set-iface' && typeof root.nsoSetSupportInterfaceRule === 'function') root.nsoSetSupportInterfaceRule(el.value);
-        if (id === 'slice-set-filament') showFilamentRows();      // another filament: its own temperatures, max flow, flow ratio and retraction in its rows
+        if (id === 'slice-set-filament' || id === 'slice-set-plate') showFilamentRows();      // another filament (or plate): its own temperatures, max flow, flow ratio and retraction in its rows
         if (id === 'slice-set-nozzle' || id === 'slice-set-quality') reseedQuality(id === 'slice-set-nozzle');   // Bambu's preset: the rows start at it
         if (id === 'slice-set-wall-gen') wallRows();              // Arachne: its levers; Classic: none
         if (id === 'slice-set-scarf-override') seamRows();        // the scarf joint's own rows, or the filament's line

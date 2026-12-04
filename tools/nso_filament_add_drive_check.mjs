@@ -40,7 +40,7 @@ await page.waitForTimeout(150);
 check('Add: on both lists and picked, its own id (PETG in it, so the tests read it as PETG), printing as ELEGOO PETG (245 C on the A1 mini)',
   [await val('slice-set-filament'), await val('cal-filament'), await val('slice-set-nozzle-temp'), await page.evaluate(() => window.NSO_Print.card.settings().filament)],
   ['custom-petg-overture-petg', 'custom-petg-overture-petg', '245', 'custom-petg-overture-petg']);
-check('...Remove is offered for it', await page.evaluate(() => { const b = document.getElementById('filament-remove'); return !b.hidden && b.textContent; }), 'Remove Overture PETG');
+check('...its panel (Starts as, Temp range, Remove) is Calibrate\'s alone: hidden on the Print side', await page.evaluate(() => document.getElementById('filament-own').hidden), true);
 check('...the PETG cooling steps for it are PETG\'s (20, 50, 80 %)', await page.evaluate(() => { const t = window.NSO_Calibrate.test('qfan'); return t.plan(window.NSO_Calibrate.card.context(), t.params(window.NSO_Calibrate.card.context())).bands.map((b) => b.value); }), [20, 50, 80]);
 
 console.log('-- it slices as what it starts as (the slice runs in a worker, which has no localStorage)');
@@ -54,7 +54,8 @@ const sliceCfg = async () => {
 };
 await page.evaluate(() => { document.getElementById('sup-on').checked = false; });
 check('sliced: PETG, ELEGOO PETG\'s range and temperature (220 - 270, 245) - not the profile\'s PLA (190 - 240, 220)', await sliceCfg(), ['PETG', '220', '270', '245']);
-check('its own panel: starts as ELEGOO PETG, its range 220 - 270', await page.evaluate(() => [!document.getElementById('filament-own').hidden, document.getElementById('filament-own-base').value, document.getElementById('filament-own-lo').value, document.getElementById('filament-own-hi').value]),
+await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
+check('its own panel in Calibrate: starts as ELEGOO PETG, its range 220 - 270', await page.evaluate(() => [!document.getElementById('filament-own').hidden, document.getElementById('filament-own-base').value, document.getElementById('filament-own-lo').value, document.getElementById('filament-own-hi').value]),
   [true, 'elegoo-petg', '220', '270']);
 await page.fill('#filament-own-lo', '220'); await page.fill('#filament-own-hi', '250');
 await page.evaluate(() => document.getElementById('filament-own-hi').dispatchEvent(new Event('change', { bubbles: true })));
@@ -73,10 +74,11 @@ check('in Calibrate its panel is under Calibrate\'s list, shown', await page.eva
 await page.fill('#filament-own-lo', '220'); await page.fill('#filament-own-hi', '250');
 await page.evaluate(() => document.getElementById('filament-own-hi').dispatchEvent(new Event('change', { bubbles: true })));
 await page.waitForTimeout(150);
+await page.waitForFunction(() => { const b = window.NSO_Calibrate.card.context().base; return b && b.rangeHigh === 250; }, null, { timeout: 5000 }).catch(() => {});
 check('...its range set there is the temperature test\'s: the tower from 250 down to 220', await page.evaluate(() => { const t = window.NSO_Calibrate.test('temp'), c = window.NSO_Calibrate.card.context(); const p = t.params(c); return [p.start, p.start + (p.bands - 1) * p.step]; }), [250, 220]);
 await page.evaluate(() => window.NSO_Calibrate.card.mode('print'));
 await page.waitForTimeout(100);
-check('...and back in Print it is under the Print card\'s list', await page.evaluate(() => { const o = document.getElementById('filament-own'); return [!o.hidden, !o.closest('#cal-panel')]; }), [true, true]);
+check('...and back in Print it is hidden', await page.evaluate(() => document.getElementById('filament-own').hidden), true);
 
 console.log('-- from the Calibrate panel\'s list, and a reload');
 await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
@@ -115,7 +117,7 @@ check('...set Raised for it, it stays raised for that filament', await page.eval
 await page.evaluate(() => window.NSO_Calibrate.card.mode('print'));
 
 console.log('-- Remove');
-await page.evaluate(() => { window.NSO_Calibrate.card.mode('print'); const e = document.getElementById('slice-set-filament'); e.value = 'custom-pla-sunlu-pla'; e.dispatchEvent(new Event('change', { bubbles: true })); });
+await page.evaluate(() => { window.NSO_Calibrate.card.mode('cal'); const e = document.getElementById('slice-set-filament'); e.value = 'custom-pla-sunlu-pla'; e.dispatchEvent(new Event('change', { bubbles: true })); });
 await page.waitForTimeout(100);
 await page.click('#filament-remove');
 await page.waitForTimeout(150);

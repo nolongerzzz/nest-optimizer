@@ -2034,7 +2034,13 @@
   function thaw(lines, v, opts) {
     opts = opts || {};
     var pla = String(v.filamentType || 'PLA') === 'PLA';
+    /* THE PLATE (curr_bed_type; the owner, 2026-12-04, going to a smooth plate for clear PETG): the frozen start is a textured-plate slice's.
+       Bambu's start G-code names the plate, and only on the Textured PEI Plate lowers the nozzle a little (G29.1 Z-0.02 on the A1 mini, -0.04
+       on the P1S: "the nozzle was touching topmost of the texture when homing") - on a smooth plate that line would squash the first layer */
+    var bedType = v.bedType || 'Textured PEI Plate', textured = bedType === 'Textured PEI Plate';
     var sub = function (s) {
+      if (/^;curr_bed_type=/.test(s)) return ';curr_bed_type=' + bedType;
+      if (!textured && /^G29\.1 Z-[\d.]+ ; for Textured PEI Plate$/.test(s)) return null;
       if (s.charAt(0) === '{' && s.charAt(1) === '?') {
         var cond = /^\{\?(PLAHOT|PLA)\}/.exec(s);
         if (cond) {
@@ -2347,6 +2353,8 @@
     var filA = Math.PI * F.diameter * F.diameter / 4;
 
     if (res.objects.length > 64) return { ok: false, reason: 'M624\'s mask holds 64 objects; the plate has ' + res.objects.length };
+    /* a plate the filament is not made for: its preset gives that plate no bed temperature (Bambu's PETG on the Cool Plate: 0) */
+    if (!(S.temp.bedInitial > 0)) return { ok: false, reason: S.filament.type + ' has no bed temperature for the ' + S.temp.bedType + ' (its preset is not made for that plate): pick another plate, or set a bed temperature' };
     var box = firstLayerBox(res);
     if (!box) return { ok: false, reason: 'nothing prints on the first layer' };
     var bed = Pr.bed;
@@ -2390,7 +2398,7 @@
       });
     }
     if (top > bed.z) return { ok: false, reason: 'the print is ' + top.toFixed(1) + ' mm tall; the ' + Pr.printer + ' prints ' + bed.z + ' mm' };
-    var vals = { nozzle: S.temp.nozzleInitial, nozzleT: S.temp.nozzle, bed: S.temp.bedInitial, bedMax: Math.max(S.temp.bed, S.temp.bedInitial), box: box,
+    var vals = { bedType: S.temp.bedType, nozzle: S.temp.nozzleInitial, nozzleT: S.temp.nozzle, bed: S.temp.bedInitial, bedMax: Math.max(S.temp.bed, S.temp.bedInitial), box: box,
                  cy: box.y + box.h / 2, maxZ: top,
                  filamentType: F.type, flushV: F.flushVolumetric, flushT: F.flushTemp, ow: F.outerWallVolumetric };
     // ---- the temperature steps: each printing layer's nozzle temperature (the first layer keeps its own)

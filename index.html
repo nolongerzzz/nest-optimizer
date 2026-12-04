@@ -493,6 +493,9 @@
                         title="The nozzle on the printer: Bambu's printer preset for it (line widths, layer limits, retraction, the start's purge line). The A1 mini: 0.2 / 0.4 / 0.6 / 0.8; the P1S: 0.2 / 0.4 / 0.6. Picking one starts the rows at its standard quality.">
                     <option value="0.4" selected>0.4 mm</option>
                   </select></label>
+              <label class="vp-bend-field print-printer" for="slice-set-plate">Plate
+                <select id="slice-set-plate" class="vp-select" autocomplete="off"
+                        title="The build plate on the printer: its bed temperature is the filament's for that plate, the file names it (Studio and the printer check it), and only on the Textured PEI plate does Bambu's start lower the nozzle onto the texture. Smooth PEI / High Temp for a glossy, clear bottom face (PETG: a thin glue stick layer as a release). The printer's own plates only."><option value="Textured PEI Plate" selected>Textured PEI</option></select></label>
               <label class="vp-bend-field print-printer print-filament" for="slice-set-filament">Filament
                 <select class="vp-select" id="slice-set-filament" title="The filament the plate prints with. Each brings its own temperatures, max flow, retraction, fan and start G-code, and the file names it so the printer knows what is loaded. Its own settings fill the rows under Printer and filament (and the support's top gap); a number typed there wins." autocomplete="off">
                     <option value="cr-tpu">Creality CR-TPU 95A</option>
@@ -4393,13 +4396,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=7c280cbb"></script>
+  <script src="nso-print-planner.js?v=691327cd"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=e1c279d4"></script>
+  <script src="app-print.js?v=54fe46d4"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=fca1ed6b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

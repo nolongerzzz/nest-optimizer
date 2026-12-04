@@ -232,7 +232,7 @@ async function main() {
     check('the settings start at the A1 mini template\'s values: 0.4 nozzle, 0.2 mm layers, 2 walls, 15 % grid, support below 30°, auto brim, no raft (0.1 contact)',
       JSON.stringify(base) === JSON.stringify({ nozzle: 0.4, quality: '0.20mm Standard @BBL A1M', layer: 0.2, walls: 2, density: 15, pattern: 'grid', surface: 'zigzag', angle: 30, brim: 'auto', raft: 0, raftGap: 0.1, ifaceAngle: 'studio36', interfaceRule: null,
         filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
-        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null, topFlow: null, nozzleMat: null,   /* the filament's own; calibration off; the template's nozzle */
+        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: 'Textured PEI Plate',   /* the filament's own; calibration off; the template's nozzle */
         /* Bambu's Advanced support rows start at the template's own values (docs/PRINT-CARD.md "Starting values"): first layer 90 %, top Z 0.2, every bridge held */
         supDensity: 90, supExpand: -1, supWalls: -1, supTopZ: 0.2, supBottomZ: 0.2, supBase: 'default', supBaseSpacing: 2.5, supAngle: 0, supIfacePattern: 'default', supIfaceSpacing: 0.5,
         supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true,
@@ -1091,6 +1091,23 @@ async function main() {
     const first = gs.slice(gs.indexOf('; CHANGE_LAYER'), gs.indexOf('; CHANGE_LAYER', gs.indexOf('; CHANGE_LAYER') + 1));
     check('a star\'s first layer (a monotonic bottom): its tips gap-filled, as its top is', st.ok && /; FEATURE: Bottom surface/.test(first) && /; FEATURE: Gap infill/.test(first),
       st.ok ? (first.match(/; FEATURE: [^\n]*/g) || []).filter((v, i, a) => a.indexOf(v) === i).join(', ') : st.reason);
+  }
+
+  {
+    /* THE PLATE (the owner, 2026-12-04: a smooth plate or tape for clear PETG): the file names it, the bed is the filament's for it, and the
+       start's texture offset (G29.1 Z-0.02 on the A1 mini) is only for the Textured PEI plate */
+    const sq = [], q = (a, b, c, d) => sq.push(...a, ...b, ...c, ...a, ...c, ...d), P = (x, y, z) => [x, y, z];
+    q(P(-5,-5,0),P(-5,5,0),P(5,5,0),P(5,-5,0)); q(P(-5,-5,2),P(5,-5,2),P(5,5,2),P(-5,5,2)); q(P(-5,-5,0),P(5,-5,0),P(5,-5,2),P(-5,-5,2)); q(P(5,5,0),P(-5,5,0),P(-5,5,2),P(5,5,2)); q(P(-5,5,0),P(-5,-5,0),P(-5,-5,2),P(-5,5,2)); q(P(5,-5,0),P(5,5,0),P(5,5,2),P(5,-5,2));
+    const on = async (plate, filament) => {
+      const r = await PRINT.build(PRINT.pieceObjects([{ name: 'c', soup: new Float32Array(sq), sourceId: 'c' }], a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { brim: 'none', filament, plateType: plate }) });
+      if (!r.ok) return r.reason;
+      const z = L.R.openZip(r.bytes), g0 = L.text(await z.read('Metadata/plate_1.gcode')), g = g0.slice(g0.indexOf('CONFIG_BLOCK_END'));
+      return [(/M140 S(\d+)/.exec(g) || [])[1], /G29\.1 Z-[\d.]+ ; for Textured/.test(g), JSON.parse(L.text(await z.read('Metadata/plate_1.json'))).bed_type, JSON.parse(L.text(await z.read('Metadata/project_settings.config'))).curr_bed_type];
+    };
+    const tex = await on('Textured PEI Plate', 'bambu-pla-basic'), smooth = await on('High Temp Plate', 'bambu-pla-basic'), cool = await on('Cool Plate', 'bambu-petg-basic');
+    check('the plate: Textured PEI as before (bed 65, the texture offset); Smooth PEI / High Temp: its bed (60), no offset, named in the file',
+      JSON.stringify([tex, smooth]) === JSON.stringify([['65', true, 'textured_plate', 'Textured PEI Plate'], ['60', false, 'hot_plate', 'High Temp Plate']]), JSON.stringify([tex, smooth]));
+    check('...a filament with no bed temperature for the plate (PETG on the Cool Plate) is refused, in words', typeof cool === 'string' && /no bed temperature for the Cool Plate/.test(cool), String(cool));
   }
 
   // ===========================================================================
