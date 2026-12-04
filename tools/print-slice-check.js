@@ -781,6 +781,15 @@ async function main() {
       }
     }
 
+    // AN ADDED FILAMENT'S OWN NAME IN THE FILE (the owner's JAYO PETG, started as ELEGOO PETG, opened in Studio as ELEGOO PETG, 2026-12-04)
+    {
+      const jid = PRINT.addCustomFilament('JAYO PETG Clear', 'elegoo-petg', null, [220, 250]);
+      const jk = jid ? PRINT.filamentKeys(tpl, jid) : {}, ek = PRINT.filamentKeys(tpl, 'elegoo-petg');
+      check('an added filament is named in the file by its own name (' + jk.filament_settings_id + '), not its base\'s (' + ek.filament_settings_id + '), so Studio picks its own preset; its base\'s keys stay',
+        jk.filament_settings_id === 'JAYO PETG Clear' && ek.filament_settings_id === 'ELEGOO-PETG-A1mini' && jk.filament_type === ek.filament_type, JSON.stringify([jid, jk.filament_settings_id]));
+      if (jid) PRINT.removeCustomFilament(jid);
+    }
+
     // FLOATING PIECES (the owner's wave ladder, 2026-12-03: a piece 0.2 mm up - no first layer, no footprint in plate_1.json, refused by the P1S)
     {
       const bxF = (x0, x1, y0, y1, z0, z1) => { const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], t = []; const q = (a, b, cc, d) => t.push(...a, ...b, ...cc, ...a, ...cc, ...d);

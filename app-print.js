@@ -456,6 +456,11 @@
       var pk = B.printerKeys, lo = String(Math.round(+c.range[0])), hi = String(Math.round(+c.range[1]));
       f.printerKeys = function (config) { return Object.assign({}, pk ? pk(config) : {}, { nozzle_temperature_range_low: lo, nozzle_temperature_range_high: hi }); };
     }
+    /* ITS OWN NAME IN THE FILE (the owner, 2026-12-04: JAYO PETG, added starting as ELEGOO PETG, opened in Studio as ELEGOO PETG - the file's
+       filament_settings_id was its base's preset name, and Studio picks its preset by that name). An added filament is named by its own
+       label: Studio takes a preset of that name if it has one (the owner's own JAYO PETG preset), else the file's settings under it. */
+    var label = c.label;
+    f.studioId = function () { return label; };
     FILAMENTS[c.id] = f;
     return true;
   }
