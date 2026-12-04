@@ -1491,3 +1491,24 @@ crack runs along one), after the tip had sagged a little and the layers over it 
 of it. Next: `models/wave-reach` (10-40 mm, a short post) to find the reach; then spacing 0.3 and slower
 layers over the waves (Unlayered's `wave_overhang_floor_*`). Still to measure: caliper the plate at the
 root and the tip (a sag shows as a thicker tip), the underside's finish, and a round post (curved fronts).
+
+## Nonplanar layers (`nonplanarLayers`, `nonplanarPrep`, 2026-12-04)
+
+The Unlayered Slicer's `nonplanar_layers`, built into NSO so it can be tested on Bambu printers without LAN mode (the owner's P1S, PLA).
+
+- **Where.** The part's top is mapped from above on a grid (0.25 mm cells): each cell's highest upward face and its slope. A connected
+  stretch no steeper than `nonplanar_max_angle` (12°), with some slope in it (over 0.5° somewhere: a flat top stays flat) and rising no
+  more than `nonplanar_max_height` (5 mm), is a curved top. Its outline is clipped to the part's.
+- **The flat layers under it** stop K layers under the surface: in the curved region, each layer is cut back to the part's section K
+  layers higher (K = `nonplanar_layer_count`, 0: the top shell layers). What is under them is sparse, as on Unlayered's slice.
+- **The curved layers** are the region sliced as a stack of K flat layers (all solid, the top one a top surface, walls as any layer),
+  then each line split every 0.8 mm and laid at the surface's height there less one layer for each layer under the top - the surface
+  height raycast on the mesh itself. They print after the flat layers under them: each is placed in the print at its highest point.
+- **Printing them (the planner).** Each curved line is no faster than `nonplanar_print_speed` (NSO's, 60 mm/s) nor than lets Z keep to
+  60 % of `machine_max_speed_z` (20 on the P1S and A1 mini: 12 mm/s) on its steepest stretch; its filament is by its length along the
+  surface. Off a curved line the head retracts where it ends (no wipe: a wipe back along it runs into the slope) and lifts - over the
+  layer's highest point, or to a curved line close by only as high as the surface between can reach (the higher end plus the maximum
+  slope over half the way, plus 0.2) - then travels and plunges straight down to the next line's start.
+- **Unlayered's own slice of the dome** (the owner's `nonplanar_dome_PLA` file, 0.12 layers): 5 curved layers, walls, internal solid
+  and top surface, the planar layers under them sparse - the same as NSO's. It printed them at the profile's speeds (solid infill 350
+  mm/s), asking Z for about 70 mm/s; the P1S's Z limit is 20.

@@ -740,6 +740,21 @@
                     <label class="vp-bend-field" for="slice-set-wave-floor-fan">Floor fan
                       <input type="number" id="slice-set-wave-floor-fan" value="-1" min="-1" max="100" step="5" inputmode="numeric"
                              title="The part fan for the floor layers over the waves, %. Lower for PETG, so the layers do not shrink hard against the waves and curl them up. -1: the profile's fan." autocomplete="off"><span>%</span></label>
+                  <div class="slice-subhead" title="Curved top layers that follow the part's surface instead of stepping up it.">Nonplanar layers</div>
+                    <label class="vp-check" for="slice-set-np" title="Experimental. A gently curved top - a dome, a shallow slope - is printed as layers that follow the surface, the nozzle rising and falling along each line, instead of flat layers that stair-step up it. The flat layers stop under it; the curved ones are laid on top, one layer under the next, after everything beneath them. Each curved line is lifted off and retracted before the head moves on. Keep it to slopes the hotend clears: Bambu's hotends sit about 4 mm above the nozzle tip.">
+                      <input type="checkbox" id="slice-set-np" autocomplete="off"> Use nonplanar layers</label>
+                    <label class="vp-bend-field" for="slice-set-np-angle">Maximum nonplanar angle
+                      <input type="number" id="slice-set-np-angle" value="12" min="1" max="45" step="1" inputmode="decimal"
+                             title="The steepest a top may be and still be printed curved, degrees (the Unlayered Slicer's 12). Steeper stays flat layers." autocomplete="off"><span>°</span></label>
+                    <label class="vp-bend-field" for="slice-set-np-height">Maximum nonplanar height
+                      <input type="number" id="slice-set-np-height" value="5" min="0.2" max="20" step="0.1" inputmode="decimal"
+                             title="The most a curved top may rise from its lowest point to its highest, mm (the Unlayered Slicer's 5). Taller stays flat layers." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-np-count">Nonplanar layer count
+                      <input type="number" id="slice-set-np-count" value="0" min="0" max="20" step="1" inputmode="numeric"
+                             title="How many layers at the top are curved. 0: the top shell layers." autocomplete="off"><span>layers</span></label>
+                    <label class="vp-bend-field" for="slice-set-np-speed">Nonplanar speed
+                      <input type="number" id="slice-set-np-speed" value="60" min="5" max="300" step="5" inputmode="decimal"
+                             title="The fastest a curved line is laid, mm/s. Each line is also slowed so the Z axis is never asked for more than 60 % of its top speed (the P1S and A1 mini: 20 mm/s) on its steepest stretch." autocomplete="off"><span>mm/s</span></label>
                   <div class="slice-subhead" title="Studio's Seam section: where each wall loop starts and ends, and the scarf joint that hides it. Each row starts at the profile's value.">Seam</div>
                     <label class="vp-bend-field" for="slice-set-seam-pos">Seam position
                       <select class="vp-select" id="slice-set-seam-pos" title="Where each wall loop starts. Aligned: at its most hidden corner, in line with the seams below. Nearest: at the most hidden corner nearest the loop printed before it, not lined up. Back: at the rear of the part (the most hidden corner of its rear-most stretch). Random: somewhere else every layer - no seam line, a rougher wall." autocomplete="off">
@@ -4157,7 +4172,7 @@
   <script src="nso-gcode-lines.js?v=fe0b823c"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=6f4bd20b"></script>
+  <script src="nso_slicer.js?v=4b082a85"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -4399,13 +4414,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=898ee5e3"></script>
+  <script src="nso-print-planner.js?v=d94424de"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=b2323347"></script>
+  <script src="app-print.js?v=1fb86154"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=fca1ed6b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

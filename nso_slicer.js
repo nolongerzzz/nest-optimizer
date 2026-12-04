@@ -342,6 +342,8 @@
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
+      nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
       seamEmbeddedHeadroomMm: 0,           // Studio's seam_embedded_headroom: a colour region's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with another filament); 0 off
       bridgeFirst: false,                  // a layer's open-air bridges laid before its walls (a soft filament's: the walls first, the nozzle rides a hanging wall down); false: walls first, as Studio
@@ -2978,7 +2980,7 @@
         }
         for (var i = 0; i < n; i++) {
           var h = PL[i].h;
-          var region = S[i];
+          var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           var L = { index: i, printZ: PL[i].printZ, h: h, paths: [], areaMm2: g.area(region) };
           P.layers.push(L);
           if (g.isEmpty(region)) { L.wallCount = 0; sparsePrev = g.empty(); continue; }
@@ -3601,7 +3603,37 @@
         if (first.length) P.S[0] = g.diff(P.S[0], g.offset(g.unionAll(first), o.supportFirstLayerGapMm));
       };
       perObject.forEach(firstGap);
+      /* NONPLANAR LAYERS (o.nonplanarLayers): a part's gently curved top is cut out of its flat layers and printed as layers that follow it */
+      var npK = o.nonplanarLayerCount > 0 ? Math.min(20, Math.round(o.nonplanarLayerCount)) : T;
+      if (o.nonplanarLayers && npK > 0) perObject.forEach(function (P) {
+        if (P.role === 'part' && !P.colourOf && !P.planes && P.soup) nonplanarPrep(g, P, planes, o, npK, shiftZ);
+      });
       perObject.forEach(function (P) { colRule(P); buildLayers(P); });
+      /* ...and its curved layers: the curved region as a stack of flat ones (all solid, the top one a top surface), each then laid on the surface */
+      perObject.forEach(function (P) {
+        if (!P.np) return;
+        var NP = P.np, hh = o.layerMm, stack = [], fake = [];
+        for (var s = 0; s <= NP.K; s++) { stack.push(NP.F); fake.push({ index: s, printZ: (s + 1) * hh, h: hh, sliceZ: 0 }); }
+        var P2 = Object.assign({}, P, { S: stack, Snp: null, np: null, planes: fake, layers: [], _seamsPrev: undefined, _wallBands: undefined });
+        buildLayers(P2);
+        P.npLayers = [];
+        for (var s2 = 1; s2 <= NP.K; s2++) {
+          var j = NP.K - s2, Ls = P2.layers[s2], top = -Infinity, paths = [];
+          (Ls.paths || []).forEach(function (pa) {
+            var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, dense = [pts[0]];
+            for (var q = 1; q < pts.length; q++) {
+              var A = pts[q - 1], B = pts[q], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / NP_SEG_MM));
+              for (var r = 1; r <= n; r++) dense.push([A[0] + (B[0] - A[0]) * r / n, A[1] + (B[1] - A[1]) * r / n]);
+            }
+            var zs = dense.map(function (p) { var z = NP.heightAt(p[0], p[1]) - j * hh; if (z > top) top = z; return z; });
+            var np2 = Object.assign({}, pa, { closed: false, pts: dense, zs: zs, np: true });
+            paths.push(np2);
+          });
+          if (!paths.length) continue;
+          P.npLayers.push({ index: -1, printZ: +(top + 0.0005).toFixed(4), h: hh, paths: paths, areaMm2: g.area(NP.F), wallCount: Ls.wallCount || 0,
+                            areas: Ls.areas || null, nonplanar: { shell: j, top: +top.toFixed(3) }, sectionPolys: g.polys(NP.F) });
+        }
+      });
 
       /* THE SUPPORT'S OWN LAYERS (o.supportLayerMaxMm; Bambu's independent_support_layer_height). A support is not cut on the part's 0.2 grid: its layers run
          from the first layer up to each top of its sheets (where it meets the part) in the fewest equal steps of at most supportLayerMaxMm - 0.2755 mm on a
@@ -3717,7 +3749,10 @@
             st.closedByGap += s.closedByGap; st.droppedChains += s.droppedChains;
           });
           return {
-            id: P.id, name: P.name, flipped: P.flipped, nonSolid: P.nonSolid, role: P.role, planes: P.planes || null,
+            id: P.id, name: P.name, flipped: P.flipped, nonSolid: P.nonSolid, role: P.role,
+            /* a part with curved layers is on a grid of its own: the shared one and, after it, each curved layer at its highest point */
+            planes: P.npLayers && P.npLayers.length ? planes.concat(P.npLayers.map(function (L) { return { printZ: L.printZ, h: L.h, nonplanar: true }; })) : P.planes || null,
+            nonplanar: P.np ? { layers: P.npLayers.length, zones: P.np.zones, mm2: +g.area(P.np.F).toFixed(1) } : undefined,
             key: P.key, hostKey: P.hostKey,       /* the caller's own: G-scope groups a support with the head it holds */
             support: P.sheet || null,
             triangles: P.mesh.triangles, degenerate: P.mesh.degenerate,
@@ -3733,7 +3768,7 @@
                 sparsePolys: P.role === 'part' ? (L.sparseCs && !g.isEmpty(L.sparseCs) ? g.polys(L.sparseCs) : []) : undefined,
                 paths: L.paths
               };
-            }),
+            }).concat(P.npLayers || []),
             overhang: overhang[oi]
           };
         }),
@@ -4042,6 +4077,118 @@
   var WAVE_MAX_FRONTS = 600;
 
   /** The pieces of a layer's open air that are grown as waves: wide enough, touching the layer below, and not a bridge. */
+  /* NONPLANAR LAYERS (o.nonplanarLayers; Unlayered's nonplanar_layers). The part's top, seen from above, is mapped on a grid: each cell's
+     highest face and how steep it is. A connected stretch of cells no steeper than nonplanarMaxAngleDeg, with some slope in it and rising no
+     more than nonplanarMaxHeightMm, is a curved top. Its K top layers become curved: the flat layers under it stop K layers under the surface
+     (each cut back to the section K layers higher), and K curved layers lie on it, each one layer under the last - printed after the flat
+     layers under them. Sets P.np { K, F (the curved region), zones, heightAt(x, y): the surface's height in the print's frame } and P.Snp. */
+  var NP_SEG_MM = 0.8;                         /* a curved line's points no further apart than this: its height follows the surface between them */
+  var NP_MIN_SLOPE_DEG = 0.5;                  /* a stretch flatter than this everywhere is a flat top: printed flat */
+  function nonplanarPrep(g, P, planes, o, K, shiftZ) {
+    var soup = P.soup, maxTan = Math.tan(Math.max(0.5, Math.min(60, o.nonplanarMaxAngleDeg)) * Math.PI / 180), minTan = Math.tan(NP_MIN_SLOPE_DEG * Math.PI / 180);
+    var tris = [], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (var t = 0; t + 8 < soup.length; t += 9) {
+      var ax = soup[t], ay = soup[t + 1], az = soup[t + 2], bx = soup[t + 3], by = soup[t + 4], bz = soup[t + 5], cx = soup[t + 6], cy = soup[t + 7], cz = soup[t + 8];
+      var nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay), ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az), nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+      if (P.flipped) { nx = -nx; ny = -ny; nz = -nz; }
+      var nl = Math.hypot(nx, ny, nz);
+      if (!(nl > 0) || nz / nl < 1e-3) continue;                         /* faces looking up only: the top of a column is one */
+      var tr = { ax: ax, ay: ay, az: az, bx: bx, by: by, cx: cx, cy: cy, nx: nx, ny: ny, nz: nz, tan: Math.hypot(nx, ny) / nz,
+                 x0: Math.min(ax, bx, cx), x1: Math.max(ax, bx, cx), y0: Math.min(ay, by, cy), y1: Math.max(ay, by, cy) };
+      tris.push(tr);
+      if (tr.x0 < x0) x0 = tr.x0; if (tr.x1 > x1) x1 = tr.x1; if (tr.y0 < y0) y0 = tr.y0; if (tr.y1 > y1) y1 = tr.y1;
+    }
+    if (!tris.length) return;
+    var inTri = function (tr, x, y) {
+      var d1 = (x - tr.bx) * (tr.ay - tr.by) - (tr.ax - tr.bx) * (y - tr.by), d2 = (x - tr.cx) * (tr.by - tr.cy) - (tr.bx - tr.cx) * (y - tr.cy), d3 = (x - tr.ax) * (tr.cy - tr.ay) - (tr.cx - tr.ax) * (y - tr.ay);
+      var e = -1e-9;
+      return (d1 >= e && d2 >= e && d3 >= e) || (d1 <= -e && d2 <= -e && d3 <= -e);
+    };
+    var zOn = function (tr, x, y) { return tr.az - (tr.nx * (x - tr.ax) + tr.ny * (y - tr.ay)) / tr.nz; };
+    /* the faces by a coarse grid, for the surface's height at a point */
+    var B = 2, bnx = Math.max(1, Math.ceil((x1 - x0) / B) + 1), bny = Math.max(1, Math.ceil((y1 - y0) / B) + 1), bucket = new Array(bnx * bny);
+    tris.forEach(function (tr) {
+      for (var i = Math.floor((tr.x0 - x0) / B); i <= Math.floor((tr.x1 - x0) / B); i++)
+        for (var j = Math.floor((tr.y0 - y0) / B); j <= Math.floor((tr.y1 - y0) / B); j++) (bucket[j * bnx + i] || (bucket[j * bnx + i] = [])).push(tr);
+    });
+    var topAt = function (x, y) {
+      var i = Math.floor((x - x0) / B), j = Math.floor((y - y0) / B), best = null;
+      if (i < 0 || j < 0 || i >= bnx || j >= bny) return null;
+      (bucket[j * bnx + i] || []).forEach(function (tr) {
+        if (x < tr.x0 - 1e-9 || x > tr.x1 + 1e-9 || y < tr.y0 - 1e-9 || y > tr.y1 + 1e-9 || !inTri(tr, x, y)) return;
+        var z = zOn(tr, x, y);
+        if (!best || z > best.z) best = { z: z, tan: tr.tan };
+      });
+      return best;
+    };
+    /* the map */
+    var c = Math.max(0.25, Math.max(x1 - x0, y1 - y0) / 320), nx2 = Math.max(1, Math.ceil((x1 - x0) / c)), ny2 = Math.max(1, Math.ceil((y1 - y0) / c));
+    var H = new Float64Array(nx2 * ny2), ok = new Uint8Array(nx2 * ny2), steep = new Uint8Array(nx2 * ny2);
+    for (var j2 = 0; j2 < ny2; j2++) for (var i2 = 0; i2 < nx2; i2++) {
+      var k = j2 * nx2 + i2, hit = topAt(x0 + (i2 + 0.5) * c, y0 + (j2 + 0.5) * c);
+      H[k] = hit ? hit.z : -Infinity;
+      if (hit && hit.tan <= maxTan + 1e-9) { ok[k] = 1; if (hit.tan > minTan) steep[k] = 1; }
+    }
+    /* the stretches */
+    var comp = new Int32Array(nx2 * ny2).fill(-1), rects = [], zones = [], zMinAll = Infinity, zMaxAll = -Infinity, maxH = o.nonplanarMaxHeightMm > 0 ? o.nonplanarMaxHeightMm : 5;
+    for (var k0 = 0; k0 < ok.length; k0++) {
+      if (!ok[k0] || comp[k0] >= 0) continue;
+      var stackK = [k0], cells = [], lo = Infinity, hi = -Infinity, sloped = false;
+      comp[k0] = k0;
+      while (stackK.length) {
+        var kk = stackK.pop(); cells.push(kk);
+        if (H[kk] < lo) lo = H[kk]; if (H[kk] > hi) hi = H[kk]; if (steep[kk]) sloped = true;
+        var ci = kk % nx2, cj = (kk - ci) / nx2;
+        [[ci - 1, cj], [ci + 1, cj], [ci, cj - 1], [ci, cj + 1]].forEach(function (q) {
+          if (q[0] < 0 || q[1] < 0 || q[0] >= nx2 || q[1] >= ny2) return;
+          var kq = q[1] * nx2 + q[0];
+          if (ok[kq] && comp[kq] < 0) { comp[kq] = k0; stackK.push(kq); }
+        });
+      }
+      if (!sloped || hi - lo > maxH + 1e-9 || cells.length * c * c < 4) continue;
+      zones.push({ mm2: +(cells.length * c * c).toFixed(1), fromZ: +(lo + shiftZ).toFixed(3), toZ: +(hi + shiftZ).toFixed(3) });
+      if (lo < zMinAll) zMinAll = lo; if (hi > zMaxAll) zMaxAll = hi;
+      /* the cells as rows of rectangles */
+      var mark = {}; cells.forEach(function (q) { mark[q] = 1; });
+      cells.forEach(function (q) {
+        if (mark[q - 1] && q % nx2 !== 0) return;                       /* not a row's start */
+        var e = q; while ((e + 1) % nx2 !== 0 && mark[e + 1]) e++;
+        var qi = q % nx2, qj = (q - qi) / nx2, ei = e % nx2;
+        var X0 = x0 + qi * c, X1 = x0 + (ei + 1) * c, Y0 = y0 + qj * c, Y1 = Y0 + c;
+        rects.push([[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]]);
+      });
+    }
+    if (!rects.length) return;
+    var hh = o.layerMm, Kh = K * hh, S = P.S;
+    /* the curved region: the stretches, within the part's outline where they are */
+    var near = [];
+    planes.forEach(function (pl, i) { var zs = pl.printZ - shiftZ; if (zs >= zMinAll - Kh - pl.h && zs <= zMaxAll + pl.h && !g.isEmpty(S[i])) near.push(S[i]); });
+    if (!near.length) return;
+    var zone = g.simplify(g.of(rects, 'NonZero'), o.resolutionMm || 0.012), F = g.inter(zone, g.unionAll(near));
+    if (g.isEmpty(F) || g.area(F) < 4) return;
+    /* the flat layers under it: cut back to the section K layers higher */
+    var cutIdx = [], cutZ = [];
+    planes.forEach(function (pl, i) { if (pl.printZ - shiftZ > zMinAll - Kh - 2 * pl.h && !g.isEmpty(S[i])) { cutIdx.push(i); cutZ.push(pl.sliceZ + Kh); } });
+    var cuts = cutZ.length ? P.exactAt(cutZ) : [];
+    var Snp = S.slice();
+    cutIdx.forEach(function (i, q) { Snp[i] = g.diff(S[i], g.diff(F, cuts[q] || g.empty())); });
+    P.Snp = Snp;
+    P.np = {
+      K: K, F: F, zones: zones,
+      heightAt: function (x, y) {
+        var hit = topAt(x, y);
+        if (hit) return hit.z + shiftZ;
+        /* just off every face (an edge): the map's nearest cell */
+        var ci = Math.max(0, Math.min(nx2 - 1, Math.floor((x - x0) / c))), cj = Math.max(0, Math.min(ny2 - 1, Math.floor((y - y0) / c)));
+        for (var r = 0; r < 8; r++) for (var dj = -r; dj <= r; dj++) for (var di = -r; di <= r; di++) {
+          var ii = ci + di, jj = cj + dj;
+          if (ii >= 0 && jj >= 0 && ii < nx2 && jj < ny2 && H[jj * nx2 + ii] > -Infinity) return H[jj * nx2 + ii] + shiftZ;
+        }
+        return zMaxAll + shiftZ;
+      }
+    };
+  }
+
   function waveZoneOf(g, region, below, w, sInf, noBridges) {
     var air = g.diff(region, below);
     if (g.isEmpty(air)) return null;

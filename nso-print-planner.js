@@ -83,6 +83,9 @@
   var BRIDGE_TEMP_MIN_MM = 10;         // a layer with less bridge than this is not a bridge layer
   var BRIDGE_TEMP_COVER = 1;           // layers over a bridge layer that stay at the bridge temperature (laid straight onto the bridge)
   var BRIDGE_TEMP_JOIN = 2;            // warm layers between two cold stretches that are not worth coming up for
+  var NP_LIFT_MM = 0.6;                // off a curved line the head goes up at least this over the layer's highest point (nonplanar)
+  var NP_HOP_MM = 0.2;                 // ...and to a curved line close by, this much over the highest the surface between can be
+  var NP_Z_FRAC = 0.6;                 // a curved line asks Z for no more than this share of machine_max_speed_z
   var BRIDGE_TEMP_LEAD = 1;            // layers before a cold stretch its M104 is written, so the hotend is cooling as it reaches the bridges
   /* COOL WAIT (opts.coolWait, s): a layer that, slowed to slow_down_min_speed, still prints faster than this is followed by a wait off the part -
      lifted, moved aside, the fan on - for the rest of it, so the next layer goes down on plastic that has set. The owner's CR-TPU capsule
@@ -234,6 +237,8 @@
         wipeSpeed: (function () { var v = String(raw(config, 'wipe_speed') || '80%'), n = parseFloat(v); if (!(n > 0)) n = 80; return /%/.test(v) ? n / 100 * travel : n; })()
       },
       scarf: scarfOf(config),
+      /* a curved layer's lines (nonplanar): no faster than nonplanar_print_speed (NSO's), and never asking Z for more than zFrac of its top speed */
+      np: { speed: num(config, 'nonplanar_print_speed', 60), zMax: num(config, 'machine_max_speed_z', 20), zFrac: NP_Z_FRAC, maxTan: Math.tan(Math.min(60, Math.max(0, num(config, 'nonplanar_max_angle', 12))) * Math.PI / 180) },
       /* Studio's smooth_speed_discontinuity_area / smooth_coefficient: a wall's speed eased into and out of a slower neighbour (smoothSpeeds) */
       smooth: { on: num(config, 'smooth_speed_discontinuity_area', 0) === 1, coef: Math.max(0, num(config, 'smooth_coefficient', 80)) },
       filament: {
@@ -357,7 +362,12 @@
       waveFloorWallSpeedMm: num(config, 'wave_overhang_floor_perimeter_speed', 0),
       waveFloorFanPct: num(config, 'wave_overhang_floor_fan_speed', -1),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
-      seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10))
+      seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
+      /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */
+      nonplanarLayers: num(config, 'nonplanar_layers', 0) === 1,
+      nonplanarMaxAngleDeg: num(config, 'nonplanar_max_angle', 12),
+      nonplanarMaxHeightMm: num(config, 'nonplanar_max_height', 5),
+      nonplanarLayerCount: num(config, 'nonplanar_layer_count', 0)
     };
     /* where the G-code's origin is in the slicer's frame: the pieces are placed about the bed's middle (printable_area), the G-code is the plate
        less the extruder offset - a monotonic line top lies on Studio's grid of the G-code itself (docs/SLICER.md "Monotonic") */
@@ -935,6 +945,17 @@
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
         };
         if (scarf) { item.dz = scarf.dz; item.ef = scarf.ef; }
+        /* A CURVED LINE (the slicer's nonplanar layers: path.zs, each point's own height): its heights against the layer's (its highest point), and
+           no faster than the Z axis keeps up with - S.np.zFrac of machine_max_speed_z over the line's steepest step - nor than S.np.speed */
+        if (p.zs && p.zs.length === pts.length) {
+          var steepest = 0;
+          item.dz = p.zs.map(function (z) { return z - plane.printZ; });
+          for (var qz = 1; qz < pts.length; qz++) { var dl = dist(pts[qz - 1], pts[qz]); if (dl > 1e-6) steepest = Math.max(steepest, Math.abs(p.zs[qz] - p.zs[qz - 1]) / dl); }
+          var npV = S.np.speed > 0 ? S.np.speed : Infinity;
+          if (steepest > 1e-6) npV = Math.min(npV, S.np.zMax * S.np.zFrac / steepest);
+          if (npV < item.v) { item.v = npV; item.vWipe = Math.min(item.vWipe, npV); }
+          item.np = true; item.npSteep = steepest;
+        }
         items.push(item);
       });
     });
@@ -2431,6 +2452,8 @@
       return pj0 > 0 && res.objects.some(function (ob) { var Lr = ob.layers[li0]; return Lr && Lr.paths.some(function (pth) { return pth.wave; }); });
     });
     var waveStat = { temp: waveT, layers: waveLayer.filter(Boolean).length, changes: 0 };
+    var npStat = { layers: 0, lines: 0 };
+    res.objects.forEach(function (ob) { ob.layers.forEach(function (L) { if (L && L.nonplanar && L.paths && L.paths.length) npStat.layers++; }); });
     var waitStat = { seconds: coolWait, layers: 0, total: 0 };
     /* THE STRETCH (the owner's print, 2026-11-14: cooled for the bridge lines, back up for the fill beside and over them, layer after layer).
        A layer with bridges prints whole at the bridge temperature - its walls over the gap and the fill beside the bridge too - and so do the
@@ -3216,11 +3239,12 @@
         var lastPts = [it.pts[0]];
         /* a scarf joint (scarfLoop): the loop begins under the layer and climbs; each move carries its Z while it differs from the layer's */
         var zNow = z;
-        if (it.dz && Math.abs(it.dz[0]) > 1e-6) { zNow = z + it.dz[0]; put('G1 Z' + fx(zNow)); }
+        if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; put('G1 Z' + fx(zNow)); }
         for (var m = 1; m < it.pts.length; m++) {
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
+          if (it.np) d = Math.hypot(d, z + it.dz[m] - zNow);       /* a curved line's length is along the surface */
           var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1) *
             (it.feature === 'Top surface' ? topK * (objTop && objTop[it.obj] ? objTop[it.obj] : 1) : 1) * (it.ef ? it.ef[m] : 1);
           var fm = vAt(m) * 60;
@@ -3237,6 +3261,24 @@
         st.lastF = fNow;
         st.x = x; st.y = y; st.z = z;
         st.pending = { it: it, lastPts: lastPts };
+        /* OFF A CURVED LINE, UP FIRST: retracted where it ends (no wipe - a wipe back along it runs into the slope) and lifted over the layer's
+           highest point before anything else moves the head - a travel at the line's end height would cut through the surface beside it */
+        if (it.np) {
+          st.pending.lastPts = [lastPts[lastPts.length - 1]];
+          flushRetract();
+          /* ...over the layer's highest point; or, to the next curved line close by, only as high as the surface between can reach: no higher
+             than the higher end plus the layer's steepest slope over half the way (a glide to the next fill line is a hop of a few tenths) */
+          var nIt = items[k + 1], zEnd = z + it.dz[it.dz.length - 1];
+          st.z = z + Math.max(R.hop, NP_LIFT_MM);
+          if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract)) {
+            var dn = dist(nIt.pts[0], [x, y]), steepL = S.np.maxTan;
+            items.forEach(function (q) { if (q.npSteep > steepL) steepL = q.npSteep; });
+            var zHop = Math.max(zEnd, z + nIt.dz[0]) + steepL * dn / 2 + NP_HOP_MM;
+            if (zHop < st.z) st.z = zHop;
+          }
+          put('G1 Z' + fx(st.z) + ' F' + fmt(Math.min(S.speed.travel, S.np.zMax) * 60, 0));
+          npStat.lines++;
+        }
         var nextIt = k + 1 < items.length ? items[k + 1] : null;
         if ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
             (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan))) {
@@ -3374,6 +3416,7 @@
         speedRamp: rampStat,
         coolWait: coolWait ? { seconds: coolWait, layers: waitStat.layers, total: +waitStat.total.toFixed(1) } : null,
         waveTemp: waveT != null ? waveStat : null,
+        nonplanar: npStat.layers ? npStat : null,
         bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
         tempBands: steps ? bands : null,                       // the temperature steps as written: [{ temp, fromZ, layer }]
         seconds: { start: startS, body: bodySeconds, end: Pr.timing.endSeconds, total: totalSeconds }

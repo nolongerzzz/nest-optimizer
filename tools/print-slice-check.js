@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -695,6 +695,48 @@ async function main() {
         }
         check('...Cool pillar off keeps the wait off the part, as above', w0.stats.coolPillar == null && waits(g0).every(i => !/pillar/.test(g0[i])));
       }
+    }
+
+    // NONPLANAR LAYERS (nso_slicer.js nonplanarPrep; Quality > Nonplanar layers): a dome's top laid as layers that follow it
+    {
+      const base = PRINT.settingsFromConfig(tpl);
+      const stlSoup = f => { const b = fs.readFileSync(f), n = b.readUInt32LE(80), a = new Float32Array(n * 9); for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) a[i * 9 + k] = b.readFloatLE(84 + i * 50 + 12 + k * 4); return a; };
+      const dome = PRINT.pieceObjects([{ name: 'dome', file: 'nonplanar_dome.stl', soup: stlSoup(path.join(ROOT, 'models/nonplanar/nonplanar_dome.stl')), sourceId: 31 }], a1.bed);
+      const cube = PRINT.pieceObjects([{ name: 'cube', file: 'cube.stl', soup: Float32Array.from((() => { const c = [[-8, -8], [8, -8], [8, 8], [-8, 8]], t = [], P = (k, z) => [c[k][0], c[k][1], z], q = (a, b, cc, d) => t.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+        q(P(0, 0), P(3, 0), P(2, 0), P(1, 0)); q(P(0, 4), P(1, 4), P(2, 4), P(3, 4)); for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; q(P(k, 0), P(j, 0), P(j, 4), P(k, 4)); } return t; })()), sourceId: 32 }], a1.bed);
+      const nOn = await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { npOn: true }) });
+      const nOff = await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      const nCube = await PRINT.build(cube, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { npOn: true }) });
+      const movesOf = async r => { const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+        let x = 0, y = 0, z = 0, f = 0, layer = 0; const mv = [];
+        gl.forEach(l => { if (/^; CHANGE_LAYER/.test(l)) layer++; const m = /^G[01] (.*)/.exec(l); if (!m) { const a = /^G[23] Z([\d.]+)/.exec(l); if (a) z = +a[1]; return; }
+          const d = {}; m[1].split(';')[0].trim().split(/\s+/).forEach(t => { if ('XYZEF'.includes(t[0])) d[t[0]] = +t.slice(1); });
+          if (d.F != null) f = d.F; const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y, nz = d.Z != null ? d.Z : z;
+          mv.push({ layer, x0: x, y0: y, z0: z, x1: nx, y1: ny, z1: nz, e: d.E || 0, f, zw: d.Z != null }); x = nx; y = ny; z = nz; });
+        return mv; };
+      const mOn = await movesOf(nOn), mOff = await movesOf(nOff), mCube = await movesOf(nCube);
+      const curvedOf = mv => [...new Set(mv.filter(m => m.e > 0 && m.zw && Math.hypot(m.x1 - m.x0, m.y1 - m.y0) > 0).map(m => m.layer))];
+      const cOn = curvedOf(mOn), span = cOn.map(k => { const zs = mOn.filter(m => m.layer === k && m.e > 0).map(m => m.z1); return Math.max(...zs) - Math.min(...zs); });
+      check('nonplanar layers: the dome (a 40 mm disc 3 mm tall, a 2 mm cap) gets its 5 top layers curved, each rising about the cap\'s 2 mm along its lines; the row writes nonplanar_layers 1 and the readout counts them (' + JSON.stringify([nOn.stats && nOn.stats.nonplanar, span.map(v => +v.toFixed(2))]) + ')',
+        nOn.ok && nOn.stats.nonplanar && nOn.stats.nonplanar.layers === 5 && cOn.length === 5 && span.every(v => v > 1.7 && v < 2.3) && nOn.changed.indexOf('nonplanar_layers') >= 0 && nOff.changed.indexOf('nonplanar_layers') < 0, nOn.reason);
+      check('...off, and on a flat-topped cube with it on, no line changes height as it is laid',
+        nOff.ok && nCube.ok && curvedOf(mOff).length === 0 && curvedOf(mCube).length === 0 && !nCube.stats.nonplanar, '');
+      const zSpeed = Math.max(...mOn.filter(m => m.e > 0 && m.zw && Math.hypot(m.x1 - m.x0, m.y1 - m.y0) > 0.1).map(m => m.f / 60 * Math.abs(m.z1 - m.z0) / Math.hypot(m.x1 - m.x0, m.y1 - m.y0)));
+      const vMax = Math.max(...mOn.filter(m => m.e > 0 && cOn.includes(m.layer)).map(m => m.f / 60));
+      check('...a curved line asks Z for no more than 60 % of the A1 mini\'s 20 mm/s, and is laid at no more than the Nonplanar speed, 60 mm/s (Z ' + zSpeed.toFixed(2) + ', XY ' + vMax.toFixed(1) + ')',
+        zSpeed <= 12.01 && vMax <= 60.001, '');
+      /* no move without plastic in a curved layer passes lower than what is already printed within 0.25 mm of its way */
+      let worst = -9;
+      const laid = m => m.e > 0 && Math.hypot(m.x1 - m.x0, m.y1 - m.y0) > 1e-6;          /* plastic laid along a way (not a prime standing still) */
+      cOn.forEach(k => { const done = mOn.filter(m => laid(m) && m.layer === k - 1); let mine = [];
+        mOn.forEach(m => { if (m.layer !== k) return; if (m.e > 0) { if (laid(m)) mine.push(m); return; } const d = Math.hypot(m.x1 - m.x0, m.y1 - m.y0); if (d < 1e-6) return;
+          for (let i = 0; i <= 20; i++) { const t = i / 20, xx = m.x0 + (m.x1 - m.x0) * t, yy = m.y0 + (m.y1 - m.y0) * t, zz = m.z0 + (m.z1 - m.z0) * t;
+            for (const q of done.concat(mine)) if (Math.abs(q.x1 - xx) < 0.25 && Math.abs(q.y1 - yy) < 0.25 && q.z1 - zz > worst) worst = q.z1 - zz; } }); });
+      check('...and no travel in a curved layer runs into the plastic already there: every one clears what is under its way (by ' + (-worst).toFixed(2) + ' mm at the least)', worst <= 1e-6, '');
+      const rawP = nOn.ok ? L.text(await L.R.openZip(nOn.bytes).read('Metadata/plate_1.gcode')) : '';
+      const firstCurved = Math.min(...cOn), flatUnder = [...new Set(mOn.filter(m => m.layer < firstCurved && m.layer >= firstCurved - 3 && m.e > 0).map(m => m.layer))];
+      check('...the flat layers stop under them: the 3 flat layers before the first curved one have no top surface (' + flatUnder.length + ' of them printed)',
+        flatUnder.length === 3 && !rawP.split('; CHANGE_LAYER').slice(firstCurved - 3, firstCurved).some(b => /; FEATURE: Top surface/.test(b)), '');
     }
 
     // WAVE OVERHANGS (nso_slicer.js waveZoneOf; Quality > Overhangs): a cantilever grown out from its held edge, a bridge left a bridge

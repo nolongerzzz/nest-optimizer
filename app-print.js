@@ -220,6 +220,13 @@
     { key: 'waveFloorSpeed', id: 'slice-set-wave-floor-speed', cfg: 'wave_overhang_floor_print_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorWallSpeed', id: 'slice-set-wave-floor-wall', cfg: 'wave_overhang_floor_perimeter_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorFan', id: 'slice-set-wave-floor-fan', cfg: 'wave_overhang_floor_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
+    /* NONPLANAR LAYERS (Quality > Nonplanar layers; the owner, 2026-12-04): the Unlayered Slicer's rows and defaults (nso_slicer.js nonplanarPrep),
+       and NSO's own speed for the curved lines */
+    { key: 'npOn', id: 'slice-set-np', cfg: 'nonplanar_layers', kind: 'bool', def: false },
+    { key: 'npAngle', id: 'slice-set-np-angle', cfg: 'nonplanar_max_angle', kind: 'num', lo: 1, hi: 45, def: 12 },
+    { key: 'npHeight', id: 'slice-set-np-height', cfg: 'nonplanar_max_height', kind: 'num', lo: 0.2, hi: 20, def: 5 },
+    { key: 'npCount', id: 'slice-set-np-count', cfg: 'nonplanar_layer_count', kind: 'int', lo: 0, hi: 20, def: 0 },
+    { key: 'npSpeed', id: 'slice-set-np-speed', cfg: 'nonplanar_print_speed', kind: 'num', lo: 5, hi: 300, def: 60 },
     { key: 'seamHeadroom', id: 'slice-set-seam-headroom', cfg: 'seam_embedded_headroom', kind: 'num', lo: 0, hi: 1000, def: 10 },
     { key: 'seamGap', id: 'slice-set-seam-gap', cfg: 'seam_gap', kind: 'pct', lo: 0, hi: 100, def: 15 },
     { key: 'scarfSmart', id: 'slice-set-scarf-smart', cfg: 'seam_slope_conditional', kind: 'bool', def: true },
@@ -1516,7 +1523,7 @@
           ok: true, reason: '', bytes: out.bytes, features: Object.keys(seen), objects: labels.length,
           layerSeconds: out.plan.layers.map(function (l) { return l.printSeconds; }),                  // each layer's time as it prints (slowed, ramped)
           labels: labels.map(function (l) { return { id: l.id, name: l.name, index: l.index }; }),     // the gcode's OBJECT_ID of each object, in the order they were given
-          stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, waveTemp: st.waveTemp || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
+          stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, waveTemp: st.waveTemp || null, nonplanar: st.nonplanar || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
                    fanTest: st.fanTest || null, paTest: st.paTest || null, pressureAdvance: st.pressureAdvance != null ? st.pressureAdvance : null, objectFlow: st.objectFlow || null, firstLayerFlow: st.firstLayerFlow || null, topSurfaceFlow: st.topSurfaceFlow || null, objectTopFlow: st.objectTopFlow || null,
                    changes: st.changes ? st.changes.length : 0, tower: st.tower || null, towerNote: st.towerNote || null },
           tune: settings ? tuneWords(config, ex.hangSpeed) : null,                                                             // the bridge and retraction numbers it prints with
@@ -2397,6 +2404,7 @@
               (r.stats.firstLayerFlow ? ' - first layer flow ' + Math.round(r.stats.firstLayerFlow * 100) + ' %' : '') +
               (r.stats.objectFlow ? ' - flow squares ' + r.stats.objectFlow.filter(function (m) { return m !== 1; }).length : '') +
               (r.stats.speedPct ? ' - speed ' + r.stats.speedPct + ' %' : '') +
+              (r.stats.nonplanar ? ' - ' + r.stats.nonplanar.layers + ' curved layer' + (r.stats.nonplanar.layers === 1 ? '' : 's') + ' on the top' : '') +
               (r.stats.waveTemp ? ' - waves at ' + r.stats.waveTemp.temp + ' \u00b0C (' + r.stats.waveTemp.layers + ' layer' + (r.stats.waveTemp.layers === 1 ? '' : 's') + ', changed while printing)' : '') +
               (r.stats.speedRamp ? ' - speed ramp ' + r.stats.speedRamp.pct + ' %/layer' + (r.stats.speedRamp.layers ? ' (' + r.stats.speedRamp.layers + ' layers eased)' : '') : '') +
               (r.stats.pauses ? ' - pauses at ' + r.stats.pauses.join(', ') + ' mm' : '') +
