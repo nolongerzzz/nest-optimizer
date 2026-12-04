@@ -1035,11 +1035,19 @@
     var el = $('cal-' + test.id + '-pick');
     if (!el) return;
     var p = plateParams(test, ctx), list = choicesOf(test, ctx, p), was = picks(test).map(String);
+    /* THE WINNER STAYS TICKED (the owner, 2026-12-04: "for ease of visual reading while scanning down the card"): a locked test, with no new
+       round on the plate, shows its winner ticked - fixed, marked, and not one of the picks Narrow down and Lock read */
+    var rec = store.get(ctx), lk = rec && rec.locked ? rec.locked[catOf(test)] : null, won = lk && !progressOf(ctx, test) ? String(lk.value) : null;
+    if (won != null && !list.some(function (c) { return String(c.value) === won; })) list = [{ value: lk.value, label: lk.label || won }].concat(list);
     el.innerHTML = '';
     list.forEach(function (c) {
       var lab = document.createElement('label'), box = document.createElement('input');
       lab.className = 'cal-chip';
       box.type = 'checkbox'; box.value = String(c.value); box.checked = was.indexOf(String(c.value)) >= 0;
+      if (won != null && String(c.value) === won) {
+        box.checked = true; box.disabled = true; box.dataset.winner = '1';
+        lab.classList.add('is-winner'); lab.title = 'Locked: the winner. Put on plate starts a new round.';
+      }
       box.addEventListener('change', function () { pickButtons(test); });
       lab.appendChild(box); lab.appendChild(document.createTextNode(' ' + c.label));
       el.appendChild(lab);
@@ -1049,7 +1057,7 @@
   }
   function picks(test) {
     var el = $('cal-' + test.id + '-pick');
-    return el ? Array.prototype.filter.call(el.querySelectorAll('input[type=checkbox]'), function (b) { return b.checked; }).map(function (b) { return b.value; }) : [];
+    return el ? Array.prototype.filter.call(el.querySelectorAll('input[type=checkbox]'), function (b) { return b.checked && !b.dataset.winner; }).map(function (b) { return b.value; }) : [];
   }
   /** Narrow down: two or more ticked, or one at an end of the plate (the answer may lie past it). Lock: exactly one. */
   function pickButtons(test) {

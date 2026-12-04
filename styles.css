@@ -4893,6 +4893,7 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
 .sup-card.print-card .cal-pick { display: flex; flex-wrap: wrap; gap: 4px; }
 .sup-card.print-card .cal-chip { display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 12px; font-size: 11px; cursor: pointer; }
 .sup-card.print-card .cal-chip:has(input:checked) { border-color: var(--accent, #3b82f6); background: rgba(59, 130, 246, 0.18); }
+.sup-card.print-card .cal-chip.is-winner { border-color: #22c55e; background: rgba(34, 197, 94, 0.2); color: #dcfce7; cursor: default; }
 .sup-card.print-card .cal-round { margin: 0; font-size: 10.5px; line-height: 1.4; color: #bfdbfe; }
 .sup-card.print-card .cal-done-row { display: flex; align-items: center; gap: 6px; margin: 0; }
 .sup-card.print-card .cal-done-row .cal-unlock { padding: 2px 8px; font-size: 10.5px; }

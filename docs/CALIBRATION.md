@@ -284,3 +284,7 @@ An untouched card writes none of it (`print:slice`: the same G-code byte for byt
 None of the five has been printed from NSO yet; the starting numbers are the usual ones, not the owner's. What prints have to say: whether
 Bambu's firmware takes `M900 K` mid-print on both printers as Orca's PA towers assume (`L1000 M10` is Orca's Bambu form), and whether the
 tower's 8 mm bands give the hotend time to settle (an M104 takes 10 - 12 s to swing 5 C, about one layer).
+
+**The winner stays ticked** (the owner, 2026-12-04: "for ease of visual reading while scanning down the card"): a locked test with no new round
+on the plate shows its winner's chip ticked, fixed and marked green (added to the list when the next plate's values do not hold it); it is not
+one of the picks Narrow down and Lock read. Put on plate starts a new round and the chips are the new plate's. Held by `print:calibrate-drive`.

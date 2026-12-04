@@ -230,6 +230,12 @@ async function main() {
   await page.click('#cal-qfan-lock');
   check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, first layer flow 116 %, fan at most 70 %/.test(await text('cal-verified')), true);
   console.log('   ' + await text('cal-verified'));
+  /* the owner, 2026-12-04: the winner's box stays ticked, for reading down the card */
+  check('the locked winner stays ticked: 70 % fixed and marked, nothing else ticked, Lock and Narrow down not counting it',
+    await page.evaluate(() => { const ch = [...document.querySelectorAll('#cal-qfan-pick label')]; const w = ch.filter((l) => l.classList.contains('is-winner'));
+      return [w.length, w[0] && w[0].textContent.trim(), w[0] && w[0].querySelector('input').checked, w[0] && w[0].querySelector('input').disabled,
+        ch.filter((l) => !l.classList.contains('is-winner') && l.querySelector('input').checked).length, document.getElementById('cal-qfan-lock').disabled, document.getElementById('cal-qfan-narrow').disabled]; }),
+    [1, '70 % fan', true, true, 0, true, true]);
   check('...the optional Top surface named, not marked next, not needed for it', [/optional Top surface/.test(await text('cal-verified')), await page.evaluate(() => document.getElementById('cal-test-qtop').classList.contains('is-next'))], [true, false]);
   await page.click('#cal-qtop-put');
   await settle();
