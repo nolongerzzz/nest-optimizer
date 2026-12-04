@@ -116,7 +116,7 @@ async function main() {
   section('2b. Quick start');
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
-    check('the dial-in\'s prints: first layer flow, temperature, flow ratio, cooling, then the optional top surface', CAL.QUICK.map(t => t.id).join(',') === 'first,qtemp,qflow,qfan,qtop' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
+    check('the dial-in\'s prints (the owner, 2026-12-04): temperature, flow ratio, first layer flow, cooling, then the optional top surface', CAL.QUICK.map(t => t.id).join(',') === 'qtemp,qflow,first,qfan,qtop' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
     const F = CAL.test('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, pla), f = F.plan(fctx, F.params(fctx));
     check('first layer flow: ten squares, 90 ... 135 % by 5, the list picks those values', f.pieces.length === 10 &&
       JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110,115,120,125,130,135]', f.pieces.map(p => p.name).join('|'));
@@ -271,8 +271,8 @@ async function main() {
     check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
     check('Top surface: an optional fifth, not one the verified default needs', CAL.test('qtop').optional === true && CAL.DIAL.every(d => d.test !== 'qtop') && CAL.catOf(CAL.test('qtop')) === 'top');
     check('...narrowed like the others: 1.00 / 1.05 -> by 0.01', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.03,1.04,1.05]');
-    check('the dial-in: first layer flow, temperature, flow ratio, cooling - the quick tests, each a setting the full test shares',
-      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'first:first,temp:qtemp,flow:qflow,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
+    check('the dial-in: temperature, flow ratio, first layer flow, cooling - the quick tests, each a setting the full test shares',
+      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'temp:qtemp,flow:qflow,first:first,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
   }
 
   section('3. What a result writes');

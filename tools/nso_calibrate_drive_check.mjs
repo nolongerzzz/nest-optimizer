@@ -71,7 +71,7 @@ async function main() {
   await page.evaluate(() => { document.getElementById('cal-group-wrong').open = true; });
   await page.selectOption('#cal-symptom', 'firstlayer');
   check('"The first layers fail" marks First layer, then the short Temperature and Flow ratio', await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id)),
-    ['cal-test-first', 'cal-test-qtemp', 'cal-test-qflow']);
+    ['cal-test-qtemp', 'cal-test-qflow', 'cal-test-first']);
   await page.click('#cal-first-put');
   await settle();
   check('First layer flow: ten tagged squares on the plate, named for their values', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((\d+)\)$/, '$1'))),
@@ -228,7 +228,7 @@ async function main() {
   check('the cooling steps on the plate: one solid, the app\'s mesh checker passes it, nothing under its labels hangs', boxCheck, { verdict: 'PASS', components: 1, hanging: 0 });
   await tick('qfan', [70]);
   await page.click('#cal-qfan-lock');
-  check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): first layer flow 116 %, nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, fan at most 70 %/.test(await text('cal-verified')), true);
+  check('Cooling locked at 70 %: all four - a verified default, its values in words', /^Verified default \(\d{4}-\d\d-\d\d\): nozzle 225 \u00b0C, first layer 225 \u00b0C, flow ratio 0.93, first layer flow 116 %, fan at most 70 %/.test(await text('cal-verified')), true);
   console.log('   ' + await text('cal-verified'));
   check('...the optional Top surface named, not marked next, not needed for it', [/optional Top surface/.test(await text('cal-verified')), await page.evaluate(() => document.getElementById('cal-test-qtop').classList.contains('is-next'))], [true, false]);
   await page.click('#cal-qtop-put');

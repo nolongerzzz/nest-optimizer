@@ -446,7 +446,7 @@
 
   /**
    * QUICK START (the owner, 2026-12-01: "I selected first layers fail, and it wants me to print an entire tower"). Four short prints for a
-   * new filament or nozzle, before the full tests: the first layer's flow, then three-band versions of Temperature, Flow ratio and Cooling.
+   * new filament or nozzle, before the full tests: three-band Temperature, Flow ratio, the first layer's flow, then Cooling (the owner's order, 2026-12-04).
    * The owner, the same day: only what a print setting can change - the printer levels its own bed - so the first layer is a flow test,
    * every square tagged with its value.
    */
@@ -455,6 +455,22 @@
   function quick(id, baseId, o) { return Object.assign({}, TEST_BY_ID[baseId], { id: id, group: 'quick', base: baseId }, o); }
   var signed = function (m) { return m > 0 ? '+' + m : String(m); };
   var QUICK = [
+    quick('qtemp', 'temp', {
+      title: 'Temperature', minutes: 20,
+      fixes: 'A short tower of three bands, 5 °C apart around the filament\'s own temperature: bonding, bridges and strings.',
+      params: function (ctx) {
+        var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
+        var start = clamp(round5(num(b.nozzleTemp, 220) + 5 + (hardened(ctx) ? 5 : 0)), lo + 10, hi);
+        return { start: start, step: -5, bands: 3, bandMm: 5 };
+      },
+      read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
+    }),
+    quick('qflow', 'flow', {
+      title: 'Flow ratio', minutes: 14,
+      fixes: 'Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.',
+      params: function () { return { start: -5, step: 5, bands: 3, h: 2 }; },
+      read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
+    }),
     {
       id: 'first', group: 'quick', title: 'First layer flow', minutes: 14,
       fixes: 'Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.',
@@ -488,22 +504,6 @@
       result: function (ctx, v) { return { firstFlow: Math.round(clamp(v, 50, 150)) }; },
       resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %'; }
     },
-    quick('qtemp', 'temp', {
-      title: 'Temperature', minutes: 20,
-      fixes: 'A short tower of three bands, 5 °C apart around the filament\'s own temperature: bonding, bridges and strings.',
-      params: function (ctx) {
-        var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
-        var start = clamp(round5(num(b.nozzleTemp, 220) + 5 + (hardened(ctx) ? 5 : 0)), lo + 10, hi);
-        return { start: start, step: -5, bands: 3, bandMm: 5 };
-      },
-      read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
-    }),
-    quick('qflow', 'flow', {
-      title: 'Flow ratio', minutes: 14,
-      fixes: 'Three 20 mm squares at 5 % less, the same and 5 % more flow ratio, each tagged with its ratio. The tops show too much or too little.',
-      params: function () { return { start: -5, step: 5, bands: 3, h: 2 }; },
-      read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
-    }),
     quick('qfan', 'fan', {
       title: 'Cooling', minutes: 20,
       fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
@@ -565,7 +565,10 @@
   };
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
-  var DIAL = [{ cat: 'first', test: 'first' }, { cat: 'temp', test: 'qtemp' }, { cat: 'flow', test: 'qflow' }, { cat: 'fan', test: 'qfan' }];
+  /* THE ORDER (the owner, 2026-12-04: "Temp first. Then either flow ratio or first layer flow, then cooling and top layer"): temperature first -
+     every flow is read at it - then the flow ratio, then the first layer's flow, which is a share of that ratio, then cooling; the top
+     surface last, optional */
+  var DIAL = [{ cat: 'temp', test: 'qtemp' }, { cat: 'flow', test: 'qflow' }, { cat: 'first', test: 'first' }, { cat: 'fan', test: 'qfan' }];
 
   /**
    * The next round from the plate's values and the finalists picked of them: { values, params, words } - or { reason } when the finalists are

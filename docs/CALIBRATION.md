@@ -174,7 +174,7 @@ calibration phase. Goal is to take a filament through any tests needed to secure
 - **The round on the plate is kept** with the combination (the record's `progress`), so a reload while the plate prints still reads the
   plate that was printed.
 
-**The dial-in** (`DIAL`): the Dial in group's four, in order - first layer flow, temperature, flow ratio, cooling. The next one is marked; the
+**The dial-in** (`DIAL`): the Dial in group's four, in order - temperature, flow ratio, first layer flow, cooling (the owner's order, 2026-12-04: every flow is read at the locked temperature, and first layer flow is a share of the flow ratio; it was first layer flow first). The next one is marked; the
 line under the record says how many are locked and which is next. A setting's quick and full tests are one (`catOf`: locking the full Flow
 ratio locks the dial-in's flow ratio). **All four locked: a verified default** for the printer, nozzle, filament and spool (`verified`, with
 its date) - every print of it starts there, and What's wrong? is for what is left.
