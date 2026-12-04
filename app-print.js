@@ -1101,13 +1101,15 @@
    * `straddle`: why the plate cannot be sliced - a piece half on, half off (it cannot print, and leaving it out would surprise).
    */
   function offBed(objects, bed) {
-    var TOL = 0.05, away = [], cut = [];
+    var TOL = 0.05, away = [], cut = [], boxes = [];
     objects.forEach(function (o, n) {
-      var s = o.soup, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      var s = o.soup, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (var i = 0; i < s.length; i += 3) {
         if (s[i] < x0) x0 = s[i]; if (s[i] > x1) x1 = s[i];
         if (s[i + 1] < y0) y0 = s[i + 1]; if (s[i + 1] > y1) y1 = s[i + 1];
+        if (s[i + 2] < z0) z0 = s[i + 2]; if (s[i + 2] > z1) z1 = s[i + 2];
       }
+      boxes[n] = x1 >= x0 ? [x0, y0, z0, x1, y1, z1] : null;
       if (!(x1 >= x0)) return;
       if (x0 >= -TOL && y0 >= -TOL && x1 <= bed.x + TOL && y1 <= bed.y + TOL) return;
       if (x1 <= 0 || y1 <= 0 || x0 >= bed.x || y0 >= bed.y) away.push(n); else cut.push(o.name);
@@ -1118,7 +1120,23 @@
         ' mm bed (' + cut.slice(0, 4).join(', ') + (cut.length > 4 ? ' and ' + (cut.length - 4) + ' more' : '') +
         '). Move them fully onto the plate (or Optimize), or off it, then Slice again - a printer will not print G-code that leaves its bed.';
     }
-    return { away: away, straddle: straddle };
+    /* FLOATING (the owner's wave ladder, 2026-12-03): a piece whose bottom is above the bed with nothing of the plate's under it - its first
+       layer laid on air. The 10 mm piece stood 0.2 mm up: it printed as a bridge from layer 2, had no first layer, so plate_1.json had no
+       footprint for it, and the P1S refused the file twice ("unable to parse the file", 0500-4003). A piece stacked on another, or on a
+       support, is not floating. */
+    var floating = [];
+    boxes.forEach(function (b, n) {
+      if (!b || b[2] <= TOL || away.indexOf(n) >= 0) return;
+      var under = boxes.some(function (c, m) {
+        return c && m !== n && c[2] < b[2] - TOL && c[5] >= b[2] - 0.5 && c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1];
+      });
+      if (!under) floating.push(objects[n].name + ' (' + (Math.round(b[2] * 100) / 100) + ' mm up)');
+    });
+    var float = floating.length ? floating.length + ' piece' + (floating.length === 1 ? '' : 's') + ' stand' + (floating.length === 1 ? 's' : '') +
+      ' above the bed with nothing under ' + (floating.length === 1 ? 'it' : 'them') + ': ' + floating.slice(0, 4).join(', ') +
+      (floating.length > 4 ? ' and ' + (floating.length - 4) + ' more' : '') + '. Set ' + (floating.length === 1 ? 'it' : 'them') +
+      ' down on the bed, then Slice again - the first layer would be laid on air, and the printer refuses a file with a piece that has none.' : null;
+    return { away: away, straddle: straddle, floating: float };
   }
 
   /**
@@ -2220,6 +2238,7 @@
       var objects = pieceObjects(pieces, assets.printer.bed);
       var where = offBed(objects, assets.printer.bed);
       if (where.straddle) return { ok: false, reason: where.straddle };
+      if (where.floating) return { ok: false, reason: where.floating };
       if (where.away.length) {
         if (where.away.length === objects.length) return { ok: false, reason: 'Every piece sits off the ' + assets.printer.bed.x + ' x ' + assets.printer.bed.y + ' mm bed - move them onto it (or Optimize), then Slice again.' };
         var keep = objects.map(function (o, i) { return where.away.indexOf(i) < 0; });

@@ -781,6 +781,23 @@ async function main() {
       }
     }
 
+    // FLOATING PIECES (the owner's wave ladder, 2026-12-03: a piece 0.2 mm up - no first layer, no footprint in plate_1.json, refused by the P1S)
+    {
+      const bxF = (x0, x1, y0, y1, z0, z1) => { const c = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], t = []; const q = (a, b, cc, d) => t.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+        const P = (k, z) => [c[k][0], c[k][1], z];
+        q(P(0, z0), P(3, z0), P(2, z0), P(1, z0)); q(P(0, z1), P(1, z1), P(2, z1), P(3, z1));
+        for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; q(P(k, z0), P(j, z0), P(j, z1), P(k, z1)); }
+        return Float32Array.from(t); };
+      const fl = PRINT.pieceObjects([{ name: 'down', soup: bxF(-20, -10, -5, 5, 0, 5), sourceId: 31 }, { name: 'up', soup: bxF(10, 20, -5, 5, 0.2, 5.2), sourceId: 32 }], a1.bed);
+      const st = PRINT.pieceObjects([{ name: 'base', soup: bxF(-10, 10, -10, 10, 0, 5), sourceId: 33 }, { name: 'stacked', soup: bxF(-5, 5, -5, 5, 5, 8), sourceId: 34 }], a1.bed);
+      const wF = PRINT.offBed(fl, a1.bed), wS = PRINT.offBed(st, a1.bed);
+      check('a piece standing 0.2 mm above the bed with nothing under it is refused, in words; one stacked on another piece is not', /up \(0\.2 mm up\)/.test(wF.floating || '') && !wS.floating, JSON.stringify([wF.floating, wS.floating]));
+      const rF = await PRINT.build(fl, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      const pj = rF.ok ? JSON.parse(L.text(await L.R.openZip(rF.bytes).read('Metadata/plate_1.json'))) : null;
+      check('...and built anyway, plate_1.json still lists every object: the floating one by its first printed layer (' + (pj ? pj.bbox_objects.map(o => o.name).join(', ') : rF.reason) + ')',
+        pj && pj.bbox_objects.length === 2, JSON.stringify(pj && pj.bbox_objects));
+    }
+
     // SPEED RAMP and PRINT SPEED (docs/FILAMENTS.md "Keep moving"): the layer-time slowdown eased in and out; the whole print faster or slower
     {
       /* an hourglass: a 20 mm block, a 3 mm neck 4 mm tall, a 20 mm block - the neck's layers slow hard, the blocks' do not */

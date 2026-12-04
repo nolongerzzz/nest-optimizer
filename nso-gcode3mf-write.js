@@ -180,7 +180,7 @@
   function scanBody(text) {
     var lines = text.split('\n');
     var s = {
-      layers: 0, labelsSeen: [], layer1: {}, layer1Unlabelled: null, maxZ: 0,
+      layers: 0, labelsSeen: [], layer1: {}, layerFirst: {}, layer1Unlabelled: null, maxZ: 0,
       filamentByLayer: [], loads: {}, unloads: {}, firstFilament: null,
       pauses: 0, supportFeature: false
     };
@@ -243,6 +243,11 @@
       if (extruding && !tower && layer >= 0 && current >= 0 && (nx !== x || ny !== y)) {
         var list = s.filamentByLayer[layer] || (s.filamentByLayer[layer] = []);
         if (list.indexOf(current) < 0) list.push(current);
+      }
+      /* each object's first printed layer, should it not print on the first (plate_1.json must list every object) */
+      if (layer > 0 && label && extruding && !tower && (nx !== x || ny !== y) && !s.layer1[label]) {
+        var lf = s.layerFirst[label] || (s.layerFirst[label] = { layer: layer, b: [Infinity, Infinity, -Infinity, -Infinity] });
+        if (lf.layer === layer) { widen(lf.b, x, y); widen(lf.b, nx, ny); }
       }
       if (layer === 0 && extruding && !tower && (nx !== x || ny !== y)) {
         // A one-object plate has no "start printing object" labels; its layer-1
@@ -447,7 +452,7 @@
     var all = [Infinity, Infinity, -Infinity, -Infinity];
     var solo = !labels.length && d.objects.length === 1 ? body.layer1Unlabelled : null;
     d.bboxObjects = d.objects.map(function (o) {
-      var b0 = body.layer1[o.identify_id] || solo;
+      var b0 = body.layer1[o.identify_id] || solo || (body.layerFirst[o.identify_id] && body.layerFirst[o.identify_id].b);
       if (!b0) return null;
       var b = [b0[0] + ox, b0[1] + oy, b0[2] + ox, b0[3] + oy];
       all = [Math.min(all[0], b[0]), Math.min(all[1], b[1]), Math.max(all[2], b[2]), Math.max(all[3], b[3])];
