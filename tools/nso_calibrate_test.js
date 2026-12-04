@@ -129,7 +129,7 @@ async function main() {
     const f3 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 125 }) }), F.params(fctx));
     check('...near the 150 % cap no value twice (125: 113 ... 150, seven squares)', JSON.stringify(f3.bands.map(b => b.value)) === '[113,119,125,131,138,144,150]', JSON.stringify(f3.bands.map(b => b.value)));
     const zs = new Set(); f.pieces[1].soup.forEach((v, i) => { if (i % 3 === 2) zs.add(+v.toFixed(3)); });
-    check('...the square and its tab one first layer (0.2), the tag\'s digits raised 0.4 over the tab', JSON.stringify([...zs].sort()) === '[0,0.2,0.6]', JSON.stringify([...zs]));
+    check('...the square and its tab one first layer (0.2), the number cut through the tab (no layer past the test\'s own)', JSON.stringify([...zs].sort()) === '[0,0.2]', JSON.stringify([...zs]));
     const sq = new Set(); const s1 = f.pieces[1].soup; for (let i = 0; i < 108; i += 3) sq.add(+s1[i + 2].toFixed(3));
     check('...the square itself is the first layer alone', JSON.stringify([...sq].sort()) === '[0,0.2]');
     const ofl = PRINT.objectFlowOf(f.pieces);
@@ -186,7 +186,7 @@ async function main() {
     /* the owner's JAYO PETG - Clear (2026-12-04): raised digits in clear plastic vanish. Stamped: sunk 0.6 mm into a 1.2 mm tab, 0.6 under them */
     const st = Object.assign(ctxFor('bambu-pla-basic'), { tagStyle: 'stamped', firstLayerMm: 0.2 });
     const CSG = require('./nso_csg_node.js').csgContext().NSO_CSG;
-    for (const id of ['qflow', 'first', 'qtop']) {
+    for (const id of ['qflow', 'qtop']) {
       const t = CAL.test(id), pc = t.plan(st, t.params(st)).pieces[0], r = await CAL.solidify(pc.soup, CSG), so = r.soup;
       const ups = new Set(); let tabTop = 0;
       for (let k = 0; k < so.length; k += 9) {
@@ -196,6 +196,16 @@ async function main() {
         if (so[k + 2] === so[k + 5] && so[k + 5] === so[k + 8] && a[0] * b[1] - a[1] * b[0] > 0) ups.add(+so[k + 2].toFixed(3));
       }
       check(id + ' stamped: one solid, its tab 1.2 mm with the digits\' floors at 0.6 (three layers under them)', r.merged && Math.abs(tabTop - 1.2) < 1e-6 && ups.has(0.6) && ups.has(1.2), JSON.stringify([r.merged, tabTop, [...ups]]));
+    }
+    /* THE DOT TAB (the owner, 2026-12-04: "lots of extra filament/time going into just the tab, while layers are long finished"): the first
+       layer test is its one layer, tab and all - the number cut through it, a hole a pixel, joined by bars, whatever the Tags setting */
+    for (const style of ['raised', 'stamped']) {
+      const F = CAL.test('first'), cx = Object.assign(ctxFor('bambu-pla-basic'), { tagStyle: style, firstLayerMm: 0.2 }), pc = F.plan(cx, F.params(cx)).pieces[3];
+      const r = await CAL.solidify(pc.soup, CSG), so = r.soup;
+      let zt = 0; for (let k = 2; k < so.length; k += 3) zt = Math.max(zt, so[k]);
+      const want = CAL.glyphs(pc.name.replace(/.*\((\d+)\)$/, '$1'), 0, 0, 0, 1, 1).soup.length;   /* (the glyph soup's size, only to read the digits) */
+      const holes = CAL.dotTab(-12.5, 12.5, -9, 0, 0.2, '105', []).length / 108;
+      check('first layer flow (' + style + ' tags): one 0.2 mm layer, tab and all, one solid - the number cut through it as a dot matrix', r.merged && Math.abs(zt - 0.2) < 1e-6 && want > 0 && holes > 20, JSON.stringify([r.merged, zt, holes]));
     }
     const rs = CAL.test('qflow'), raised = rs.plan(Object.assign(ctxFor('bambu-pla-basic'), { tagStyle: 'raised' }), rs.params(ctxFor('bambu-pla-basic'))).pieces[0].soup;
     let rt = 0; for (let k = 2; k < raised.length; k += 3) if (raised[k - 1] < -0.01) rt = Math.max(rt, raised[k]);
@@ -551,8 +561,8 @@ async function main() {
       return { name: p.name, soup: s2, sourceId: 'f' + i };
     });
     const fs1 = await slice(fpieces);
-    check('the first layer flow squares slice: their tags raised 2 layers over one first layer (3 layers), ten objects at 0.9 ... 1.35',
-      fs1.r.stats.layers === 3 && fs1.r.objects === 10 && JSON.stringify(fs1.r.stats.objectFlow) === '[0.9,0.95,1,1.05,1.1,1.15,1.2,1.25,1.3,1.35]', fs1.r.stats.layers + ' ' + JSON.stringify(fs1.r.stats.objectFlow));
+    check('the first layer flow squares slice: one layer, tabs and all (the dot tags), ten objects at 0.9 ... 1.35',
+      fs1.r.stats.layers === 1 && fs1.r.objects === 10 && JSON.stringify(fs1.r.stats.objectFlow) === '[0.9,0.95,1,1.05,1.1,1.15,1.2,1.25,1.3,1.35]', fs1.r.stats.layers + ' ' + JSON.stringify(fs1.r.stats.objectFlow));
     const g1 = fs1.g, l2 = g1.indexOf('; CHANGE_LAYER', g1.indexOf('; CHANGE_LAYER') + 1);
     const fe = eOf(g1.slice(0, l2));   /* the first layer alone: the raised digits differ from tag to tag */
     check('...each square\'s first layer in step with its value', fe.length === 10 && fe.every((v, i) => Math.abs(v / fe[2] - (0.9 + 0.05 * i)) < 0.01), fe.map(v => (v / fe[2]).toFixed(3)).join(' / '));

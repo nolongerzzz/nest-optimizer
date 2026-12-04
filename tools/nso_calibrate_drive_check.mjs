@@ -86,32 +86,26 @@ async function main() {
   });
   check('...two rows, 90 - 110 in front, none touching, all on the plate', rowsAt, { overlap: false, frontInFront: true, onPlate: true });
   await page.screenshot({ path: join(SHOTS, 'first-layer-plate.png') });
-  /* the tag as it goes to the slicer: in front of its square (-y, the printer's front) and reading left to right from there - "90": the 9's
-     full middle row on the left, the 0's two single pixels on the right */
+  /* the tag as it goes to the slicer: in front of its square (-y, the printer's front) and reading left to right from there - "90" cut through
+     the tab as a dot matrix (the owner, 2026-12-04: no tab built up past the test's one layer): the 9's full middle row on the left, a gap,
+     the 0's two side pixels on the right - 1 where a hole is */
   const tagRead = await page.evaluate(() => {
     const p = window.NSO_Print.card.readPieces().find((x) => /\(90\)$/.test(x.name)), s = p.soup;
-    let z0 = Infinity, ay = 0, an = 0;
-    for (let i = 0; i < s.length; i += 3) { z0 = Math.min(z0, s[i + 2]); ay += s[i + 1]; an++; }
-    /* the raised digits: everything 0.25 mm or more over the plate (the square and its tab are one 0.2 mm layer) */
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ry = 0, rn = 0;
-    for (let i = 0; i < s.length; i += 3) if (s[i + 2] > z0 + 0.25) { x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]); y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]); ry += s[i + 1]; rn++; }
-    /* the height of the top surface over a point: the highest triangle over it */
-    const topAt = (x, y) => {
-      let best = -Infinity;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < s.length; i += 3) { x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]); y0 = Math.min(y0, s[i + 1]); y1 = Math.max(y1, s[i + 1]); }
+    const onTop = (x, y) => {
       for (let t = 0; t < s.length; t += 9) {
         const ax = s[t], ayy = s[t + 1], bx = s[t + 3], by = s[t + 4], cx = s[t + 6], cy = s[t + 7];
         const d = (by - cy) * (ax - cx) + (cx - bx) * (ayy - cy);
         if (Math.abs(d) < 1e-12) continue;
-        const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, l2 = ((cy - ayy) * (x - cx) + (ax - cx) * (y - cy)) / d, l3 = 1 - l1 - l2;
-        if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-        best = Math.max(best, l1 * s[t + 2] + l2 * s[t + 5] + l3 * s[t + 8]);
+        const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, l2 = ((cy - ayy) * (x - cx) + (ax - cx) * (y - cy)) / d;
+        if (l1 >= -1e-6 && l2 >= -1e-6 && 1 - l1 - l2 >= -1e-6) return true;
       }
-      return best;
+      return false;
     };
-    /* "90" is 7 pixels wide: the 9, a space, the 0. Their middle row, read left to right */
-    const px = (x1 - x0) / 7, midY = (y0 + y1) / 2;
-    const row = []; for (let c = 0; c < 7; c++) row.push(topAt(x0 + (c + 0.5) * px, midY) > z0 + 0.25 ? 1 : 0);
-    return { front: ry / rn < ay / an, middleRow: row.join('') };
+    const cx = (x0 + x1) / 2, tabMid = y0 + 4.5, D = window.NSO_Calibrate.DOTS;
+    const row = []; for (let c = 0; c < 7; c++) row.push(onTop(cx - 3.5 * D.px + (c + 0.5) * D.px, tabMid) ? 0 : 1);
+    return { front: tabMid < (y0 + y1) / 2, middleRow: row.join('') };
   });
   check('the tag goes to the printer in front of its square and reads left to right ("90")', tagRead, { front: true, middleRow: '1110101' });
   const above = await page.evaluate(() => { const y = (id) => document.getElementById(id).getBoundingClientRect().top; return [y('print-printer') < y('cal-filament'), y('cal-filament') < y('btn-sup-all')]; });
@@ -119,7 +113,7 @@ async function main() {
   await page.click('#cal-first-slice');
   await page.waitForFunction(() => /^Sliced: /.test(document.getElementById('cal-status').textContent), null, { timeout: 180000 });
   const ro = await text('slice-readout');
-  check('the test\'s own Slice: one first layer and the tags\' two, five flow squares, and it says so in the panel', [/^3 layers/.test(ro), /flow squares 9/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true, true]);
+  check('the test\'s own Slice: one first layer, tags and all, the flow squares, and it says so in the panel', [/^1 layers? /.test(ro), /flow squares 9/.test(ro), (await text('cal-status')).indexOf(ro) > 0], [true, true, true]);
   console.log('   ' + ro);
   check('the finalists to tick: every square, as tagged', await chips('first'), ['90 %', '95 %', '100 %', '105 %', '110 %', '115 %', '120 %', '125 %', '130 %', '135 %']);
   check('nothing ticked: neither Narrow down nor Lock', await btns('first'), [true, true]);

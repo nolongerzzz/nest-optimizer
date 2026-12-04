@@ -303,7 +303,44 @@
     }
     return out;
   }
+  /*
+   * A DOT TAB (the owner, 2026-12-04, of the first layer flow test: "would it work without a built-up tab? lots of extra filament/time going
+   * into just the tab, while the layers are long finished"). The tab in the square's own one layer, the number cut through it as a dot
+   * matrix: each pixel of the 3 x 5 font a DOTS.hole square hole, DOTS.px apart - the bar between two holes (px - hole) keeps every bit of the
+   * tab joined, so the middle of a 0, 4, 6, 8 or 9 cannot drop out as a stencil's would. On the plate the holes show the bed; off it, held to
+   * the light, they shine; a marker fills them. No layer past the test's own.
+   */
+  var DOTS = { px: 1.5, hole: 0.9 };
+  function dotTab(x0, x1, y0, y1, h, text, out) {
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; }), px = DOTS.px, hs = DOTS.hole;
+    var cols = chars.length * 4 - 1, gx = -cols * px / 2, cy = (y0 + y1) / 2, gyTop = cy + 2.5 * px;
+    var holes = [];
+    chars.forEach(function (c, ch) {
+      for (var r = 0; r < 5; r++) for (var k = 0; k < 3; k++) {
+        if (FONT[c][r][k] !== '1') continue;
+        var hx = gx + (ch * 4 + k + 0.5) * px, hy = gyTop - (r + 0.5) * px;
+        holes.push([hx - hs / 2, hy - hs / 2, hx + hs / 2, hy + hs / 2]);
+      }
+    });
+    /* the tab cut on every hole's edges into a grid; each run of cells along a row that is no hole is one box */
+    var xs = [x0, x1], ys = [y0, y1];
+    holes.forEach(function (q) { xs.push(q[0], q[2]); ys.push(q[1], q[3]); });
+    var uniq = function (a) { a.sort(function (p, q) { return p - q; }); return a.filter(function (v, i) { return !i || v - a[i - 1] > 1e-6; }); };
+    xs = uniq(xs); ys = uniq(ys);
+    var inHole = function (x, y) { return holes.some(function (q) { return x > q[0] && x < q[2] && y > q[1] && y < q[3]; }); };
+    for (var j = 0; j + 1 < ys.length; j++) {
+      var ym = (ys[j] + ys[j + 1]) / 2;
+      for (var i = 0; i + 1 < xs.length; i++) {
+        if (inHole((xs[i] + xs[i + 1]) / 2, ym)) continue;
+        var e = i; while (e + 2 < xs.length && !inHole((xs[e + 1] + xs[e + 2]) / 2, ym)) e++;
+        box(xs[i], ys[j], 0, xs[e + 1], ys[j + 1], h, out);
+        i = e;
+      }
+    }
+    return out;
+  }
   function tagged(w, d, h, text, tabH, digitH, style) {
+    if (style === 'dots') return dotTab(-w / 2, w / 2, -TAG.depth, 0, h, text, box(-w / 2, 0, 0, w / 2, d, h));
     var out = box(-w / 2, 0, 0, w / 2, d, h);
     if (style === 'stamped') return stampedTab(-w / 2, w / 2, -TAG.depth, 0, text, TAG.px, out);
     box(-w / 2, -TAG.depth, 0, w / 2, 0, tabH, out);
@@ -523,7 +560,7 @@
         return {
           pieces: targets.map(function (t, k) {
             var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, targets.length - r * perRow);
-            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4, ctx.tagStyle),
+            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4, 'dots'),
                      at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + GY)] };
           }),
           rows: Object.assign({}, TEST_ROWS),
@@ -874,7 +911,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    box: box, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

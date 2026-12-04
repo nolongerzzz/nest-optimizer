@@ -300,3 +300,10 @@ Held by `print:calibrate` 2d2 and `print:filament-add`.
 makes me print 8 squares instead of 5"). The quick Flow ratio test puts five 20 mm squares in a row at 0.90, 0.95, 1.00, 1.05 and 1.10 on any
 filament (it was three, 5 % either side of the filament's ratio). A narrowed round of flow ratio or top surface (`ROUND_RULES` maxN 5) is five
 values at most, evenly between the finalists to the hundredth (0.95 / 1.05 -> 0.95, 0.98, 1.00, 1.02, 1.05). Held by `print:calibrate` 2.
+
+**The first layer test is one layer, tab and all** (the owner, 2026-12-04: "would it work without a built-up tab? lots of extra
+filament/time going into just the tab, while the layers are long finished"). Its tab is the square's own 0.2 mm layer, the number cut through
+it as a dot matrix (`dotTab`): each pixel of the 3 x 5 font a 0.9 mm square hole, 1.5 mm apart, the 0.6 mm bars between them keeping every
+bit joined (the middle of a 0 or an 8 cannot drop out as a stencil's would). On the plate the holes show the bed; held to the light they
+shine; a marker fills them. Whatever the Tags setting. The print is one layer (it was three, or six with stamped tabs). Held by
+`print:calibrate` 2d2 / 6 and `print:calibrate-drive` (the "90" read from its holes).
