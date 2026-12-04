@@ -1457,7 +1457,11 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   the profile's). First print with it (the owner, 2026-12-04, JAYO PETG Clear, freshly calibrated, A1 mini): `wave_reach_10` alone, flat
   off the post side-on, no curl at the tip, a clean edge - where the red PETG ladder's 10 mm plate had
   curled before it. (That ladder's 10 mm piece had also stood 0.1 mm up - placeModelMovable, fixed - and
-  popped off at the first floor wall.)
+  popped off at the first floor wall.) The owner still saw a faint bow - the lip's corners up a hair - as
+  the first floor layer went down: its file had the floor fill at 20 mm/s, outward, but the floor WALLS
+  at the profile's 120-130 mm/s, round the lip before any fill. Floor wall speed 20, all else the same:
+  flat all the way through (2026-12-04). So on PETG: Floor speed 20 and Floor wall speed 20 (both 0 -
+  the profile's - by default, as Unlayered); to be made NSO's default once the 20-40 mm plates agree.
 
 One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
 straight out each side; the doorway).
