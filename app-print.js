@@ -1186,23 +1186,32 @@
         ' mm bed (' + cut.slice(0, 4).join(', ') + (cut.length > 4 ? ' and ' + (cut.length - 4) + ' more' : '') +
         '). Move them fully onto the plate (or Optimize), or off it, then Slice again - a printer will not print G-code that leaves its bed.';
     }
-    /* FLOATING (the owner's wave ladder, 2026-12-03): a piece whose bottom is above the bed with nothing of the plate's under it - its first
-       layer laid on air. The 10 mm piece stood 0.2 mm up: it printed as a bridge from layer 2, had no first layer, so plate_1.json had no
-       footprint for it, and the P1S refused the file twice ("unable to parse the file", 0500-4003). A piece stacked on another, or on a
-       support, is not floating. */
-    var floating = [];
+    /* FLOATING (the owner's wave ladder, 2026-12-03): a piece whose bottom is above the bed with nothing of the plate's under it. The 10 mm
+       piece stood 0.2 mm above the rest - the owner only dragged it across, never up: the plate's placements do not all seat a piece on the
+       same floor - so it printed from layer 2 as a bridge on air, had no first layer, plate_1.json had no footprint for it, and the P1S
+       refused the file twice ("unable to parse the file", 0500-4003). Such a piece is set down on the bed for the slice (setDownFloating),
+       as Studio drops every object onto its plate; a piece stacked on another, or on a support, is left where it is. */
+    var floating = [], floor = Infinity;
+    boxes.forEach(function (b) { if (b && b[2] < floor) floor = b[2]; });
     boxes.forEach(function (b, n) {
-      if (!b || b[2] <= TOL || away.indexOf(n) >= 0) return;
+      if (!b || b[2] <= floor + TOL || away.indexOf(n) >= 0) return;
       var under = boxes.some(function (c, m) {
         return c && m !== n && c[2] < b[2] - TOL && c[5] >= b[2] - 0.5 && c[0] < b[3] && c[3] > b[0] && c[1] < b[4] && c[4] > b[1];
       });
-      if (!under) floating.push(objects[n].name + ' (' + (Math.round(b[2] * 100) / 100) + ' mm up)');
+      if (!under) floating.push({ index: n, name: objects[n].name, up: b[2] - floor, floor: floor });
     });
-    var float = floating.length ? floating.length + ' piece' + (floating.length === 1 ? '' : 's') + ' stand' + (floating.length === 1 ? 's' : '') +
-      ' above the bed with nothing under ' + (floating.length === 1 ? 'it' : 'them') + ': ' + floating.slice(0, 4).join(', ') +
-      (floating.length > 4 ? ' and ' + (floating.length - 4) + ' more' : '') + '. Set ' + (floating.length === 1 ? 'it' : 'them') +
-      ' down on the bed, then Slice again - the first layer would be laid on air, and the printer refuses a file with a piece that has none.' : null;
-    return { away: away, straddle: straddle, floating: float };
+    return { away: away, straddle: straddle, floating: floating };
+  }
+
+  /** offBed's floating pieces set down on the bed (their soups moved down); what was set down, in words, or ''. */
+  function setDownFloating(objects, floating) {
+    if (!floating || !floating.length) return '';
+    floating.forEach(function (f) {
+      var s = objects[f.index].soup;
+      for (var i = 2; i < s.length; i += 3) s[i] -= f.up;
+    });
+    return 'set down on the bed: ' + floating.slice(0, 4).map(function (f) { return f.name + ' (stood ' + (Math.round(f.up * 100) / 100) + ' mm up)'; }).join(', ') +
+      (floating.length > 4 ? ' and ' + (floating.length - 4) + ' more' : '');
   }
 
   /**
@@ -1619,7 +1628,7 @@
   }
 
   var api = {
-    PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects, offBed: offBed,
+    PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects, offBed: offBed, setDownFloating: setDownFloating,
     fileName: fileName, gcodeName: gcodeName, build: build, withProjectFilaments: withProjectFilaments, layerSlots: layerSlots, fmtTime: fmtTime, describe: describe, buildForWorker: buildForWorker,
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
@@ -2304,7 +2313,7 @@
       var objects = pieceObjects(pieces, assets.printer.bed);
       var where = offBed(objects, assets.printer.bed);
       if (where.straddle) return { ok: false, reason: where.straddle };
-      if (where.floating) return { ok: false, reason: where.floating };
+      S.setDown = setDownFloating(objects, where.floating);
       if (where.away.length) {
         if (where.away.length === objects.length) return { ok: false, reason: 'Every piece sits off the ' + assets.printer.bed.x + ' x ' + assets.printer.bed.y + ' mm bed - move them onto it (or Optimize), then Slice again.' };
         var keep = objects.map(function (o, i) { return where.away.indexOf(i) < 0; });
@@ -2327,7 +2336,7 @@
       /* the bridge and retraction numbers, when a filament other than the profile's prints or one of those rows was changed */
       var tuned = (r.changed || []).some(function (k) { return /^(bridge_|filament_(flow_ratio|retraction_|deretraction_|z_hop))/.test(k); });
       readout(describe(r) + ' - ' + pieces.length + ' object' + (pieces.length === 1 ? '' : 's') + (sup ? ' (' + sup + ' support' + (sup === 1 ? '' : 's') + ')' : '') +
-              (S.leftOff ? ' - ' + S.leftOff + ' piece' + (S.leftOff === 1 ? '' : 's') + ' off the bed left out' : '') +
+              (S.leftOff ? ' - ' + S.leftOff + ' piece' + (S.leftOff === 1 ? '' : 's') + ' off the bed left out' : '') + (S.setDown ? ' - ' + S.setDown : '') +
               (procChanged.length ? ' - ' + settingsWords(settings) : '') + (filChanged && r.filament ? ' - ' + r.filament : '') + (tuned && r.tune ? ' - ' + r.tune : '') +
               (steps ? ' - ' + steps : '') + (r.stats.bridgeTemp ? ' - ' + bridgeTempWords(r.stats.bridgeTemp) : '') +
               (r.stats.coolPillar && r.stats.coolPillar.brace ? ' - brace, ' + r.stats.coolPillar.links + ' links' : '') +

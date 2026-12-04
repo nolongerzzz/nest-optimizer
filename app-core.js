@@ -2416,6 +2416,10 @@ function placeModelMovable(model, x, z) {
     outline: null
   };
   state.placed.push(entry);
+  /* SEATED ON THE BED'S FLOOR (0.2, settlePlacedOnBed) - not size / 2 + 0.3, which left a piece that was never dragged 0.1 mm above every
+     piece that was: the owner's wave ladder (2026-12-03) sliced its undragged 10 mm piece from layer 2, a bridge on air with no first layer,
+     and the P1S refused the file ("unable to parse", 0500-4003). */
+  if (typeof settlePlacedOnBed === 'function') settlePlacedOnBed(entry);
   const exportBtn = document.getElementById('btn-export-stl');
   if (exportBtn) exportBtn.disabled = false;
   updateAdjustUI();

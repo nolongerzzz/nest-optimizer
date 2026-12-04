@@ -791,8 +791,11 @@ async function main() {
       const fl = PRINT.pieceObjects([{ name: 'down', soup: bxF(-20, -10, -5, 5, 0, 5), sourceId: 31 }, { name: 'up', soup: bxF(10, 20, -5, 5, 0.2, 5.2), sourceId: 32 }], a1.bed);
       const st = PRINT.pieceObjects([{ name: 'base', soup: bxF(-10, 10, -10, 10, 0, 5), sourceId: 33 }, { name: 'stacked', soup: bxF(-5, 5, -5, 5, 5, 8), sourceId: 34 }], a1.bed);
       const wF = PRINT.offBed(fl, a1.bed), wS = PRINT.offBed(st, a1.bed);
-      check('a piece standing 0.2 mm above the bed with nothing under it is refused, in words; one stacked on another piece is not', /up \(0\.2 mm up\)/.test(wF.floating || '') && !wS.floating, JSON.stringify([wF.floating, wS.floating]));
-      const rF = await PRINT.build(fl, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+      const said = PRINT.setDownFloating(fl, wF.floating), lowUp = Math.min(...Array.from(fl[1].soup).filter((v, k) => k % 3 === 2));
+      check('a piece standing 0.2 mm above the bed with nothing under it is set down on the bed for the slice, and the readout says so (' + said + '); one stacked on another piece is left where it is',
+        wF.floating.length === 1 && Math.abs(lowUp) < 1e-4 && /up \(stood 0\.2 mm up\)/.test(said) && wS.floating.length === 0, JSON.stringify([wF.floating, wS.floating, lowUp]));
+      const flUp = PRINT.pieceObjects([{ name: 'down', soup: bxF(-20, -10, -5, 5, 0, 5), sourceId: 31 }, { name: 'up', soup: bxF(10, 20, -5, 5, 0.2, 5.2), sourceId: 32 }], a1.bed);
+      const rF = await PRINT.build(flUp, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
       const pj = rF.ok ? JSON.parse(L.text(await L.R.openZip(rF.bytes).read('Metadata/plate_1.json'))) : null;
       check('...and built anyway, plate_1.json still lists every object: the floating one by its first printed layer (' + (pj ? pj.bbox_objects.map(o => o.name).join(', ') : rF.reason) + ')',
         pj && pj.bbox_objects.length === 2, JSON.stringify(pj && pj.bbox_objects));
