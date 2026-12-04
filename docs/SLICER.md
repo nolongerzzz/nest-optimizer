@@ -1454,7 +1454,7 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   Over waves, for the floor layers, a fill piece now starts at its end nearest the held edge and the
   pieces go out from it, the way the waves did - the free tip laid last; and the floor's fill and walls
   can be slowed and its fan set (rows Floor layers, Floor speed, Floor wall speed, Floor fan; 0 / -1
-  the profile's). First print with it (the owner, 2026-12-04, clear PETG): `wave_reach_10` alone, flat
+  the profile's). First print with it (the owner, 2026-12-04, JAYO PETG Clear, freshly calibrated, A1 mini): `wave_reach_10` alone, flat
   off the post side-on, no curl at the tip, a clean edge - where the red PETG ladder's 10 mm plate had
   curled before it. (That ladder's 10 mm piece had also stood 0.1 mm up - placeModelMovable, fixed - and
   popped off at the first floor wall.)
