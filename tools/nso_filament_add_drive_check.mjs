@@ -101,6 +101,19 @@ await ready();
 const taken = await page.evaluate((t) => window.NSO_Calibrate.card.takeFile(JSON.parse(t), 'nso-calibration.json'), exported);
 check('Import of that file into an emptied browser: the filaments come back with their records', [taken && taken.added, await page.evaluate(() => window.nsoCustomFilaments.list().map((c) => c.id))], [2, ['custom-petg-overture-petg', 'custom-pla-sunlu-pla']]);
 
+console.log('-- a clear filament: stamped tags');
+/* the owner's JAYO PETG - Clear (2026-12-04): raised digits vanish in clear plastic */
+await page.evaluate(() => { const id = window.nsoCustomFilaments.add('JAYO PETG- Clear', 'elegoo-petg'); window.NSO_Calibrate.card.mode('cal'); const e = document.getElementById('slice-set-filament'); e.value = id; e.dispatchEvent(new Event('change', { bubbles: true })); });
+await page.waitForTimeout(150);
+check('a filament named Clear: Tags starts Stamped, and its flow squares\' tabs are 1.2 mm with the digits sunk', await page.evaluate(() => {
+  const c = window.NSO_Calibrate.card.context(), t = window.NSO_Calibrate.test('qflow'), so = t.plan(c, t.params(c)).pieces[0].soup;
+  let top = 0; for (let k = 2; k < so.length; k += 3) if (so[k - 1] < -0.01) top = Math.max(top, so[k]);
+  return [document.getElementById('cal-tags').value, c.tagStyle, +top.toFixed(3)]; }), ['stamped', 'stamped', 1.2]);
+await page.selectOption('#cal-tags', 'raised');
+await page.waitForTimeout(100);
+check('...set Raised for it, it stays raised for that filament', await page.evaluate(() => window.NSO_Calibrate.card.context().tagStyle), 'raised');
+await page.evaluate(() => window.NSO_Calibrate.card.mode('print'));
+
 console.log('-- Remove');
 await page.evaluate(() => { window.NSO_Calibrate.card.mode('print'); const e = document.getElementById('slice-set-filament'); e.value = 'custom-pla-sunlu-pla'; e.dispatchEvent(new Event('change', { bubbles: true })); });
 await page.waitForTimeout(100);

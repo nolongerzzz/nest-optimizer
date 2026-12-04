@@ -195,6 +195,10 @@
                   <select id="cal-nozzle-material" class="vp-select" autocomplete="off"
                           title="What this printer's nozzle is made of. Hardened steel (for glow, carbon fibre and other abrasive filaments) heats the filament more slowly than the stock stainless one, so it is dialed in on its own. Kept per printer.">
                     <option value="stainless">Stainless (stock)</option><option value="hardened">Hardened steel</option></select></label>
+                <label class="vp-bend-field" for="cal-tags">Tags
+                  <select id="cal-tags" class="vp-select" autocomplete="off"
+                          title="How the tests' tabs carry their numbers. Raised: digits standing on the tab - they read best on solid colours. Stamped: digits sunk into a thicker tab (1.2 mm, three solid layers under each digit) - for clear filament, where raised digits vanish: the recess's edges catch the light, and a marker rubbed over it stays in the digits. Kept per filament; a clear one starts stamped.">
+                    <option value="raised">Raised</option><option value="stamped">Stamped (clear filament)</option></select></label>
                 <p id="cal-for" class="bend-readout cal-for">&nbsp;</p>
                 <p id="cal-record" class="slice-settings-note cal-record">&nbsp;</p>
                 <p id="cal-verified" class="bend-readout cal-verified" role="status">&nbsp;</p>
@@ -4397,7 +4401,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=e1c279d4"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=a8ea6d2b"></script>
+  <script src="app-calibrate.js?v=fee3415f"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

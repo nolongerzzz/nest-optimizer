@@ -181,6 +181,27 @@ async function main() {
     check('...the full PETG test (8 steps, 0 - 70 %) fits the A1 mini\'s bed with room to spare', f8.bands.length === 8 && fx1 - fx0 < 160, (fx1 - fx0).toFixed(1));
   }
 
+  section('2d2. Stamped tags (clear filament)');
+  {
+    /* the owner's JAYO PETG - Clear (2026-12-04): raised digits in clear plastic vanish. Stamped: sunk 0.6 mm into a 1.2 mm tab, 0.6 under them */
+    const st = Object.assign(ctxFor('bambu-pla-basic'), { tagStyle: 'stamped', firstLayerMm: 0.2 });
+    const CSG = require('./nso_csg_node.js').csgContext().NSO_CSG;
+    for (const id of ['qflow', 'first', 'qtop']) {
+      const t = CAL.test(id), pc = t.plan(st, t.params(st)).pieces[0], r = await CAL.solidify(pc.soup, CSG), so = r.soup;
+      const ups = new Set(); let tabTop = 0;
+      for (let k = 0; k < so.length; k += 9) {
+        if (!(so[k + 1] < -0.01 && so[k + 4] < -0.01 && so[k + 7] < -0.01)) continue;               /* the tab, in front of the square */
+        tabTop = Math.max(tabTop, so[k + 2], so[k + 5], so[k + 8]);
+        const a = [so[k + 3] - so[k], so[k + 4] - so[k + 1]], b = [so[k + 6] - so[k], so[k + 7] - so[k + 1]];
+        if (so[k + 2] === so[k + 5] && so[k + 5] === so[k + 8] && a[0] * b[1] - a[1] * b[0] > 0) ups.add(+so[k + 2].toFixed(3));
+      }
+      check(id + ' stamped: one solid, its tab 1.2 mm with the digits\' floors at 0.6 (three layers under them)', r.merged && Math.abs(tabTop - 1.2) < 1e-6 && ups.has(0.6) && ups.has(1.2), JSON.stringify([r.merged, tabTop, [...ups]]));
+    }
+    const rs = CAL.test('qflow'), raised = rs.plan(Object.assign(ctxFor('bambu-pla-basic'), { tagStyle: 'raised' }), rs.params(ctxFor('bambu-pla-basic'))).pieces[0].soup;
+    let rt = 0; for (let k = 2; k < raised.length; k += 3) if (raised[k - 1] < -0.01) rt = Math.max(rt, raised[k]);
+    check('...raised (the default for solid colours) is as it was: digits 0.4 on a 0.6 tab', Math.abs(rt - 1.0) < 1e-6, rt);
+  }
+
   section('2e. Tally marks: the pressure advance tower and the max flow bar');
   {
     const glow = ctxFor('bambu-pla-glow');

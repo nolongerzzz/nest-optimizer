@@ -288,3 +288,10 @@ tower's 8 mm bands give the hotend time to settle (an M104 takes 10 - 12 s to sw
 **The winner stays ticked** (the owner, 2026-12-04: "for ease of visual reading while scanning down the card"): a locked test with no new round
 on the plate shows its winner's chip ticked, fixed and marked green (added to the list when the next plate's values do not hold it); it is not
 one of the picks Narrow down and Lock read. Put on plate starts a new round and the chips are the new plate's. Held by `print:calibrate-drive`.
+
+**Stamped tags** (the owner's JAYO PETG - Clear, 2026-12-04: raised digits in clear plastic vanish). Calibrate > **Tags**, kept per filament:
+Raised (digits 0.4 mm on a 0.6 mm tab, as before) or Stamped - the digits sunk 0.6 mm into a 1.2 mm tab, three solid layers under each
+(`stampedTab`: a floor slab, and over it every cell of the tab but the digits' pixels, merged into one solid). A filament whose name says
+clear, transparent or translucent starts Stamped. The recess's edges catch the light, and a marker rubbed over it stays in the digits and
+wipes off the flat. The flow tests' tabs (flow ratio, first layer flow, top surface); the towers' face labels and tally marks are still raised.
+Held by `print:calibrate` 2d2 and `print:filament-add`.

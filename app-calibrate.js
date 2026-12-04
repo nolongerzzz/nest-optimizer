@@ -273,8 +273,39 @@
    * raised digitH over it. The tab is the square's own piece, so the value stays with it off the plate.
    */
   var TAG = { px: 1.2, depth: 9 };
-  function tagged(w, d, h, text, tabH, digitH) {
+  /*
+   * STAMPED TAGS (the owner, 2026-12-04, on JAYO PETG - Clear: raised digits in clear plastic vanish, "the stringing, if any, blends right
+   * into the edge"). The digits sunk into the tab instead of standing on it: a STAMP.floor slab under all of it, and over it a STAMP.depth
+   * layer of every cell but the digits' pixels - one solid once merged. A recess's sharp inside edges catch the light, and a marker rubbed
+   * over it stays in the digits and wipes off the flat. The tab is STAMP.floor + STAMP.depth thick (1.2 mm: three solid layers under every
+   * digit at 0.2), thicker than a raised tab, so it holds.
+   */
+  var STAMP = { floor: 0.6, depth: 0.6 };
+  function stampedTab(x0, x1, y0, y1, text, px, out) {
+    var z0 = STAMP.floor, z1 = STAMP.floor + STAMP.depth, cy = (y0 + y1) / 2;
+    box(x0, y0, 0, x1, y1, z0, out);
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+    var cols = chars.length * 4 - 1, gw = cols * px, gx = -gw / 2, gyTop = cy + 2.5 * px, gyBot = cy - 2.5 * px;
+    /* around the digits: the tab's strips to its left, right, behind and in front of them */
+    if (gx > x0 + 1e-6) box(x0, y0, z0, gx, y1, z1, out);
+    if (-gx < x1 - 1e-6) box(-gx, y0, z0, x1, y1, z1, out);
+    if (gyTop < y1 - 1e-6) box(gx, gyTop, z0, -gx, y1, z1, out);
+    if (gyBot > y0 + 1e-6) box(gx, y0, z0, -gx, gyBot, z1, out);
+    /* ...and among them: each row's run of cells that are not a digit's pixel (the gaps between digits included) */
+    var lit = function (col, row) { var ch = Math.floor(col / 4), k = col % 4; return k < 3 && ch < chars.length && FONT[chars[ch]][row][k] === '1'; };
+    for (var r = 0; r < 5; r++) {
+      for (var c = 0; c < cols; c++) {
+        if (lit(c, r)) continue;
+        var e = c; while (e + 1 < cols && !lit(e + 1, r)) e++;
+        box(gx + c * px, gyTop - (r + 1) * px, z0, gx + (e + 1) * px, gyTop - r * px, z1, out);
+        c = e;
+      }
+    }
+    return out;
+  }
+  function tagged(w, d, h, text, tabH, digitH, style) {
     var out = box(-w / 2, 0, 0, w / 2, d, h);
+    if (style === 'stamped') return stampedTab(-w / 2, w / 2, -TAG.depth, 0, text, TAG.px, out);
     box(-w / 2, -TAG.depth, 0, w / 2, 0, tabH, out);
     glyphs(text, 0, -TAG.depth / 2, tabH, tabH + digitH, TAG.px, out);
     return out;
@@ -387,7 +418,7 @@
         targets.forEach(function (t, k) {
           var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
           var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0;
-          pieces.push({ name: 'Flow ratio test ' + signed(round((t / ratio - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, p.h || 3, t.toFixed(2), 0.6, 0.4), at: [x, y] });
+          pieces.push({ name: 'Flow ratio test ' + signed(round((t / ratio - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, p.h || 3, t.toFixed(2), 0.6, 0.4, ctx.tagStyle), at: [x, y] });
         });
         return {
           pieces: pieces,
@@ -491,7 +522,7 @@
         return {
           pieces: targets.map(function (t, k) {
             var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, targets.length - r * perRow);
-            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4),
+            return { name: 'First layer flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t + ')', soup: tagged(S, S, h, String(t), h, 0.4, ctx.tagStyle),
                      at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + GY)] };
           }),
           rows: Object.assign({}, TEST_ROWS),
@@ -530,7 +561,7 @@
         return {
           pieces: targets.map(function (t, k) {
             var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
-            return { name: 'Top surface flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, 2, t.toFixed(2), 0.6, 0.4),
+            return { name: 'Top surface flow test ' + signed(round((t / cur - 1) * 100, 2)) + ' % (' + t.toFixed(2) + ')', soup: tagged(S, S, 2, t.toFixed(2), 0.6, 0.4, ctx.tagStyle),
                      at: [(c - (cols - 1) / 2) * (S + G), n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0] };
           }),
           rows: Object.assign({}, TEST_ROWS),
@@ -833,7 +864,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    box: box, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -853,7 +884,12 @@
   var storage = null;
   try { storage = root.localStorage; } catch (e) { storage = null; }
   var store = makeStore(storage);
-  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode';
+  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode', TAGS_KEY = 'nso.calibration.tags';
+  /* a filament's tags: as set for it (Calibrate > Tags), else stamped for a clear one (its name says clear, transparent or translucent) */
+  function tagStyleFor(fil, label) {
+    var t = prefs(TAGS_KEY)[fil];
+    return t === 'stamped' || t === 'raised' ? t : /clear|transparent|translucent/i.test(String(label || '') + ' ' + String(fil || '')) ? 'stamped' : 'raised';
+  }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
   var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
@@ -907,6 +943,7 @@
       nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       filamentType: pr && pr.filamentType ? safe(function () { return pr.filamentType(fil); }) : null,
+      tagStyle: tagStyleFor(fil, pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil),
       base: base, rows: settings, cooling: ex ? ex.cooling : null, closeFirst: closeFirst
     };
   }
@@ -1252,6 +1289,8 @@
     if (fil && fil.value !== ctx.filament) fil.value = ctx.filament;
     var mat = $('cal-nozzle-material');
     if (mat && mat.value !== ctx.nozzleMaterial) mat.value = ctx.nozzleMaterial;
+    var tg = $('cal-tags');
+    if (tg && tg.value !== ctx.tagStyle) tg.value = ctx.tagStyle;
     var dl = $('cal-spools');
     if (dl) dl.innerHTML = store.spools(ctx.filament).map(function (x) { return '<option value="' + x.replace(/"/g, '&quot;') + '"></option>'; }).join('');
     savedList(ctx);
@@ -1343,6 +1382,8 @@
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });
     });
+    var tgs = $('cal-tags');
+    if (tgs) tgs.addEventListener('change', function () { savePref(TAGS_KEY, rowVal('slice-set-filament') || NEW_PLA, tgs.value); render(); say('Tags ' + tgs.value + ' for ' + context().filamentLabel + ': the next test put on the plate has them.', false); });
     var ex = $('cal-export'), im = $('cal-import'), imf = $('cal-import-file');
     if (ex) ex.addEventListener('click', exportCal);
     if (im && imf) { im.addEventListener('click', function () { imf.value = ''; imf.click(); }); imf.addEventListener('change', function () { importCalFile(imf.files && imf.files[0]); }); }
