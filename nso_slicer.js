@@ -4164,7 +4164,9 @@
     var near = [];
     planes.forEach(function (pl, i) { var zs = pl.printZ - shiftZ; if (zs >= zMinAll - Kh - pl.h && zs <= zMaxAll + pl.h && !g.isEmpty(S[i])) near.push(S[i]); });
     if (!near.length) return;
-    var zone = g.simplify(g.of(rects, 'NonZero'), o.resolutionMm || 0.012), F = g.inter(zone, g.unionAll(near));
+    /* the cells' squares grown by a cell, so at the part's edge the part's own outline is the edge (the squares stop up to a cell inside it, and
+       the walls followed their stairs - the owner's first P1S dome); the stairs left inside (against a steeper face) smoothed to a cell */
+    var zone = g.simplify(g.offset(g.of(rects, 'NonZero'), c), c), F = g.inter(zone, g.unionAll(near));
     if (g.isEmpty(F) || g.area(F) < 4) return;
     /* the flat layers under it: cut back to the section K layers higher */
     var cutIdx = [], cutZ = [];
