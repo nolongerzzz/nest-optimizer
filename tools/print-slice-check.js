@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -787,6 +787,15 @@ async function main() {
         const ff1 = await runs(tF, 5.4, 'Internal solid infill'), ff3 = await runs(tF, 5.8, 'Internal solid infill');
         check('...Floor fan 40 % and Floor speed 20: the floor layers\' fill over the waves at S102 and F1200 at most; the layer after them the profile\'s (' + JSON.stringify([ff1.fans, ff1.speeds, ff3.fans]) + ')',
           tF.ok && ff1.fans.length === 1 && ff1.fans[0] === 102 && Math.max(...ff1.speeds) <= 1200 && (ff3.runs.length === 0 || ff3.fans.indexOf(102) < 0) && tF.changed.indexOf('wave_overhang_floor_fan_speed') >= 0, '');
+        /* FLOOR FILL BEFORE WALLS (wave_overhang_floor_fill_first): the floor layer's fill over the waves goes before its walls */
+        {
+          const featsAt = async (r, zt) => { const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0; const fs = [];
+            gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if (Math.abs(z - zt) < 1e-6 && (m = /^; FEATURE: (.*)$/.exec(l))) fs.push(m[1]); }); return fs; };
+          const tFF = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorFillFirst: true }) });
+          const fFirst = await featsAt(tFF, 5.4), fOff = await featsAt(tOn, 5.4);
+          check('...Floor fill before walls: the first floor layer starts with its fill over the waves, the walls after (' + JSON.stringify([fFirst.slice(0, 3), fOff.slice(0, 3)]) + '); off, the walls first as before; the row writes wave_overhang_floor_fill_first 1',
+            tFF.ok && /infill|Bridge/i.test(fFirst[0]) && !/infill/i.test(fOff[0]) && fFirst.some(f => /wall/i.test(f)) && tFF.changed.indexOf('wave_overhang_floor_fill_first') >= 0, tFF.reason);
+        }
         /* WAVE TEMP (Unlayered's wave_overhang_nozzle_temp): the wave layer at it, the M104 a layer early, back after - no stop */
         const tW = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveTemp: 200 }) });
         const glW = tW.ok ? L.text(await L.R.openZip(tW.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];

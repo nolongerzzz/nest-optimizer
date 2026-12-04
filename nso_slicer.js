@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
@@ -4292,6 +4292,14 @@
     /* the fill pieces over the waves in order out from the held edge, in the places the fills had */
     var sorted = fills.map(function (k) { return paths[k]; }).sort(function (a, b) { return dSeed(a.pts[0]) - dSeed(b.pts[0]); });
     fills.forEach(function (k, j) { paths[k] = sorted[j]; });
+    /* FILL FIRST (o.waveFloorFillFirst): the fill over the waves laid before the layer's walls - the walls round the free sheet, laid first
+       on a sheet one strand thick, shrank along its edges and drew it up (the owner's 30 mm PETG lip, 2026-12-04: flat after the waves at fan
+       30, up as soon as the floor's borders went on); laid after, they lie on a sheet the fill has already made two layers thick */
+    if (o.waveFloorFillFirst && sorted.length) {
+      var inSorted = new Set(sorted), rest = paths.filter(function (pa) { return !inSorted.has(pa); });
+      paths.length = 0;
+      sorted.concat(rest).forEach(function (pa) { paths.push(pa); });
+    }
   }
 
   function spanPieces(piece, belowIn, width, minMm) {
