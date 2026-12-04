@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -745,6 +745,14 @@ async function main() {
         const ff1 = await runs(tF, 5.4, 'Internal solid infill'), ff3 = await runs(tF, 5.8, 'Internal solid infill');
         check('...Floor fan 40 % and Floor speed 20: the floor layers\' fill over the waves at S102 and F1200 at most; the layer after them the profile\'s (' + JSON.stringify([ff1.fans, ff1.speeds, ff3.fans]) + ')',
           tF.ok && ff1.fans.length === 1 && ff1.fans[0] === 102 && Math.max(...ff1.speeds) <= 1200 && (ff3.runs.length === 0 || ff3.fans.indexOf(102) < 0) && tF.changed.indexOf('wave_overhang_floor_fan_speed') >= 0, '');
+        /* WAVE TEMP (Unlayered's wave_overhang_nozzle_temp): the wave layer at it, the M104 a layer early, back after - no stop */
+        const tW = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveTemp: 200 }) });
+        const glW = tW.ok ? L.text(await L.R.openZip(tW.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+        let zW = 0; const evW = []; glW.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zW = +m[1]; if ((m = /^; NSO wave temperature: (\d+)/.exec(l))) evW.push([+m[1], zW]); });
+        const bodyW = glW.slice(glW.indexOf('; MACHINE_START_GCODE_END'));
+        check('...Wave temp 200: the nozzle goes to 200 at the layer change before the waves (' + JSON.stringify(evW) + ') and back to the profile\'s after them, with M104 and no wait; the readout says so',
+          tW.ok && evW.length === 2 && evW[0][0] === 200 && Math.abs(evW[0][1] - 5.0) < 1e-6 && Math.abs(evW[1][1] - 5.2) < 1e-6 && evW[1][0] === tW.stats.nozzleTemp || (tW.ok && evW.length === 2 && evW[0][0] === 200 && evW[1][0] > 200 && !bodyW.some(l => /^M109 S200/.test(l)) && tW.stats.waveTemp && tW.stats.waveTemp.layers === 1),
+          JSON.stringify([tW.reason, evW, tW.stats && tW.stats.waveTemp]));
         const roofWB = await movesAt(dWB, 5.2);
         check('...Wave overhangs instead of bridges: the doorway\'s roof is grown as waves too, no bridge left', !roofWB.some(m => m.ft === 'Bridge') && roofWB.filter(m => m.ft === 'Overhang wall').reduce((a, m) => a + m.len, 0) > 400,
           JSON.stringify([...new Set(roofWB.map(m => m.ft))]));

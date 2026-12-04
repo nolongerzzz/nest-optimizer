@@ -1468,6 +1468,15 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   the slow floor moves. Next if 30 mm bounces more: the floor layers' acceleration lowered (a row), or
   the plate pointed along X so the bed's travel does not swing it.
 
+- **The wave temperature** (`waveTemp`; Unlayered's `wave_overhang_nozzle_temp`, 0 off; row Wave temp). The
+  owner's JAYO PETG `wave_reach_30` (A1 mini, 2026-12-04: spacing 0.3, flow 0.13, wave fan 60, floor 20/20,
+  fan 40, brim): it finished, its underside the smoothest yet - but the one-strand wave sheet cupped up
+  toward its free end while it was being laid (photos, video), the floor layers pressed it down under the
+  nozzle and it sprang back, and the finished lip still bows up to the tip. The nozzle at 240 C crawling
+  at 2 mm/s over the strands it has just laid keeps their tops hot: they set last and shrink last. The
+  layers holding waves now print at their own nozzle temperature, an M104 a layer early and back the
+  layer after (no stop, as the bridge temperature). Next print: Wave temp 220-225 on PETG.
+
 One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
 straight out each side; the doorway).
 

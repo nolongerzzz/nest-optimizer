@@ -725,6 +725,9 @@
                     <label class="vp-bend-field" for="slice-set-wave-fan">Wave fan
                       <input type="number" id="slice-set-wave-fan" value="100" min="0" max="100" step="5" inputmode="numeric"
                              title="The part fan while the waves are laid, % (the Unlayered Slicer's 100)." autocomplete="off"><span>%</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-temp">Wave temp
+                      <input type="number" id="slice-set-wave-temp" value="0" min="0" max="300" step="1" inputmode="numeric"
+                             title="The nozzle temperature for the layers that hold waves, °C - changed while printing, a layer early, and set back on the layer after. Cooler strands set before the nozzle, crawling over them at the wave speed, can heat their tops and curl the sheet up (PETG at 240: try 220 - 225). 0: the layer's own temperature." autocomplete="off"><span>°C</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-floor">Floor layers
                       <input type="number" id="slice-set-wave-floor" value="2" min="0" max="10" step="1" inputmode="numeric"
                              title="The layers laid on top of the waves that are treated as their floor: their fill starts at the edge that holds the waves and works out to the free tip, the way the waves did - the tip laid last, so it cannot set first and lift - and the speed and fan below apply to them. 0: none (the Unlayered Slicer's 2)." autocomplete="off"><span>layers</span></label>
@@ -4396,13 +4399,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=691327cd"></script>
+  <script src="nso-print-planner.js?v=898ee5e3"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=94dbc072"></script>
+  <script src="app-print.js?v=b2323347"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=fca1ed6b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

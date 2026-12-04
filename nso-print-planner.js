@@ -2415,6 +2415,22 @@
       }
     }
     var bridgeStat = { temp: bridgeT, changes: 0, layers: 0 };
+    /* THE WAVE TEMPERATURE (opts.waveTemp; the Unlayered Slicer's wave_overhang_nozzle_temp, 0: off). The owner's JAYO PETG 30 mm reach
+       (2026-12-04): the one-strand wave sheet cupped up toward its free end while it was laid - the nozzle at 240 C hanging over the
+       strands it had just laid, at 2 mm/s, kept their tops hot, so they set last and shrank last. The layers holding waves print at this
+       nozzle temperature, changed on the fly as the bridge temperature is (an M104 a layer early, back at the layer after). */
+    var waveCfg = (function () {                                  /* the row writes Studio's key (configOver); opts.waveTemp, a caller's own */
+      var o = opts.configOver && opts.configOver.wave_overhang_nozzle_temp, c = opts.config && opts.config.wave_overhang_nozzle_temp;
+      var v = o != null ? o : c; v = Array.isArray(v) ? v[0] : v; return +v || 0;
+    })();
+    var waveT = +opts.waveTemp > 0 ? +opts.waveTemp : waveCfg > 0 ? waveCfg : null;
+    if (waveT != null && (waveT < S.temp.rangeLow || waveT > S.temp.rangeHigh)) {
+      return { ok: false, reason: 'the wave temperature is ' + waveT + ' \u00b0C; this filament prints between ' + S.temp.rangeLow + ' and ' + S.temp.rangeHigh + ' \u00b0C.' };
+    }
+    var waveLayer = waveT == null ? [] : printing.map(function (li0, pj0) {
+      return pj0 > 0 && res.objects.some(function (ob) { var Lr = ob.layers[li0]; return Lr && Lr.paths.some(function (pth) { return pth.wave; }); });
+    });
+    var waveStat = { temp: waveT, layers: waveLayer.filter(Boolean).length, changes: 0 };
     var waitStat = { seconds: coolWait, layers: 0, total: 0 };
     /* THE STRETCH (the owner's print, 2026-11-14: cooled for the bridge lines, back up for the fill beside and over them, layer after layer).
        A layer with bridges prints whole at the bridge temperature - its walls over the gap and the fill beside the bridge too - and so do the
@@ -3044,6 +3060,17 @@
           bridgeStat.changes++;
         }
       }
+      /* the wave temperature (waveLayer): into it a layer early, out of it at the layer after - to the bridge temperature if that layer is cold */
+      if (waveT != null && pj >= 1) {
+        var wGo = waveLayer[pj] || (pj + 1 < printing.length && waveLayer[pj + 1]);
+        var wT = wGo ? waveT : (bridgeT != null && coldLayer[pj] ? bridgeT : layerT);
+        if (wT !== st.nozzleT && (wGo || st.waveCold)) {
+          put('; NSO wave temperature: ' + fmt(wT, 0) + (wGo ? ' for the waves' : ' after the waves'));
+          put('M104 S' + fmt(wT, 0));
+          st.nozzleT = wT; st.waveCold = !!wGo;
+          waveStat.changes++;
+        }
+      }
       /* CALIBRATION: the dialed-in pressure advance at the first layer; a PA test's or a fan test's band, marked where it starts */
       if (first && paK != null && !paTest) put(paLine(paK) + ' ; NSO pressure advance');
       if (paTest && !first) {
@@ -3346,6 +3373,7 @@
         speedPct: speedK !== 1 ? +(speedK * 100).toFixed(1) : null,
         speedRamp: rampStat,
         coolWait: coolWait ? { seconds: coolWait, layers: waitStat.layers, total: +waitStat.total.toFixed(1) } : null,
+        waveTemp: waveT != null ? waveStat : null,
         bridgeTemp: bridgeT != null ? { temp: bridgeT, changes: bridgeStat.changes, layers: bridgeStat.layers, fromLayer: +opts.bridgeTempFrom >= 2 ? +opts.bridgeTempFrom : null } : null,
         tempBands: steps ? bands : null,                       // the temperature steps as written: [{ temp, fromZ, layer }]
         seconds: { start: startS, body: bodySeconds, end: Pr.timing.endSeconds, total: totalSeconds }

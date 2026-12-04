@@ -215,6 +215,7 @@
     { key: 'waveFlow', id: 'slice-set-wave-flow', cfg: 'wave_overhang_flow_mm3_per_mm', kind: 'num', lo: 0.02, hi: 0.5, def: 0.15 },
     { key: 'waveFan', id: 'slice-set-wave-fan', cfg: 'wave_overhang_fan_speed', kind: 'int', lo: 0, hi: 100, def: 100 },
     /* the layers over the waves (nso_slicer.js waveFloorPaths): laid out from the held edge; 0 / -1 the profile's speed and fan */
+    { key: 'waveTemp', id: 'slice-set-wave-temp', cfg: 'wave_overhang_nozzle_temp', kind: 'int', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorLayers', id: 'slice-set-wave-floor', cfg: 'wave_overhang_floor_layers', kind: 'int', lo: 0, hi: 10, def: 2 },
     { key: 'waveFloorSpeed', id: 'slice-set-wave-floor-speed', cfg: 'wave_overhang_floor_print_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorWallSpeed', id: 'slice-set-wave-floor-wall', cfg: 'wave_overhang_floor_perimeter_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
@@ -1515,7 +1516,7 @@
           ok: true, reason: '', bytes: out.bytes, features: Object.keys(seen), objects: labels.length,
           layerSeconds: out.plan.layers.map(function (l) { return l.printSeconds; }),                  // each layer's time as it prints (slowed, ramped)
           labels: labels.map(function (l) { return { id: l.id, name: l.name, index: l.index }; }),     // the gcode's OBJECT_ID of each object, in the order they were given
-          stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
+          stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, waveTemp: st.waveTemp || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
                    fanTest: st.fanTest || null, paTest: st.paTest || null, pressureAdvance: st.pressureAdvance != null ? st.pressureAdvance : null, objectFlow: st.objectFlow || null, firstLayerFlow: st.firstLayerFlow || null, topSurfaceFlow: st.topSurfaceFlow || null, objectTopFlow: st.objectTopFlow || null,
                    changes: st.changes ? st.changes.length : 0, tower: st.tower || null, towerNote: st.towerNote || null },
           tune: settings ? tuneWords(config, ex.hangSpeed) : null,                                                             // the bridge and retraction numbers it prints with
@@ -2396,6 +2397,7 @@
               (r.stats.firstLayerFlow ? ' - first layer flow ' + Math.round(r.stats.firstLayerFlow * 100) + ' %' : '') +
               (r.stats.objectFlow ? ' - flow squares ' + r.stats.objectFlow.filter(function (m) { return m !== 1; }).length : '') +
               (r.stats.speedPct ? ' - speed ' + r.stats.speedPct + ' %' : '') +
+              (r.stats.waveTemp ? ' - waves at ' + r.stats.waveTemp.temp + ' \u00b0C (' + r.stats.waveTemp.layers + ' layer' + (r.stats.waveTemp.layers === 1 ? '' : 's') + ', changed while printing)' : '') +
               (r.stats.speedRamp ? ' - speed ramp ' + r.stats.speedRamp.pct + ' %/layer' + (r.stats.speedRamp.layers ? ' (' + r.stats.speedRamp.layers + ' layers eased)' : '') : '') +
               (r.stats.pauses ? ' - pauses at ' + r.stats.pauses.join(', ') + ' mm' : '') +
               (r.stats.coolWait && r.stats.coolWait.layers ? ' - cool wait on ' + r.stats.coolWait.layers + ' layer' + (r.stats.coolWait.layers === 1 ? '' : 's') + ' (' + Math.round(r.stats.coolWait.total) + ' s)' : ''), false);
