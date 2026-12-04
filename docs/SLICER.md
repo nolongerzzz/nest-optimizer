@@ -1447,6 +1447,15 @@ support under it. NSO's version is its own, written from the idea, not ported (t
   (a roof held at both ends grown as waves too). The planner lays a `path.wave` at its own area and
   speed (no slowing for the layer's time - it is slow already) under its own fan.
 
+- **The floor layers** (`waveFloorPaths`; Unlayered's `wave_overhang_floor_layers` 2, `_print_speed`,
+  `_perimeter_speed`, `_fan_speed`). The owner's PETG reach ladder (0.3 spacing, 2026-12-03) curled up,
+  every plate, the 10 mm one too: the layer over the waves laid its border, then its solid infill from
+  the TIP back to the post, and the tip, laid and set first, lifted as the rest shrank down against it.
+  Over waves, for the floor layers, a fill piece now starts at its end nearest the held edge and the
+  pieces go out from it, the way the waves did - the free tip laid last; and the floor's fill and walls
+  can be slowed and its fan set (rows Floor layers, Floor speed, Floor wall speed, Floor fan; 0 / -1
+  the profile's). Not printed yet.
+
 One layer of waves per overhang: the layers above stand on it. Checked in `print:slice` (a T: 10 mm
 straight out each side; the doorway).
 

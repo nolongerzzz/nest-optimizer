@@ -352,6 +352,10 @@
       waveFlowMm3: num(config, 'wave_overhang_flow_mm3_per_mm', 0.15),
       waveSpeedMm: num(config, 'wave_overhang_print_speed', 2),
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),
+      waveFloorLayers: num(config, 'wave_overhang_floor_layers', 2),
+      waveFloorSpeedMm: num(config, 'wave_overhang_floor_print_speed', 0),
+      waveFloorWallSpeedMm: num(config, 'wave_overhang_floor_perimeter_speed', 0),
+      waveFloorFanPct: num(config, 'wave_overhang_floor_fan_speed', -1),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10))
     };
@@ -912,6 +916,8 @@
           if (p.waveArea > 0) bead = { w: Math.max(bead.w, 2 * Math.sqrt(p.waveArea / Math.PI)), h: bead.h, area: p.waveArea };
           if (p.waveSpeed > 0) fs = { v: p.waveSpeed, a: fs.a };
         }
+        /* ...and a wave floor's (path.floorSpeed): never faster than that */
+        if (p.floorSpeed > 0) fs = { v: Math.min(fs.v, p.floorSpeed), a: fs.a };
         /* a hanging wall that spans (the slicer's path.span) is a bridge: the bridge's speed, and no slowing for the layer's time */
         var spans = p.feature === 'Overhang wall' && !!p.span && !first;
         if (spans) fs = { v: S.speed.hang != null ? S.speed.hang : S.speed.bridge, a: S.accel.bridge };
@@ -924,7 +930,7 @@
         }
         var item = {
           obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, pts: pts,
-          wave: !!p.wave, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : null, closed: !!p.closed, loop: loop, segs: segs,
+          wave: !!p.wave || p.floorFan >= 0, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : p.floorFan >= 0 ? p.floorFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
         };
@@ -3196,7 +3202,9 @@
         st.lastF = fNow;
         st.x = x; st.y = y; st.z = z;
         st.pending = { it: it, lastPts: lastPts };
-        if ((bridgeFan || (it.wave && st.fan !== layerFan)) && (k + 1 >= items.length || (items[k + 1].feature !== 'Bridge' && items[k + 1].feature !== 'Overhang wall'))) {
+        var nextIt = k + 1 < items.length ? items[k + 1] : null;
+        if ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
+            (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan))) {
           put(fanLine(layerFan)); st.fan = layerFan;
         }
       });

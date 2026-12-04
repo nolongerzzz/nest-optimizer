@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -727,6 +727,24 @@ async function main() {
             x = nx; y = ny; });
           return out; };
         const cx = a1.bed ? null : null;
+        /* FLOOR LAYERS (waveFloorPaths): the fill over the waves starts at the held edge and works out - the owner's PETG ladder curled up when it
+           started at the tip (2026-12-03) - for the 2 layers over them; Floor fan / speed rows on those layers only */
+        const runs = async (r, zt, feat) => { const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ft = '', x = null, y = null, cur = null, fan = null; const out = [], fans = new Set(), speeds = new Set(); let f = 0;
+          gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; else if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; else if ((m = /^M106 S(\d+)/.exec(l))) fan = +m[1];
+            if (!/^G1 /.test(l)) return; const d = {}; l.split(';')[0].replace(/([XYEF])(-?\.?[\d.]+)/g, (a, k, v) => { d[k] = +v; return a; }); if (d.F != null) f = d.F;
+            const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y, on = Math.abs(z - zt) < 1e-6 && ft === feat && d.E > 0 && x != null && (d.X != null || d.Y != null);
+            if (on) { if (!cur) { cur = { a: [x, y] }; out.push(cur); } cur.b = [nx, ny]; fans.add(fan); speeds.add(f); } else if (d.X != null || d.Y != null) cur = null;
+            x = nx; y = ny; });
+          return { runs: out, fans: [...fans], speeds: [...speeds] }; };
+        const fl1 = await runs(tOn, 5.4, 'Internal solid infill'), fl2 = await runs(tOn, 5.6, 'Internal solid infill');
+        const outward = rr => rr.runs.length > 0 && rr.runs.filter(q => Math.abs(q.a[0] - q.b[0]) > 3).every(q => Math.abs(q.a[0] - mid0) < Math.abs(q.b[0] - mid0));
+        const mid0 = (await movesAt(tOn, 5.2)).reduce((a, m, k, arr) => a + m.x0 / arr.length, 0);
+        check('...the floor layers over the waves (2) lay their fill from the column out to the slab\'s ends, the free tips last: ' + JSON.stringify(fl1.runs.map(q => [q.a[0] - mid0, q.b[0] - mid0].map(v => +v.toFixed(1)))),
+          outward(fl1) && outward(fl2), JSON.stringify([fl1.runs, fl2.runs]));
+        const tF = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorFan: 40, waveFloorSpeed: 20 }) });
+        const ff1 = await runs(tF, 5.4, 'Internal solid infill'), ff3 = await runs(tF, 5.8, 'Internal solid infill');
+        check('...Floor fan 40 % and Floor speed 20: the floor layers\' fill over the waves at S102 and F1200 at most; the layer after them the profile\'s (' + JSON.stringify([ff1.fans, ff1.speeds, ff3.fans]) + ')',
+          tF.ok && ff1.fans.length === 1 && ff1.fans[0] === 102 && Math.max(...ff1.speeds) <= 1200 && (ff3.runs.length === 0 || ff3.fans.indexOf(102) < 0) && tF.changed.indexOf('wave_overhang_floor_fan_speed') >= 0, '');
         const roofWB = await movesAt(dWB, 5.2);
         check('...Wave overhangs instead of bridges: the doorway\'s roof is grown as waves too, no bridge left', !roofWB.some(m => m.ft === 'Bridge') && roofWB.filter(m => m.ft === 'Overhang wall').reduce((a, m) => a + m.len, 0) > 400,
           JSON.stringify([...new Set(roofWB.map(m => m.ft))]));

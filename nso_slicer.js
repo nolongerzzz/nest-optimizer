@@ -341,6 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
       seamEmbeddedHeadroomMm: 0,           // Studio's seam_embedded_headroom: a colour region's outer wall begins where at least this much of it runs on hidden inside the piece (at the joint with another filament); 0 off
       bridgeFirst: false,                  // a layer's open-air bridges laid before its walls (a soft filament's: the walls first, the nozzle rides a hanging wall down); false: walls first, as Studio
@@ -2959,6 +2960,7 @@
         var PL = P.planes || planes;
         var S = P.S, n = PL.length;
         var sparsePrev = g.empty();
+        var waveFloor = null;                                     /* the floor layers over this part's last waves (waveFloorPaths) */
         var lightningAt = null;                                   /* lightning: each layer's sparse region, by layer */
         /* A SUPPORT IS HOLLOW, as its export says (SHEET.slicerSettings: wall_loops 1, sparse_infill_density 0%) and as Bambu's own tree is: one wall
            round the trunk and no filler inside it. The shells (the first layers, the top under a sheet) stay the profile's. */
@@ -3546,10 +3548,18 @@
               L.paths.push({ feature: 'Sparse infill', width: wInf, closed: false, pts: pth.pts });
             });
           }
+          /* the floor layers over waves laid on an earlier layer (before this layer's own waves, which start a floor of their own) */
+          if (waveFloor && waveFloor.left > 0 && !waveZone) {
+            waveFloorPaths(L.paths, waveFloor, o);
+            L.waveFloor = true;
+            waveFloor.left--;
+          }
           if (waveZone) {
             var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, o);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
+            var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
+            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), seed: g.polys(below), left: fl } : null;
           }
           sparsePrev = sparse;
           L.sparseCs = sparse;                                     /* where a travel need not retract (the planner: Studio's reduce_infill_retraction) */
@@ -4098,6 +4108,41 @@
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
     lay(rim);
     return { paths: out, fronts: fronts };
+  }
+
+  /* WAVE FLOOR LAYERS (o.waveFloorLayers, the Unlayered Slicer's wave_overhang_floor_layers, 2). The owner's PETG ladder, 2026-12-03: the
+     layer over the waves laid its border, then its solid infill from the plate's TIP back to the post - and the tip, laid first and set
+     first, lifted as the rest went down against it; every plate curled up, the 10 mm one too. Over waves, then, a fill path starts at the
+     end nearest the held edge and the fill works outward, the way the waves did - the free tip laid last - and the floor's paths may be
+     slowed and their fan changed (wave_overhang_floor_print_speed, _perimeter_speed, _fan_speed; 0 / -1: the profile's, as Unlayered). */
+  function waveFloorPaths(paths, F, o) {
+    var dSeed = function (p) {                                   /* distance from the held layer's outline */
+      var best = Infinity;
+      F.seed.forEach(function (pl) {
+        for (var k = 0, n = pl.length; k < n; k++) {
+          var a = pl[k], b = pl[(k + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+          var t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0;
+          var d = Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+          if (d < best) best = d;
+        }
+      });
+      return best;
+    };
+    var over = function (pa) { return pa.pts.some(function (q) { return F.zoneIn(q[0], q[1]); }); };
+    var fills = [];
+    paths.forEach(function (pa, k) {
+      if (!over(pa)) return;
+      var fill = !!FILL_FEATURES[pa.feature];
+      if (fill && !pa.closed && pa.pts.length > 1 && dSeed(pa.pts[pa.pts.length - 1]) < dSeed(pa.pts[0])) pa.pts.reverse();
+      if (fill) fills.push(k);
+      var v = fill ? o.waveFloorSpeedMm : o.waveFloorWallSpeedMm;
+      if (v > 0) pa.floorSpeed = v;
+      if (o.waveFloorFanPct >= 0) pa.floorFan = o.waveFloorFanPct;
+      pa.waveFloor = true;
+    });
+    /* the fill pieces over the waves in order out from the held edge, in the places the fills had */
+    var sorted = fills.map(function (k) { return paths[k]; }).sort(function (a, b) { return dSeed(a.pts[0]) - dSeed(b.pts[0]); });
+    fills.forEach(function (k, j) { paths[k] = sorted[j]; });
   }
 
   function spanPieces(piece, belowIn, width, minMm) {
