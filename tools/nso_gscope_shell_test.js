@@ -725,17 +725,30 @@ withApp(async (page, logs) => {
     await clickFace(page, '#ms-play-toggle'); await frames(page);
     pl = await page.evaluate(() => ({ hidden: document.getElementById('ms-play').hidden, st: NSO_MICROSCOPE.playState(), max: +document.getElementById('ms-play-scrub').max,
       val: +document.getElementById('ms-play-scrub').value, read: document.getElementById('ms-play-read').textContent, steps: NSO_MICROSCOPE.stepCount() }));
-    check('a real click on "Play" opens it on the slider\'s top layer, the whole layer drawn (scrubber at the end), one step left', !pl.hidden && pl.st.open && pl.st.n > 0 && pl.max === pl.st.n && pl.val === pl.max && pl.st.drawn && pl.steps === 1, J(pl));
-    check('...the readout names the layer, its Z and the move', /^Layer \d+, Z \d+\.\d\d - move \d+ of \d+\n/.test(pl.read), pl.read.replace(/\n/g, ' | '));
+    check('a real click on "Play" opens it on the slider\'s top layer, the whole layer drawn (scrubber at the end, in hundredths of a second), one step left', !pl.hidden && pl.st.open && pl.st.n > 0 && pl.st.pos === pl.st.n && pl.st.T > 0 && pl.max === Math.round(pl.st.T * 100) && pl.val === pl.max && pl.st.drawn && pl.steps === 1, J(pl));
+    check('...the layer is played with what lays nothing: travels, retractions, unretractions between its moves', (pl.st.kinds.travel || 0) > 0 && (pl.st.kinds.retract || 0) + (pl.st.kinds.wipe || 0) > 0 && (pl.st.kinds.unretract || 0) > 0, J(pl.st.kinds));
+    check('...the readout names the layer, its Z and the move, and the clock', /^Layer \d+, Z \d+\.\d\d - move \d+ of \d+\n/.test(pl.read) && /\d+:\d\d\.\d\d of \d+:\d\d\.\d\d/.test(pl.read), pl.read.replace(/\n/g, ' | '));
     await page.evaluate(() => NSO_MICROSCOPE.playSeek(0));
     pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent }));
     check('the scrubber at 0: only the nozzle marker is drawn', pl.st.pos === 0 && pl.st.children === 1 && /At the start/.test(pl.read), J(pl));
     await page.evaluate(() => NSO_MICROSCOPE.playSeek(10));
     pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent }));
     check('at move 10: the path so far and the marker are drawn, the readout gives the move\'s line type, place and G-code line', pl.st.pos === 10 && pl.st.children >= 2 && /move 10 of /.test(pl.read) && /G-code line \d+/.test(pl.read), pl.read.replace(/\n/g, ' | '));
+    // between moves the nozzle glides: a time part way through a long step puts it mid-step, not at either end
+    const glide = await page.evaluate(() => {
+      const M = NSO_MICROSCOPE, s0 = M.playState(), out = [];
+      for (let i = 1; i < 400 && out.length < 6; i++) {
+        M.playSeekTime(s0.T * i / 400); const s = M.playState();
+        if (!out.length || out[out.length - 1].nozzle !== s.nozzle) out.push({ t: s.t, pos: s.pos, nozzle: s.nozzle });
+      }
+      return out;
+    });
+    check('scrubbing by time, the nozzle is seen printing and travelling (and more) along the way', glide.some((g) => g.nozzle === 'print') && glide.some((g) => g.nozzle !== 'print'), J(glide));
+    const st1 = await page.evaluate(() => { const M = NSO_MICROSCOPE; M.playSeek(10); const a = M.playState(); M.playStep(1); const b = M.playState(); M.playStep(-1); const c = M.playState(); return { a, b, c }; });
+    check('▶ steps one step on (the time moves on), ◀ steps back to where it was', st1.b.t > st1.a.t && Math.abs(st1.c.t - st1.a.t) < 1e-6, J([st1.a.t, st1.b.t, st1.c.t, st1.b.nozzle]));
     await page.evaluate(() => NSO_MICROSCOPE.playSeek(Math.round(NSO_MICROSCOPE.playState().n * 0.6))); await frames(page);
     await shot('11-play-mid-layer');
-    await page.evaluate(() => { document.getElementById('ms-play-speed').value = '1600'; });
+    await page.evaluate(() => { document.getElementById('ms-play-speed').value = '100'; });
     await clickFace(page, '#ms-play-run'); await frames(page);
     const ran = await page.waitForFunction(() => { const s = NSO_MICROSCOPE.playState(); return !s.running && s.pos === s.n; }, null, { timeout: 8000 }).then(() => true, () => false);
     pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), btn: document.getElementById('ms-play-run').textContent }));

@@ -553,22 +553,34 @@ replays through the same setters with pushes switched off. Checked in
 `gscope:shell` (its position beside the card, grey at the start, three steps undone
 in reverse order, a skipped step, a line type's check and an isolate).
 
-## 15. PLAY: a layer, move by move (round 3c)
+## 15. PLAY: a layer, in real time (round 3c; real time 2026-12-05)
 
 **What the user sees.** One more folded row on the Slice side, `▸ PLAY`, under
 Measure; shut it shows nothing and draws nothing. Opened, it plays **the slider's
 top layer** (one step is one layer) the way Bambu Studio's horizontal move slider
 does, with a play button:
 
-- **◀ · Play/Pause · ▶** and a speed (25 / 100 / 400 / 1600 moves a second), and a
-  **scrubber** across the layer's moves in the order the nozzle printed them;
-- the played part is drawn over the view in bright lines that fade with age (the
-  last 80 moves are the trail), a **dashed line where the nozzle jumped** between
-  runs, and an orange marker on the nozzle - on top of everything, so a buried
+- **◀ · Play/Pause · ▶** and a speed as a **multiple of real time** (0.05x - 100x,
+  1x by default), and a **scrubber** across the layer's **time** (hundredths of a
+  second). Every move takes the time its feed rate gives it (the file's `F`; no
+  acceleration, so a real print is a little slower on short moves), and the nozzle
+  **glides along** a move rather than stepping a whole move at a time - a long
+  line takes the track its print takes, so nothing leaps. ◀ ▶ step one step: a
+  move, a travel, a retraction, a wipe;
+- between the moves, **what lays nothing** is played too, from the file: travels,
+  Z hops and Z drops (dashed grey, at their real height), **wipes** (dashed violet),
+  **retractions** (a red dot) and **unretractions** (a green dot). Where two moves
+  on the view are not next to each other in the file (isolated, cleared from view)
+  the nozzle's path between them is one straight dashed **jump**;
+- the printed part is drawn in bright lines that fade with age (the last 80 moves
+  are the trail), and a marker on the nozzle coloured by what it is doing: orange
+  printing, grey travelling, **red travelling retracted**, violet wiping, red / green
+  retracting / priming, yellow on a Z move - on top of everything, so a buried
   layer is still readable;
-- a readout: `Layer, Z - move N of M`, then the move's line type, X / Y, length and
-  its **G-code line** (each move now remembers the line it was read from), and how far
-  it jumped to start a run.
+- a readout: `Layer, Z - move N of M`, then the step: the move's line type, X / Y,
+  length, speed and **G-code line**; or the travel's length and speed (and whether it
+  is made retracted); the retraction's or prime's filament; the wipe's length and what
+  it retracts; the Z move. Then the clock, `0:01.25 of 0:05.92`.
 
 A new layer (the slider moved, the other plate made active) shows the whole layer,
 scrubber at the end, until Play is pressed - Play from the end starts again from 0.
@@ -576,13 +588,22 @@ Isolated, it plays the isolation's own moves on that layer. Dragging the scrubbe
 selection and the Features list are as they were. BACK shuts it (item 14); a
 document change or CLEAR shuts it too.
 
-**How it is built.** `app-microscope.js`: `playLayerMoves` (the segments of the
-top step, in file order), `playDraw` (a group of two `LineSegments` and a sphere,
-positioned by the active plate's offset), `playSeek` / `playRunSet` (a
-`requestAnimationFrame` clock), `syncPlay` (called with the slider and the card).
-`nso-gcode-lines.js` puts `line` (1-based) on each move. Checked in `gscope:shell`
-(shut by default; a real click opens it on the top layer; the scrubber at 0 and
-at 10; Play runs to the end and stops; BACK shuts it).
+**How it is built.** `nso-gcode-lines.js` keeps, besides `moves`, a list of
+`motions` - every G0-G3 that lays nothing (`travel`, `retract`, `unretract`, `wipe`
+(an XY move that retracts, or anything between `; WIPE_START` and `; WIPE_END`),
+`zmove`), each with its from / to, `e`, feed `f`, G-code `line`, `layer` and `after`
+(how many printing moves came before it) - and the modal `F` on every move
+(`opts.motions === false` skips them). `app-microscope.js`: `playLayerMoves` (the
+segments of the top step, in file order), `playTimeline` (those moves with the motions
+put back between them by `after`, each step timed; kept per list), `timelineGroup`
+(the trail, the dashed travels and wipes, the dots and the nozzle at a time `t`,
+positioned by the active plate's offset), `playSeekTime` / `playSeek` (by move count)
+/ `playStep` / `playRunSet` (a `requestAnimationFrame` clock in seconds), `syncPlay`
+(called with the slider and the card). Checked in `gscope:shell` (shut by default; a
+real click opens it on the top layer with the scrubber at the layer's end in time;
+the layer has travels, retractions and unretractions; the scrubber at 0 and at 10;
+scrubbing by time sees the nozzle print and travel; ▶ then ◀ comes back; Play runs to
+the end and stops; BACK shuts it).
 
 **Not here yet.** Edits on a layer (snip, a detour) and playing a draft through GRISPR's
 verifier are the next rounds; Play is the layer they will be drawn and checked on.
@@ -608,7 +629,7 @@ the general one (callers that move by layers are unchanged). `inMainRange` is ev
 whole layer - what the overview and the isolation are built from, rebuilt only when a
 layer is crossed - and `inZRange` adds the part layer's drawn moves, so Take band,
 Measure and the hover count what is drawn. Inside a layer only `drawScrub` runs: the
-layer's first moves as lines (and beads, under True width) plus `trailGroup` - the
+layer's first moves as lines (and beads, under True width) plus `timelineGroup` - the
 nozzle and trail Play draws, now a function both use - so a frame is a layer's worth of
 lines, not the piece's (about 11 ms a frame on a 107,000-move slice; a layer crossing
 costs what a layer step always did). With Play's row open the nozzle is Play's own and
@@ -617,6 +638,10 @@ where it stood. Checked in `gscope:shell` (a whole layer has no part layer; the 
 half way up draws the layer's first moves and the nozzle; further up the same layer draws
 more, still one BACK step; the top is whole; isolated, it scrubs the isolation's moves;
 BACK; a step by layer makes the layer whole).
+
+The handle's place along the layer is a place in **time** (Play's timeline): a long
+line or a long travel takes the track its print takes, so the nozzle never leaps, and
+it glides along the move the handle stands in.
 
 **Not here yet.** The bottom handle is by layers; scrubbing a piece through the Play
 row's speed (a piece-long Play button) is the next small step.

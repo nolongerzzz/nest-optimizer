@@ -84,6 +84,8 @@
   var RE_LAYER_NUM    = /^\s*;\s*layer\s+num\/total_layer_count\s*:\s*(\d+)/i;
   var RE_FILAMENT_D   = /^\s*;\s*filament_diameter\s*=\s*([\d.]+)/i;
   var RE_OBJECT_ID    = /^\s*;\s*OBJECT_ID\s*:\s*(\d+)\s*$/i;
+  var RE_WIPE_START   = /^\s*;\s*WIPE_START\s*$/i;
+  var RE_WIPE_END     = /^\s*;\s*WIPE_END\s*$/i;
 
   // A word out of a G-code line: letter + signed number. Comments are stripped
   // first, so a `;` inside a parameter is not a concern.
@@ -158,6 +160,26 @@
     var sawEMode = false;
     var x = 0, y = 0, z = 0, e = 0;
     var havePos = false;
+    var feed = 0;             // the modal F, mm/min (0 until the file sets one)
+    var inWipe = false;       // between ; WIPE_START and ; WIPE_END
+
+    // --- the moves that lay nothing ------------------------------------------
+    // Travels, retractions, unretractions (primes), wipes and Z moves, in file
+    // order, each with `after` = how many extrusion moves came before it - so a
+    // reader can put them back between the moves they fall between (G-scope's
+    // Play row does, to show the nozzle's whole path and the time it takes).
+    // They are not in `moves`: nothing else reads them. opts.motions === false
+    // skips them.
+    var keepMotions = opts.motions !== false;
+    var motions = [];
+    function pushMotion(kind, x0, y0, z0, x1, y1, z1, dE) {
+      if (!keepMotions) return;
+      motions.push({
+        kind: kind, x0: x0, y0: y0, z0: z0, x1: x1, y1: y1, z1: z1,
+        e: dE, f: feed, line: curLine, after: moves.length,
+        layerRef: layerIndex >= 0 ? layers[layerIndex] : null
+      });
+    }
 
     // --- file-declared settings -------------------------------------------
     var filD = 0;
@@ -227,6 +249,7 @@
         x0: x0, y0: y0, x1: x1, y1: y1,
         z: atZ,
         e: dE,
+        f: feed,
         length: dist,
         width: w,
         height: hh.h,
@@ -279,6 +302,8 @@
       // ---- comment tags ----
       var m;
       if ((m = RE_FEATURE.exec(raw)) !== null) { feature = m[1]; continue; }
+      if (RE_WIPE_START.test(raw)) { inWipe = true; continue; }
+      if (RE_WIPE_END.test(raw)) { inWipe = false; continue; }
       if ((m = RE_LAYER_HEIGHT.exec(raw)) !== null) { layerHeightTag = parseFloat(m[1]); continue; }
       if ((m = RE_OBJECT_ID.exec(raw)) !== null) { objectId = parseInt(m[1], 10); continue; }
       if ((m = RE_FILAMENT_D.exec(raw)) !== null) {
@@ -336,17 +361,26 @@
       var ny = w2.Y !== undefined ? (absXYZ ? w2.Y : y + w2.Y) : y;
       var nz = w2.Z !== undefined ? (absXYZ ? w2.Z : z + w2.Z) : z;
 
+      if (w2.F !== undefined && w2.F > 0) feed = w2.F;
       var dE = 0;
       if (w2.E !== undefined) {
         dE = absE ? (w2.E - e) : w2.E;
         e = absE ? w2.E : e + w2.E;
       }
 
+      var movedXY = nx !== x || ny !== y, movedZ = nz !== z;
       var extruding = havePos && dE > 0 && (g === 1 || g === 2 || g === 3);
       if (!extruding) {
         if (dE < 0) breakRun('retract');
-        else if (nz !== z) breakRun('zmove');
-        else if (nx !== x || ny !== y) breakRun('travel');
+        else if (movedZ) breakRun('zmove');
+        else if (movedXY) breakRun('travel');
+        if (havePos) {
+          if (dE < 0) pushMotion(movedXY ? 'wipe' : 'retract', x, y, z, nx, ny, nz, dE);
+          else if (movedXY) pushMotion(inWipe ? 'wipe' : 'travel', x, y, z, nx, ny, nz, dE);
+          else if (movedZ) pushMotion('zmove', x, y, z, nx, ny, nz, dE);
+        }
+      } else if (!movedXY && g === 1) {
+        pushMotion('unretract', x, y, z, nx, ny, nz, dE);   // an E-only prime: not a line
       }
       if (extruding) {
         // The move prints at the Z it ends at; the layer's Z_HEIGHT tag wins
@@ -378,6 +412,11 @@
     kept.forEach(function (L) {
       for (var k = L.moveStart; k < L.moveEnd; k++) moves[k].layer = L.index;
     });
+    var keptSet = new Set(kept);
+    motions.forEach(function (mo) {
+      mo.layer = mo.layerRef && keptSet.has(mo.layerRef) ? mo.layerRef.index : -1;
+      delete mo.layerRef;
+    });
 
     // Feature groups, in the order the slicer printed them.
     var byName = new Map();
@@ -399,6 +438,7 @@
 
     return {
       moves: moves,
+      motions: motions,
       layers: kept,
       features: features,
       meta: {

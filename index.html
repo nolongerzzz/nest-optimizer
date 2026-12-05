@@ -3996,27 +3996,34 @@
             </div>
           </div>
           <!-- PLAY, the Slice side, closed until opened (round 3c, docs/GSCOPE.md item 15):
-               the slider's top layer, played move by move as the nozzle printed it -
+               the slider's top layer, played in real time as the nozzle printed it -
                Bambu Studio's horizontal move slider, with a play button. The path
-               winds through the layer with a trail and a nozzle marker; a jump
-               between runs is a dashed line. app-microscope.js owns it (syncPlay). -->
+               winds through the layer with a trail and a nozzle marker; travels,
+               Z hops, wipes, retractions and unretractions are played and drawn
+               too, each at its feed rate. app-microscope.js owns it (syncPlay). -->
           <div id="ms-play-row" class="ms-row" data-on="slice">
             <button id="ms-play-toggle" type="button" class="ms-disclose"
                     aria-expanded="false" aria-controls="ms-play">Play</button>
             <div id="ms-play" hidden>
               <div class="ms-btn-row ms-play-buttons">
-                <button id="ms-play-prev" type="button" title="Back one move" aria-label="Back one move">&#9664;</button>
+                <button id="ms-play-prev" type="button" title="Back one step - a move, a travel, a retraction, a wipe" aria-label="Back one step">&#9664;</button>
                 <button id="ms-play-run" type="button" aria-pressed="false"
                         title="Play the layer from where the scrubber is (from the start if it is at the end)">Play</button>
-                <button id="ms-play-next" type="button" title="Forward one move" aria-label="Forward one move">&#9654;</button>
-                <select id="ms-play-speed" aria-label="Speed" title="Moves a second">
-                  <option value="25">25/s</option>
-                  <option value="100" selected>100/s</option>
-                  <option value="400">400/s</option>
-                  <option value="1600">1600/s</option>
+                <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
+                <select id="ms-play-speed" aria-label="Speed" title="Speed, as a multiple of real time (the file's feed rates, without acceleration)">
+                  <option value="0.05">0.05&times;</option>
+                  <option value="0.1">0.1&times;</option>
+                  <option value="0.25">0.25&times;</option>
+                  <option value="0.5">0.5&times;</option>
+                  <option value="1" selected>1&times; real time</option>
+                  <option value="2">2&times;</option>
+                  <option value="5">5&times;</option>
+                  <option value="10">10&times;</option>
+                  <option value="25">25&times;</option>
+                  <option value="100">100&times;</option>
                 </select>
               </div>
-              <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Move of the layer">
+              <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Time into the layer">
               <p class="ms-note" id="ms-play-read">&mdash;</p>
             </div>
           </div>
@@ -4245,7 +4252,7 @@
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
-  <script src="nso-gcode-lines.js?v=8e7f6224"></script>
+  <script src="nso-gcode-lines.js?v=610d91e5"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
   <script src="nso_slicer.js?v=9aa8c615"></script>
@@ -4464,7 +4471,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=5599be8d"></script>
+  <script src="app-microscope.js?v=f110a195"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

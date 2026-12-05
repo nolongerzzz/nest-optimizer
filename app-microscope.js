@@ -4123,7 +4123,11 @@ var NSO_MICROSCOPE = (function () {
     if (!k || k.segs !== doc.segments || k.zi !== zr.hi || k.sel !== sel || k.selN !== selN || k.cleared !== CLEARED.size) {
       k = scrubKept = { segs: doc.segments, zi: zr.hi, sel: sel, selN: selN, cleared: CLEARED.size, list: layerDrawn(zr.hi), cut: -1, ids: null };
     }
-    var cut = Math.round(Math.max(0, Math.min(1, zr.part)) * k.list.length);
+    // the handle's place along the layer is a place in TIME: a long line takes the
+    // track its print takes, travels and retractions too, so the nozzle never leaps
+    var tl = playTimeline(k.list);
+    k.t = Math.max(0, Math.min(1, zr.part)) * tl.T;
+    var cut = tlMovesAt(tl, k.t);
     if (k.cut !== cut) { k.cut = cut; k.ids = null; }
     return k;
   }
@@ -5236,19 +5240,30 @@ var NSO_MICROSCOPE = (function () {
     return text;
   }
 
-  // --- PLAY: a layer, move by move, as the nozzle printed it -------------------------
+  // --- PLAY: a layer, in real time, as the nozzle printed it -------------------------
   //
   // Bambu Studio's horizontal move slider with a play button. The layer is the
-  // slider's TOP step (one step is one layer); its moves are read in file order.
+  // slider's TOP step (one step is one layer); its moves are read in file order,
+  // and between them the moves that lay nothing - travels, retractions,
+  // unretractions, wipes and Z hops (parseGcode's `motions`) - so the nozzle goes
+  // the whole way it went and never jumps. Each move takes the time its feed rate
+  // gives it (no acceleration), and Play runs that clock at a chosen multiple of
+  // real time; the nozzle glides along a move rather than stepping a move at a time.
   // The played part is drawn over the view in bright lines that fade with age (the
-  // trail), a dashed line where the nozzle jumped between runs, and a marker on the
-  // nozzle. It changes nothing: the document, the selection and the Features list
-  // are as they were, and it draws nothing while it is shut. Shut, or the layer or
-  // plate changing, it is gone.
+  // trail), travels as dashed lines at their real height (a Z hop shows), wipes in
+  // violet, a red dot where it retracted and a green one where it primed again,
+  // and a marker on the nozzle coloured by what it is doing. It changes nothing:
+  // the document, the selection and the Features list are as they were, and it
+  // draws nothing while it is shut. Shut, or the layer or plate changing, it is gone.
 
-  var playOpen = false, playPos = 0, playMoves = [], playKey = '', playRunning = false, playRaf = 0, playLast = 0, playAcc = 0, playGroup = null;
+  var playOpen = false, playPos = 0, playT = 0, playMoves = [], playKey = '', playRunning = false, playRaf = 0, playLast = 0, playGroup = null;
   var PLAY_TRAIL = 80;                       // moves behind the nozzle that fade from bright to dim
   var playFollow = false;                    // the nozzle is following the slider's part-way handle
+  // Feed rates (mm/s) where the file never set one - an NSO slice and Bambu's both always do.
+  var PLAY_FALLBACK_MMS = { print: 60, travel: 200, wipe: 100, retract: 30, unretract: 30, zmove: 10, jump: 200 };
+  var PLAY_MIN_DUR = 1e-4;                   // s: every step takes some time, so "where the nozzle is" is never ambiguous
+  var PLAY_KIND_NAME = { travel: 'Travel', wipe: 'Wipe', retract: 'Retract', unretract: 'Unretract', zmove: 'Z move', jump: 'Jump' };
+  var PLAY_MARKER = { print: 0xffa63a, travel: 0xb8c4d4, wipe: 0xc07cff, retract: 0xff4d4d, unretract: 0x4cd964, zmove: 0xffe14d, jump: 0xb8c4d4 };
 
   function playLayerMoves() {
     if (!doc || doc.kind !== 'toolpath' || !zr) return { key: '', list: [], zi: -1 };
@@ -5256,6 +5271,82 @@ var NSO_MICROSCOPE = (function () {
     var key = plateName + ':' + zi + ':' + doc.segments.length + ':' + list.length + ':' + (list.length ? list[0].id : '') + ':' + last;
     if (playKey === key) return { key: key, list: playMoves, zi: zi, same: true };
     return { key: key, list: list, zi: zi, same: false };
+  }
+
+  /** The document's non-printing moves keyed by how many printing moves came before each. Kept on the parse. */
+  function motionsByAfter() {
+    var P = doc && doc.parsed;
+    if (!P || !P.motions) return null;
+    if (P._motionsByAfter) return P._motionsByAfter;
+    var by = new Map();
+    P.motions.forEach(function (m) { var a = by.get(m.after); if (!a) by.set(m.after, a = []); a.push(m); });
+    try { Object.defineProperty(P, '_motionsByAfter', { value: by, enumerable: false, configurable: true }); } catch (e) { /* frozen: rebuilt each time */ }
+    return by;
+  }
+
+  /**
+   * A list of printing moves (a layer's, in print order) as a timeline: the moves
+   * and, between them, what the nozzle did in between - every step with its start
+   * time `t0` and duration `dur` in seconds at the file's feed rates. Where two
+   * moves of the list are not next to each other in the file (an isolation, moves
+   * cleared from view, another Z between), the nozzle's path between them is not
+   * the list's to show, and it is one straight `jump`. Kept per list.
+   */
+  var timelineKept = new WeakMap();
+  function playTimeline(list) {
+    var tl = timelineKept.get(list);
+    if (tl && tl.doc === doc) return tl;
+    var by = motionsByAfter(), items = [], printEnd = [], t = 0;
+    function mms(f, kind) { return f > 0 ? f / 60 : PLAY_FALLBACK_MMS[kind]; }
+    function add(it) {
+      var d3 = Math.hypot(it.x1 - it.x0, it.y1 - it.y0, it.z1 - it.z0);
+      var len = d3 > 1e-9 ? d3 : Math.abs(it.e || 0);
+      it.len = d3; it.dur = Math.max(PLAY_MIN_DUR, len / mms(it.f, it.kind)); it.t0 = t;
+      t += it.dur; items.push(it);
+      return it;
+    }
+    function addMotions(after, layer) {
+      var ms = by && by.get(after);
+      if (!ms) return false;
+      ms.forEach(function (m) {
+        if (layer != null && m.layer !== layer) return;
+        add({ kind: m.kind, x0: m.x0, y0: m.y0, z0: m.z0, x1: m.x1, y1: m.y1, z1: m.z1, e: m.e, f: m.f, line: m.line, m: m });
+      });
+      return true;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i], prev = i ? list[i - 1] : null;
+      if (!prev) addMotions(s.id, s.layer);
+      else if (s.id === prev.id + 1) addMotions(s.id, null);
+      else if (Math.hypot(s.x0 - prev.x1, s.y0 - prev.y1) > 0.05) {
+        add({ kind: 'jump', x0: prev.x1, y0: prev.y1, z0: prev.z, x1: s.x0, y1: s.y0, z1: s.z, e: 0, f: 0 });
+      }
+      add({ kind: 'print', x0: s.x0, y0: s.y0, z0: s.z, x1: s.x1, y1: s.y1, z1: s.z, e: s.mv.e, f: s.mv.f, line: s.mv.line, seg: s, n: i + 1 });
+      printEnd.push(t);
+    }
+    if (list.length) addMotions(list[list.length - 1].id + 1, list[list.length - 1].layer);
+    tl = { doc: doc, items: items, printEnd: printEnd, T: t, motions: !!by };
+    timelineKept.set(list, tl);
+    return tl;
+  }
+
+  /** The time the nozzle finishes the list's `n`-th printing move (0: the start; the list's length: the very end). */
+  function tlTimeAtMove(tl, n) {
+    if (n <= 0) return 0;
+    if (n >= tl.printEnd.length) return tl.T;
+    return tl.printEnd[n - 1];
+  }
+  /** How many printing moves are done at time `t`. */
+  function tlMovesAt(tl, t) {
+    var a = tl.printEnd, lo = 0, hi = a.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (a[mid] <= t + 1e-9) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+  /** The index of the step the nozzle is in (or has just finished) at time `t`; -1 at the start. */
+  function tlItemAt(tl, t) {
+    var a = tl.items, lo = 0, hi = a.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (a[mid].t0 < t - 1e-9) lo = mid + 1; else hi = mid; }
+    return lo - 1;
   }
 
   function playClear() {
@@ -5266,49 +5357,85 @@ var NSO_MICROSCOPE = (function () {
   function playDraw() {
     playClear();
     if (!playOpen || !view || !doc || !playMoves.length) return;
-    playGroup = trailGroup(playMoves, playPos);
+    playGroup = timelineGroup(playTimeline(playMoves), playT);
     view.scene.add(playGroup);
   }
 
   /**
-   * The nozzle at move `n` of `list` (a layer's moves in print order): the moves up to
-   * it in bright lines that fade with age, a dashed line where it jumped between runs,
-   * and the marker. Play draws it for the layer; the slider's part-way handle for the
-   * piece it is printing.
+   * The nozzle at time `t` of timeline `tl`: the moves up to it in bright lines that
+   * fade with age, travels dashed at their real height, wipes violet, a red dot
+   * where it retracted and a green one where it primed, and the marker - coloured
+   * by what the nozzle is doing (red on a travel made retracted). The step it is in
+   * is drawn up to where it has got.
    */
-  function trailGroup(list, n) {
-    var cx = doc.cx, cy = doc.cy, g = new THREE.Group(), playMoves = list;
-    n = Math.min(n, list.length);
+  function timelineGroup(tl, t) {
+    var cx = doc.cx, cy = doc.cy, g = new THREE.Group(), items = tl.items, LIFT = 0.12;
     g.position.x = plateOffset(plateName);
-    if (n > 0) {
-      var pos = new Float32Array(n * 6), col = new Float32Array(n * 6), jp = [], i, s;
-      for (i = 0; i < n; i++) {
-        s = playMoves[i];
-        var lift = s.z + 0.12;
-        pos[i * 6] = s.x0 - cx; pos[i * 6 + 1] = lift; pos[i * 6 + 2] = -(s.y0 - cy);
-        pos[i * 6 + 3] = s.x1 - cx; pos[i * 6 + 4] = lift; pos[i * 6 + 5] = -(s.y1 - cy);
-        var t = Math.min(1, (n - 1 - i) / PLAY_TRAIL), r = 0.55 - 0.45 * t, gr = 0.95 - 0.6 * t, b = 1.0 - 0.55 * t;
-        col[i * 6] = col[i * 6 + 3] = r; col[i * 6 + 1] = col[i * 6 + 4] = gr; col[i * 6 + 2] = col[i * 6 + 5] = b;
-        if (i > 0) {
-          var p = playMoves[i - 1];
-          if (Math.hypot(s.x0 - p.x1, s.y0 - p.y1) > 0.05) jp.push(p.x1 - cx, p.z + 0.12, -(p.y1 - cy), s.x0 - cx, lift, -(s.y0 - cy));
-        }
-      }
-      var lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      lg.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      var lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }));
-      lines.renderOrder = 999; g.add(lines);
-      if (jp.length) {
-        var jg = new THREE.BufferGeometry();
-        jg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(jp), 3));
-        var jl = new THREE.LineSegments(jg, new THREE.LineDashedMaterial({ color: 0x8a96a6, dashSize: 0.6, gapSize: 0.5, depthTest: false, transparent: true, opacity: 0.8 }));
-        jl.computeLineDistances(); jl.renderOrder = 998; g.add(jl);
+    var k = tlItemAt(tl, t), pr = [], prCol = [], tr = [], wp = [], pts = [], ptCol = [], i, it, retracted = false, printsSeen = 0;
+    var kPrint = 0;
+    for (i = 0; i <= k; i++) if (items[i].kind === 'print') kPrint++;
+    function frac(it) { return it.dur > 0 ? Math.max(0, Math.min(1, (t - it.t0) / it.dur)) : 1; }
+    for (i = 0; i <= k; i++) {
+      it = items[i];
+      var f = i === k ? frac(it) : 1;
+      var ax = it.x0 - cx, ay = it.z0 + LIFT, az = -(it.y0 - cy);
+      var bx = it.x0 + (it.x1 - it.x0) * f - cx, by = it.z0 + (it.z1 - it.z0) * f + LIFT, bz = -(it.y0 + (it.y1 - it.y0) * f - cy);
+      if (it.kind === 'print') {
+        printsSeen++;
+        pr.push(ax, ay, az, bx, by, bz);
+        var a = Math.min(1, (kPrint - printsSeen) / PLAY_TRAIL), r = 0.55 - 0.45 * a, gr = 0.95 - 0.6 * a, b = 1.0 - 0.55 * a;
+        prCol.push(r, gr, b, r, gr, b);
+        retracted = false;
+      } else if (it.kind === 'travel' || it.kind === 'jump' || it.kind === 'zmove') {
+        if (it.len > 1e-6) tr.push(ax, ay, az, bx, by, bz);
+      } else if (it.kind === 'wipe') {
+        wp.push(ax, ay, az, bx, by, bz);
+        retracted = true;
+      } else if (it.kind === 'retract') {
+        pts.push(ax, ay, az); ptCol.push(1, 0.3, 0.3);
+        retracted = true;
+      } else if (it.kind === 'unretract') {
+        pts.push(ax, ay, az); ptCol.push(0.3, 0.85, 0.4);
+        retracted = false;
       }
     }
-    var head = n > 0 ? playMoves[n - 1] : playMoves[0], hx = n > 0 ? head.x1 : head.x0, hy = n > 0 ? head.y1 : head.y0;
-    var marker = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), new THREE.MeshBasicMaterial({ color: 0xffa63a, depthTest: false }));
-    marker.position.set(hx - cx, head.z + 0.5, -(hy - cy)); marker.renderOrder = 1000; g.add(marker);
+    function lines(arr, mat, order, dashed) {
+      if (!arr.length) return null;
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(arr), 3));
+      var l = new THREE.LineSegments(geo, mat);
+      if (dashed) l.computeLineDistances();
+      l.renderOrder = order; g.add(l);
+      return l;
+    }
+    if (pr.length) {
+      var pl = lines(pr, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }), 999);
+      pl.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(prCol), 3));
+    }
+    lines(tr, new THREE.LineDashedMaterial({ color: 0x8a96a6, dashSize: 0.6, gapSize: 0.5, depthTest: false, transparent: true, opacity: 0.8 }), 998, true);
+    lines(wp, new THREE.LineDashedMaterial({ color: 0xc07cff, dashSize: 0.3, gapSize: 0.2, depthTest: false, transparent: true, opacity: 0.95 }), 998, true);
+    if (pts.length) {
+      var pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+      pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(ptCol), 3));
+      var pm = new THREE.Points(pg, new THREE.PointsMaterial({ size: 7, sizeAttenuation: false, vertexColors: true, depthTest: false, transparent: true }));
+      pm.renderOrder = 1001; g.add(pm);
+    }
+    // the nozzle
+    var hx, hy, hz, kind = 'print';
+    if (k < 0) {
+      var first = items[0];
+      hx = first ? first.x0 : 0; hy = first ? first.y0 : 0; hz = first ? first.z0 : 0;
+    } else {
+      it = items[k]; var fk = frac(it);
+      hx = it.x0 + (it.x1 - it.x0) * fk; hy = it.y0 + (it.y1 - it.y0) * fk; hz = it.z0 + (it.z1 - it.z0) * fk;
+      kind = it.kind;
+    }
+    var col = PLAY_MARKER[kind] || PLAY_MARKER.print;
+    if ((kind === 'travel' || kind === 'zmove' || kind === 'jump') && retracted) col = PLAY_MARKER.retract;
+    var marker = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
+    marker.position.set(hx - cx, hz + 0.5, -(hy - cy)); marker.renderOrder = 1000; g.add(marker);
+    g.userData.kind = kind; g.userData.retracted = retracted;
     return g;
   }
 
@@ -5354,7 +5481,12 @@ var NSO_MICROSCOPE = (function () {
         if (rb) { rb.userData.feature = feature; rb.userData.scrub = true; grp.add(rb); }
       }
     });
-    if (!playOpen) { scrubHead = trailGroup(t.list, t.cut); view.scene.add(scrubHead); }
+    if (!playOpen) { scrubHead = timelineGroup(playTimeline(t.list), t.t); view.scene.add(scrubHead); }
+  }
+
+  function fmtSecs(t) {
+    var m = Math.floor(t / 60), sec = t - m * 60;
+    return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(2);
   }
 
   function playReadout() {
@@ -5362,28 +5494,62 @@ var NSO_MICROSCOPE = (function () {
     if (!el) return;
     if (!doc || doc.kind !== 'toolpath') { el.textContent = 'A slice plays: flip the switch to Slice.'; return; }
     if (!playMoves.length) { el.textContent = 'No moves on this layer.'; return; }
-    var m = playPos > 0 ? playMoves[Math.min(playPos, playMoves.length) - 1] : null, a = playMoves[0];
+    var tl = playTimeline(playMoves), a = playMoves[0];
     var l1 = 'Layer ' + (a.layer + 1) + ', Z ' + a.z.toFixed(2) + ' - move ' + playPos + ' of ' + playMoves.length;
-    if (!m) { el.textContent = l1 + '\nAt the start: press Play, or drag the scrubber.'; return; }
-    var prev = playPos > 1 ? playMoves[playPos - 2] : null, jump = prev ? Math.hypot(m.x0 - prev.x1, m.y0 - prev.y1) : 0;
-    el.textContent = l1 + '\n' + m.feature + ' - X ' + m.x1.toFixed(2) + ' Y ' + m.y1.toFixed(2) + ', ' + m.mv.length.toFixed(2) + ' mm' +
-      (m.mv.line ? ', G-code line ' + m.mv.line : '') + (jump > 0.05 ? '\njumped ' + jump.toFixed(1) + ' mm to start this run' : '');
+    var clock = fmtSecs(playT) + ' of ' + fmtSecs(tl.T) + ' (feed rates, no acceleration)' + (tl.motions ? '' : ' - this parse has no travels or retractions');
+    var k = tlItemAt(tl, playT);
+    if (k < 0) { el.textContent = l1 + '\nAt the start: press Play, or drag the scrubber.\n' + clock; return; }
+    var it = tl.items[k], mms = it.f > 0 ? it.f / 60 : PLAY_FALLBACK_MMS[it.kind], what;
+    var at = ' - X ' + it.x1.toFixed(2) + ' Y ' + it.y1.toFixed(2);
+    var line = it.line ? ', G-code line ' + it.line : '';
+    if (it.kind === 'print') what = it.seg.feature + at + ', ' + it.seg.mv.length.toFixed(2) + ' mm at ' + mms.toFixed(0) + ' mm/s' + line;
+    else if (it.kind === 'retract' || it.kind === 'unretract') what = PLAY_KIND_NAME[it.kind] + ' ' + Math.abs(it.e).toFixed(2) + ' mm of filament at ' + mms.toFixed(0) + ' mm/s' + line;
+    else if (it.kind === 'wipe') what = 'Wipe' + at + ', ' + it.len.toFixed(2) + ' mm' + (it.e < 0 ? ', retracting ' + (-it.e).toFixed(2) + ' mm' : '') + line;
+    else if (it.kind === 'zmove') what = (it.z1 > it.z0 ? 'Z hop up ' : 'Z down ') + Math.abs(it.z1 - it.z0).toFixed(2) + ' mm to Z ' + it.z1.toFixed(2) + line;
+    else if (it.kind === 'jump') what = 'Jump ' + it.len.toFixed(1) + ' mm (moves between are not on this view: isolated, cleared or at another Z)';
+    else what = 'Travel' + at + ', ' + it.len.toFixed(1) + ' mm at ' + mms.toFixed(0) + ' mm/s' + (playGroup && playGroup.userData.retracted ? ', retracted' : '') + line;
+    el.textContent = l1 + '\n' + what + '\n' + clock;
   }
 
+  /** The playhead to time `t` (seconds into the layer). */
+  function playSeekTime(t) {
+    var tl = playTimeline(playMoves);
+    playT = Math.max(0, Math.min(tl.T, Number(t) || 0));
+    playPos = tlMovesAt(tl, playT);
+    var sc = $('ms-play-scrub'), v = Math.round(playT * 100);
+    if (sc && Number(sc.value) !== v) sc.value = String(v);
+    playDraw(); playReadout();
+    return playT;
+  }
+
+  /** The playhead to the end of the layer's `p`-th printing move (0: the start). */
   function playSeek(p) {
     p = Math.max(0, Math.min(playMoves.length, Math.round(Number(p) || 0)));
-    playPos = p;
-    var sc = $('ms-play-scrub');
-    if (sc && Number(sc.value) !== p) sc.value = String(p);
-    playDraw(); playReadout();
+    playSeekTime(tlTimeAtMove(playTimeline(playMoves), p));
     return playPos;
+  }
+
+  /** One step back or on - a move, a travel, a retraction, a wipe - to where it ends. */
+  function playStep(dir) {
+    var tl = playTimeline(playMoves), k = tlItemAt(tl, playT), items = tl.items;
+    if (!items.length) return;
+    var end = k >= 0 ? items[k].t0 + items[k].dur : 0, atEnd = k >= 0 && playT >= end - 1e-9;
+    var target = dir > 0 ? (atEnd ? k + 1 : k) : (atEnd ? k - 1 : k - 1);
+    if (dir > 0) { target = Math.max(0, target); if (target >= items.length) target = items.length - 1; }
+    playSeekTime(target < 0 ? 0 : items[target].t0 + items[target].dur);
+  }
+
+  /** The speed: a multiple of real time. */
+  function playRate() {
+    var v = Number(($('ms-play-speed') || {}).value);
+    return v > 0 ? v : 1;
   }
 
   function playRunSet(on) {
     on = !!on && playOpen && playMoves.length > 0;
-    if (on && playPos >= playMoves.length) playSeek(0);
+    if (on && playT >= playTimeline(playMoves).T - 1e-9) playSeekTime(0);
     if (playRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(playRaf);
-    playRaf = 0; playRunning = on; playLast = 0; playAcc = 0;
+    playRaf = 0; playRunning = on; playLast = 0;
     var b = $('ms-play-run');
     if (b) { b.textContent = on ? 'Pause' : 'Play'; b.setAttribute('aria-pressed', String(on)); }
     if (on && typeof requestAnimationFrame === 'function') playRaf = requestAnimationFrame(playTick);
@@ -5392,11 +5558,10 @@ var NSO_MICROSCOPE = (function () {
     if (!playRunning) return;
     playRaf = requestAnimationFrame(playTick);
     if (!playLast) { playLast = ts; return; }
-    var rate = Number(($('ms-play-speed') || {}).value) || 100;
-    playAcc += (ts - playLast) / 1000 * rate; playLast = ts;
-    var n = Math.floor(playAcc);
-    if (n > 0) { playAcc -= n; playSeek(playPos + n); }
-    if (playPos >= playMoves.length) playRunSet(false);
+    var dt = Math.min(0.25, (ts - playLast) / 1000);     // a stalled tab does not leap
+    playLast = ts;
+    playSeekTime(playT + dt * playRate());
+    if (playT >= playTimeline(playMoves).T - 1e-9) playRunSet(false);
   }
 
   /** Follow the slider and the plate: a new layer shows the whole layer (nothing hidden) until Play is pressed. */
@@ -5408,11 +5573,11 @@ var NSO_MICROSCOPE = (function () {
       if (playRunning) playRunSet(false);
       playMoves = t.list; playKey = t.key;
       var sc = $('ms-play-scrub');
-      if (sc) { sc.max = String(playMoves.length); sc.disabled = !playMoves.length; }
+      if (sc) { sc.max = String(Math.round(playTimeline(playMoves).T * 100)); sc.disabled = !playMoves.length; }
     }
     // the slider's top handle part way up the layer: the nozzle is where it stands
-    if (top) { if (playRunning) playRunSet(false); playFollow = true; playSeek(Math.min(top.cut, playMoves.length)); }
-    else { playFollow = false; playSeek(playMoves.length); }
+    if (top) { if (playRunning) playRunSet(false); playFollow = true; playSeekTime(Math.max(0, Math.min(1, zr.part)) * playTimeline(playMoves).T); }
+    else { playFollow = false; playSeekTime(playTimeline(playMoves).T); }
   }
 
   function setPlayOpen(on) {
@@ -7368,9 +7533,9 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-measure-copy', 'click', function () { copyMeasure(); });
     bind('ms-play-toggle', 'click', function () { setPlayOpen(!playOpen); });
     bind('ms-play-run', 'click', function () { playRunSet(!playRunning); });
-    bind('ms-play-prev', 'click', function () { playRunSet(false); playSeek(playPos - 1); });
-    bind('ms-play-next', 'click', function () { playRunSet(false); playSeek(playPos + 1); });
-    bind('ms-play-scrub', 'input', function () { playRunSet(false); playSeek($('ms-play-scrub').value); });
+    bind('ms-play-prev', 'click', function () { playRunSet(false); playStep(-1); });
+    bind('ms-play-next', 'click', function () { playRunSet(false); playStep(1); });
+    bind('ms-play-scrub', 'input', function () { playRunSet(false); playSeekTime(Number($('ms-play-scrub').value) / 100); });
     wireShell();
     bind('ms-btn-back', 'click', unIsolate);                  // WHOLE PART: back out of any isolate
     bind('ms-btn-show-all', 'click', checkAll);
@@ -7649,8 +7814,13 @@ var NSO_MICROSCOPE = (function () {
     },
     takeBand: takeBand,
     stepBack: stepBack, pushStep: pushStep, clearSteps: clearSteps, stepCount: function () { return (stepStacks[plateName] || []).length; },
-    setPlayOpen: setPlayOpen, playSeek: playSeek, playRun: playRunSet,
-    playState: function () { return { open: playOpen, pos: playPos, n: playMoves.length, running: playRunning, drawn: !!playGroup, children: playGroup ? playGroup.children.length : 0 }; },
+    setPlayOpen: setPlayOpen, playSeek: playSeek, playSeekTime: playSeekTime, playStep: playStep, playRun: playRunSet,
+    playState: function () {
+      var tl = playMoves.length ? playTimeline(playMoves) : null, kinds = {};
+      if (tl) tl.items.forEach(function (it) { kinds[it.kind] = (kinds[it.kind] || 0) + 1; });
+      return { open: playOpen, pos: playPos, n: playMoves.length, t: playT, T: tl ? tl.T : 0, kinds: kinds, nozzle: playGroup ? playGroup.userData.kind : null,
+        running: playRunning, drawn: !!playGroup, children: playGroup ? playGroup.children.length : 0 };
+    },
     measureReport: measureReport, setMeasureOpen: setMeasureOpen, setMeasureLayers: setMeasureLayers, copyMeasure: copyMeasure,
     bandReason: function () { return bandReason(); },
     exportLabel: function () { return doc && currentSelection.length ? exportLabel() : null; },
