@@ -100,6 +100,8 @@ def columns(cols, W):
 
 for L in (10, 20, 30, 40):
     write('wave_reach_%d.stl' % L, lshape(6, 5, 2, L, 20))
+# the 30 mm reach with a 0.6 mm plate: at 0.2 mm layers the waves and two floor layers, nothing over them (the owner's layer-by-layer test, 2026-12-04)
+write('wave_reach_30_thin.stl', lshape(6, 5, 0.6, 30, 20))
 # the round post runs up into the plate (one part: the slicers union the two)
 write('wave_mushroom.stl', cylinder(6, 0, 7) + box(-18, 18, -18, 18, 5, 7))
 write('wave_stairs.stl', columns([(0, 6, 0, 7), (6, 11, 5, 7), (11, 16, 5, 12), (16, 21, 10, 12), (21, 26, 10, 17), (26, 36, 15, 17)], 20))

@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3567,6 +3567,7 @@
           }
           /* the floor layers over waves laid on an earlier layer (before this layer's own waves, which start a floor of their own) */
           if (waveFloor && waveFloor.left > 0 && !waveZone) {
+            waveFloor.layerNo = (waveFloor.layerNo || 0) + 1;
             waveFloorPaths(L.paths, waveFloor, o);
             L.waveFloor = true;
             waveFloor.left--;
@@ -4396,6 +4397,36 @@
     /* the fill pieces over the waves in order out from the held edge, in the places the fills had */
     var sorted = fills.map(function (k) { return paths[k]; }).sort(function (a, b) { return dSeed(a.pts[0]) - dSeed(b.pts[0]); });
     fills.forEach(function (k, j) { paths[k] = sorted[j]; });
+    /* BROKEN WALLS (o.waveFloorWallDashMm / waveFloorWallGapMm): the floor's walls over the waves laid as dashes - a short strand pulls far
+       less than a long one, its pull building up only over a few mm from each end (the owner's 30 mm PETG lip, 2026-12-04: every unbroken
+       loop round the free shelf drew it up), and the dashes of one floor layer sit over the gaps of the last, like brickwork, so the edge
+       is closed over the floor layers. A dash steps to the next as a bare move (path.glide): no retraction in each gap. */
+    if (o.waveFloorWallDashMm > 0 && o.waveFloorWallGapMm > 0) {
+      var D = o.waveFloorWallDashMm, Gp = o.waveFloorWallGapMm, per = D + Gp, phase = ((F.layerNo || 0) % 2) * per / 2, out = [];
+      paths.forEach(function (pa) {
+        if (!pa.waveFloor || !/wall/i.test(pa.feature) || pa.pts.length < 2) { out.push(pa); return; }
+        var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, s0 = 0, cur = null, first = true;
+        var flush = function () { if (cur && cur.length > 1) { var piece = Object.assign({}, pa, { closed: false, pts: cur }); if (!first) piece.glide = true; first = false; out.push(piece); } cur = null; };
+        for (var q = 1; q < pts.length; q++) {
+          var A = pts[q - 1], B = pts[q], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+          if (!(L > 1e-9)) continue;
+          var t = 0;
+          while (t < L - 1e-9) {
+            var s = s0 + t, m = ((s + phase) % per + per) % per, onDash = m < D;
+            var mid = [A[0] + (B[0] - A[0]) * Math.min(1, (t + 1e-3) / L), A[1] + (B[1] - A[1]) * Math.min(1, (t + 1e-3) / L)];
+            var held = !F.zoneIn(mid[0], mid[1]);                          /* over the post: the wall unbroken */
+            var step = Math.min(L - t, onDash ? D - m : per - m);
+            var P0 = [A[0] + (B[0] - A[0]) * t / L, A[1] + (B[1] - A[1]) * t / L], P1 = [A[0] + (B[0] - A[0]) * (t + step) / L, A[1] + (B[1] - A[1]) * (t + step) / L];
+            if (onDash || held) { if (!cur) cur = [P0]; cur.push(P1); } else flush();
+            t += step;
+          }
+          s0 += L;
+        }
+        flush();
+      });
+      paths.length = 0;
+      out.forEach(function (pa) { paths.push(pa); });
+    }
     /* FILL FIRST (o.waveFloorFillFirst): the fill over the waves laid before the layer's walls - the walls round the free sheet, laid first
        on a sheet one strand thick, shrank along its edges and drew it up (the owner's 30 mm PETG lip, 2026-12-04: flat after the waves at fan
        30, up as soon as the floor's borders went on); laid after, they lie on a sheet the fill has already made two layers thick */
