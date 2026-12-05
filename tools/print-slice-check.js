@@ -652,8 +652,10 @@ async function main() {
         const zh = i => { for (let j = i; j > 0; j--) { const m = /^; Z_HEIGHT: ([\d.]+)/.exec(gz[j]); if (m) return +m[1]; } return NaN; };
         check('Pause at "8, 5,abc": two pauses, before the layers at 5 and 8 mm - retracted, 5 mm up, the A1 mini\'s park, M400 U1 - and the readout says so (' + JSON.stringify(wz.stats && wz.stats.pauses) + ')',
           wz.ok && pz.length === 2 && zh(pz[0]) === 5 && zh(pz[1]) === 8 && JSON.stringify(wz.stats.pauses) === '[5,8]' &&
-          pz.every(i => /^G1 Z[\d.]+ F/.test(gz[i + 3]) && gz[i + 4] === 'G1 X0 Y90 F18000' && gz[i + 5] === 'G1 X-13.5 F3000' && gz[i + 6] === 'M400 U1') &&
-          Math.abs(+/Z([\d.]+)/.exec(gz[pz[0] + 3])[1] - (5 - 0.2 + 5)) < 1e-6, gz.slice(pz[0] - 2, pz[0] + 10).join(' | '));
+          /* (past an M204, if the travel's acceleration differs from what the last move left) */
+          /* (an M204 or the progress's M73 may fall between) */
+          pz.every(i => { const n = gz.slice(i + 2, i + 12).filter(l => !/^M(204|73) /.test(l)); return /^G1 Z[\d.]+ F/.test(n[0]) && n[1] === 'G1 X0 Y90 F18000' && n[2] === 'G1 X-13.5 F3000' && n[3] === 'M400 U1'; }) &&
+          Math.abs(+/Z([\d.]+)/.exec(gz.slice(pz[0], pz[0] + 6).find(l => /^G1 Z/.test(l)))[1] - (5 - 0.2 + 5)) < 1e-6, gz.slice(pz[1] - 2, pz[1] + 10).join(' | '));
         /* THE BRACE: an 8 mm pillar 4 mm off, a link every 4 mm into the part's wall */
         const wb = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { braceEvery: 4 }) });
         const gb = wb.ok ? await g(wb) : [];
@@ -758,6 +760,22 @@ async function main() {
       const marks = gl.filter(l => /^; NSO retraction test: /.test(l)).length;
       check('the retraction test: two towers 40 mm apart, 8 bands of 4 mm from 0.2 mm by 0.2 (' + JSON.stringify(rR.stats && rR.stats.retractTest && rR.stats.retractTest.map(b => b.value)) + '), each band\'s retractions that long, marked in the file',
         rR.ok && rR.stats.retractTest && rR.stats.retractTest.length === 8 && rR.stats.retractTest[0].value === 0.2 && rR.stats.retractTest[7].value === 1.6 && marks === 8 && byBand[1] > byBand[0] && byBand[6] > byBand[2], JSON.stringify([rR.reason, byBand]));
+    }
+
+    // THE WIPE STOPS AT A SHARP TURN (nso-print-planner.js wipePath): a stamped tag's digits - no wipe turning back over its own zigzag
+    {
+      const base = PRINT.settingsFromConfig(tpl), CAL = require(path.join(ROOT, 'app-calibrate.js'));
+      const pcs = PRINT.pieceObjects([{ name: 'tag', file: 'tag.stl', soup: Float32Array.from(CAL.tagged(20, 20, 3, '1.05', 0.6, 0.4, null)), sourceId: 72 }], a1.bed);
+      const rT = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: false }) });
+      const gl = rT.ok ? L.text(await L.R.openZip(rT.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+      let z = 0, x = 0, y = 0, inW = false, sx = 0, sy = 0, wl = 0, wipes = 0, back = 0, turns = 0, pu = null, ft = '';
+      gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+        if (/; WIPE_START/.test(l)) { inW = true; sx = x; sy = y; wl = 0; pu = null; }
+        if ((m = /^G1 X([\d.]+) Y([\d.]+)/.exec(l))) { const nx = +m[1], ny = +m[2], d = Math.hypot(nx - x, ny - y);
+          if (inW && d > 1e-6) { wl += d; const u = [(nx - x) / d, (ny - y) / d]; if (pu && !/wall/.test(ft) && u[0] * pu[0] + u[1] * pu[1] < Math.cos(50 * Math.PI / 180) - 1e-6) turns++; pu = u; } x = nx; y = ny; }
+        if (/; WIPE_END/.test(l)) { inW = false; if (z >= 0.6 && z <= 1.0) { wipes++; if (Math.hypot(x - sx, y - sy) < 0.8 * wl) back++; } } });
+      check('a wipe stops at a sharp turn: a stamped tag\'s digits (1.05) - ' + wipes + ' wipes on their layers, none off a fill turning more than 50 deg (' + turns + ' turns; a wall\'s wipe goes on round its loop), ' + back + ' ending much nearer its start than its length',
+        rT.ok && wipes > 20 && turns === 0 && back <= 2, rT.reason);
     }
 
     // IRONING (nso_slicer.js IRONING; Quality > Ironing): the dome's top ironed, flat and curved

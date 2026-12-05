@@ -723,13 +723,23 @@
   /** The last `wipeMm` of a path walked backwards: the wipe. */
   /* oneStroke (a top surface): the wipe goes back along the last stroke only - not on round the zig-zag's turns, where it folded over the
      short strokes of a corner and left a curl on the face; the rest of the retraction is taken standing (the Gulf logo's letters, 2026-11-23) */
+  /* THE WIPE STOPS AT A SHARP TURN (the owner, 2026-12-05: the first layers of every test's digits "scribble scratch", read as stringing -
+     "deep wipes"). Back along a zigzag fill, 2 mm of wipe turned round over and over on the few tenths of a mm just laid, the nozzle at the
+     layer's height and retracting: on a stamped tag's 1.05, wiped back across three legs of a zigzag and ending 0.4 mm from where it began.
+     It now runs back only while the path runs on fairly straight - no turn sharper than WIPE_TURN_COS - and the rest of the retraction is
+     made standing (flushRetract's tail) */
+  var WIPE_TURN_COS = Math.cos(50 * Math.PI / 180);
   function wipePath(pts, wipeMm, oneStroke) {
     var out = [pts[pts.length - 1]];
     var left = oneStroke && pts.length > 1 ? Math.min(wipeMm, dist(pts[pts.length - 1], pts[pts.length - 2])) : wipeMm;
+    var prevU = null;
     for (var i = pts.length - 1; i > 0 && left > EPS; i--) {
       var a = pts[i], b = pts[i - 1];
       var d = dist(a, b);
       if (d <= EPS) continue;
+      var u = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+      if (prevU && u[0] * prevU[0] + u[1] * prevU[1] < WIPE_TURN_COS) break;
+      prevU = u;
       if (d <= left) { out.push(b); left -= d; }
       else { out.push([a[0] + (b[0] - a[0]) * left / d, a[1] + (b[1] - a[1]) * left / d]); left = 0; }
     }
