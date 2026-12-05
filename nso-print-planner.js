@@ -374,6 +374,9 @@
       waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
       waveFloorRibPct: num(config, 'wave_overhang_floor_rib_reach', 100),
       waveFloorOuterDeg: num(config, 'wave_overhang_floor_outer_angle', 45),
+      waveOneSide: num(config, 'wave_overhang_one_side', 0) === 1,
+      waveSpeedStepMm: num(config, 'wave_overhang_speed_step', 0),
+      waveSpeedEveryMm: num(config, 'wave_overhang_speed_every', 5),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */

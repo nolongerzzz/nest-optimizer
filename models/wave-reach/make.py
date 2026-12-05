@@ -105,3 +105,22 @@ write('wave_reach_30_thin.stl', lshape(6, 5, 0.6, 30, 20))
 # the round post runs up into the plate (one part: the slicers union the two)
 write('wave_mushroom.stl', cylinder(6, 0, 7) + box(-18, 18, -18, 18, 5, 7))
 write('wave_stairs.stl', columns([(0, 6, 0, 7), (6, 11, 5, 7), (11, 16, 5, 12), (16, 21, 10, 12), (21, 26, 10, 17), (26, 36, 15, 17)], 20))
+
+# ---- THE BAND ALONE (2026-12-05): the overhang one layer (0.2 mm) - the wave and nothing over it, its own limits ----
+# The owner: "it lays down flat ... figure out how big that flat layer can be, what shapes it can be". Every post 5 mm tall; the slicers
+# union overlapping parts. Print with Wave cap on (see README).
+B, H = 0.2, 5
+for L in (40, 50, 60):
+    write('band_reach_%d.stl' % L, lshape(6, H, B, L, 20))
+write('band_double_30.stl', lshape(6, H, 2 * B, 30, 20))                    # two layers: the band and one more over it - a thicker first wave (README)
+write('band_wide_30x40.stl', lshape(6, H, B, 30, 40))                    # the same 30 mm reach, strands twice as long
+write('band_round.stl', cylinder(6, 0, H + B) + cylinder(21, H, H + B))   # a 12 mm round post, a disc 15 mm out all round: rings
+write('band_corner_out.stl', box(0, 10, 0, 10, 0, H + B) + box(0, 25, 0, 25, H, H + B))     # fronts turning round a post's outside corner
+write('band_corner_in.stl', box(0, 6, 0, 20, 0, H + B) + box(0, 20, 0, 6, 0, H + B) + box(0, 20, 0, 20, H, H + B))  # the notch of an L post
+# MID-AIR WELDS, the short contacts first: two 6 mm posts G mm apart, a band across - the fronts grow from both and meet in the middle
+for G in (2, 4, 8, 16):
+    write('band_join_%d.stl' % G, box(0, 6, 0, 20, 0, H + B) + box(6 + G, 12 + G, 0, 20, 0, H + B) + box(0, 12 + G, 0, 20, H, H + B))
+# ONE-SIDED SPANS: a 6 mm column and a 3 mm one G mm apart - with Wave from one side on, the band grows from the bigger column only,
+# across the gap and onto the other
+for G in (2, 4, 8, 16):
+    write('band_span_%d.stl' % G, box(0, 6, 0, 20, 0, H + B) + box(6 + G, 9 + G, 0, 20, 0, H + B) + box(0, 9 + G, 0, 20, H, H + B))

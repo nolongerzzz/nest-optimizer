@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, timelapse: true, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: false, waveSpeedStep: 0, waveSpeedEvery: 5, timelapse: true, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -906,6 +906,25 @@ async function main() {
           const tiesOk = ti.out.length >= 12 && ti.out.every(r => Math.abs(r.x1 - r.x0) < 1e-3) && ti.out.every((r, i) => !i || r.x0 > ti.out[i - 1].x0);
           check('...Floor grid spacing 2: the first floor over the waves is ribs 2 mm apart, each from back over the post out to the tip, the middle first (' + rb.out.length + '), no wipe back along one; the next floor ties along the post edge, from the post out (' + ti.out.length + '); the row writes its key',
             tG.ok && ribsOk && tiesOk && rb.wipeAfterRib === 0 && tG.changed.indexOf('wave_overhang_floor_grid_spacing') >= 0, JSON.stringify([rb.out.slice(0, 3), ti.out.slice(0, 3), rb.wipeAfterRib]));
+          /* THE BAND ALONE (models/wave-reach band_*): two posts, each its own straight cap; the weld laid once; one side carried across; speed steps */
+          const band = async (name, extra) => { const pcs = PRINT.pieceObjects([{ name, file: name + '.stl', soup: stl(path.join(ROOT, 'models/wave-reach/' + name + '.stl')), sourceId: 62 }], a1.bed);
+            const r = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false }, extra) });
+            const lines = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, f = 0; const st = [];
+            lines.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if (Math.abs(z - 5.2) > 1e-6) return; if ((m = /^G1 F(\d+)/.exec(l))) f = +m[1];
+              if ((m = /^G1 X([\d.]+) Y([\d.]+) E([\d.]+)/.exec(l))) st.push({ x: +m[1], e: +m[3], v: f / 60 }); });
+            return { r, st }; };
+          const j8 = await band('band_join_8', { waveBridges: true }), xs8 = [...new Set(j8.st.map(q => q.x.toFixed(3)))].map(Number).sort((a, b) => a - b);
+          const gaps8 = xs8.slice(1).map((x, i) => x - xs8[i]), allLines8 = j8.st.length === xs8.length;
+          check('the band alone, two posts 8 mm apart: one straight strand to every 0.35 mm across both posts and the gap (' + xs8.length + '), none laid twice where the two bands meet, the smallest gap ' + Math.min(...gaps8).toFixed(3),
+            j8.r.ok && allLines8 && Math.min(...gaps8) > 0.2 && Math.max(...gaps8) < 0.36, JSON.stringify(gaps8.filter(gp => gp < 0.34 || gp > 0.36)));
+          const s16 = await band('band_span_16', { waveBridges: true, waveOneSide: true }), sx = s16.st.map(q => q.x);
+          const heldE = s16.st.filter(q => q.x < 96 || q.x > 112.4).map(q => q.e), airE = s16.st.filter(q => q.x > 96.4 && q.x < 112).map(q => q.e);
+          check('...Waves from one side, 16 mm span: one run from the big column\'s back edge across the gap and on over the small column (' + sx.length + ' strands, always outward), filled to the gap over both columns, hung over the gap',
+            s16.r.ok && sx.every((x, i) => !i || x > sx[i - 1]) && sx[sx.length - 1] > 114 && Math.max(...heldE) < Math.min(...airE) * 0.6, JSON.stringify([sx.slice(-3), Math.max(...heldE), Math.min(...airE)]));
+          const sp40 = await band('band_reach_40', { waveSpeed: 2, waveSpeedStep: 4, waveSpeedEvery: 5 }), vOut = sp40.st.filter(q => q.x > 96.3);
+          const v1 = vOut.filter(q => q.x < 101.2).map(q => q.v), v2 = vOut.filter(q => q.x > 101.5 && q.x < 106.2).map(q => q.v), vLast = vOut[vOut.length - 1].v;
+          check('...Wave speed test 2 + 4 every 5 mm: 2 mm/s out to 5 mm from the post, 6 to 10, and so on - ' + vLast + ' mm/s at the 40 mm tip',
+            sp40.r.ok && v1.every(v => v === 2) && v2.every(v => v === 6) && vLast === 30 && sp40.r.changed.indexOf('wave_overhang_speed_step') >= 0, JSON.stringify([[...new Set(v1)], [...new Set(v2)], vLast]));
           /* ...on the post filled to the gap (0.35 x 0.2), out in the air at the wave's 0.15; and no wipe dragged back along a strand */
           const glS = L.text(await L.R.openZip(tS.bytes).read('Metadata/plate_1.gcode')).split('\n');
           let zS = 0; const eOf = []; let wipes = 0;

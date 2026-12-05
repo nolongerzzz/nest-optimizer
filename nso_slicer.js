@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4187,6 +4187,8 @@
   var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge (unless o.waveInsteadOfBridges)
   var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
   var WAVE_MAX_FRONTS = 600;
+  function pathLenW(pts) { var L = 0; for (var q = 1; q < pts.length; q++) L += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); return L; }
+  function ptSeg(p, a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 
   /** The pieces of a layer's open air that are grown as waves: wide enough, touching the layer below, and not a bridge. */
   /* NONPLANAR LAYERS (o.nonplanarLayers; Unlayered's nonplanar_layers). The part's top, seen from above, is mapped on a grid: each cell's
@@ -4342,7 +4344,7 @@
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
-    var lay = function (pieces, area) {
+    var lay = function (pieces, area, speed) {
       pieces = pieces.filter(function (pc) { return pc.pts.length > 1; });
       while (pieces.length) {
         var bi = 0, rev = false, bd = Infinity;
@@ -4356,18 +4358,37 @@
         if (rev) pts.reverse();
         /* the strand's own flow, speed and fan ride on the path for the planner (path.wave) */
         out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
-                   waveSpeed: o.waveSpeedMm > 0 ? o.waveSpeedMm : null, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
+                   waveSpeed: speed > 0 ? speed : o.waveSpeedMm > 0 ? o.waveSpeedMm : null, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
         here = pts[pts.length - 1];
       }
     };
     /* the fronts, gathered first: the cap is laid before them and takes their direction */
-    var frontPieces = [];
+    /* WAVE FROM ONE SIDE (o.waveOneSide, NSO's wave_overhang_one_side): the fronts grow from the biggest held island alone - a band started
+       on one column and carried across the gap onto another, rather than grown from both and welded mid-air (the owner, 2026-12-05: test the
+       weld cautiously, and the one-sided span too). The other islands' caps are laid after the fronts reach them, carried on across them */
+    var src = below, srcPoly = null;
+    if (o.waveOneSide) {
+      g.polys(below).forEach(function (pl) { var a = signedArea(pl); if (a > 0 && (!srcPoly || a > signedArea(srcPoly))) srcPoly = pl; });
+      if (srcPoly) src = g.of([srcPoly], 'Positive');
+    }
+    var frontPieces = [], frontD = [];
     for (var k = 0; k < WAVE_MAX_FRONTS; k++) {
-      var d = WAVE_FIRST * w + k * sp, grown = g.offset(below, d);
+      var d = WAVE_FIRST * w + k * sp, grown = g.offset(src, d);
       var pieces = [];
       ringsOf(grown).forEach(function (r) { pieces = pieces.concat(clipLine(r, roomPolys)); });
-      if (pieces.length) frontPieces.push(pieces);
-      if (g.isEmpty(g.diff(room, g.offset(below, d + sp / 2)))) break;
+      /* WHERE TWO BANDS MEET mid-air (fronts grown from two posts): their last fronts can land on the same line - one strand laid twice, the
+         band_join_8 weld 0.006 mm apart. A piece within half a spacing of another of the same front is the same strand: laid once */
+      var mids = pieces.map(function (pc) { return pc.pts[Math.floor(pc.pts.length / 2)]; });
+      pieces = pieces.filter(function (pc, i) {
+        for (var j = 0; j < i; j++) {
+          var o2 = pieces[j];
+          if (!o2) continue;
+          for (var e = 1; e < o2.pts.length; e++) if (ptSeg(mids[i], o2.pts[e - 1], o2.pts[e]) < sp / 2) { pieces[i] = null; return false; }
+        }
+        return true;
+      });
+      if (pieces.length) { frontPieces.push(pieces); frontD.push(d); }
+      if (g.isEmpty(g.diff(room, g.offset(src, d + sp / 2)))) break;
     }
     /* THE CAP (WAVE CAP), laid first. Where the first front is one straight line (a post with a straight edge), the cap is the same strands
        carried back over the post: straight lines parallel to it, one spacing apart, from the post's back edge up to it - one band laid
@@ -4378,35 +4399,92 @@
        (0.15 mm^3 a mm, the round strand that hangs) is twice what fits there, and the owner's thin-model cap (2026-12-04) came out lumpy, the
        excess squeezed up beside every strand and plowed by the next. Speed and fan stay the wave's, one rhythm from the back edge to the tip */
     var capArea = sp * h;
+    var deferred = null, capIsland = null;
     if (cap) {
-      var capPolys = g.polys(g.inter(cap, room)), f0 = frontPieces.length ? frontPieces[0] : [], straight = null;
-      if (f0.length === 1 && f0[0].pts.length >= 2) {
-        var P0 = f0[0].pts[0], P1 = f0[0].pts[f0[0].pts.length - 1], Lf = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
-        var bent = Lf > 1e-6 ? f0[0].pts.some(function (q) { return Math.abs((q[0] - P0[0]) * (P1[1] - P0[1]) - (q[1] - P0[1]) * (P1[0] - P0[0])) / Lf > 0.05; }) : true;
-        if (!bent) straight = Math.atan2(P1[1] - P0[1], P1[0] - P0[0]);
-      }
-      if (straight != null && capPolys.length) {
-        var cs = Math.cos(straight), sn = Math.sin(straight), yOf = function (q) { return -q[0] * sn + q[1] * cs; };
-        var yF = yOf(f0[0].pts[0]), ph = ((yF % sp) + sp) % sp;
-        var lines = scanFill(capPolys, straight, sp, ph).map(function (sg) { return { pts: [sg.a, sg.b], y: yOf(sg.a) }; })
-          .filter(function (ln) { return Math.abs(ln.y - yF) > sp / 2; });
-        /* from the far side of the post towards the first front */
-        lines.sort(function (p1, p2) { return Math.abs(p2.y - yF) - Math.abs(p1.y - yF); });
-        var byY = [];
-        lines.forEach(function (ln) { var last = byY[byY.length - 1]; if (last && Math.abs(last.y - ln.y) < 1e-6) last.pieces.push(ln); else byY.push({ y: ln.y, pieces: [ln] }); });
-        byY.forEach(function (row) { lay(row.pieces.map(function (ln) { return { pts: ln.pts }; }), capArea); });
-      } else {
-        var rings = [];
-        for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
-          var inr = g.offset(cap, -dd);
-          if (g.isEmpty(inr)) break;
-          rings.push(inr);
+      /* EACH POST ITS OWN CAP (2026-12-05: two posts, a band across - the first front two pieces, one off each post's edge): every island of
+         the cap is matched to the first-front piece nearest it, and capped from that piece - straight strands phased to it if it is one straight
+         line, rings if not. One island and one straight piece is the single straight-edged post, as before */
+      var f0 = frontPieces.length ? frontPieces[0] : [];
+      var straightOf = function (pc) {
+        if (!pc || pc.pts.length < 2) return null;
+        var P0 = pc.pts[0], P1 = pc.pts[pc.pts.length - 1], Lf = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
+        if (Lf < 1e-6 || pc.pts.some(function (q) { return Math.abs((q[0] - P0[0]) * (P1[1] - P0[1]) - (q[1] - P0[1]) * (P1[0] - P0[0])) / Lf > 0.05; })) return null;
+        return Math.atan2(P1[1] - P0[1], P1[0] - P0[0]);
+      };
+      var islands = g.polys(g.inter(cap, room)).filter(function (pl) { return signedArea(pl) > 0; });
+      var holesOf = g.polys(g.inter(cap, room)).filter(function (pl) { return signedArea(pl) <= 0; });
+      var srcIn = srcPoly ? insideIndex([srcPoly]) : null;
+      deferred = [];
+      capIsland = function (isl, fr, nearFirst) {
+        var iIn = insideIndex([isl]), near = [];
+        fr.forEach(function (pc) {
+          var dmin = Infinity;
+          pc.pts.forEach(function (q) {
+            var d = Infinity;
+            for (var e = 0; e < isl.length; e++) { var A = isl[e], Bq = isl[(e + 1) % isl.length]; d = Math.min(d, ptSeg(q, A, Bq)); }
+            if (iIn(q[0], q[1])) d = 0;
+            dmin = Math.min(dmin, d);
+          });
+          if (dmin < 2 * sp + w) near.push(pc);
+        });
+        /* the first-front pieces along this island: all straight and parallel - one (a post with one free edge: from its back edge) or more
+           (free on two sides, a tee: from the middle out to both) - else rings */
+        var angs = near.map(straightOf), straight = angs.length && angs.every(function (a) { return a != null && Math.abs(Math.sin(a - angs[0])) < 0.02; }) ? angs[0] : null;
+        var bestPc = near[0], islPolys = [isl].concat(holesOf.filter(function (hl) { return iIn(hl[0][0], hl[0][1]); }));
+        if (straight != null) {
+          var cs = Math.cos(straight), sn = Math.sin(straight), yOf = function (q) { return -q[0] * sn + q[1] * cs; };
+          var yF = yOf(bestPc.pts[0]), ph = ((yF % sp) + sp) % sp, yFs = near.map(function (pc) { return yOf(pc.pts[0]); });
+          var lines = scanFill(islPolys, straight, sp, ph).map(function (sg) { return { pts: [sg.a, sg.b], y: yOf(sg.a) }; })
+            .filter(function (ln) { return yFs.every(function (yy) { return Math.abs(ln.y - yy) > sp / 2; }); });
+          if (near.length > 1) {
+            var yMid = (Math.min.apply(null, yFs) + Math.max.apply(null, yFs)) / 2;
+            lines.sort(function (p1, p2) { return Math.abs(p1.y - yMid) - Math.abs(p2.y - yMid); });
+          } else {
+            /* from the far side of the post towards its first front */
+            lines.sort(function (p1, p2) { return nearFirst ? Math.abs(p1.y - yF) - Math.abs(p2.y - yF) : Math.abs(p2.y - yF) - Math.abs(p1.y - yF); });
+          }
+          var byY = [];
+          lines.forEach(function (ln) { var last = byY[byY.length - 1]; if (last && Math.abs(last.y - ln.y) < 1e-6) last.pieces.push(ln); else byY.push({ y: ln.y, pieces: [ln] }); });
+          byY.forEach(function (row) { lay(row.pieces.map(function (ln) { return { pts: ln.pts }; }), capArea); });
+        } else {
+          var islCs = g.of(islPolys, 'EvenOdd'), rings = [];
+          for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
+            var inr = g.offset(islCs, -dd);
+            if (g.isEmpty(inr)) break;
+            rings.push(inr);
+          }
+          if (!nearFirst) rings.reverse();
+          rings.forEach(function (inr) { var pcs = []; ringsOf(inr).forEach(function (r) { pcs = pcs.concat(clipLine(r, roomPolys)); }); if (pcs.length) lay(pcs, capArea); });
         }
-        rings.reverse().forEach(function (inr) { var pcs = []; ringsOf(inr).forEach(function (r) { pcs = pcs.concat(clipLine(r, roomPolys)); }); if (pcs.length) lay(pcs, capArea); });
-      }
+      };
+      islands.forEach(function (isl) {
+        /* (one side: a far column's top is not capped first - the fronts carry on across it) */
+        if (srcIn && !isl.some(function (q) { return srcIn(q[0], q[1]); }) && !srcPoly.some(function (q) { return insideIndex([isl])(q[0], q[1]); })) return;
+        capIsland(isl, f0, false);
+      });
     }
     var nCap = out.length;
-    frontPieces.forEach(function (pcs) { lay(pcs); fronts++; });
+    /* (one side: the fronts carry straight on across the far columns - where a front lies over held ground it is filled to the layer's gap,
+       like the cap, not hung) */
+    var heldOut = srcPoly ? g.polys(g.diff(g.of([[[-1e4, -1e4], [1e4, -1e4], [1e4, 1e4], [-1e4, 1e4]]], 'NonZero'), below)) : null, belowPolys = srcPoly ? g.polys(below) : null;
+    /* WAVE SPEED TEST (o.waveSpeedStepMm, every o.waveSpeedEveryMm; NSO's wave_overhang_speed_step / _every): the fronts' speed climbs
+       outward - Wave speed for the first band out from the post, then step more every so many mm - to find the fastest a band still lays
+       flat (the owner, 2026-12-05: "push wave speeds to their max"). Each front's distance out is its band */
+    var speedAt = function (k) {
+      if (!(o.waveSpeedStepMm > 0) || !(o.waveSpeedMm > 0)) return null;
+      var every = o.waveSpeedEveryMm > 0 ? o.waveSpeedEveryMm : 5;
+      return o.waveSpeedMm + o.waveSpeedStepMm * Math.floor((frontD[k] - frontD[0]) / every + 1e-9);
+    };
+    frontPieces.forEach(function (pcs, k) {
+      if (!heldOut) { lay(pcs, null, speedAt(k)); fronts++; return; }
+      var air = [], held = [];
+      pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
+      air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });
+      if (air.length) lay(air, null, speedAt(k));
+      if (held.length) lay(held, capArea, speedAt(k));
+      fronts++;
+    });
+
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
        from the tip back to the post, before anything was laid on the waves */
