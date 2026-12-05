@@ -371,6 +371,7 @@
       waveFloorWallDashMm: num(config, 'wave_overhang_floor_wall_dash', 0),
       waveCap: num(config, 'wave_overhang_cap', 0) === 1,
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),
+      waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */
@@ -959,7 +960,7 @@
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
         var item = {
-          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave, pts: pts,
+          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, pts: pts,
           wave: !!p.wave || p.floorFan >= 0, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : p.floorFan >= 0 ? p.floorFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings

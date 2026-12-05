@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, timelapse: true, waveCap: false, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, timelapse: true, waveCap: false, waveFloorGrid: 0, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -892,6 +892,20 @@ async function main() {
           let inWave = false, laid = false, waveRetracts = 0; bodyT.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { inWave = Math.abs(+m[1] - 5.2) < 1e-6; laid = false; return; } if (inWave && /^G1 X.* E[\d.]/.test(l)) laid = true; if (inWave && laid && /^G1 .*E-/.test(l)) waveRetracts++; });
           check('...Timelapse & clog-check blocks off: no photo and no clog check in any layer (' + bodyT.filter(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)).length + ' lines), the wave layer one run, no retraction once it starts (' + waveRetracts + '); the row writes nso_layer_hook_blocks = 0',
             tT.ok && !bodyT.some(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)) && waveRetracts === 0 && tT.changed.indexOf('nso_layer_hook_blocks') >= 0, tT.reason);
+          /* FLOOR GRID SPACING (wave_overhang_floor_grid_spacing): the floors over the waves a spaced grid - ribs from the post out, then ties */
+          const tG = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, waveFloorGrid: 2, timelapse: false }) });
+          const glG = L.text(await L.R.openZip(tG.bytes).read('Metadata/plate_1.gcode')).split('\n');
+          const longAt = zt => { let z = 0, x = null, y = null, ft = '', wipeAfterRib = 0, lastRib = false; const out = [];
+            glG.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { z = +m[1]; return; } if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; if (Math.abs(z - zt) > 1e-6) return;
+              if (/WIPE_START/.test(l) && lastRib) wipeAfterRib++;
+              if ((m = /^G1 X([\d.]+) Y([\d.]+)( E([\d.]+))?/.exec(l))) { const nx = +m[1], ny = +m[2]; lastRib = false;
+                if (m[4] && ft === 'Internal solid infill' && x != null && Math.hypot(nx - x, ny - y) > 15) { out.push({ x0: x, y0: y, x1: nx, y1: ny }); lastRib = true; } x = nx; y = ny; } });
+            return { out, wipeAfterRib }; };
+          const rb = longAt(5.4), ti = longAt(5.6);
+          const ribsOk = rb.out.length >= 8 && rb.out.every(r => Math.abs(r.y1 - r.y0) < 1e-3 && r.x0 < 96 && r.x1 > 120) && Math.abs(rb.out[0].y0 - 100) <= 1.5;
+          const tiesOk = ti.out.length >= 12 && ti.out.every(r => Math.abs(r.x1 - r.x0) < 1e-3) && ti.out.every((r, i) => !i || r.x0 > ti.out[i - 1].x0);
+          check('...Floor grid spacing 2: the first floor over the waves is ribs 2 mm apart, each from back over the post out to the tip, the middle first (' + rb.out.length + '), no wipe back along one; the next floor ties along the post edge, from the post out (' + ti.out.length + '); the row writes its key',
+            tG.ok && ribsOk && tiesOk && rb.wipeAfterRib === 0 && tG.changed.indexOf('wave_overhang_floor_grid_spacing') >= 0, JSON.stringify([rb.out.slice(0, 3), ti.out.slice(0, 3), rb.wipeAfterRib]));
           /* ...on the post filled to the gap (0.35 x 0.2), out in the air at the wave's 0.15; and no wipe dragged back along a strand */
           const glS = L.text(await L.R.openZip(tS.bytes).read('Metadata/plate_1.gcode')).split('\n');
           let zS = 0; const eOf = []; let wipes = 0;

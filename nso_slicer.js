@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3152,6 +3152,12 @@
           if (!cover) cover = region;
           var solid = g.diff(inner, cover);
           var sparse = g.inter(inner, cover);
+          /* THE FLOOR AS A GRID (o.waveFloorGridMm): this floor layer's room over the waves - and a little back over the post, where its ribs
+             start - for waveFloorPaths to lay its spaced lines in */
+          if (waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorGridMm > 0 && waveFloor.zoneCs) {
+            waveFloor.gridRoom = g.inter(inner, g.offset(waveFloor.zoneCs, WAVE_GRID_ANCHOR_MM));
+            waveFloor.w = oW.infillWidthMm;
+          }
           /* A FLOOR OVER WAVES IS SOLID: the floor layers are the sheet's thickness while it is thin, and one past the bottom shell was sparse
              (the owner's 3-floor 30 mm lip, 2026-12-04: its third floor a 15 % grid over a one-strand sheet) */
           if (waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.zoneCs && !g.isEmpty(sparse)) {
@@ -3576,7 +3582,7 @@
           /* the floor layers over waves laid on an earlier layer (before this layer's own waves, which start a floor of their own) */
           if (waveFloor && waveFloor.left > 0 && !waveZone) {
             waveFloor.layerNo = (waveFloor.layerNo || 0) + 1;
-            waveFloorPaths(L.paths, waveFloor, o);
+            waveFloorPaths(L.paths, waveFloor, o, g);
             L.waveFloor = true;
             waveFloor.left--;
           }
@@ -4150,6 +4156,8 @@
   var SEAM_LEAD_IN_MM = 3;
   /* the longest move from one top run to the next inside the same piece that is made without a stop (topRuns: path.glide) */
   var TOP_GLIDE_MM = 15;
+  function pathLen(pts) { var L = 0; for (var q = 1; q < pts.length; q++) L += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); return L; }
+  var WAVE_GRID_ANCHOR_MM = 2;   /* mm a grid floor's ribs reach back over the post from the waves' edge: each starts on held ground */
   var FILL_FEATURES = { 'Sparse infill': 1, 'Internal solid infill': 1, 'Solid infill': 1, 'Top surface': 1, 'Bottom surface': 1, 'Bridge': 1 };
   /** A polyline cut `mm` from its end: { head, tail }, sharing the cut point (the whole line is the tail when it is shorter). */
   function cutFromEnd(pts, mm) {
@@ -4417,7 +4425,7 @@
      first, lifted as the rest went down against it; every plate curled up, the 10 mm one too. Over waves, then, a fill path starts at the
      end nearest the held edge and the fill works outward, the way the waves did - the free tip laid last - and the floor's paths may be
      slowed and their fan changed (wave_overhang_floor_print_speed, _perimeter_speed, _fan_speed; 0 / -1: the profile's, as Unlayered). */
-  function waveFloorPaths(paths, F, o) {
+  function waveFloorPaths(paths, F, o, g) {
     var dSeed = function (p) {                                   /* distance from the held layer's outline */
       var best = Infinity;
       F.seed.forEach(function (pl) {
@@ -4431,11 +4439,44 @@
       return best;
     };
     var over = function (pa) { return pa.pts.some(function (q) { return F.zoneIn(q[0], q[1]); }); };
+    /* THE FLOOR AS A GRID (o.waveFloorGridMm, NSO's wave_overhang_floor_grid_spacing; 0: solid). The owner's thin 30 mm plate, 2026-12-05:
+       flat and clean from the cap - then the first solid floor, its 45 deg lines swept diagonally from the post's corner to the tip's
+       far corner, left the last of the band a triangle held only along a slant, and it folded down along it under the nozzle, "heavy from
+       the tip". A grid floor is laid like a support interface, spaced lines crossing layer by layer, and in an order that never leans on
+       loose band: the first floor RIBS - lines straight out from the post to the tip, each starting back over the post so it is anchored
+       before it reaches the air, from the middle outwards side by side; the next floor TIES - lines along the post's edge, laid from the post
+       out, across the ribs; and so on alternately. Spaced, they carry far less heat and shrink than a solid sheet. The rest of the layer's
+       fill stays as it was, cut back to outside the grid's room. */
+    var grid = [];
+    if (o.waveFloorGridMm > 0 && F.gridRoom && !g.isEmpty(F.gridRoom) && F.angle != null) {
+      var roomPolys = g.polys(F.gridRoom), sp = o.waveFloorGridMm, ribs = (F.layerNo || 1) % 2 === 1;
+      var ang = ribs ? F.angle + Math.PI / 2 : F.angle, ca = Math.cos(ang), sa = Math.sin(ang);
+      var Bx = 1e4, outside = g.polys(g.diff(g.of([[[-Bx, -Bx], [Bx, -Bx], [Bx, Bx], [-Bx, Bx]]], 'NonZero'), F.gridRoom));
+      for (var k0 = paths.length - 1; k0 >= 0; k0--) {
+        var pa0 = paths[k0];
+        if (!FILL_FEATURES[pa0.feature] || pa0.closed || pa0.pts.length < 2) continue;
+        /* (what is left outside is kept - the post's own fill - but not a line's end hook left in the wall band: a crumb, and a glide between) */
+        var keep = clipLine(pa0.pts, outside).filter(function (pc) { return pathLen(pc.pts) >= 3 * F.w; })
+          .map(function (pc) { return Object.assign({}, pa0, { pts: pc.pts, waveGridRest: true }); });
+        paths.splice.apply(paths, [k0, 1].concat(keep));
+      }
+      var lines = scanFill(roomPolys, ang, sp, sp / 2).map(function (sg) { return [sg.a, sg.b]; });
+      lines.forEach(function (ln) { if (dSeed(ln[1]) < dSeed(ln[0])) ln.reverse(); });
+      if (ribs) {
+        var tOf = function (ln) { return -ln[0][0] * sa + ln[0][1] * ca; }, ts = lines.map(tOf), tMid = (Math.min.apply(null, ts) + Math.max.apply(null, ts)) / 2;
+        lines.sort(function (a, b) { return Math.abs(tOf(a) - tMid) - Math.abs(tOf(b) - tMid); });
+      } else {
+        var seedIn = insideIndex(F.seed), sd = function (ln) { var m = [(ln[0][0] + ln[1][0]) / 2, (ln[0][1] + ln[1][1]) / 2]; return seedIn(m[0], m[1]) ? -dSeed(m) : dSeed(m); };
+        lines.sort(function (a, b) { return sd(a) - sd(b); });     /* (over the post first, then out: a tie's distance signed) */
+        for (var q2 = 1; q2 < lines.length; q2 += 2) lines[q2].reverse();     /* back and forth, each from where the last ended */
+      }
+      lines.forEach(function (ln) { var pa1 = { feature: 'Internal solid infill', width: F.w, closed: false, pts: ln, waveGrid: true, noWipe: true }; grid.push(pa1); paths.push(pa1); });
+    }
     var fills = [];
     paths.forEach(function (pa, k) {
-      if (!over(pa)) return;
+      if (!over(pa) && !pa.waveGridRest && !pa.waveGrid) return;
       var fill = !!FILL_FEATURES[pa.feature];
-      if (fill && !pa.closed && pa.pts.length > 1 && dSeed(pa.pts[pa.pts.length - 1]) < dSeed(pa.pts[0])) pa.pts.reverse();
+      if (fill && !pa.waveGrid && !pa.closed && pa.pts.length > 1 && dSeed(pa.pts[pa.pts.length - 1]) < dSeed(pa.pts[0])) pa.pts.reverse();
       if (fill) fills.push(k);
       var v = fill ? o.waveFloorSpeedMm : o.waveFloorWallSpeedMm;
       if (v > 0) pa.floorSpeed = v;
@@ -4443,7 +4484,7 @@
       pa.waveFloor = true;
     });
     /* the fill pieces over the waves in order out from the held edge, in the places the fills had */
-    var sorted = fills.map(function (k) { return paths[k]; }).sort(function (a, b) { return dSeed(a.pts[0]) - dSeed(b.pts[0]); });
+    var sorted = fills.map(function (k) { return paths[k]; }).filter(function (pa) { return !pa.waveGrid; }).sort(function (a, b) { return dSeed(a.pts[0]) - dSeed(b.pts[0]); }).concat(grid);
     fills.forEach(function (k, j) { paths[k] = sorted[j]; });
     /* BROKEN WALLS (o.waveFloorWallDashMm / waveFloorWallGapMm): the floor's walls over the waves laid as dashes - a short strand pulls far
        less than a long one, its pull building up only over a few mm from each end (the owner's 30 mm PETG lip, 2026-12-04: every unbroken
