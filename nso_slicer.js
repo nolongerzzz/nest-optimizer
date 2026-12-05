@@ -3630,8 +3630,8 @@
         var flatTopAt = function (x, y) { for (var q = 0; q < flatIdx.length; q++) if (flatIdx[q].inside(x, y)) return flatIdx[q].z; return null; };
         for (var s2 = 1; s2 <= NP.K; s2++) {
           var j = NP.K - s2, Ls = P2.layers[s2], top = -Infinity, paths = [];
-          (Ls.paths || []).forEach(function (pa) {
-            var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, dense = [pts[0]];
+          var curve = function (pa, pts) {
+            var dense = [pts[0]];
             for (var q = 1; q < pts.length; q++) {
               var A = pts[q - 1], B = pts[q], n = Math.max(1, Math.ceil(Math.hypot(B[0] - A[0], B[1] - A[1]) / NP_SEG_MM));
               for (var r = 1; r <= n; r++) dense.push([A[0] + (B[0] - A[0]) * r / n, A[1] + (B[1] - A[1]) * r / n]);
@@ -3642,7 +3642,45 @@
               var ft = flatTopAt(p[0], p[1]);
               return ft == null ? 1 : Math.max(NP_EF_MIN, Math.min(NP_EF_MAX, (zs[q] - ft) / hh));
             });
-            paths.push(np2);
+            return np2;
+          };
+          /* FILL LAID UPHILL. A curved fill line laid beside one already there, but lower, has the nozzle's flat face ride over that line's top
+             and smear it (11 deg at 0.4 mm apart: 0.08 mm into it) - the owner's NSO domes (2026-12-04) were rough exactly where each layer's
+             fill swept down the slope to the rim, front left. So the fill is cut into its straight strokes, and they are laid from the low
+             side up to the highest stroke and then from the far side up to it again - every stroke beside one lower than itself. */
+          var fills = [], others = [];
+          (Ls.paths || []).forEach(function (pa) { (FILL_FEATURES[pa.feature] && !pa.closed && pa.pts.length > 1 ? fills : others).push(pa); });
+          /* ...and the walls from the outside in: the outer wall first, the inner ones beside it - on a dome, each laid beside a lower one */
+          others.sort(function (a, b) { return (a.feature === 'Outer wall' ? 0 : 1) - (b.feature === 'Outer wall' ? 0 : 1); });
+          others.forEach(function (pa) { paths.push(curve(pa, pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts)); });
+          var byFeat = {};
+          fills.forEach(function (pa) { (byFeat[pa.feature] || (byFeat[pa.feature] = [])).push(pa); });
+          Object.keys(byFeat).forEach(function (ft) {
+            var group = byFeat[ft], ang = null, longest = 0;
+            group.forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], l = Math.hypot(dx, dy); if (l > longest) { longest = l; ang = Math.atan2(dy, dx); } } });
+            var ca = Math.cos(ang), sa = Math.sin(ang), strokes = [];
+            group.forEach(function (pa) {
+              for (var q = 1; q < pa.pts.length; q++) {
+                var A = pa.pts[q - 1], B = pa.pts[q], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy);
+                if (!(l > 1e-6) || Math.abs(dx * sa - dy * ca) / l > NP_STROKE_SIN) continue;     /* a turn along the edge: the step between strokes */
+                var c = curve(Object.assign({}, pa, { glide: false }), [A, B]), mz = 0;
+                c.zs.forEach(function (z) { mz += z; });
+                c.t = -(A[0] + B[0]) / 2 * sa + (A[1] + B[1]) / 2 * ca; c.mz = mz / c.zs.length;
+                strokes.push(c);
+              }
+            });
+            if (!strokes.length) return;
+            strokes.sort(function (a, b) { return a.t - b.t; });
+            var pk = 0; strokes.forEach(function (st, k) { if (st.mz > strokes[pk].mz) pk = k; });
+            var order = strokes.slice(0, pk + 1).concat(strokes.slice(pk + 1).reverse()), here = paths.length ? paths[paths.length - 1].pts[paths[paths.length - 1].pts.length - 1] : null;
+            order.forEach(function (st) {
+              /* each stroke from its end nearer where the nozzle is: a step, not a crossing */
+              if (here && Math.hypot(st.pts[st.pts.length - 1][0] - here[0], st.pts[st.pts.length - 1][1] - here[1]) < Math.hypot(st.pts[0][0] - here[0], st.pts[0][1] - here[1])) {
+                st.pts.reverse(); st.zs.reverse(); if (st.ef) st.ef.reverse();
+              }
+              delete st.t; delete st.mz;
+              paths.push(st); here = st.pts[st.pts.length - 1];
+            });
           });
           if (!paths.length) continue;
           P.npLayers.push({ index: -1, printZ: +(top + 0.0005).toFixed(4), h: hh, paths: paths, areaMm2: g.area(NP.F), wallCount: Ls.wallCount || 0,
@@ -4099,6 +4137,7 @@
      layers under them. Sets P.np { K, F (the curved region), zones, heightAt(x, y): the surface's height in the print's frame } and P.Snp. */
   var NP_SEG_MM = 0.8;                         /* a curved line's points no further apart than this: its height follows the surface between them */
   var NP_MIN_SLOPE_DEG = 0.5;
+  var NP_STROKE_SIN = 0.09;                   /* a fill segment within about 5 deg of the fill's direction is one of its strokes; others are its turns */
   var NP_EF_MIN = 0.4, NP_EF_MAX = 2;           /* the first curved layer's plastic follows its gap to the flat layers, within these (x one layer's) */                  /* a stretch flatter than this everywhere is a flat top: printed flat */
   function nonplanarPrep(g, P, planes, o, K, shiftZ) {
     var soup = P.soup, maxTan = Math.tan(Math.max(0.5, Math.min(60, o.nonplanarMaxAngleDeg)) * Math.PI / 180), minTan = Math.tan(NP_MIN_SLOPE_DEG * Math.PI / 180);

@@ -733,6 +733,12 @@ async function main() {
           for (let i = 0; i <= 20; i++) { const t = i / 20, xx = m.x0 + (m.x1 - m.x0) * t, yy = m.y0 + (m.y1 - m.y0) * t, zz = m.z0 + (m.z1 - m.z0) * t;
             for (const q of done.concat(mine)) if (Math.abs(q.x1 - xx) < 0.25 && Math.abs(q.y1 - yy) < 0.25 && q.z1 - zz > worst) worst = q.z1 - zz; } }); });
       check('...and no travel in a curved layer runs into the plastic already there: every one clears what is under its way (by ' + (-worst).toFixed(2) + ' mm at the least)', worst <= 1e-6, '');
+      /* each curved line laid beside lower ones, never riding over a higher one beside it (FILL LAID UPHILL; walls from the outside in) */
+      let ride = 0, pts = 0;
+      cOn.forEach(k => { const G = new Map(); mOn.filter(m => m.layer === k && laid(m)).forEach(m => { const cx = Math.floor(m.x1), cy = Math.floor(m.y1); pts++;
+        let hi = -Infinity; for (let i = -1; i <= 1; i++) for (let j2 = -1; j2 <= 1; j2++) (G.get((cx + i) + ',' + (cy + j2)) || []).forEach(p => { const d = Math.hypot(p[0] - m.x1, p[1] - m.y1); if (d > 0.25 && d < 0.6 && p[2] > hi) hi = p[2]; });
+        if (hi > m.z1 + 0.03) ride++; const key = cx + ',' + cy; if (!G.has(key)) G.set(key, []); G.get(key).push([m.x1, m.y1, m.z1]); }); });
+      check('...every curved line is laid uphill of what is beside it: the nozzle rides over a higher neighbour at ' + ride + ' of ' + pts + ' points (under 1 %)', pts > 0 && ride < pts * 0.01, '');
       const rawP = nOn.ok ? L.text(await L.R.openZip(nOn.bytes).read('Metadata/plate_1.gcode')) : '';
       const firstCurved = Math.min(...cOn), flatUnder = [...new Set(mOn.filter(m => m.layer < firstCurved && m.layer >= firstCurved - 3 && m.e > 0).map(m => m.layer))];
       check('...the flat layers stop under them: the 3 flat layers before the first curved one have no top surface (' + flatUnder.length + ' of them printed)',

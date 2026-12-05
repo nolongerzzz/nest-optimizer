@@ -3213,7 +3213,10 @@
             deretract();
           } else if (it.np && st.npStep && !atHop) {
             /* a curved line's step from the one before (npStep): straight to its start and its height, no lift */
-            put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + it.dz[0]) + (it.glide ? '' : ' F' + fmt(it.v * 60, 3)));
+            /* ...at the higher of its two ends - up first if the new line starts higher, down after if lower - never sloping into either */
+            var zS = z + it.dz[0], zHi = Math.max(zS, st.npEndZ);
+            if (zS > st.npEndZ + 1e-6) put('G1 Z' + fx(zS));
+            put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(zHi) + (it.glide ? '' : ' F' + fmt(it.v * 60, 3)));
             glided = !!it.glide;
           } else if (it.glide && !atHop) {
             /* a monotonic line's step to its next line (the slicer's path.glide): Studio's ExtrusionMultiPath writes it as a bare move at the line's
@@ -3281,7 +3284,7 @@
           st.npStep = false;
           /* ...and to the next line a step away (a fill line's turn to the one beside it), no lift at all: a straight step to its start, along the
              surface - the owner's first NSO dome (2026-12-04) had a blob on the top wherever the lines were short and every end lifted and came back */
-          if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract) && dist(nIt.pts[0], [x, y]) <= NP_STEP_MM) { st.npStep = true; st.z = z; }
+          if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract) && dist(nIt.pts[0], [x, y]) <= NP_STEP_MM) { st.npStep = true; st.z = z; st.npEndZ = zEnd; }
           else if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract)) {
             var dn = dist(nIt.pts[0], [x, y]), steepL = S.np.maxTan;
             items.forEach(function (q) { if (q.npSteep > steepL) steepL = q.npSteep; });

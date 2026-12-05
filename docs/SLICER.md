@@ -1512,3 +1512,9 @@ The Unlayered Slicer's `nonplanar_layers`, built into NSO so it can be tested on
 - **Unlayered's own slice of the dome** (the owner's `nonplanar_dome_PLA` file, 0.12 layers): 5 curved layers, walls, internal solid
   and top surface, the planar layers under them sparse - the same as NSO's. It printed them at the profile's speeds (solid infill 350
   mm/s), asking Z for about 70 mm/s; the P1S's Z limit is 20.
+- **Laid uphill (2026-12-04).** A curved fill line laid beside a higher one has the nozzle's flat face ride over that line's top and
+  smear it (11° at 0.4 mm apart: 0.08 mm). The owner's NSO domes were rough exactly where each layer's monotonic sweep ran down the slope
+  to the rim (front left on the plate, where layers 34, 36 and 38 ended). The fill is now cut into its straight strokes and laid from the
+  low side up to the highest stroke, then from the far side up to it; walls go outer first. Points riding over a higher neighbour went from
+  about 950 a layer to 2. Steps between strokes go at the higher end's height.
+- **The first curved layer's plastic** follows its real gap to the flat layers (0.4 - 2x), the flat layers stopping on their own grid.
