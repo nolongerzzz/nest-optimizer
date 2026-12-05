@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4462,13 +4462,51 @@
       }
       var lines = scanFill(roomPolys, ang, sp, sp / 2).map(function (sg) { return [sg.a, sg.b]; });
       lines.forEach(function (ln) { if (dSeed(ln[1]) < dSeed(ln[0])) ln.reverse(); });
+      var seedIn = insideIndex(F.seed), sdP = function (p) { return seedIn(p[0], p[1]) ? -dSeed(p) : dSeed(p); };   /* signed: over the post < 0 */
+      var sd = function (ln) { return sdP([(ln[0][0] + ln[1][0]) / 2, (ln[0][1] + ln[1][1]) / 2]); };
+      var tiesFrom = function (from) {                       /* ties (along the post's edge) from `from` mm out, from the post outward, back and forth */
+        var ts0 = scanFill(roomPolys, F.angle, sp, sp / 2).map(function (sg) { return [sg.a, sg.b]; }).filter(function (ln) { return sd(ln) >= from; });
+        ts0.sort(function (a, b) { return sd(a) - sd(b); });
+        for (var q2 = 1; q2 < ts0.length; q2 += 2) ts0[q2].reverse();
+        return ts0;
+      };
       if (ribs) {
         var tOf = function (ln) { return -ln[0][0] * sa + ln[0][1] * ca; }, ts = lines.map(tOf), tMid = (Math.min.apply(null, ts) + Math.max.apply(null, ts)) / 2;
         lines.sort(function (a, b) { return Math.abs(tOf(a) - tMid) - Math.abs(tOf(b) - tMid); });
+        /* RIB REACH (o.waveFloorRibPct, NSO's wave_overhang_floor_rib_reach; 100: to the tip). The owner's thin plate, 2026-12-05: the full-length
+           ribs held it - no fold - but drew the tip up, a lengthwise strand shrinking on a band one layer thick. Short of 100 the ribs stop that
+           share of the way out from the post, and the rest of the floor is slanted lines out to the tip - less of their shrink along the reach -
+           and the short ribs show whether they pull on their own */
+        var pct = o.waveFloorRibPct > 0 && o.waveFloorRibPct < 100 ? o.waveFloorRibPct : 100;
+        if (pct < 100 && lines.length) {
+          var reach = Math.max.apply(null, lines.map(function (ln) { return sdP(ln[1]); })), cut = reach * pct / 100;
+          lines = lines.map(function (ln) {
+            if (sdP(ln[1]) <= cut) return ln;
+            var lo = 0, hi = 1, at = function (t) { return [ln[0][0] + (ln[1][0] - ln[0][0]) * t, ln[0][1] + (ln[1][1] - ln[0][1]) * t]; };
+            for (var it = 0; it < 40; it++) { var mid = (lo + hi) / 2; if (sdP(at(mid)) < cut) lo = mid; else hi = mid; }
+            return [ln[0], at(lo)];
+          });
+          /* ...past them, lines at an angle to the post's edge (o.waveFloorOuterDeg, NSO's wave_overhang_floor_outer_angle; 45): the owner,
+             2026-12-05 - lines straight across would not reach out to the tip; slanted, they carry out to it while less of their shrink runs
+             along the reach. Each from its end nearest the post, laid from the ribs' ends outward */
+          var od = o.waveFloorOuterDeg >= 0 && o.waveFloorOuterDeg <= 90 ? o.waveFloorOuterDeg : 45, oa = F.angle + od * Math.PI / 180;
+          var outer = scanFill(roomPolys, oa, sp, sp / 2).map(function (sg) { return [sg.a, sg.b]; });
+          var cutOut = [];
+          outer.forEach(function (ln) {
+            if (sdP(ln[1]) < sdP(ln[0])) ln = [ln[1], ln[0]];
+            if (sdP(ln[1]) <= cut) return;
+            if (sdP(ln[0]) < cut) {                                   /* trimmed to start just over the ribs' ends */
+              var lo2 = 0, hi2 = 1, at2 = function (t) { return [ln[0][0] + (ln[1][0] - ln[0][0]) * t, ln[0][1] + (ln[1][1] - ln[0][1]) * t]; };
+              for (var it2 = 0; it2 < 40; it2++) { var m2 = (lo2 + hi2) / 2; if (sdP(at2(m2)) < cut - sp / 2) lo2 = m2; else hi2 = m2; }
+              ln = [at2(hi2), ln[1]];
+            }
+            if (Math.hypot(ln[1][0] - ln[0][0], ln[1][1] - ln[0][1]) >= 3 * F.w) cutOut.push(ln);
+          });
+          cutOut.sort(function (a, b) { return sdP(a[0]) - sdP(b[0]) || sd(a) - sd(b); });
+          lines = lines.concat(cutOut);
+        }
       } else {
-        var seedIn = insideIndex(F.seed), sd = function (ln) { var m = [(ln[0][0] + ln[1][0]) / 2, (ln[0][1] + ln[1][1]) / 2]; return seedIn(m[0], m[1]) ? -dSeed(m) : dSeed(m); };
-        lines.sort(function (a, b) { return sd(a) - sd(b); });     /* (over the post first, then out: a tie's distance signed) */
-        for (var q2 = 1; q2 < lines.length; q2 += 2) lines[q2].reverse();     /* back and forth, each from where the last ended */
+        lines = tiesFrom(-Infinity);     /* (over the post first, then out: a tie's distance signed) */
       }
       lines.forEach(function (ln) { var pa1 = { feature: 'Internal solid infill', width: F.w, closed: false, pts: ln, waveGrid: true, noWipe: true }; grid.push(pa1); paths.push(pa1); });
     }

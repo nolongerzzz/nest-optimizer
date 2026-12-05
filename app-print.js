@@ -227,6 +227,8 @@
     { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: true },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
+    { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
+    { key: 'waveFloorOuter', id: 'slice-set-wave-floor-outer', cfg: 'wave_overhang_floor_outer_angle', kind: 'int', lo: 0, hi: 90, def: 45 },
     { key: 'waveFloorDash', id: 'slice-set-wave-floor-dash', cfg: 'wave_overhang_floor_wall_dash', kind: 'num', lo: 0, hi: 50, def: 0 },
     { key: 'waveFloorGap', id: 'slice-set-wave-floor-gap', cfg: 'wave_overhang_floor_wall_gap', kind: 'num', lo: 0, hi: 20, def: 0 },
     /* NONPLANAR LAYERS (Quality > Nonplanar layers; the owner, 2026-12-04): the Unlayered Slicer's rows and defaults (nso_slicer.js nonplanarPrep),
