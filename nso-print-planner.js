@@ -2523,6 +2523,11 @@
     }
     var hooks = opts.hooks || {};
     var flags = { spaghetti: hooks.spaghetti !== false, timelapse: hooks.timelapse !== false, clog: hooks.clog !== false };
+    /* TIMELAPSE PHOTO (NSO's nso_timelapse_photo, the card's row; on by default, as Studio writes it): off, no photo block at all, and what
+       is left of the hook (the A1's nozzle-clog check) goes at the layer change - never in the middle of a layer. The A1's photo comes after
+       the layer's first run of walls, so the head retracted, lifted and came back off the first strand of every layer, the waves' too
+       (the owner, 2026-12-04: "I don't even run timelapse") */
+    if (num(opts.config || {}, 'nso_timelapse_photo', 1) === 0) flags.timelapse = false;
 
     var nObj = res.objects.length;
     var labelled = nObj > 1;                       // Studio labels objects when the plate has more than one
@@ -2982,7 +2987,7 @@
       if (pillarObj >= 0 && !MC) items = items.filter(function (it) { return it.obj === pillarObj; }).concat(items.filter(function (it) { return it.obj !== pillarObj; }));
       var endPos = planTravels(items, S, startPos, first ? true : R.onLayerChange);
       items[items.length - 1].retractAfter = lastLayer ? true : R.onLayerChange;
-      var hookAt = hookAtStart ? -2 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
+      var hookAt = hookAtStart ? -2 : !flags.timelapse ? -1 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
       if (hookAt >= 0) items[hookAt].retractAfter = true;
       if (MC) for (var kc = 1; kc < items.length; kc++) if (items[kc].slot !== items[kc - 1].slot) items[kc - 1].retractAfter = true;
       /* the layer's filament changes, timed (their moves, as the cooling counts the layer's) */

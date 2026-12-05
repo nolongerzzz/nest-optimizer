@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveCap: false, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, timelapse: true, waveCap: false, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -886,6 +886,12 @@ async function main() {
           const gaps = xs.slice(1).map((v, i) => v - xs[i]), even = gaps.every(gp => Math.abs(gp - 0.35) < 0.02);
           check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint',
             tS.ok && even && xs.length > 90 && [...new Set(ms.map(m => m.ft))].join() === 'Overhang wall', JSON.stringify([gaps.filter(gp => Math.abs(gp - 0.35) >= 0.02).slice(0, 5), [...new Set(ms.map(m => m.ft))]]));
+          /* TIMELAPSE PHOTO off: no photo block in any layer, and the hook's clog check at the layer change - the wave layer unbroken */
+          const tT = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false }) });
+          const glT = L.text(await L.R.openZip(tT.bytes).read('Metadata/plate_1.gcode')).split('\n'), bodyT = glT.slice(glT.indexOf('; MACHINE_START_GCODE_END'));
+          let zT = 0, eSeen = false, hookMid = 0; bodyT.forEach(l => { if (/^; Z_HEIGHT/.test(l)) { zT++; eSeen = false; } if (/^G1 X.* E[\d.]/.test(l)) eSeen = true; if (/SKIPTYPE: head_wrap_detect/.test(l) && eSeen) hookMid++; });
+          check('...Timelapse photo block off: no photo in any layer (' + bodyT.filter(l => /SKIPTYPE: timelapse/.test(l)).length + '), the clog check at every layer change, never mid-layer (' + hookMid + '); the row writes nso_timelapse_photo = 0',
+            tT.ok && !bodyT.some(l => /SKIPTYPE: timelapse/.test(l)) && bodyT.some(l => /SKIPTYPE: head_wrap_detect/.test(l)) && hookMid === 0 && tT.changed.indexOf('nso_timelapse_photo') >= 0, tT.reason);
           /* ...on the post filled to the gap (0.35 x 0.2), out in the air at the wave's 0.15; and no wipe dragged back along a strand */
           const glS = L.text(await L.R.openZip(tS.bytes).read('Metadata/plate_1.gcode')).split('\n');
           let zS = 0; const eOf = []; let wipes = 0;

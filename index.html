@@ -667,6 +667,8 @@
                   <label class="vp-bend-field" for="slice-set-retract-test">Retraction test
                     <input type="text" id="slice-set-retract-test" placeholder="off" inputmode="decimal"
                            title="A retraction tower from any model: start, step, every - e.g. 0.2, 0.2, 4 retracts 0.2 mm up to 4 mm, then 0.4, 0.6 ... Two towers apart make the nozzle retract and travel every layer; the band with the fewest strings and no blob where it starts again is the length. Empty: off." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-check" for="slice-set-timelapse" title="Bambu's timelapse photo block, written into every layer. On the A1 mini it comes after the layer's first run of walls: the nozzle retracts, lifts and comes back mid-layer even when the printer is not recording. Off: no photo block, and the nozzle-clog check that rides with it goes at the layer change instead.">
+                    <input type="checkbox" id="slice-set-timelapse" checked autocomplete="off"> Timelapse photo block</label>
                   <label class="vp-bend-field" for="slice-set-pause-at">Pause at
                     <input type="text" id="slice-set-pause-at" placeholder="none" inputmode="decimal"
                            title="Heights, mm, separated by commas (40, 60, 80): before the first layer at or over each, the nozzle retracts, lifts 5 mm, parks and the printer pauses (Bambu's M400 U1) - resume from the printer. For the steady chuck: pause a few mm above where its head will sit, drop it over the stem, close the jaws, resume." autocomplete="off"><span>mm</span></label>
@@ -4497,13 +4499,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=d0742bec"></script>
+  <script src="nso-print-planner.js?v=dd23b9f6"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=a06c3ce8"></script>
+  <script src="app-print.js?v=4817cd68"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=32957364"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
