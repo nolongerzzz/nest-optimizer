@@ -5587,7 +5587,11 @@ var NSO_MICROSCOPE = (function () {
     var box = $('ms-play'), b = $('ms-play-toggle');
     if (box) box.hidden = !on;
     if (b) b.setAttribute('aria-expanded', String(on));
-    if (!on) { playRunSet(false); playClear(); playKey = ''; playMoves = []; return; }
+    if (!on) {
+      playRunSet(false); playClear(); playKey = ''; playMoves = []; playT = 0; playPos = 0;
+      var rd = $('ms-play-read'); if (rd) rd.textContent = '\u2014';
+      return;
+    }
     playKey = ''; syncPlay();
   }
 

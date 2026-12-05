@@ -221,6 +221,7 @@ async function main() {
     const b = d.objects[0].bounds;
     return {
       zMin: b.minZ,
+      plateMinY: new THREE.Box3().setFromObject(p.mesh).min.y,   // where the plate seats it (the bed floor, settlePlacedOnBed)
       height: b.maxZ - b.minZ,
       plateHeight: p.height,
       width: b.maxX - b.minX,
@@ -233,8 +234,8 @@ async function main() {
   check('the same size, so nothing was scaled on the way in',
     [Math.abs(space.height - space.plateHeight) < 1e-3,
      Math.abs(space.width - space.plateWidth) < 1e-3], [true, true]);
-  check('and it stands on the bed - Z up, z=0 is the plate',
-    Math.abs(space.zMin - 0.3) < 0.05, true);
+  check('and it stands where the plate seats it - Z up, at the bed floor the plate gives it',
+    [Math.abs(space.zMin - space.plateMinY) < 0.05, space.plateMinY < 0.5], [true, true]);
 
   // An overlay, not a route: the plate is exactly as it was left.
   const during = await page.evaluate(() => ({
@@ -406,8 +407,10 @@ async function main() {
       moves: d.segments.length, layers: M.layerCount(),
       groups: M.groups().sort(),
       hidden: M.hidden(),
-      drawn: [...new Set(v.overviewGroup.children.map((c) => c.type))],
-      coloured: v.overviewGroup.children.every(
+      // True width (on by default, docs/GSCOPE.md) adds a bead Mesh per feature under the lines: the lines are what is checked
+      drawn: [...new Set(v.overviewGroup.children.filter((c) => !c.userData.bead).map((c) => c.type))],
+      beads: v.overviewGroup.children.filter((c) => c.userData.bead).every((c) => c.type === 'Mesh'),
+      coloured: v.overviewGroup.children.filter((c) => !c.userData.bead).every(
         (c) => c.material.color.getHex() === G.colorForFeature(c.userData.feature)),
       side: M.cardSide(),
       bandRow: !!document.getElementById('ms-band-row').offsetParent,
@@ -423,8 +426,8 @@ async function main() {
   check('with its real moves and layers', [landed.moves, landed.layers], [2895, 50]);
   check('coloured by the slicer\'s own feature table, every group of it',
     landed.coloured, true);
-  check('drawn the reference tool\'s way (one LineSegments per feature, plus nothing else)',
-    landed.drawn, ['LineSegments']);
+  check('drawn the reference tool\'s way (one LineSegments per feature, plus nothing else but True width\'s beads)',
+    [landed.drawn, landed.beads], [['LineSegments'], true]);
   check('Travel off by default, as the reference tool has it', landed.hidden, ['Travel']);
   // The layer row is gone (round 2c): a slice is the card's Slice side, whose
   // TAKE BAND (with the slider) is the layer's home; selectLayer is the API's.
@@ -483,7 +486,7 @@ async function main() {
   check('and it isolates on screen as one body',
     await page.evaluate(() => {
       const v = window.NSO_MICROSCOPE.getView();
-      return [v.detailGroup.visible, v.detailGroup.children.length];
+      return [v.detailGroup.visible, v.detailGroup.children.filter((c) => !c.userData.bead).length];   // True width's bead aside
     }), [true, 1]);
   await shot(page, '4-support-isolated-from-the-model.png',
     'support geometry alone, out of the slice');

@@ -176,7 +176,8 @@ async function main() {
   check('... and back to 2: fewer inner wall moves than with 3', [w2.walls, w2.inner < w3.inner], [2, true]);
 
   check('the legend is the slicer\'s features', doc.groups.filter((g) => g !== 'Travel'),
-    ['Bottom surface', 'Bridge', 'Inner wall', 'Internal solid infill', 'Outer wall', 'Overhang wall', 'Sparse infill', 'Top surface']);
+    // Gap infill: Classic's strip between walls (docs/SLICER.md, "Gap infill", 2026-11-20)
+    ['Bottom surface', 'Bridge', 'Gap infill', 'Inner wall', 'Internal solid infill', 'Outer wall', 'Overhang wall', 'Sparse infill', 'Top surface']);
   await frames(page);
   await page.locator('#microscope').screenshot({ path: join(SHOTS, 'slice-01-plate.png') });
 

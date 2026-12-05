@@ -136,7 +136,7 @@ round-1b moves below stand, with their homes as they are now:
 | **OVERHANGS** | Gone from G-scope. Overhang detection is the plate **SUPPORTS** card's. The row (`ms-support-row`, `ms-btn-overhangs`, `ms-overhang-angle`, `ms-support-read`) is deleted; `app-gscope-support.js` still loads but nothing in G-scope switches its markers on (only its `setOn()` API). `gcode:gscope-support` and `support:ui` tested that G-scope UI, not the engine (the engine is `support:*`, `tree:*`, `support:card`, `support:workflow`), so both are **retired**. |
 | **RENDER** (Toolpath / Solid) | A row of the card's **Slice** side (item 12): shown while a toolpath is open (a slice made here, or a sliced file). |
 | **True width** (a toggle under Toolpath / Solid, on by default) | Toolpath view only: every extrusion move is also drawn as a bead (`beadMesh`) - a hexagonal section at its real width and height, top at the nozzle Z, the way Bambu Studio draws a slice - so how lines lie and touch can be compared from any side. Moves printed without a stop are one body with mitred joints (no corner notch); a bead that stops, or turns back by more than 100 deg (an infill turnaround), ends in a point. Display only: the thin lines stay on top and are still what is picked and hovered; Travel gets no bead; off, or in Solid, the view is the hairline lines as before. It is not the solid Export writes (that is NSOGcodeSolid). |
-| **SLICE** (nozzle, layer, walls, infill, pattern, support below) | **"Slice settings"**, the card's Slice side, folded; defaults from the printer profile. They take effect on the next slice (Normal, then Slice again). The two Slice exports (piece to plate / as STL) were already the EXPORT card's "Sliced piece". |
+| **SLICE** (nozzle, layer, walls, infill, pattern, support below) | Was **"Slice settings"**, the card's Slice side; since the Print card (docs/PRINT-CARD.md) G-scope sets no slice: the Slice row is a note saying whose settings made what is shown, and a file opened here is sliced at the printer profile's defaults. The two Slice exports (piece to plate / as STL) were already the EXPORT card's "Sliced piece". |
 | **CROP Z** ("Crop out band") | **TAKE BAND**, the card's Slice side: the slider's range IS the band, and Take band (`#ms-btn-take-band`) isolates it as one piece - the Range card's selection (`rangeTarget`) - to drag onto the other plate or export. Nothing is cut out of anything any more (`cropZBand` is gone). |
 
 ## 6. The two plates are the same (round 2b)
@@ -431,25 +431,24 @@ always:
   file Generate wrote, the one Preview and Export have - and slices nothing of
   its own; with no slice of the plate as it stands it makes that slice (the
   Supports card's settings), then opens it. Slice on an STL / 3MF opened here
-  slices it with G-scope's Slice settings as they stand. Normal on a slice
+  slices it at the printer profile's defaults (G-scope sets none: the Print card's). Normal on a slice
   made here or the plate's slice goes back to its mesh, whole
   again; Normal on a mesh re-frames; a sliced file has no mesh, so Normal is
   off there. The track between the two flips it too. **Flipping it changes the
   rows**:
   - **Normal side**: REGION (item 7) · WHOLE PART (back out of any isolate).
   - **Slice side**: REGION · TAKE BAND (the slider's range isolated as one
-    piece) · Toolpath | Solid · Slice settings (folded) · MEASURE (folded,
+    piece) · Toolpath | Solid · the Slice note · MEASURE (folded,
     item 13) · PLAY (folded, item 15); BACK (item 14) stands beside the card's head. An isolation there is undone by Escape, or a click on it.
-- **Slice settings**: nozzle / layer / walls / infill (and its pattern) /
-  support below. Their defaults are the **plate's printer profile**: on the A1
-  mini a 0.4 mm nozzle and 0.2 mm layers (the owner's own Bambu slice:
+- **The Slice note** (was Slice settings; gone with the Print card, docs/PRINT-CARD.md:
+  *"G-scope is for strictly preview and inspection"*): G-scope sets no slice. The
+  row says whose settings made what is shown - the plate's slice is the Print
+  card's, an imported slice was sliced already, and anything else opened here is
+  sliced at the **plate's printer profile** (on the A1 mini a 0.4 mm nozzle and
+  0.2 mm layers, the owner's own Bambu slice:
   `fixtures/supports/top_clip_x2_supports.gcode.3mf`, "Bambu Lab A1 mini 0.4
-  nozzle", "0.20mm Standard @BBL A1M"); on any other printer the app's 0.4
-  nozzle and half of it. Walls 2, 15 % grid and support below 30° are that
-  profile's. They are set from the profile when G-scope first opens; CLOSE
-  keeps them with the plates (item 3), and they take effect on the next slice
-  of a file opened here (Normal, then Slice again). The plate's slice is the
-  Supports card's, with that card's settings.
+  nozzle", "0.20mm Standard @BBL A1M"; on any other printer the app's 0.4 nozzle
+  and half of it), 2 walls, 15 % grid and support below 30°.
 - The **Features list** stays bottom-left (checkboxes only, item 4; Check all
   in its head), the **slider** on the right, the **corner row** top-right. The
   left wall stays under the card whichever side it shows.
@@ -491,7 +490,7 @@ always:
 ## 13. MEASURE: the numbers, shut until asked for (round 3a)
 
 **What the user sees.** One more row on the Slice side of the card, last, as a
-single quiet line - `▸ MEASURE` - the way Slice settings is. Shut, it shows
+single quiet line - `▸ MEASURE` - the way Slice settings was. Shut, it shows
 nothing and computes nothing. A click opens it:
 
 - a line of totals for what is measured - the selection, or with none, the moves
@@ -534,8 +533,8 @@ behind it, per plate, and a press takes the latest one back:
 - isolating a piece, a band or a box's contents (it is whole again; the selection
   stays);
 - placing a capture box (the last one goes), arming REGION (it disarms);
-- opening a card or a row: Export, the IMPORT ▾ menu, Slice settings, Measure and
-  its Layers table (each shuts);
+- opening a card or a row: Export, the IMPORT ▾ menu, Measure and its Layers
+  table, Play (each shuts);
 - moving the layer-range slider (one drag is one step; it goes back to where the
   drag began);
 - checking or unchecking a line type in the Features list.
@@ -548,7 +547,7 @@ plate, emptied when a plate is emptied or a file replaces it.
 
 **How it is built.** `pushStep(undo, kind)` / `stepBack()` in `app-microscope.js`
 (exported with `clearSteps`, `stepCount`); the changes above call `pushStep` at the
-point they happen, and Slice settings (`app-gscope-slice.js`) through the API. Undoing
+point they happen. Undoing
 replays through the same setters with pushes switched off. Checked in
 `gscope:shell` (its position beside the card, grey at the start, three steps undone
 in reverse order, a skipped step, a line type's check and an isolate).
@@ -593,7 +592,9 @@ document change or CLEAR shuts it too.
 (an XY move that retracts, or anything between `; WIPE_START` and `; WIPE_END`),
 `zmove`), each with its from / to, `e`, feed `f`, G-code `line`, `layer` and `after`
 (how many printing moves came before it) - and the modal `F` on every move
-(`opts.motions === false` skips them). `app-microscope.js`: `playLayerMoves` (the
+(`opts.motions === false` skips them). After the file's last printing move only the
+wipe and retraction that finish it and the first Z move are kept: the machine's end
+G-code (parking, cooling) is no layer's, and the last layer would otherwise play it. `app-microscope.js`: `playLayerMoves` (the
 segments of the top step, in file order), `playTimeline` (those moves with the motions
 put back between them by `after`, each step timed; kept per list), `timelineGroup`
 (the trail, the dashed travels and wipes, the dots and the nozzle at a time `t`,
@@ -651,7 +652,7 @@ row's speed (a piece-long Play button) is the next small step.
 | check | what it holds |
 |---|---|
 | `gscope:take` (`tools/nso_gscope_take_test.js`) | items 1-3, 6, 9, 11, 12: the two plates and click-to-activate; drags 1 -> 2 with the ghost under the pointer on every move and the copy landing exactly where let go; drag 2 -> 1 onto a plate read and into a slice; the refusals; grab and drop on a plate; Import, and IMPORT ▾ → Read plate, onto the active plate 2; the same content exporting byte-identical files from either plate; CLEAR on each plate emptying only that plate, from a fresh page and mid-session; CLOSE / BACK then reopen clean (REGION off, the ▾ menu shut, the settings folded); an import surviving a close |
-| `gscope:shell` | item 12: the column gone and the card present on open; IMPORT at the main page's Import spot; IMPORT ▾ → Read plate into the active plate; the switch flipping the view and the rows (Normal 2, Slice 4); the Slice settings folded, at the printer profile's 0.4 / 0.2; every removed control's job at its new home; the corner row (BACK · ◎ · CLEAR · EXPORT · CLOSE), the Export card, the dock clear of the card; the retired ids gone; shots of the card on both sides |
+| `gscope:shell` | item 12: the column gone and the card present on open; IMPORT at the main page's Import spot; IMPORT ▾ → Read plate into the active plate; the switch flipping the view and the rows (Normal 2, Slice 6); no Slice settings of its own (the note; a slice made here at the printer profile's 0.4 / 0.2); every removed control's job at its new home; the corner row (BACK · ◎ · CLEAR · EXPORT · CLOSE), the Export card, the dock clear of the card; the retired ids gone; shots of the card on both sides |
 | `gscope:select` | items 7, 8, 10, 12: the hover's clock on a fake clock; every hover waited for (up to 2 s, the failure says how long); REGION - click places a box, nothing isolated; a dot dragged resizes it, nothing isolated; a click inside / Isolate isolates exactly what it holds; Escape removes it; a dot behind the piece still takes the mousedown, in either mode; Region's hover where no move midpoint falls in the box; a big piece's hover answering while its tree builds; Piece in the view, a move's readout on hover, a layer by the slider + Take band; item 4's checkbox contract (two rows checked - exactly those two types drawn; none - nothing; hover changes nothing; the text toggles; Check all; Export and a drag take only what is shown) |
 | `gscope:measure` (`tools/nso_gscope_measure_test.js`) | item 13: a made zigzag reads back as one run at its pitch and angle; a row per (Z, feature); a feature only one side has is named; every move of a real slice counted once; with `NSO_MEASURE_REF=<supp_ref.gcode.3mf>` the reference's flat head reads 2 runs a layer, about 259 mm, pitch 0.46. The row's own gate is in `gscope:shell` (shut by default, a real click opens it) |
 | the #205 set | the older G-scope drive checks (camera, zoom, slice, solid, watch, legend, ...) still hold, driven through the card; `gcode:gscope`'s Crop sections are its Take band section now; `gcode:gscope-support` and `support:ui` are retired (item 5) |

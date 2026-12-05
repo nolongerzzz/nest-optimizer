@@ -4,9 +4,10 @@
    IMPORT ▾, the Normal | Slice switch and the selection rows for that side.
    Two things open from it, or from the corner: IMPORT's ▾ menu (Read plate)
    and the Export card - each only shows while its button has opened it - and
-   on the card's Slice side the Slice settings row unfolds. A check that clicks
+   on the card's Slice side the Measure and Play rows unfold. A check that clicks
    "#ms-btn-plate" by id has to open the ▾ menu first, the way a person would;
-   one that fills "#ms-slice-nozzle" has to unfold the Slice settings.
+   one that presses "#ms-play-run" has to unfold Play. (The Slice settings that
+   used to unfold here are the Print card's now, docs/PRINT-CARD.md.)
 
    A row on the side the switch is NOT on is reported 'unavailable' and left
    alone: flipping the switch slices (or goes back to the mesh), which is a
@@ -56,15 +57,15 @@ const ACTIONS = ['click', 'dblclick', 'fill', 'check', 'uncheck', 'setChecked', 
    { state, nav } - 'none' (not in a card), 'open', 'unavailable' (its button is
    disabled: the engine has nothing to show in it; or a card row on the side the
    switch is not on) or 'closed', with nav the id of the button that opens it
-   (the card names it, data-nav; the Slice settings, their row's own button). */
+   (the card names it, data-nav; a folded row, its own toggle). */
 function findCardFor(sel) {
   let el = null;
   try { el = document.querySelector(sel); } catch (e) { return { state: 'unreadable', nav: null }; }
   if (!el) return { state: 'none', nav: null };
   const row = el.closest('#ms-main-card .ms-row');
   if (row && getComputedStyle(row).display === 'none') return { state: 'unavailable', nav: null };
-  const fold = el.closest('#ms-slice-settings');
-  if (fold) return { state: fold.hidden ? 'closed' : 'open', nav: 'ms-slice-settings-toggle' };
+  const fold = el.closest('#ms-measure, #ms-play');
+  if (fold) return { state: fold.hidden ? 'closed' : 'open', nav: fold.id + '-toggle' };
   const card = el.closest('.ms-card');
   if (!card) return { state: 'none', nav: null };
   const navId = card.getAttribute('data-nav');

@@ -47,24 +47,24 @@
      6. Every removed control's job at its new home: Piece (a click in the
         view), Feature (the Features list), Line (the hover readout), Layer
         (slider + Take band), Region (the REGION row), Normal / Slice (the
-        switch), Toolpath / Solid (the Slice side's row), Slice settings (the
-        Slice row), Check all (the Features head), Clear from view (the corner
+        switch), Toolpath / Solid (the Slice side's row), Slice settings (gone
+        to the Print card, docs/PRINT-CARD.md: the Slice row is a note), Check all (the Features head), Clear from view (the corner
         CLEAR), Select shown (gone: Take band at All), Read plate (the ▾) -
         and the Export card, as it was. What the contract dropped - isolating
         one move from the UI, the Select shown and Clear from view buttons,
         the five-mode row - is checked gone, with the API that remains.
      7. The Features list and the slider are as they were.
      8. Layout: the card clears the corner row, the badge and the slider; the
-        left wall stays under the card on both sides and with the Slice
-        settings unfolded, at 1280 x 800 and 1024 x 720; at 1024 x 720 the
+        left wall stays under the card on both sides, at 1280 x 800 and
+        1024 x 720; at 1024 x 720 the
         card, the corner, the bottom boxes and the Export card fit.
      9. The Escape ladder: the ▾ menu -> the isolate -> the box -> REGION ->
-        G-scope closes; CLOSE shuts the menu, and a new visit starts folded on
-        the printer profile.
+        G-scope closes; CLOSE shuts the menu, and the next open finds the plates
+        as they were left.
     10. No page errors.
 
    Screenshots go to tools/gscope-shell-out/ (git-ignored). card-normal.png,
-   card-slice.png and card-slice-settings.png are the PR's.
+   and card-slice.png are the PR's.
 
      node tools/nso_gscope_shell_test.js       exit 0 = every gate held */
 
@@ -97,15 +97,14 @@ const ROWS = [
   ['ms-band-row', 'slice', ['ms-btn-take-band', 'ms-band-read']],
   ['ms-compare-row', 'normal slice', ['ms-compare-toggle', 'ms-compare-body', 'ms-compare-plates', 'ms-compare-pieces', 'ms-compare-lasso', 'ms-compare-start', 'ms-compare-overlay', 'ms-compare-side', 'ms-compare-tint', 'ms-compare-restore', 'ms-compare-step', 'ms-compare-read']],
   ['ms-render-row', 'slice', ['ms-render-toolpath', 'ms-render-solid', 'ms-render-read']],
-  ['ms-slice-row', 'slice', ['ms-slice-settings-toggle', 'ms-slice-settings', 'ms-slice-nozzle', 'ms-slice-layer', 'ms-slice-walls',
-                             'ms-slice-density', 'ms-slice-pattern', 'ms-slice-angle', 'ms-slice-settings-note']],
+  /* G-scope shows a slice and sets none (docs/PRINT-CARD.md): the Slice row is the note saying whose settings made it */
+  ['ms-slice-row', 'slice', ['ms-slice-settings-note']],
   ['ms-measure-row', 'slice', ['ms-measure-toggle', 'ms-measure', 'ms-measure-head', 'ms-measure-warn', 'ms-measure-feats', 'ms-measure-layers-toggle',
                                'ms-measure-copy', 'ms-measure-layers']],
   ['ms-play-row', 'slice', ['ms-play-toggle', 'ms-play', 'ms-play-prev', 'ms-play-run', 'ms-play-next', 'ms-play-speed', 'ms-play-scrub', 'ms-play-read']]
 ];
 const NORMAL_ROWS = ['ms-region-row', 'ms-whole-row'];
 const SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row'];
-const SETTINGS = ['ms-slice-nozzle', 'ms-slice-layer', 'ms-slice-walls', 'ms-slice-density', 'ms-slice-pattern', 'ms-slice-angle'];
 /* Export: one card, from the corner, as it was. */
 const EXPORT_IDS = ['ms-btn-export-plate', 'ms-btn-export-stl', 'ms-btn-export-solid-plate', 'ms-btn-export-solid-stl',
                     'ms-btn-slice-export-plate', 'ms-btn-slice-export-stl'];
@@ -124,7 +123,10 @@ const GONE_2C = ['ms-sidebar', 'ms-card-select', 'ms-card-view', 'ms-nav-select'
                  'ms-line-controls', 'ms-line-prev', 'ms-line-next', 'ms-line-read', 'ms-btn-isolate-line',
                  'ms-layer-row', 'ms-layer-prev', 'ms-layer-index', 'ms-layer-next', 'ms-btn-layer-select', 'ms-layer-note',
                  'ms-detail-controls', 'ms-visibility-row', 'ms-btn-clear-view', 'ms-btn-select-visible'];
-const GONE = GONE_1B.concat(GONE_2C);
+/* What the Print card took over (docs/PRINT-CARD.md): G-scope's own Slice settings fold and its fields. */
+const GONE_PRINT = ['ms-slice-settings-toggle', 'ms-slice-settings', 'ms-slice-nozzle', 'ms-slice-layer', 'ms-slice-walls',
+                    'ms-slice-density', 'ms-slice-pattern', 'ms-slice-angle', 'ms-slice-surface', 'ms-slice-brim', 'ms-slice-raft', 'ms-slice-raft-gap'];
+const GONE = GONE_1B.concat(GONE_2C, GONE_PRINT);
 /* The ids the sidebar page had (claude-wip 6ca7251), less what rounds 1b and 2c retired: still here, once each. */
 const BEFORE = ['microscope', 'ms-sidebar', 'ms-title', 'ms-sub', 'ms-btn-back-producer', 'ms-btn-plate', 'ms-btn-open',
   'ms-close', 'ms-mode-select', 'ms-mode-line', 'ms-camera-row', 'ms-cam-normal',
@@ -268,7 +270,7 @@ const layout = page => page.evaluate(() => {
            zr: zr.hidden ? null : R(zr), left: R($('ms-dock-left')), panelTop: panel.top,
            cardVar: parseFloat(getComputedStyle($('microscope')).getPropertyValue('--ms-card-bottom')),
            boxes: ['ms-info-title', 'ms-slice-readout'].map(id => $(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(R),
-           side: $('ms-main-card').dataset.side, unfolded: !$('ms-slice-settings').hidden };
+           side: $('ms-main-card').dataset.side };
 });
 const overlaps = (a, b) => !!a && !!b && a.x < b.r - 0.5 && b.x < a.r - 0.5 && a.y < b.b - 0.5 && b.y < a.b - 0.5;
 
@@ -363,7 +365,7 @@ withApp(async (page, logs) => {
           open: $('ms-btn-open').textContent, more: $('ms-btn-import-more').textContent, normal: $('ms-cam-normal').textContent, slice: $('ms-cam-slice').textContent,
           region: $('ms-mode-select').textContent, isolate: $('ms-btn-isolate').textContent, clear: $('ms-btn-clear').textContent, whole: $('ms-btn-back').textContent,
           band: $('ms-btn-take-band').textContent, toolpath: $('ms-render-toolpath').textContent, solid: $('ms-render-solid').textContent,
-          settings: $('ms-slice-settings-toggle').textContent, plate: $('ms-btn-plate').textContent, showAll: $('ms-btn-show-all').textContent },
+          plate: $('ms-btn-plate').textContent, showAll: $('ms-btn-show-all').textContent },
         cornerKids: Array.from($('ms-corner').children).map(e => e.id), cornerText: Array.from($('ms-corner').children).map(e => e.textContent),
         cornerIn: !!$('ms-corner').closest('#ms-viewport'),
         exportIn: exportIds.filter(id => !$('ms-card-export').contains($(id))), exportCls: $('ms-card-export').className, exportNav: $('ms-card-export').getAttribute('data-nav'),
@@ -386,15 +388,15 @@ withApp(async (page, logs) => {
       r.listedBad.length === 0 && r.dup.length === 0, (r.listedBad.concat(r.dup)).join(', ') || 'no duplicates');
     check('every other id the sidebar page had (less rounds 1b and 2c) is still there exactly once', r.missing.length === 0, r.missing.join(', ') || BEFORE.length + ' ids');
     const gone = await page.evaluate(ids => ids.filter(id => document.getElementById(id)), GONE);
-    check('the column, SELECT and VIEW cards, the five-mode row, Line / Layer rows, Clear from view and Select shown are gone, with round 1b\'s ids',
+    check('the column, SELECT and VIEW cards, the five-mode row, Line / Layer rows, Clear from view, Select shown and the Slice settings fields are gone, with round 1b\'s ids',
       gone.length === 0, gone.join(', ') || GONE.length + ' ids gone');
     check('no column: no #ms-sidebar, .ms-sidebar, .ms-col, and no nav slab but EXPORT', r.column === 0, String(r.column));
     check('no <details> or <summary> in #microscope', r.details === 0, String(r.details));
     const L = r.labels;
     const want = { open: 'IMPORT', more: '▾', normal: 'NORMAL', slice: 'SLICE', region: 'REGION', isolate: 'ISOLATE', clear: 'CLEAR BOXES', whole: 'WHOLE PART',
-                   band: 'TAKE BAND', toolpath: 'TOOLPATH', solid: 'SOLID', settings: 'SLICE SETTINGS', plate: 'READ PLATE', showAll: 'CHECK ALL' };
+                   band: 'TAKE BAND', toolpath: 'TOOLPATH', solid: 'SOLID', plate: 'READ PLATE', showAll: 'CHECK ALL' };
     const wrong = Object.keys(want).filter(k => norm(L[k]) !== want[k]);
-    check('the labels: IMPORT ▾ · Normal ○━━● Slice (not "Slice view") · Region, Isolate, Clear boxes · Whole part · Take band · Toolpath | Solid · Slice settings · Read plate · Check all',
+    check('the labels: IMPORT ▾ · Normal ○━━● Slice (not "Slice view") · Region, Isolate, Clear boxes · Whole part · Take band · Toolpath | Solid · Read plate · Check all',
       wrong.length === 0, wrong.map(k => k + '=' + J(L[k])).join(', ') || 'all');
     check('Check all is in the Features list\'s head, beside its minimize toggle', r.showAll.inHead && r.showAll.nextToToggle && r.showAll.inLegend, J(r.showAll));
     check('the corner holds Back, the framing, Clear, Export, Close, in the viewport, labelled BACK, ◎, CLEAR, EXPORT, CLOSE',
@@ -419,7 +421,7 @@ withApp(async (page, logs) => {
                legend: R($('ms-legend-float')), fileBox: R($('ms-head')), badgeBox: R($('ms-mode-badge')), info: R($('ms-info')),
                boxes: ['ms-info-title', 'ms-slice-readout'].map(id => $(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(R),
                zr: $('ms-zr').hidden ? null : R($('ms-zr')), W: innerWidth, H: innerHeight,
-               values: ['ms-slice-nozzle', 'ms-slice-layer'].map(id => $(id).value), prof: window.NSO_GSCOPE_SLICE.profileDefaults(),
+               prof: window.NSO_GSCOPE_SLICE.profileDefaults(), note: $('ms-slice-settings-note').textContent,
                legendNote: (document.querySelector('#ms-legend .ms-legend-note') || {}).textContent || '',
                legendRows: document.querySelectorAll('#ms-legend .ms-legend-item').length, showAllOff: $('ms-btn-show-all').disabled,
                sliceRead: $('ms-slice-read').textContent, sliceReadOut: getComputedStyle($('ms-slice-readout')).display, info1: $('ms-info').textContent };
@@ -472,8 +474,8 @@ withApp(async (page, logs) => {
     check('the Features list says a plate piece is not sliced (no rows: line types are a slice\'s); Check all is disabled',
       g.legendRows === 0 && /Not sliced/.test(g.legendNote) && g.showAllOff, J([g.legendRows, g.legendNote, g.showAllOff]));
     check('the Slice report is up in the dock and names the switch', g.sliceReadOut !== 'none' && /Slice \(the switch\)/.test(g.sliceRead), g.sliceRead.slice(0, 80));
-    check('the Slice settings were seeded from the printer profile at the start of the visit',
-      g.values[0] === String(g.prof.nozzle) && g.values[1] === String(g.prof.layer), J([g.values, g.prof]));
+    check('the Slice row\'s note says G-scope sets no slice: the plate is the Print card\'s',
+      /Print card/.test(g.note), g.note);
     const o = await opens(page);
     check('neither the ▾ menu nor Export is open to begin with', !o.menu.open && !o.menu.vis && o.menu.aria === 'false' && !o.exp.open && !o.exp.vis, J(o));
     await shotCard('card-normal');
@@ -564,10 +566,10 @@ withApp(async (page, logs) => {
                                              note: document.getElementById('ms-slice-settings-note').textContent }));
     check('an imported .gcode.3mf (plate 2) is the Slice side: data-side, cardSide() and viewMode() say slice',
       st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
-    check('...6 rows: REGION, TAKE BAND, Toolpath | Solid, Slice settings, Measure, Play', J(st.rows) === J(SLICE_ROWS), J(st.rows));
+    check('...6 rows: REGION, TAKE BAND, Toolpath | Solid, the Slice note, Measure, Play', J(st.rows) === J(SLICE_ROWS), J(st.rows));
     check('...the switch: Slice active, Normal DISABLED (a sliced file has no mesh), Slice enabled',
       st.slice.active && st.slice.pressed === 'true' && !st.slice.disabled && !st.normal.active && st.normal.disabled, J([st.normal, st.slice]));
-    check('...the Slice report is hidden; the settings say this file is sliced already', imp.readout === 'none' && /sliced already/.test(imp.note), J(imp));
+    check('...the Slice report is hidden; the Slice note says this file is sliced already', imp.readout === 'none' && /sliced already/.test(imp.note), J(imp));
     const before = await page.evaluate(() => window.__s.plateSig('take'));
     await clickFace(page, '#ms-cam-slice');
     await clickFace(page, '.ms-switch-track');
@@ -604,16 +606,16 @@ withApp(async (page, logs) => {
       seen.aria && seen.busyCls && seen.labels.every(l => l === 'Slice'), J({ aria: seen.aria, busyCls: seen.busyCls, labels: Array.from(new Set(seen.labels)) }));
     st = await cardState(page);
     check('the Slice side: data-side, cardSide() and viewMode() say slice', st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
-    check('...exactly 6 rows: REGION, TAKE BAND, Toolpath | Solid, Slice settings, Measure, Play', J(st.rows) === J(SLICE_ROWS), J(st.rows));
+    check('...exactly 6 rows: REGION, TAKE BAND, Toolpath | Solid, the Slice note, Measure, Play', J(st.rows) === J(SLICE_ROWS), J(st.rows));
     check('...Slice active, Normal enabled (it goes back to the mesh) and not busy',
       st.slice.active && st.slice.pressed === 'true' && !st.normal.active && st.normal.pressed === 'false' && !st.normal.disabled && !st.busy && st.slice.text === 'Slice', J([st.normal, st.slice, st.busy]));
     check('...Whole part is not shown on the Slice side (Escape is its job there); Take band is enabled',
       !st.rows.includes('ms-whole-row') && !st.band.disabled, J([st.rows, st.band]));
     const rep = await page.evaluate(() => ({ text: document.getElementById('ms-slice-read').textContent, shown: getComputedStyle(document.getElementById('ms-slice-readout')).display }));
     check('the slice report is in the dock', rep.shown !== 'none' && rep.text.length > 20 && /layer|wall|infill|slice/i.test(rep.text), rep.text.slice(0, 90));
-    const reach4 = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-slice-settings-toggle', 'ms-cam-normal']);
-    check('...and every control the Slice side shows (settings folded) can be hit with a real click', reach4.blocked.length === 0 && reach4.hit.length === 6, J(reach4));
-    const cutS = await cutOff(page, ['ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-slice-settings-toggle']);
+    const reach4 = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-toggle', 'ms-cam-normal']);
+    check('...and every control the Slice side shows can be hit with a real click', reach4.blocked.length === 0 && reach4.hit.length === 7, J(reach4));
+    const cutS = await cutOff(page, ['ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-toggle']);
     check('...none of the Slice side\'s buttons has its label cut', cutS.length === 0, cutS.join(', ') || 'whole');
     const docBefore = await page.evaluate(() => window.__s.plateSig('lens'));
     await clickFace(page, '#ms-cam-slice');
@@ -624,32 +626,18 @@ withApp(async (page, logs) => {
   }
 
   /* ------------------------------------------------------------------ 5 */
-  console.log('\n=== 5. Slice settings: folded, the printer profile, the next slice ===');
+  console.log('\n=== 5. the Slice row: a note, the printer profile, the slice ===');
   {
-    let f = await page.evaluate(() => ({ hidden: document.getElementById('ms-slice-settings').hidden, aria: document.getElementById('ms-slice-settings-toggle').getAttribute('aria-expanded') }));
-    check('on the Slice side the settings are folded: #ms-slice-settings hidden, the toggle aria-expanded false', f.hidden && f.aria === 'false', J(f));
-    const r = await clickFace(page, '#ms-slice-settings-toggle');
-    await frames(page);
-    f = await page.evaluate(() => ({ hidden: document.getElementById('ms-slice-settings').hidden, aria: document.getElementById('ms-slice-settings-toggle').getAttribute('aria-expanded') }));
-    check('a real click on "Slice settings" unfolds them', r && r.ok && !f.hidden && f.aria === 'true', J([r, f]));
-    const v = await page.evaluate(ids => ({ vals: ids.map(id => document.getElementById(id).value), prof: window.NSO_GSCOPE_SLICE.profileDefaults(), plate: state.plate,
-      nozzles: Array.from(document.getElementById('ms-slice-nozzle').options).map(o => o.value) }), SETTINGS);
-    check('the values are NSO_GSCOPE_SLICE.profileDefaults(): nozzle and layer, with walls 2, infill 15 % grid, support below 30',
-      v.vals[0] === String(v.prof.nozzle) && v.vals[1] === String(v.prof.layer) && J(v.vals.slice(2)) === J(['2', '15', 'grid', '30']), J(v));
-    check('...and for the app\'s printer, the A1 mini, that is a 0.4 nozzle and 0.2 layers (not 0.6 / 0.3)',
-      v.plate === 'a1mini' && mainPage.plate === 'a1mini' && v.prof.printer === 'a1mini' && v.prof.nozzle === 0.4 && v.prof.layer === 0.2 && v.vals[0] === '0.4' && v.vals[1] === '0.2',
-      J({ plate: v.plate, prof: v.prof, vals: v.vals.slice(0, 2) }));
-    check('the nozzle offers 0.4 and 0.6', J(v.nozzles) === J(['0.4', '0.6']), J(v.nozzles));
-    const rr = await reach(page, SETTINGS);
-    check('every field is hit-testable unfolded', rr.blocked.length === 0 && rr.hit.length === SETTINGS.length, J(rr));
-    const cutF = await cutOff(page, SETTINGS);
-    check('...and shows its whole value (none cut by its width)', cutF.length === 0, cutF.join(', ') || 'whole');
+    /* G-scope shows a slice and sets none (docs/PRINT-CARD.md): no fold, no fields - a note naming whose settings made it */
+    const v = await page.evaluate(gone => ({ fields: gone.filter(id => document.getElementById(id)), note: document.getElementById('ms-slice-settings-note').textContent,
+      prof: window.NSO_GSCOPE_SLICE.profileDefaults(), plate: state.plate }), GONE_PRINT);
+    check('the Slice row has no settings of its own (no fold, no fields); its note names whose settings made the slice',
+      v.fields.length === 0 && /^A view/.test(v.note), J(v));
+    check('...a slice made here is at the printer profile: for the app\'s A1 mini, a 0.4 nozzle and 0.2 layers (not 0.6 / 0.3)',
+      v.plate === 'a1mini' && mainPage.plate === 'a1mini' && v.prof.printer === 'a1mini' && v.prof.nozzle === 0.4 && v.prof.layer === 0.2, J({ plate: v.plate, prof: v.prof }));
     const pitch = await page.evaluate(() => window.__s.layerPitch());
     check('the slice was made with them: its layers are 0.2 mm apart', pitch !== null && Math.abs(pitch - 0.2) < 0.005, String(pitch));
-    await shotCard('card-slice-settings');
-    await shot('05-slice-settings');
-    // the layout gate, Slice side, unfolded, at 1280 x 800 (and folded below, and at 1024 x 720 in 8)
-    layoutChecks(await layout(page), '1280 x 800, Slice side, settings unfolded');
+    layoutChecks(await layout(page), '1280 x 800, Slice side');
     // MEASURE: shut until opened, and nothing is computed or shown while it is
     let m = await page.evaluate(() => ({ hidden: document.getElementById('ms-measure').hidden, aria: document.getElementById('ms-measure-toggle').getAttribute('aria-expanded'),
       head: document.getElementById('ms-measure-head').textContent, feats: document.getElementById('ms-measure-feats').textContent }));
@@ -670,7 +658,7 @@ withApp(async (page, logs) => {
     await shotCard('card-slice-measure');
 
     // BACK: one step back along the view's own changes, beside the card
-    await page.evaluate(() => { NSO_MICROSCOPE.setMeasureOpen(false); NSO_GSCOPE_SLICE.setSettingsOpen(false); NSO_MICROSCOPE.clearSteps(); });
+    await page.evaluate(() => { NSO_MICROSCOPE.setMeasureOpen(false); NSO_MICROSCOPE.setPlayOpen(false); NSO_MICROSCOPE.clearSteps(); });
     await frames(page);
     let bk = await page.evaluate(() => { const b = document.getElementById('ms-btn-step-back'), c = document.getElementById('ms-main-card').getBoundingClientRect(), r = b.getBoundingClientRect();
       return { n: document.querySelectorAll('#ms-btn-step-back').length, disabled: b.disabled, text: b.textContent, left: Math.round(r.left), top: Math.round(r.top), cardRight: Math.round(c.right), cardTop: Math.round(c.top), h: Math.round(r.height) }; });
@@ -680,28 +668,26 @@ withApp(async (page, logs) => {
     // so a right-click there cannot open the browser's menu): what is at its face is its own holder, nothing else
     check('...and a click can reach it (nothing over it but, while it is grey, its own holder)',
       rBk.blocked.every((x) => /^ms-btn-step-back \(covered by ms-step-back-hold\)$/.test(x)) && (rBk.blocked.length === 0 || bk.disabled), J(rBk));
-    await clickFace(page, '#ms-slice-settings-toggle'); await frames(page);
+    await clickFace(page, '#ms-play-toggle'); await frames(page);
     await clickFace(page, '#ms-measure-toggle'); await frames(page);
     await page.evaluate(() => NSO_MICROSCOPE.setZRange(0, 5)); await frames(page);
-    bk = await page.evaluate(() => ({ disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), settings: !document.getElementById('ms-slice-settings').hidden, measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
-    check('three changes (Slice settings opened, Measure opened, the slider moved) leave three steps and wake BACK', !bk.disabled && bk.n === 3 && bk.settings && bk.measure, J(bk));
+    bk = await page.evaluate(() => ({ disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
+    check('three changes (Play opened, Measure opened, the slider moved) leave three steps and wake BACK', !bk.disabled && bk.n === 3 && bk.play && bk.measure, J(bk));
     await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    let b1 = await page.evaluate(() => ({ settings: !document.getElementById('ms-slice-settings').hidden, measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
-    check('a real click on BACK takes the LATEST step back: the slider is full again, the two rows stay open', b1.settings && b1.measure && !(b1.z && b1.z.lo === 0 && b1.z.hi === 5), J(b1));
+    let b1 = await page.evaluate(() => ({ play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
+    check('a real click on BACK takes the LATEST step back: the slider is full again, the two rows stay open', b1.play && b1.measure && !(b1.z && b1.z.lo === 0 && b1.z.hi === 5), J(b1));
     await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    b1 = await page.evaluate(() => ({ settings: !document.getElementById('ms-slice-settings').hidden, measure: !document.getElementById('ms-measure').hidden }));
-    check('the next press shuts Measure', b1.settings && !b1.measure, J(b1));
+    b1 = await page.evaluate(() => ({ play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden }));
+    check('the next press shuts Measure', b1.play && !b1.measure, J(b1));
     await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    b1 = await page.evaluate(() => ({ settings: !document.getElementById('ms-slice-settings').hidden, measure: !document.getElementById('ms-measure').hidden, disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), open: !document.getElementById('microscope').hidden }));
-    check('the next shuts Slice settings; BACK is grey at the starting point and G-scope is still open', !b1.settings && !b1.measure && b1.disabled && b1.n === 0 && b1.open, J(b1));
+    b1 = await page.evaluate(() => ({ play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden, disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), open: !document.getElementById('microscope').hidden }));
+    check('the next shuts Play; BACK is grey at the starting point and G-scope is still open', !b1.play && !b1.measure && b1.disabled && b1.n === 0 && b1.open, J(b1));
     // a step undone another way is skipped, not a dead press
     await clickFace(page, '#ms-measure-toggle'); await frames(page);
     await clickFace(page, '#ms-measure-toggle'); await frames(page);     // shut by its own button
     bk = await page.evaluate(() => { document.getElementById('ms-btn-step-back').click(); return { disabled: document.getElementById('ms-btn-step-back').disabled, measure: !document.getElementById('ms-measure').hidden, n: NSO_MICROSCOPE.stepCount() }; });
     check('a step already undone another way is skipped: the press finds nothing left and BACK goes grey', !bk.measure && bk.disabled && bk.n === 0, J(bk));
     await page.evaluate(() => NSO_MICROSCOPE.setZRange(0, 99999));
-    await clickFace(page, '#ms-slice-settings-toggle'); await frames(page);
-    await clickFace(page, '#ms-slice-settings-toggle'); await frames(page);
     // the other kinds of step: a line type's check, an isolate
     await page.evaluate(() => { NSO_MICROSCOPE.clearSteps(); });
     const nameF = await page.evaluate(() => { const r = document.querySelector('#ms-legend .ms-legend-item'); return r ? r.dataset.group : null; });
@@ -919,10 +905,8 @@ withApp(async (page, logs) => {
         ['feature', 'line', 'layer', 'region', 'orbit'].forEach(m => { M.setMode(m); out.push(M.mode()); }); M.setMode('piece');
         return JSON.stringify(out); }) === J(['piece', 'piece', 'piece', 'select', 'piece']));
 
-    // SLICE SETTINGS (VIEW > Slice settings): the Slice row - an edit survives the round trip and the next slice takes it
-    await page.fill('#ms-slice-layer', '0.25');
-    await page.evaluate(() => document.getElementById('ms-slice-layer').dispatchEvent(new Event('change', { bubbles: true })));
-    /* the plate has one slice, the Supports card's (the owner: "It needs to be one slice"): its layer is the card's Slice settings' */
+    // SLICE SETTINGS (VIEW > Slice settings): the Print card's now (docs/PRINT-CARD.md) - an edit there survives the round trip
+    /* the plate has one slice, the Print card's (the owner: "It needs to be one slice"): its layer is the card's */
     await page.evaluate(() => { const el = document.getElementById('slice-set-layer'); el.value = '0.25'; el.dispatchEvent(new Event('change', { bubbles: true })); });
     // NORMAL / SLICE (VIEW > Normal / Slice view): the switch - the track back to the mesh
     r = await clickFace(page, '.ms-switch-track');
@@ -931,8 +915,8 @@ withApp(async (page, logs) => {
     st = await cardState(page);
     check('Normal / Slice -> the switch: a real click on its track goes back to the mesh - the Normal side, 2 rows, Normal active',
       r && r.ok && st.side === 'normal' && st.viewMode === 'normal' && J(st.rows) === J(NORMAL_ROWS) && st.normal.active && !st.slice.active && !st.slice.disabled, J([st.side, st.rows, st.normal, st.slice]));
-    const kept = await page.evaluate(() => document.getElementById('ms-slice-layer').value);
-    check('...the edited layer (0.25) survives the round trip', kept === '0.25', kept);
+    const kept = await page.evaluate(() => document.getElementById('slice-set-layer').value);
+    check('...the Print card\'s edited layer (0.25) survives the round trip', kept === '0.25', kept);
     await shot('08-back-to-normal');
   }
 
@@ -1045,19 +1029,12 @@ withApp(async (page, logs) => {
   /* ------------------------------------------------------------------ 8 */
   console.log('\n=== 8. layout: the card and the left wall, both sides, two window sizes ===');
   {
-    // the settings stay open within a visit; fold them for the folded case
-    let L = await layout(page);
-    if (L.unfolded) { await clickFace(page, '#ms-slice-settings-toggle'); await frames(page); L = await layout(page); }
-    layoutChecks(L, '1280 x 800, Slice side, settings folded');
+    layoutChecks(await layout(page), '1280 x 800, Slice side');
     await page.setViewportSize({ width: 1024, height: 720 });
     await page.waitForTimeout(250);
     await frames(page);
-    layoutChecks(await layout(page), '1024 x 720, Slice side, settings folded');
-    await clickFace(page, '#ms-slice-settings-toggle');
-    await page.waitForTimeout(80);
-    await frames(page);
-    L = await layout(page);
-    layoutChecks(L, '1024 x 720, Slice side, settings unfolded');
+    const L = await layout(page);
+    layoutChecks(L, '1024 x 720, Slice side');
     const short = await page.evaluate(() => {
       const corner = Array.from(document.querySelectorAll('#ms-corner > button:not([hidden])')).map(b => b.getBoundingClientRect());
       const boxes = ['ms-info-title', 'ms-slice-readout'].map(id => document.getElementById(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect());
@@ -1065,9 +1042,9 @@ withApp(async (page, logs) => {
     });
     check('1024 x 720: the corner row stays inside', short.cornerR <= short.W, String(short.cornerR));
     check('1024 x 720: the bottom boxes are inside the window and clear of the slider', short.rowTop >= 0 && short.rowR <= short.W - 76, J([short.rowTop, short.rowR]));
-    const rr = await reach(page, SETTINGS.concat(['ms-mode-select', 'ms-btn-take-band', 'ms-render-solid']));
-    check('1024 x 720: every control of the unfolded Slice side can be hit with a real click', rr.blocked.length === 0 && rr.hidden.length === 0, J(rr));
-    await shot('09-short-slice-settings');
+    const rr = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-toggle']);
+    check('1024 x 720: every control of the Slice side can be hit with a real click', rr.blocked.length === 0 && rr.hidden.length === 0, J(rr));
+    await shot('09-short-slice');
     // Export needs a selection to have anything to show on a slice
     await clickFace(page, '#ms-btn-take-band');
     await clickFace(page, '#ms-nav-export');
@@ -1125,16 +1102,15 @@ withApp(async (page, logs) => {
     const s5 = await at();
     check('Escape 5, nothing left to undo: G-scope closes', !s5.open && await page.evaluate(() => document.getElementById('microscope').hidden), J(s5));
 
-    // the next open: the plates were kept (docs/GSCOPE.md item 3), and the Slice settings with them - the 0.25 as it was
-    // left; what the close ended stays ended (the ▾ shut)
+    // the next open: the plates were kept (docs/GSCOPE.md item 3), and the Print card's layer with them - the 0.25 as
+    // it was left; what the close ended stays ended (the ▾ shut)
     await page.click('#btn-microscope');
     await waitMesh(page);
     await frames(page);
-    const v = await page.evaluate(() => ({ side: document.getElementById('ms-main-card').dataset.side, folded: document.getElementById('ms-slice-settings').hidden,
-      aria: document.getElementById('ms-slice-settings-toggle').getAttribute('aria-expanded'), layer: document.getElementById('ms-slice-layer').value,
-      nozzle: document.getElementById('ms-slice-nozzle').value, menu: document.getElementById('ms-import-menu').classList.contains('is-open') }));
-    check('the next open, plates kept: the Normal side, the ▾ shut, the Slice settings as they were left (nozzle 0.4, layer 0.25)',
-      v.side === 'normal' && v.layer === '0.25' && v.nozzle === '0.4' && !v.menu, J(v));
+    const v = await page.evaluate(() => ({ side: document.getElementById('ms-main-card').dataset.side, layer: document.getElementById('slice-set-layer').value,
+      menu: document.getElementById('ms-import-menu').classList.contains('is-open') }));
+    check('the next open, plates kept: the Normal side, the ▾ shut, the Print card\'s layer as it was left (0.25)',
+      v.side === 'normal' && v.layer === '0.25' && !v.menu, J(v));
     // CLOSE shuts the menu with G-scope
     await clickFace(page, '#ms-btn-import-more');
     const r = await clickFace(page, '#ms-close');
@@ -1148,7 +1124,7 @@ withApp(async (page, logs) => {
   const errs = logs.filter(l => l.startsWith('[pageerror]'));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | ') || 'none');
 
-  console.log('\nscreenshots: ' + path.relative(ROOT, SHOTS) + '/ (card-normal.png, card-slice.png, card-slice-settings.png)');
+  console.log('\nscreenshots: ' + path.relative(ROOT, SHOTS) + '/ (card-normal.png, card-slice.png)');
   console.log('\n' + (fails ? fails + ' FAILED' : 'all gates held'));
   process.exit(fails ? 1 : 0);
 }).catch(e => { console.error('GSCOPE SHELL FAIL', e); process.exit(1); });

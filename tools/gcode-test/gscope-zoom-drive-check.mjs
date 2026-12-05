@@ -406,7 +406,9 @@ async function main() {
     check('a sideways scroll (deltaY 0) moves nothing', [near(sideways.pos, b0.pos, 1e-12), near(sideways.tgt, b0.tgt, 1e-12)], [true, true]);
   }
   {
-    // Middle-drag: OrbitControls' dolly, about the target, as before.
+    // Middle-drag: OrbitControls' dolly, about the target. At the press the target is first re-seated
+    // ALONG THE VIEW LINE to the depth of what is looked at (app-core.js reseatOrbitTarget, "the orbit
+    // target is re-seated at every drag"), so it may move - but only along that line, and the view never turns.
     await N(([t, dd, w]) => window.__gz.view(t, dd, w), [T0, D0, DIR0]);
     const b0 = await settle();
     const at = [centre[0] + 150, centre[1] + 100];
@@ -415,8 +417,12 @@ async function main() {
     await page.mouse.move(at[0], at[1] - 120, { steps: 12 });
     await page.mouse.up({ button: 'middle' });
     const m1 = await settle();
-    check(`middle-drag still zooms, about the target (distance ${b0.d.toFixed(1)} -> ${m1.d.toFixed(1)} mm, target fixed, no turn)`,
-      [Math.abs(m1.d - b0.d) > 1, near(m1.tgt, b0.tgt, 1e-9), near(m1.quat, b0.quat, 1e-9)], [true, true, true]);
+    // the target's offset from where it was, against the view line: no part of it across the line
+    const line = b0.tgt.map((v, i) => v - b0.pos[i]), off = m1.tgt.map((v, i) => v - b0.tgt[i]);
+    const ll = Math.hypot(...line), along = off.reduce((a, v, i) => a + v * line[i], 0) / ll;
+    const across = Math.sqrt(Math.max(0, off.reduce((a, v) => a + v * v, 0) - along * along));
+    check(`middle-drag still zooms, about the target (distance ${b0.d.toFixed(1)} -> ${m1.d.toFixed(1)} mm; the target kept on its view line, ${across.toExponential(1)} mm off it; no turn)`,
+      [Math.abs(m1.d - b0.d) > 1, across < 1e-6 * ll, near(m1.quat, b0.quat, 1e-9)], [true, true, true]);
   }
   {
     // Two-finger touch: a real pinch (CDP touch events), OrbitControls' dolly.

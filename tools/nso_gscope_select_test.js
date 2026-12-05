@@ -5,7 +5,8 @@
    VIEW cards are gone. In their place one permanent card, top-left:
      IMPORT ▾ (Read plate in the ▾) . the Normal | Slice switch
      the rows for the switch's side - Normal: REGION . WHOLE PART;
-     Slice: REGION . TAKE BAND . Toolpath | Solid . Slice settings (folded)
+     Slice: REGION . TAKE BAND . Toolpath | Solid . the Slice note . MEASURE . PLAY
+     (the slice settings are the Print card's, docs/PRINT-CARD.md)
    The side is the document's: a toolpath is the Slice side.
 
    The view's own gesture is the PIECE:
@@ -38,9 +39,10 @@
         them); one permanent card top-left - IMPORT where the main page's
         Import is, its ▾ menu holding Read plate (Escape or a press outside
         shuts it); the switch Normal . track . Slice on the document's side
-        (an imported slice: Slice, Normal off); the Slice side shows exactly 4
-        rows; REGION is a toggle; Slice settings folded at the printer
-        profile's 0.4 / 0.2; the modes are piece and select only.
+        (an imported slice: Slice, Normal off); the Slice side shows exactly 6
+        rows; REGION is a toggle; no Slice settings of G-scope's own (a note;
+        a slice made here is at the printer profile's 0.4 / 0.2); the modes
+        are piece and select only.
      1b. The hover's clock (one hover per 40 ms), on a fake clock: the last
         move is always answered, and never an older one after it.
      2. Isolate: Piece (a view click) and Feature (the Features list, then the
@@ -317,10 +319,8 @@ withApp(async (page, logs) => {
                   iso: $('ms-btn-isolate').disabled, clear: $('ms-btn-clear').disabled, clearText: $('ms-btn-clear').textContent.trim(), note: $('ms-region-note').hidden },
         band: ['ms-btn-take-band', 'ms-band-read'].every(id => $(id).closest('#ms-band-row')),
         render: ['ms-render-toolpath', 'ms-render-solid', 'ms-render-read'].every(id => $(id).closest('#ms-render-row')),
-        settings: { folded: $('ms-slice-settings').hidden, expanded: $('ms-slice-settings-toggle').getAttribute('aria-expanded'),
-                    inRow: ['ms-slice-nozzle', 'ms-slice-layer', 'ms-slice-walls', 'ms-slice-density', 'ms-slice-pattern', 'ms-slice-angle', 'ms-slice-settings-note'].every(id => $(id).closest('#ms-slice-settings')),
-                    nozzle: $('ms-slice-nozzle').value, nozzles: Array.from($('ms-slice-nozzle').options).map(o => o.value), layer: $('ms-slice-layer').value,
-                    rest: ['ms-slice-walls', 'ms-slice-density', 'ms-slice-pattern', 'ms-slice-angle'].map(id => $(id).value), profile: NSO_GSCOPE_SLICE.profileDefaults() },
+        settings: { none: !$('ms-slice-settings') && !$('ms-slice-settings-toggle') && !$('ms-slice-nozzle') && !$('ms-slice-layer'),
+                    note: !!$('ms-slice-settings-note') && !!$('ms-slice-settings-note').closest('#ms-slice-row'), profile: NSO_GSCOPE_SLICE.profileDefaults() },
         whole: $('ms-btn-back').textContent.trim(),
         checkAll: !!$('ms-btn-show-all').closest('.ms-legend-head') && $('ms-btn-show-all').nextElementSibling === $('ms-legend-toggle'),
         mode: NSO_MICROSCOPE.mode()
@@ -346,9 +346,8 @@ withApp(async (page, logs) => {
     check('REGION\'s row: Region (off), Isolate, Clear boxes (both off with no box) and its note (hidden while not armed)',
       r.region.text === 'Region' && !r.region.off && r.region.pressed === 'false' && r.region.inRow && r.region.iso && r.region.clear && r.region.clearText === 'Clear boxes' && r.region.note, J(r.region));
     check('TAKE BAND and Toolpath | Solid keep their ids in their rows; WHOLE PART is "Whole part"', r.band && r.render && r.whole === 'Whole part', J([r.band, r.render, r.whole]));
-    check('Slice settings: folded, defaults the plate\'s printer profile (A1 mini: nozzle 0.4, layer 0.2; walls 2, 15 %, grid, 30)',
-      r.settings.folded && r.settings.expanded === 'false' && r.settings.inRow && r.settings.nozzle === '0.4' && J(r.settings.nozzles) === J(['0.4', '0.6']) && r.settings.layer === '0.2' &&
-      J(r.settings.rest) === J(['2', '15', 'grid', '30']) && J(r.settings.profile) === J({ printer: 'a1mini', nozzle: 0.4, layer: 0.2 }), J(r.settings));
+    check('no Slice settings of G-scope\'s own (the Print card\'s, docs/PRINT-CARD.md): the Slice row is a note; a slice made here is at the printer profile (A1 mini: nozzle 0.4, layer 0.2)',
+      r.settings.none && r.settings.note && J(r.settings.profile) === J({ printer: 'a1mini', nozzle: 0.4, layer: 0.2 }), J(r.settings));
     check('Check all is in the Features list\'s head, beside its minimize toggle', r.checkAll);
     // the old five-mode row is gone: two modes are left, and the others fall back to the piece
     const modes = await page.evaluate(() => { const M = NSO_MICROSCOPE, o = {};
@@ -947,9 +946,8 @@ withApp(async (page, logs) => {
     await page.click('#btn-microscope');
     await page.waitForFunction(() => NSO_MICROSCOPE.isOpen() && NSO_MICROSCOPE.getDoc() && NSO_MICROSCOPE.getDoc().kind === 'toolpath', null, { timeout: 30000 });
     await frames(page);
-    const re = await page.evaluate(() => ({ side: NSO_MICROSCOPE.cardSide(), mode: NSO_MICROSCOPE.mode(), n: NSO_MICROSCOPE.getDoc().segments.length,
-      folded: document.getElementById('ms-slice-settings').hidden }));
-    check('...and G-scope opens again on the imported slice, a fresh visit (Slice side, the piece, the settings folded)', re.side === 'slice' && re.mode === 'piece' && re.n === 51 && re.folded, J(re));
+    const re = await page.evaluate(() => ({ side: NSO_MICROSCOPE.cardSide(), mode: NSO_MICROSCOPE.mode(), n: NSO_MICROSCOPE.getDoc().segments.length }));
+    check('...and G-scope opens again on the imported slice, a fresh visit (Slice side, the piece)', re.side === 'slice' && re.mode === 'piece' && re.n === 51, J(re));
     // a close keeps the plates now (docs/GSCOPE.md item 3): plate 2's pieces from the sections before are emptied here,
     // so the sections after start with plate 2 empty, as a close used to leave it
     await page.evaluate(() => { const M = NSO_MICROSCOPE; M.showPlate('take'); document.getElementById('ms-btn-take-clear').click(); M.showPlate('lens'); });
@@ -1202,17 +1200,21 @@ withApp(async (page, logs) => {
     await activate(page, 'lens');
     const host = await loadSTL(page, CLIP);
     await page.waitForFunction(id => state.placed.some(p => p && p.sourceId === id), host, { timeout: 30000 });
+    /* the Print card open, as a user has it to press Slice: with two pieces on the plate (the box is still there) Slice
+       builds the plate's supports, which the card does only while it is open (docs/PRINT-CARD.md, 2. Slice) */
+    await page.evaluate(() => { document.getElementById('menu-supports').open = true; });   // G-scope is over its summary
+    await frames(page);
     const picked = await page.evaluate(id => window.NSO_SUPPORTS_CARD.pick(id), host);
     await page.evaluate(() => window.NSO_SUPPORTS_CARD.generate());
     await page.waitForFunction(() => !window.NSO_SUPPORTS_CARD.busy(), null, { timeout: 120000 });
     const sups = await page.evaluate(id => state.models.filter(m => m.nsoSupport && m.nsoSupport.hostSourceId === id).map(m => m.name), host);
-    check('the Supports card builds the clip coupon its two supports, at its defaults', picked.ok && sups.length === 2, J(sups));
+    check('the Print card (Slice, Supports ticked) builds the clip coupon its two supports, at its defaults', picked.ok && sups.length === 2, J(sups));
     await page.click('#ms-btn-plate');           // IMPORT ▾ -> Read plate (the cards helper opens the ▾ first)
     await page.waitForFunction(() => NSO_MICROSCOPE.lensDoc() && NSO_MICROSCOPE.lensDoc().source === 'plate' && NSO_MICROSCOPE.lensDoc().kind === 'mesh', null, { timeout: 30000 });
     /* the nozzle and layer the card builds for (the sheet's 0.42 mm lines, 0.2 mm layers) are the
-       A1 mini profile's defaults now - nothing to set (the row only shows on the Slice side) */
-    const sett = await page.evaluate(() => ({ nozzle: document.getElementById('ms-slice-nozzle').value, layer: document.getElementById('ms-slice-layer').value, side: NSO_MICROSCOPE.cardSide() }));
-    check('the Slice settings already hold the card\'s nozzle and layer (0.4 / 0.2, the printer profile\'s) - and a mesh is the Normal side', sett.nozzle === '0.4' && sett.layer === '0.2' && sett.side === 'normal', J(sett));
+       A1 mini profile's defaults - G-scope sets none of its own (the Print card's, docs/PRINT-CARD.md) */
+    const sett = await page.evaluate(() => ({ prof: NSO_GSCOPE_SLICE.profileDefaults(), side: NSO_MICROSCOPE.cardSide() }));
+    check('a slice made here is at the card\'s nozzle and layer (0.4 / 0.2, the printer profile\'s) - and a mesh is the Normal side', sett.prof.nozzle === 0.4 && sett.prof.layer === 0.2 && sett.side === 'normal', J(sett));
     await page.click('#ms-cam-slice');
     await page.waitForFunction(() => { const d = NSO_MICROSCOPE.getDoc(); return d && d.kind === 'toolpath' && d.nsoSlice && !NSO_GSCOPE_SLICE.busy(); }, null, { timeout: 120000 });
     await cards.closeCards(page);

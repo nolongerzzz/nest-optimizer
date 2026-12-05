@@ -251,7 +251,9 @@ async function drive(page, pts, follow) {
 async function openSlice(page, file) {
   await page.evaluate(() => { if (NSO_MICROSCOPE.isOpen()) NSO_MICROSCOPE.close(); });
   const bytes = Array.from(fs.readFileSync(file));
-  await page.evaluate(([b, n]) => NSO_MICROSCOPE.openFile(n, new Uint8Array(b).buffer), [bytes, path.basename(file)]);
+  /* openFile resolves to the document: returned from evaluate, Playwright would serialize a 200,000-move graph back to
+     Node, and on the big slice that dies as "Execution context was destroyed" - so nothing is returned */
+  await page.evaluate(async ([b, n]) => { await NSO_MICROSCOPE.openFile(n, new Uint8Array(b).buffer); }, [bytes, path.basename(file)]);
   await page.waitForFunction(n => NSO_MICROSCOPE.isOpen() && NSO_MICROSCOPE.getDoc() && NSO_MICROSCOPE.getDoc().kind === 'toolpath' &&
     NSO_MICROSCOPE.getDoc().name === n, path.basename(file), { timeout: 120000 });
   if (!(await page.evaluate(() => !!window.__s))) await page.evaluate(HELPERS);      // once: its render() timers stay on the renderer

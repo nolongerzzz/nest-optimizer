@@ -137,14 +137,15 @@ async function main() {
 
   const opened = await page.evaluate(() => {
     const M = window.NSO_MICROSCOPE, d = M.getDoc(), v = M.getView();
+    // True width (on by default, docs/GSCOPE.md) lays a bead Mesh under each feature's lines: the lines are what is checked here
     return {
       kind: d.kind,
       segments: d.segments.length,
       layers: M.layerCount(),
       groups: M.groups().sort(),
       assumed: d.parsed.meta.assumed,
-      overviewKinds: v.overviewGroup.children.map((c) => c.type),
-      overviewCount: v.overviewGroup.children.length,
+      overviewKinds: v.overviewGroup.children.filter((c) => !c.userData.bead).map((c) => c.type),
+      overviewCount: v.overviewGroup.children.filter((c) => !c.userData.bead).length,
       hidden: M.hidden(),
       sub: document.getElementById('ms-sub').textContent,
     };
@@ -308,8 +309,8 @@ async function main() {
     return {
       detail: v.detailGroup.visible,
       overview: v.overviewGroup.visible,
-      kinds: [...new Set(v.detailGroup.children.map((c) => c.type))],
-      verts: v.detailGroup.children.reduce((a, c) => a + c.geometry.attributes.position.count, 0),
+      kinds: [...new Set(v.detailGroup.children.filter((c) => !c.userData.bead).map((c) => c.type))],
+      verts: v.detailGroup.children.filter((c) => !c.userData.bead).reduce((a, c) => a + c.geometry.attributes.position.count, 0),
       segs: window.NSO_MICROSCOPE.selection().length,
       mode: window.NSO_GSCOPE_SLICE.viewMode(),
       badge: document.getElementById('ms-mode-badge').textContent,
@@ -646,7 +647,7 @@ async function main() {
       layers: M.layerCount(),
       groups: M.groups().length,
       assumed: d.parsed.meta.assumed,
-      kinds: [...new Set(v.overviewGroup.children.map((c) => c.type))],
+      kinds: [...new Set(v.overviewGroup.children.filter((c) => !c.userData.bead).map((c) => c.type))],
     };
   });
   check('202,877 moves over 73 layers', [bigDoc.segments, bigDoc.layers], [202877, 73]);

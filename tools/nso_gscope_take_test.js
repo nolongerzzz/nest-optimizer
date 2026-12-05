@@ -64,8 +64,8 @@
         both plates), plate 2 empty - and the card fresh: there, never a
         .ms-card, on the document's side (Normal for the plate read - even
         after a slice made here; Slice for an imported slice), REGION off, the
-        ▾ menu and the Export card shut, the Slice settings folded and back at
-        the printer profile's. Only an imported file survives.
+        ▾ menu and the Export card shut, no Slice settings of G-scope's own
+        (the Print card's). Only an imported file survives.
     11. A double-click on the view does nothing, on either plate (REGION armed
         stays armed: the toggle is its button's, not the view's).
     12. Watch's log docks bottom-right, under the slider's All button.
@@ -314,7 +314,6 @@ async function freshness(page) {
     const $ = id => document.getElementById(id);
     const mc = $('ms-main-card'), mr = mc && mc.getBoundingClientRect();
     const S = window.NSO_GSCOPE_SLICE, pd = S && S.profileDefaults();
-    const val = id => $(id) && $(id).value;
     return { open: M.isOpen(), plate: M.plate(), doc: d && d.name, kind: d && d.kind, source: d && (d.source || null), isolated: s.isolated, sel: s.selection.length,
              boxes: s.boxes.length, cleared: s.cleared.length, hidden: s.hidden.length, featuresOff: s.featuresOff,
              zrAll: !!s.zr && s.zr[0] === 0 && s.zr[1] === s.zr[2] - 1, zr: s.zr, mode: s.mode, render: M.renderMode(),
@@ -328,16 +327,16 @@ async function freshness(page) {
              region: !!$('ms-mode-select') && ($('ms-mode-select').classList.contains('active') || $('ms-mode-select').getAttribute('aria-pressed') === 'true'),
              // the ▾ menu shut
              menu: $('ms-import-menu').classList.contains('is-open') || $('ms-btn-import-more').getAttribute('aria-expanded') === 'true',
-             // the Slice settings folded, and at the plate's printer profile (re-seeded every visit)
-             folded: $('ms-slice-settings').hidden && $('ms-slice-settings-toggle').getAttribute('aria-expanded') === 'false',
-             settings: [val('ms-slice-nozzle'), val('ms-slice-layer'), val('ms-slice-walls'), val('ms-slice-density'), val('ms-slice-pattern'), val('ms-slice-angle')],
-             profile: pd && [String(pd.nozzle), String(pd.layer), '2', '15', 'grid', '30'] };
+             // G-scope has no Slice settings of its own (the Print card's, docs/PRINT-CARD.md): the Slice row is a note, and
+             // a slice made here is at the printer profile
+             noSettings: !$('ms-slice-settings') && !$('ms-slice-settings-toggle') && !!$('ms-slice-settings-note'),
+             profile: pd && [String(pd.nozzle), String(pd.layer)] };
   });
 }
 const isFresh = f => f.open && f.plate === 'lens' && !f.isolated && f.sel === 0 && f.boxes === 0 && f.cleared === 0 && f.hidden === 0 &&
   J(f.featuresOff) === J(['Travel']) && f.zrAll && f.mode === 'piece' && f.render === 'toolpath' && f.take === 0 && !f.detail && !f.card &&
-  f.mainCard && f.side === (f.kind === 'toolpath' ? 'slice' : 'normal') && f.side === f.cardSide && !f.region && !f.menu && f.folded &&
-  !!f.profile && J(f.settings) === J(f.profile);
+  f.mainCard && f.side === (f.kind === 'toolpath' ? 'slice' : 'normal') && f.side === f.cardSide && !f.region && !f.menu && f.noSettings &&
+  !!f.profile;
 /* ...and a fresh read of the plate: the mesh, so the card is on its Normal side */
 const isFreshPlate = f => isFresh(f) && f.source === 'plate' && f.side === 'normal';
 
@@ -408,7 +407,7 @@ withApp(async (page, logs) => {
     await page.waitForFunction(() => NSO_MICROSCOPE.isOpen() && NSO_MICROSCOPE.getDoc(), null, { timeout: 30000 });
     await frames(page);
     const f0 = await freshness(page);
-    check('opened from the plate: a fresh read - the card up on its Normal side, REGION off, the ▾ menu shut, the Slice settings folded at the printer profile\'s',
+    check('opened from the plate: a fresh read - the card up on its Normal side, REGION off, the ▾ menu shut, no Slice settings of its own (the Print card\'s)',
       isFreshPlate(f0), J(f0));
     await shot('00-card-normal');
     await page.click('#ms-btn-take-clear');
@@ -757,7 +756,7 @@ withApp(async (page, logs) => {
     await clickPlate(page, 'lens');
     await frames(page);
     // dirty everything, then CLOSE: plate 1 sliced here (the card's Slice side),
-    // its Slice settings unfolded and edited, REGION armed, Solid, a layer
+    // REGION armed, Solid, a layer
     // isolated, the slider narrowed, a piece on plate 2 and the ▾ menu open
     const dirty = async () => {
       await page.evaluate(() => { const M = NSO_MICROSCOPE; M.selectObjects([M.getDoc().objects[0].name], 'pick'); });
@@ -767,9 +766,6 @@ withApp(async (page, logs) => {
       await page.click('#ms-cam-slice');                       // the switch: slice the plate read
       await page.waitForFunction(() => { const d = NSO_MICROSCOPE.getDoc(); return d && d.kind === 'toolpath' && d.nsoSlice; }, null, { timeout: 60000 });
       await frames(page);
-      await page.click('#ms-slice-settings-toggle');           // the Slice side's settings, unfolded and edited
-      await page.fill('#ms-slice-layer', '0.3');
-      await page.fill('#ms-slice-walls', '3');
       await page.click('#ms-render-solid');
       await page.evaluate(() => {
         const M = NSO_MICROSCOPE;
@@ -785,9 +781,8 @@ withApp(async (page, logs) => {
     };
     const d1 = await dirty();
     check('dirtied: something isolated on plate 1, the slider narrowed, a piece on plate 2, a card open (the ▾ menu)', d1.take === 1 && d1.isolated && !d1.zrAll && d1.card && d1.menu, J(d1));
-    check('...and the card dirtied: the Slice side (a slice made here), REGION armed, Solid, the Slice settings unfolded and edited',
-      d1.side === 'slice' && d1.cardSide === 'slice' && d1.region && d1.mode === 'select' && d1.render === 'solid' && !d1.folded &&
-      d1.settings[1] === '0.3' && d1.settings[2] === '3', J({ side: d1.side, region: d1.region, mode: d1.mode, render: d1.render, folded: d1.folded, settings: d1.settings }));
+    check('...and the card dirtied: the Slice side (a slice made here), REGION armed, Solid',
+      d1.side === 'slice' && d1.cardSide === 'slice' && d1.region && d1.mode === 'select' && d1.render === 'solid', J({ side: d1.side, region: d1.region, mode: d1.mode, render: d1.render }));
     await shot('08-dirty');
     const oldDoc = await page.evaluate(() => { window.__oldDoc = NSO_MICROSCOPE.lensDoc(); return true; });
     await page.click('#ms-close');
@@ -797,9 +792,8 @@ withApp(async (page, logs) => {
     await page.waitForFunction(() => NSO_MICROSCOPE.isOpen() && NSO_MICROSCOPE.lensDoc(), null, { timeout: 30000 });
     await frames(page);
     let f = await freshness(page);
-    check('CLOSE, then open: plate 1 is the slice made here as it was left - the same document, still isolated, the slider still narrowed, Solid, its settings as edited; the piece still on plate 2',
-      f.plate === 'lens' && await page.evaluate(() => NSO_MICROSCOPE.lensDoc() === window.__oldDoc) && f.isolated && !f.zrAll && f.render === 'solid' && f.take === 1 &&
-      f.settings[1] === '0.3' && f.settings[2] === '3', J(f));
+    check('CLOSE, then open: plate 1 is the slice made here as it was left - the same document, still isolated, the slider still narrowed, Solid; the piece still on plate 2',
+      f.plate === 'lens' && await page.evaluate(() => NSO_MICROSCOPE.lensDoc() === window.__oldDoc) && f.isolated && !f.zrAll && f.render === 'solid' && f.take === 1, J(f));
     check('...and what a close ends is ended: REGION off, the ▾ menu shut, no card open', !f.region && f.mode === 'piece' && !f.menu && !f.card, J({ region: f.region, mode: f.mode, menu: f.menu, card: f.card }));
     await shot('08-reopened');
     // BACK: a producer's document (Picture's seam), its Back button
@@ -832,7 +826,7 @@ withApp(async (page, logs) => {
     check('an imported file survives a CLOSE as it was left: still isolated, the slider narrowed, one line type shown', f.doc === 'gt.gcode.3mf' && f.isolated && !f.zrAll && f.featuresOff.length > 1, J(f));
     // the sections after this one start from a fresh import and an empty plate 2, as they always did
     await page.evaluate(() => NSO_MICROSCOPE.reset());
-    await page.click('#ms-close');                     // nothing on any plate: the old end of the visit (the Slice settings fold)
+    await page.click('#ms-close');                     // nothing on any plate: the old end of the visit 
     await page.evaluate(([b, n]) => NSO_MICROSCOPE.openFile(n, new Uint8Array(b).buffer), [bytes, 'gt.gcode.3mf']);
     await page.waitForFunction(() => NSO_MICROSCOPE.lensDoc() && NSO_MICROSCOPE.lensDoc().kind === 'toolpath', null, { timeout: 30000 });
     await frames(page);

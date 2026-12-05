@@ -474,13 +474,13 @@ async function main() {
   const lineAlone = await page.evaluate((idx) => {
     const M = window.NSO_MICROSCOPE, d = M.getDoc(), v = M.getView(), mv = d.parsed.moves[idx];
     const p = [];
-    v.detailGroup.children.forEach((c) => { p.push(...c.geometry.attributes.position.array); });
+    v.detailGroup.children.filter((c) => !c.userData.bead).forEach((c) => { p.push(...c.geometry.attributes.position.array); });
     const g = [];
     for (let i = 0; i < p.length; i += 3) g.push([p[i] + d.cx, -p[i + 2] + d.cy, p[i + 1]]);
     const err = g.length === 2 ? Math.max(
       Math.abs(g[0][0] - mv.x0), Math.abs(g[0][1] - mv.y0), Math.abs(g[0][2] - mv.z),
       Math.abs(g[1][0] - mv.x1), Math.abs(g[1][1] - mv.y1), Math.abs(g[1][2] - mv.z)) : Infinity;
-    return { kinds: v.detailGroup.children.map((c) => c.type), n: g.length, err,
+    return { kinds: v.detailGroup.children.filter((c) => !c.userData.bead).map((c) => c.type), n: g.length, err,
       overview: v.overviewGroup.visible, badge: document.getElementById('ms-mode-badge').textContent };
   }, aim.idx);
   check('Isolate shows the one move alone, as its line', [lineAlone.kinds, lineAlone.n], [['LineSegments'], 2]);

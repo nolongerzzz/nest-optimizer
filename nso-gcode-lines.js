@@ -412,6 +412,19 @@
     kept.forEach(function (L) {
       for (var k = L.moveStart; k < L.moveEnd; k++) moves[k].layer = L.index;
     });
+    // After the last line laid is the machine's end G-code - a lift, parking, a
+    // cooling wait's moves - which is no layer's: keep what finishes the last line
+    // (its wipe and retraction) up to the first Z move, and drop the rest.
+    var tail = -1;
+    for (var ti = 0; ti < motions.length; ti++) if (motions[ti].after === moves.length) { tail = ti; break; }
+    if (tail >= 0) {
+      var cut = motions.length;
+      for (var tj = tail; tj < motions.length; tj++) {
+        if (motions[tj].kind === 'zmove') { cut = tj + 1; break; }
+        if (motions[tj].kind !== 'retract' && motions[tj].kind !== 'wipe') { cut = tj; break; }
+      }
+      motions.length = cut;
+    }
     var keptSet = new Set(kept);
     motions.forEach(function (mo) {
       mo.layer = mo.layerRef && keptSet.has(mo.layerRef) ? mo.layerRef.index : -1;

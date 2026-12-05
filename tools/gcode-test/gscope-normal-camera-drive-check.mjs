@@ -404,20 +404,24 @@ async function main() {
   const afterPan = await settle(page);
   check('Normal: a right-drag pans (the target moves)', !near(afterPan.target, beforePan.target, 1e-3), true);
 
-  // Nothing re-locks it: a slider redraw. Closing and reopening the panel ends
-  // the visit (docs/GSCOPE.md, item 3): the default view again, nothing locked.
+  // Nothing re-locks it: a slider redraw. Closing and reopening the panel puts
+  // G-scope away and brings it back as it was left (docs/GSCOPE.md, item 3, since
+  // 2026-11-11: CLOSE keeps the plates), the view with it - still nothing locked.
   await page.evaluate(() => { const M = window.NSO_MICROSCOPE, z = M.zRange(); M.setZRange(z.lo, z.hi - 3); M.flushView(); });
   await frames(page, 3);
   const afterFilter = await settle(page);
   check('Normal: a slider redraw does not move the camera',
     near(afterFilter.pos, afterPan.pos, 1e-6) && near(afterFilter.target, afterPan.target, 1e-6), true);
   await page.evaluate(() => { const M = window.NSO_MICROSCOPE, z = M.zRange(); M.setZRange(0, z.n - 1); M.flushView(); });
+  await frames(page, 3);
+  const beforeClose = await settle(page);
   await page.click('#ms-close');
   await page.click('#btn-microscope');
   await page.waitForFunction(() => window.NSO_MICROSCOPE.isOpen());
   const afterReopen = await settle(page);
-  check('Normal: closing and reopening the panel opens on the default view - the one it opened on - unlocked',
-    near(afterReopen.pos, c0.pos, 1e-6) && near(afterReopen.target, c0.target, 1e-6) &&
+  // (True width, on by default, lays a bead Mesh under each feature's lines; the isolation checks below read the lines alone.)
+  check('Normal: closing and reopening the panel comes back on the view it was left on - unlocked',
+    near(afterReopen.pos, beforeClose.pos, 1e-3) && near(afterReopen.target, beforeClose.target, 1e-3) &&
     [afterReopen.minD, afterReopen.maxD, afterReopen.pan, afterReopen.zoom, afterReopen.rotate].join() === [0, Infinity, true, true, true].join(), true);
 
   // =======================================================================
@@ -430,7 +434,7 @@ async function main() {
     return {
       mode: window.NSO_GSCOPE_SLICE.viewMode(),
       detail: v.detailGroup.visible, overview: v.overviewGroup.visible, highlight: v.highlightGroup.visible,
-      detailKinds: [...new Set(v.detailGroup.children.map((c) => c.type))],
+      detailKinds: [...new Set(v.detailGroup.children.filter((c) => !c.userData.bead).map((c) => c.type))],
       hlKinds: [...new Set(v.highlightGroup.children.map((c) => c.type))],
       // Round 2c: the old Back row (#ms-detail-controls) is Whole part's state now - isolated, and
       // #ms-btn-back enabled (it is a Normal-side row, hidden on this Slice side, but kept in sync).
@@ -447,7 +451,7 @@ async function main() {
     const key = (x0, y0, x1, y1, z) => [x0, y0, x1, y1, z].map((n) => n.toFixed(4)).join();
     const want = M.selection().map((q) => key(q.x0, q.y0, q.x1, q.y1, q.z)).sort();
     const got = [];
-    v.detailGroup.children.forEach((c) => {
+    v.detailGroup.children.filter((c) => !c.userData.bead).forEach((c) => {
       const p = c.geometry.attributes.position.array;
       for (let i = 0; i < p.length; i += 6) {
         got.push(key(p[i] + d.cx, -p[i + 2] + d.cy, p[i + 3] + d.cx, -p[i + 5] + d.cy, p[i + 1]));

@@ -332,8 +332,8 @@ async function main() {
   // The toolpath view's Isolate draws the selection as-is: its lines, one per move.
   const dT = await page.evaluate(() => {
     const M = window.NSO_MICROSCOPE, v = M.getView();
-    return { kinds: [...new Set(v.detailGroup.children.map((c) => c.type))],
-      verts: v.detailGroup.children.reduce((a, c) => a + c.geometry.attributes.position.count, 0),
+    return { kinds: [...new Set(v.detailGroup.children.filter((c) => !c.userData.bead).map((c) => c.type))],
+      verts: v.detailGroup.children.filter((c) => !c.userData.bead).reduce((a, c) => a + c.geometry.attributes.position.count, 0),
       n: M.selection().length };
   });
   await page.evaluate(() => window.NSO_MICROSCOPE.back());
