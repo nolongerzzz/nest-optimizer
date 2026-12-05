@@ -957,6 +957,7 @@
           if (steepest > 1e-6) npV = Math.min(npV, S.np.zMax * S.np.zFrac / steepest);
           if (npV < item.v) { item.v = npV; item.vWipe = Math.min(item.vWipe, npV); }
           item.np = true; item.npSteep = steepest;
+          if (p.ef && p.ef.length === pts.length) item.ef = p.ef;     /* the first curved layer's plastic by its gap to the flat layers */
         }
         items.push(item);
       });

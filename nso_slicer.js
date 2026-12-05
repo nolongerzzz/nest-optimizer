@@ -3617,6 +3617,17 @@
         var P2 = Object.assign({}, P, { S: stack, Snp: null, np: null, planes: fake, layers: [], _seamsPrev: undefined, _wallBands: undefined });
         buildLayers(P2);
         P.npLayers = [];
+        /* the flat layers' top under the curved region, point by point (the highest flat layer whose region holds it): the curved layer laid on
+           it is as thick as the gap there, not one layer - the flat layers stop on their own grid, so the gap runs from half a layer to one and a
+           half; the owner's second NSO dome (2026-12-04) had its first curved layer at 0.03 - 0.07 over most of the top with a full layer's
+           plastic, and its top came out rough */
+        var flatIdx = [];
+        for (var fi = P.layers.length - 1; fi >= 0; fi--) {
+          var Rg = P.Snp ? P.Snp[fi] : P.S[fi];
+          if (!Rg || g.isEmpty(Rg) || P.layers[fi].printZ < NP.zFrom - NP.K * hh - 3 * hh) continue;
+          flatIdx.push({ z: P.layers[fi].printZ, inside: insideIndex(g.polys(g.inter(Rg, g.offset(NP.F, hh)))) });
+        }
+        var flatTopAt = function (x, y) { for (var q = 0; q < flatIdx.length; q++) if (flatIdx[q].inside(x, y)) return flatIdx[q].z; return null; };
         for (var s2 = 1; s2 <= NP.K; s2++) {
           var j = NP.K - s2, Ls = P2.layers[s2], top = -Infinity, paths = [];
           (Ls.paths || []).forEach(function (pa) {
@@ -3627,6 +3638,10 @@
             }
             var zs = dense.map(function (p) { var z = NP.heightAt(p[0], p[1]) - j * hh; if (z > top) top = z; return z; });
             var np2 = Object.assign({}, pa, { closed: false, pts: dense, zs: zs, np: true });
+            if (j === NP.K - 1) np2.ef = dense.map(function (p, q) {
+              var ft = flatTopAt(p[0], p[1]);
+              return ft == null ? 1 : Math.max(NP_EF_MIN, Math.min(NP_EF_MAX, (zs[q] - ft) / hh));
+            });
             paths.push(np2);
           });
           if (!paths.length) continue;
@@ -4083,7 +4098,8 @@
      (each cut back to the section K layers higher), and K curved layers lie on it, each one layer under the last - printed after the flat
      layers under them. Sets P.np { K, F (the curved region), zones, heightAt(x, y): the surface's height in the print's frame } and P.Snp. */
   var NP_SEG_MM = 0.8;                         /* a curved line's points no further apart than this: its height follows the surface between them */
-  var NP_MIN_SLOPE_DEG = 0.5;                  /* a stretch flatter than this everywhere is a flat top: printed flat */
+  var NP_MIN_SLOPE_DEG = 0.5;
+  var NP_EF_MIN = 0.4, NP_EF_MAX = 2;           /* the first curved layer's plastic follows its gap to the flat layers, within these (x one layer's) */                  /* a stretch flatter than this everywhere is a flat top: printed flat */
   function nonplanarPrep(g, P, planes, o, K, shiftZ) {
     var soup = P.soup, maxTan = Math.tan(Math.max(0.5, Math.min(60, o.nonplanarMaxAngleDeg)) * Math.PI / 180), minTan = Math.tan(NP_MIN_SLOPE_DEG * Math.PI / 180);
     var tris = [], x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -4176,7 +4192,7 @@
     cutIdx.forEach(function (i, q) { Snp[i] = g.diff(S[i], g.diff(F, cuts[q] || g.empty())); });
     P.Snp = Snp;
     P.np = {
-      K: K, F: F, zones: zones,
+      K: K, F: F, zones: zones, zFrom: zMinAll + shiftZ,
       heightAt: function (x, y) {
         var hit = topAt(x, y);
         if (hit) return hit.z + shiftZ;
