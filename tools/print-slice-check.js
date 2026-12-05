@@ -709,6 +709,20 @@ async function main() {
       const nOn = await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { npOn: true }) });
       const nOff = await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
       const nCube = await PRINT.build(cube, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { npOn: true }) });
+      {
+        /* CURVED LINE TO CURVED LINE, LIFTED: retracted first, down to the surface, then pushed back - every lift on a curved layer */
+        const gl = L.text(await L.R.openZip(nOn.bytes).read('Metadata/plate_1.gcode')).split('\n');
+        let lifts = 0, bad = 0, lastE = 0, inNp = false, curvedLayers = 0;
+        for (let i = 0; i < gl.length; i++) {
+          const l = gl[i];
+          if (/^; Z_HEIGHT: /.test(l)) { const zh = +l.slice(11); inNp = Math.abs(zh * 100 - Math.round(zh * 100)) > 1e-3; if (inNp) curvedLayers++; }
+          const em = /^G1 .*E(-?[.\d]+)/.exec(l); if (em) lastE = +em[1];
+          /* a lift off a curved line: "G1 Z.. F.." right after an extrusion */
+          if (inNp && /^G1 Z[\d.]+ F/.test(l) && /^G1 X.* E[.\d]/.test(gl[i - 1] || '') === false && /^G1 E-/.test(gl[i - 1] || '')) lifts++;
+          if (inNp && /^G1 Z[\d.]+ F/.test(l) && /^G1 X.* Z?.* E[.\d]/.test(gl[i - 1] || '')) bad++;
+        }
+        check('nonplanar: every lift between curved lines is retracted first (' + lifts + ' lifts on ' + curvedLayers + ' curved layers, ' + bad + ' lifted straight off a line under pressure)', nOn.ok && lifts > 10 && bad === 0, JSON.stringify([lifts, bad]));
+      }
       const movesOf = async r => { const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
         let x = 0, y = 0, z = 0, f = 0, layer = 0; const mv = [];
         gl.forEach(l => { if (/^; CHANGE_LAYER/.test(l)) layer++; const m = /^G[01] (.*)/.exec(l); if (!m) { const a = /^G[23] Z([\d.]+)/.exec(l); if (a) z = +a[1]; return; }

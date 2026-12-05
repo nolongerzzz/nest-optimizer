@@ -1027,6 +1027,10 @@
       else if (sameObj && travelInside(it.rings, pos, start)) retract = false;
       else if (sameObj && it.glide) retract = false;   /* run to run inside one fill piece (the slicer's path.glide: a top run, a monotonic line, a gap woven in) */
       else retract = true;
+      /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
+         edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
+         the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */
+      if (it.np && prev && prev.np && sameObj && d > NP_STEP_MM) retract = true;
       it.travel = { from: pos, d: d, retract: retract, hop: retract && S.retract.hop > 0 };
       if (prev) prev.retractAfter = retract;
       pos = it.pts[it.pts.length - 1];
@@ -3181,7 +3185,7 @@
       if (hookAt === -1) emitHook(li, z);
 
       items.forEach(function (it, k) {
-        var t = it.travel, glided = false;
+        var t = it.travel, glided = false, npDown = false;
         var pt = it.pts[0];
         var tFirst = first;
         var prev = k ? items[k - 1] : null;
@@ -3274,11 +3278,14 @@
           }
           if (t.retract || atHop) {
             accel(travelA(first));
-            if (atHop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
+            /* (to a curved line the head is already up, as high as the surface between needs: straight across at that height) */
+            if (atHop || (it.np && k > 0 && items[k - 1].np)) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + R.hop) + ' F' + fmt(travelV(first) * 60, 0));
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             /* (a wipe rose, and no hop takes the nozzle down again: down to the layer before the line starts) */
-            if (atHop || t.hop || st.wipeLifted) put('G1 Z' + fx(z));
+            /* ...a curved line: down to its own start on the surface, and only then the filament pushed back - not into the air above it */
+            if (it.np) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
+            else if (atHop || t.hop || st.wipeLifted) put('G1 Z' + fx(z));
             st.wipeLifted = false; st.z = z;
             deretract();
           } else if (it.np && st.npStep && !atHop) {
@@ -3320,7 +3327,8 @@
         var lastPts = [it.pts[0]];
         /* a scarf joint (scarfLoop): the loop begins under the layer and climbs; each move carries its Z while it differs from the layer's */
         var zNow = z;
-        if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; put('G1 Z' + fx(zNow)); }
+        if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; if (!npDown) put('G1 Z' + fx(zNow)); }
+        npDown = false;
         for (var m = 1; m < it.pts.length; m++) {
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);
           var d = Math.hypot(tx - x, ty - y);
@@ -3355,7 +3363,7 @@
           /* ...and to the next line a step away (a fill line's turn to the one beside it), no lift at all: a straight step to its start, along the
              surface - the owner's first NSO dome (2026-12-04) had a blob on the top wherever the lines were short and every end lifted and came back */
           if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract) && dist(nIt.pts[0], [x, y]) <= NP_STEP_MM) { st.npStep = true; st.z = z; st.npEndZ = zEnd; }
-          else if (nIt && nIt.np && !(nIt.travel && nIt.travel.retract)) {
+          else if (nIt && nIt.np && nIt.obj === it.obj) {        /* (retracted or not: a hop of a few tenths to the next curved line) */
             var dn = dist(nIt.pts[0], [x, y]), steepL = S.np.maxTan;
             items.forEach(function (q) { if (q.npSteep > steepL) steepL = q.npSteep; });
             var zHop = Math.max(zEnd, z + nIt.dz[0]) + steepL * dn / 2 + NP_HOP_MM;
