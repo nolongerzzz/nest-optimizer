@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -795,6 +795,15 @@ async function main() {
           const fFirst = await featsAt(tFF, 5.4), fOff = await featsAt(tOn, 5.4);
           check('...Floor fill before walls: the first floor layer starts with its fill over the waves, the walls after (' + JSON.stringify([fFirst.slice(0, 3), fOff.slice(0, 3)]) + '); off, the walls first as before; the row writes wave_overhang_floor_fill_first 1',
             tFF.ok && /infill|Bridge/i.test(fFirst[0]) && !/infill/i.test(fOff[0]) && fFirst.some(f => /wall/i.test(f)) && tFF.changed.indexOf('wave_overhang_floor_fill_first') >= 0, tFF.reason);
+        }
+        /* TRACE WAVE OUTLINE off (wave_overhang_outline 0): the wave layer has no strand along the shelf's free edges, only its fronts */
+        {
+          const tNo = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveOutline: false }) });
+          const wOn = (await movesAt(tOn, 5.2)).filter(m => m.ft === 'Overhang wall'), wNo = (await movesAt(tNo, 5.2)).filter(m => m.ft === 'Overhang wall');
+          /* the rim runs along the shelf's length (x); the fronts across it (y) */
+          const along = ms => ms.filter(m => Math.abs(m.x1 - m.x0) > 3).length;
+          check('...Trace wave outline off: no strand along the shelf\'s free edges (' + along(wOn) + ' with it, ' + along(wNo) + ' without), the fronts as they were; the row writes wave_overhang_outline 0',
+            tNo.ok && along(wOn) > 0 && along(wNo) === 0 && tNo.changed.indexOf('wave_overhang_outline') >= 0, tNo.reason);
         }
         /* WAVE TEMP (Unlayered's wave_overhang_nozzle_temp): the wave layer at it, the M104 a layer early, back after - no stop */
         const tW = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveTemp: 200 }) });

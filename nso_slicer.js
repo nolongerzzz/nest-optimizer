@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
@@ -4268,7 +4268,10 @@
       if (pieces.length) { lay(pieces); fronts++; }
       if (g.isEmpty(g.diff(room, g.offset(below, d + sp / 2)))) break;
     }
-    /* the outline round the fronts' ends: the part's own edge over the air */
+    /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
+       every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
+       from the tip back to the post, before anything was laid on the waves */
+    if (o.waveOutline === false) return { paths: out, fronts: fronts };
     var rim = [];
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
     lay(rim);
