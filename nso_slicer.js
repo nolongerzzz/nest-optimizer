@@ -4188,6 +4188,15 @@
   var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
   var WAVE_MAX_FRONTS = 600;
   function pathLenW(pts) { var L = 0; for (var q = 1; q < pts.length; q++) L += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); return L; }
+  function midAlong(pts) {
+    var half = pathLenW(pts) / 2;
+    for (var q = 1; q < pts.length; q++) {
+      var sl = Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]);
+      if (sl >= half && sl > 0) { var t = half / sl; return [pts[q - 1][0] + (pts[q][0] - pts[q - 1][0]) * t, pts[q - 1][1] + (pts[q][1] - pts[q - 1][1]) * t]; }
+      half -= sl;
+    }
+    return pts[pts.length - 1];
+  }
   function ptSeg(p, a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
 
   /** The pieces of a layer's open air that are grown as waves: wide enough, touching the layer below, and not a bridge. */
@@ -4378,7 +4387,7 @@
       ringsOf(grown).forEach(function (r) { pieces = pieces.concat(clipLine(r, roomPolys)); });
       /* WHERE TWO BANDS MEET mid-air (fronts grown from two posts): their last fronts can land on the same line - one strand laid twice, the
          band_join_8 weld 0.006 mm apart. A piece within half a spacing of another of the same front is the same strand: laid once */
-      var mids = pieces.map(function (pc) { return pc.pts[Math.floor(pc.pts.length / 2)]; });
+      var mids = pieces.map(function (pc) { return midAlong(pc.pts); });     /* (halfway along it: a two-point piece's middle, not its end) */
       pieces = pieces.filter(function (pc, i) {
         for (var j = 0; j < i; j++) {
           var o2 = pieces[j];

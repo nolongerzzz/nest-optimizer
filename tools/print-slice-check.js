@@ -911,12 +911,15 @@ async function main() {
             const r = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false }, extra) });
             const lines = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, f = 0; const st = [];
             lines.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if (Math.abs(z - 5.2) > 1e-6) return; if ((m = /^G1 F(\d+)/.exec(l))) f = +m[1];
-              if ((m = /^G1 X([\d.]+) Y([\d.]+) E([\d.]+)/.exec(l))) st.push({ x: +m[1], e: +m[3], v: f / 60 }); });
+              if ((m = /^G1 X([\d.]+) Y([\d.]+) E([\d.]+)/.exec(l))) st.push({ x: +m[1], y: +m[2], e: +m[3], v: f / 60 }); });
             return { r, st }; };
           const j8 = await band('band_join_8', { waveBridges: true }), xs8 = [...new Set(j8.st.map(q => q.x.toFixed(3)))].map(Number).sort((a, b) => a - b);
           const gaps8 = xs8.slice(1).map((x, i) => x - xs8[i]), allLines8 = j8.st.length === xs8.length;
           check('the band alone, two posts 8 mm apart: one straight strand to every 0.35 mm across both posts and the gap (' + xs8.length + '), none laid twice where the two bands meet, the smallest gap ' + Math.min(...gaps8).toFixed(3),
             j8.r.ok && allLines8 && Math.min(...gaps8) > 0.2 && Math.max(...gaps8) < 0.36, JSON.stringify(gaps8.filter(gp => gp < 0.34 || gp > 0.36)));
+          /* ...a front that turns a corner stays whole: its two straight legs are not taken for two bands meeting (a two-point leg's "middle" was its end) */
+          const co = await band('band_corner_out', {}), cx0 = Math.min(...co.st.map(q => q.x)), cy0 = Math.min(...co.st.map(q => q.y)), right = co.st.filter(q => q.x > cx0 + 14 && q.y < cy0 + 8).length;
+          check('...round a post\'s outside corner: the fronts turn it, both legs laid (' + right + ' strand ends beside the post, out past its side)', co.r.ok && right > 8, JSON.stringify(co.st.length));
           const s16 = await band('band_span_16', { waveBridges: true, waveOneSide: true }), sx = s16.st.map(q => q.x);
           const heldE = s16.st.filter(q => q.x < 96 || q.x > 112.4).map(q => q.e), airE = s16.st.filter(q => q.x > 96.4 && q.x < 112).map(q => q.e);
           check('...Waves from one side, 16 mm span: one run from the big column\'s back edge across the gap and on over the small column (' + sx.length + ' strands, always outward), filled to the gap over both columns, hung over the gap',
