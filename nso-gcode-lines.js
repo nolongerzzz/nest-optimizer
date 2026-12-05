@@ -351,8 +351,12 @@
       if (extruding) {
         // The move prints at the Z it ends at; the layer's Z_HEIGHT tag wins
         // where the file gave one, because a Z hop lands mid-move otherwise.
-        var atZ = zHeightTag > 0 ? zHeightTag : nz;
         var lay0 = currentLayer();
+        /* ...except a line that carries its own Z while it extrudes - a nonplanar layer's (each point at the surface's height) or a scarf's
+           climb: it is drawn where it is laid, and so is the rest of that layer (the owner's NSO dome, 2026-12-04: its curved layers were
+           drawn as flat discs at their tags, the top one floating over the part) */
+        if (w2.Z !== undefined) lay0.ownZ = true;
+        var atZ = zHeightTag > 0 && !lay0.ownZ ? zHeightTag : nz;
         if (!(lay0.z > 0)) lay0.z = atZ;
         if (g === 1) {
           pushMove(x, y, nx, ny, atZ, dE);
