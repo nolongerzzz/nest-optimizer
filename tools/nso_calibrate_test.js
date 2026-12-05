@@ -94,6 +94,15 @@ async function main() {
     check('its bands: one per 8 mm, each named for its temperature', tp.bands.length === p0.bands && tp.bands[1].fromZ === 8 && tp.bands[1].value === 225, JSON.stringify(tp.bands.slice(0, 2)));
     const bad = T('temp').plan(pla, { start: 300, step: -5, bands: 3 });
     check('a band outside the filament\'s range is refused in words', !!bad.refused && /prints between/.test(bad.refused), bad.refused);
+    /* the retraction towers' tally stands on the left tower's face, every mark of every band - none out in the air beside it (2026-12-05: band 8's
+       end marks on a P1S preview, floating) */
+    [8, 15].forEach(nb => {
+      const rp = T('retract').plan(pla, Object.assign({}, T('retract').params(pla), { bands: nb })), sp = rp.pieces[0].soup;
+      let lo = Infinity, hi = -Infinity, out = 0, marks = 0;
+      for (let k = 0; k < sp.length; k += 3) if (Math.abs(sp[k + 1] - 4) < 1e-6 && sp[k] < 20) { lo = Math.min(lo, sp[k]); hi = Math.max(hi, sp[k]); }
+      for (let k = 0; k < sp.length; k += 3) if (sp[k + 1] < -4 - 1e-6) { marks++; if (sp[k] < lo - 1e-6 || sp[k] > hi + 1e-6) out++; }
+      check('the retraction towers, ' + nb + ' bands: every tally mark on the left tower\'s face (' + (hi - lo).toFixed(1) + ' mm wide), none past its edges (' + out + ')', marks > 0 && out === 0);
+    });
     const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
     check('max flow: the card\'s Flow test row, 3 mm bands', /^\d+(\.\d+)?, \d+(\.\d+)?, 3$/.test(mf.rows.flowTest) && mf.pieces.length === 1, mf.rows.flowTest);
     const pa = T('pa').plan(pla, T('pa').params(pla));

@@ -13,7 +13,7 @@
  *   3  Pressure advance a hollow square tower, the K stepped up band by band (the card's PA test row; an M900 at each band)
  *   4  Flow ratio       squares side by side, each its own share more or less filament (a piece named "Flow ratio test +4 %")
  *   5  Cooling          a long hollow box, the part fan fixed band by band (the card's Fan test row): snap it to find where layers split
- *   6  Retraction       two towers 40 mm apart, the retraction length stepped up band by band (the card's Retraction test row)
+ *   6  Retraction       two towers 32 mm apart, the retraction length stepped up band by band (the card's Retraction test row)
  *
  * QUICK START first (the owner, 2026-12-01): First layer, then three-band Temperature, Flow ratio and Cooling - a few minutes each, read by
  * picking what they show. The five above are the full tests after it.
@@ -195,6 +195,12 @@
    * dir -1: the face at y = yFace looks to the front (-y); +1: to the back. The panel names each band by its number.
    */
   var TALLY = { u: 1.2 };
+  /** The widest tally of `bands` bands, mm: its marks and the gaps between them (tallied). */
+  function tallyWidth(bands) {
+    var u = TALLY.u, best = 0;
+    for (var n = 1; n <= bands; n++) { var dashes = Math.floor(n / 5), dots = n % 5, k = dashes + dots; best = Math.max(best, (3 * dashes + dots + Math.max(0, k - 1)) * u); }
+    return best;
+  }
   function tallied(out, bands, bandMm, yFace, dir) {
     var h = Math.min(1.2, bandMm - 0.8), u = TALLY.u;
     for (var k = 0; k < bands; k++) {
@@ -521,16 +527,18 @@
         for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
         return {
           pieces: [{ name: 'Retraction towers ' + lens[0] + '-' + lens[n - 1] + ' mm', soup: (function () {
-            /* two 8 mm towers 40 mm apart: every layer the nozzle retracts, travels across and starts again; the left tower's front carries the band's tally */
-            var out = [];
-            box(-4, -4, 0, 4, 4, n * B, out);
-            box(36, -4, 0, 44, 4, n * B, out);
+            /* two towers 32 mm apart (the right one 8 mm square): every layer the nozzle retracts, travels across and starts again; the left tower's front carries the band's tally */
+            /* the left tower as wide as its widest tally and a margin each side: 8 mm held bands 1 to 3, and band 4's four dots (8.4 mm), 7's and
+               8's (10.8 mm) stood past its edges - their end marks out in the air beside it (the owner's P1S preview, 2026-12-05) */
+            var out = [], half = Math.max(4, tallyWidth(n) / 2 + 1);
+            box(-half, -4, 0, half, 4, n * B, out);
+            box(half + 32, -4, 0, half + 40, 4, n * B, out);
             tallied(out, n, B, -4, -1);
             return seamRib(out, 0, 4, n * B);
           })(), at: [-20, 0] }],
           rows: Object.assign({}, TEST_ROWS, { retractTest: [p.start, p.step, B].join(', '), retractLen: '' }),
           bands: lens.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 40 mm of air between the towers.'
+          words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 32 mm of air between the towers.'
         };
       },
       read: 'Look between the towers and at the tower faces where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start.',
