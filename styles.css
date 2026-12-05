@@ -3913,6 +3913,19 @@ button.ms-legend-btn:disabled { opacity: 0.4; cursor: default; }
 /* Stops beside the track: one tick per plate layer (or per layer), a click puts the range on that layer alone */
 .ms-zr-stops { position: absolute; left: 14px; top: 0; bottom: 0; width: 22px; }
 .ms-zr-stops[hidden] { display: none; }
+/* the print's own setting changes: a flag to the left of the track, its value on it (app-microscope.js syncZEvents) */
+.ms-zr-events { position: absolute; right: 100%; top: 0; bottom: 0; width: 0; margin-right: 18px; }
+.ms-zr-events[hidden] { display: none; }
+.ms-zr-event {
+  position: absolute; right: 0; margin-bottom: -8px; height: 16px; padding: 0 5px; white-space: nowrap;
+  font: 600 10px/16px system-ui, sans-serif; color: #0f1115; background: #ffb35b; border: 0; border-radius: 3px 0 0 3px; cursor: pointer;
+}
+.ms-zr-event::after { content: ""; position: absolute; right: -6px; top: 0; border: 8px solid transparent; border-left: 6px solid #ffb35b; border-right: 0; }
+.ms-zr-event-fan { background: #7dd3fc; } .ms-zr-event-fan::after { border-left-color: #7dd3fc; }
+.ms-zr-event-pa { background: #c4b5fd; } .ms-zr-event-pa::after { border-left-color: #c4b5fd; }
+.ms-zr-event-flow, .ms-zr-event-speed { background: #86efac; } .ms-zr-event-flow::after, .ms-zr-event-speed::after { border-left-color: #86efac; }
+.ms-zr-event-pause, .ms-zr-event-custom, .ms-zr-event-retract { background: #e5e7eb; } .ms-zr-event-pause::after, .ms-zr-event-custom::after, .ms-zr-event-retract::after { border-left-color: #e5e7eb; }
+.ms-zr-event:hover, .ms-zr-event:focus-visible { filter: brightness(1.15); outline: 1px solid #fff; }
 .ms-zr-stop {
   position: absolute; left: 0; width: 22px; height: 8px; margin: 0 0 -4px 0; padding: 0;
   border: 0; background: transparent; cursor: pointer; touch-action: manipulation;

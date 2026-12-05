@@ -151,6 +151,17 @@ async function main() {
   const ro2 = await sliceNow();
   check('Slice: 15 mm, its three temperatures, first layer flow 116 %', /75 layers/.test(ro2) && /230, 225, 220/.test(ro2) && /first layer flow 116 %/.test(ro2), true);
   console.log('   ' + ro2);
+  /* the owner, 2026-12-05: the test's steps marked on G-scope's slider in words, and in the file as Studio's marks */
+  const xmlT = await page.evaluate(() => { const z = window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()); return z.has('Metadata/custom_gcode_per_layer.xml') ? z.read('Metadata/custom_gcode_per_layer.xml').then((d) => new TextDecoder().decode(d)) : null; });
+  check('the sliced file carries the steps as Studio\'s marks (custom_gcode_per_layer.xml): 230 at 0.4, 225 at 5.2, 220 at 10.2 mm',
+    xmlT && [...xmlT.matchAll(/top_z="([\d.]+)"[^>]*extra="M104 S(\d+)/g)].map((m) => m[1] + ':' + m[2]).join(' '), '0.4:230 5.2:225 10.2:220');
+  await page.evaluate(() => window.NSO_Print.card.previewInGscope());
+  await page.waitForFunction(() => document.querySelectorAll('#ms-zr-events .ms-zr-event').length > 0, null, { timeout: 60000 }).catch(() => {});
+  check('...and Preview shows them on G-scope\'s slider: a flag at each, its value on it, the note in words',
+    await page.evaluate(() => [...document.querySelectorAll('#ms-zr-events .ms-zr-event')].map((b) => b.textContent + ' ' + /Nozzle to \d+ \u00b0C \(temperature test band\)/.test(b.title))),
+    ['230\u00b0 true', '225\u00b0 true', '220\u00b0 true']);
+  await page.screenshot({ path: join(SHOTS, 'gscope-steps.png') });
+  await page.evaluate(() => { const c = document.getElementById('ms-close') || document.querySelector('[data-ms-close]'); if (c) c.click(); const m = document.getElementById('menu-supports'); if (!m.open) { m.open = true; m.dispatchEvent(new Event('toggle')); } });
   check('its bands to tick', await chips('qtemp'), ['230 \u00b0C', '225 \u00b0C', '220 \u00b0C']);
   check('nothing ticked: Can\'t call it offers a wider tower (the owner\'s 230 / 225 / 220, 2026-12-02)', [await text('cal-qtemp-next'), await page.evaluate(() => document.getElementById('cal-qtemp-widen').disabled)],
     ['Can\'t call it? Widen puts 240, 235, 230, 225, 220, 215, 210 \u00b0C on the plate, to find where it gets worse.', false]);

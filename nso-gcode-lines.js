@@ -149,6 +149,32 @@
    * @returns {{moves: object[], layers: object[], features: object[],
    *            meta: object, warnings: string[]}}
    */
+  /**
+   * A line that changes a setting mid-print, in words: NSO's calibration steps (their own tagged lines) and any custom per-layer G-code
+   * (Studio's ; CUSTOM_GCODE block: M104 / M106 / M900 / M220 / M221 / pause). { kind, text, code } or null. `custom`: the line is in a
+   * CUSTOM_GCODE block.
+   */
+  function eventOf(raw, next, custom) {
+    var m, t = raw.trim();
+    if ((m = /^M104 S(\d+) ; NSO temperature step/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C (temperature test band)', code: t };
+    if ((m = /^; NSO fan test: ([\d.]+) %/.exec(t))) return { kind: 'fan', text: 'Part fan to ' + m[1] + ' % (cooling test band)', code: t };
+    if ((m = /^; NSO PA test: K ([\d.]+)/.exec(t))) return { kind: 'pa', text: 'Pressure advance K ' + m[1] + ' (pressure advance band)', code: t };
+    if ((m = /^; NSO flow test: ([\d.]+) mm3\/s/.exec(t))) return { kind: 'flow', text: 'Every line at ' + m[1] + ' mm\u00b3/s (max flow band)', code: t };
+    if ((m = /^; NSO retraction test: ([\d.]+) mm/.exec(t))) return { kind: 'retract', text: 'Retraction ' + m[1] + ' mm (retraction band)', code: t };
+    if ((m = /^; NSO bridge temperature: (\d+) (.*)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C ' + m[2], code: t };
+    if ((m = /^; NSO wave temperature: (\d+) (.*)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C ' + m[2], code: t };
+    if ((m = /^; NSO pause before the layer at ([\d.]+)/.exec(t))) return { kind: 'pause', text: 'Pause before the layer at ' + m[1] + ' mm', code: t };
+    if (!custom) return null;
+    if ((m = /^M10[49] S(\d+)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C', code: t };
+    if ((m = /^M106 (?:P1 )?S(\d+)/.exec(t))) return { kind: 'fan', text: 'Part fan to ' + Math.round(+m[1] / 2.55) + ' %', code: t };
+    if ((m = /^M900 K([\d.]+)/.exec(t))) return { kind: 'pa', text: 'Pressure advance K ' + (+m[1]), code: t };
+    if ((m = /^M220 S(\d+)/.exec(t))) return { kind: 'speed', text: 'Speed to ' + m[1] + ' %', code: t };
+    if ((m = /^M221 S(\d+)/.exec(t))) return { kind: 'flow', text: 'Flow to ' + m[1] + ' %', code: t };
+    if (/^(M400 U1|M601|M600)\b/.test(t)) return { kind: 'pause', text: 'Pause', code: t };
+    if (t && t.charAt(0) !== ';') return { kind: 'custom', text: 'Custom G-code: ' + t, code: t };
+    return null;
+  }
+
   function parseGcode(text, opts) {
     opts = opts || {};
     var warnings = [];
@@ -185,6 +211,7 @@
     var filD = 0;
     var layerHeightTag = 0;   // most recent ; LAYER_HEIGHT:
     var zHeightTag = 0;       // most recent ; Z_HEIGHT:
+    var events = [], pendingCustom = false;
     var prevLayerZ = 0;
     var haveLayerZ = false;
 
@@ -298,6 +325,12 @@
       curLine = li + 1;
       var raw = lines[li];
       if (!raw) continue;
+
+      // ---- the print's own setting changes (the owner, 2026-12-05: "see the custom changes marked on the layers of the g-scope
+      //      slidebar with a plain english note of what it does, so I could verify the test is valid") ----
+      if (layers.length) { var ev = eventOf(raw, li + 1 < lines.length ? lines[li + 1] : '', pendingCustom); if (ev) { ev.z = zHeightTag || z; ev.layer = layers.length - 1; ev.line = li + 1; events.push(ev); } }
+      if (/^\s*;\s*CUSTOM_GCODE\s*$/i.test(raw)) { pendingCustom = true; continue; }
+      if (raw.charAt(0) !== ';' && raw.charAt(0) !== ' ') pendingCustom = false;
 
       // ---- comment tags ----
       var m;
@@ -450,6 +483,7 @@
     if (!moves.length) warnings.push('no extrusion moves found');
 
     return {
+      events: events,
       moves: moves,
       motions: motions,
       layers: kept,
@@ -849,7 +883,7 @@
 
   return {
     listPlateGcode: listPlateGcode,
-    parseGcode: parseGcode,
+    parseGcode: parseGcode, eventOf: eventOf,
     widthFromExtrusion: widthFromExtrusion,
     areaFromWidth: areaFromWidth,
     extrudeFlatLine: extrudeFlatLine,

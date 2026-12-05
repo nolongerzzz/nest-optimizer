@@ -3530,6 +3530,20 @@
     var values = typeof cooling === 'object' ? cooling : Cooling.resolveValues(cooling);
     var settings = W3.overlayProjectSettings(opts.config, values);
     var first = P.layers[0];
+    /* THE TEST'S STEPS AS STUDIO'S MARKS (the owner, 2026-12-05: NSO's tower opened in Studio showed none of its temperature changes; a
+       MakerWorld tower shows each as "Custom" on the layer slider): Metadata/custom_gcode_per_layer.xml, one entry a step, its line as Studio
+       would put it (a calibration band's own tagged line - a flow band's is a comment, which Studio shows and prints nothing for) */
+    var marks = [], zNow = 0;
+    String(P.gcode).split('\n').forEach(function (l) {
+      var m = /^; Z_HEIGHT: ([\d.]+)/.exec(l);
+      if (m) { zNow = +m[1]; return; }
+      if (/ ; NSO temperature step$|^; NSO (fan test|PA test|flow test|retraction test): /.test(l) || / ; NSO PA test: /.test(l)) marks.push({ z: zNow, gcode: l.trim() });
+    });
+    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var extra = (opts.extraFiles || []).slice();
+    if (marks.length) extra.push({ name: 'Metadata/custom_gcode_per_layer.xml', text: '<?xml version="1.0" encoding="utf-8"?>\n<custom_gcodes_per_layer>\n<plate>\n<plate_info id="1"/>\n' +
+      marks.map(function (c) { return '<layer top_z="' + (+c.z.toFixed(4)) + '" type="4" extruder="1" color="" extra="' + esc(c.gcode) + '" gcode="' + esc(c.gcode) + '"/>'; }).join('\n') +
+      '\n<mode value="SingleExtruder"/>\n</plate>\n</custom_gcodes_per_layer>\n' });
     return G3.writeDetailed({
       gcode: P.gcode,
       config: settings,
@@ -3538,7 +3552,7 @@
       estimate: { seconds: P.stats.seconds.total, grams: P.stats.grams, firstLayerSeconds: first.clockTo - first.clockFrom },
       wipeTower: P.stats.tower ? { bbox: P.stats.tower.box } : null,
       date: opts.date,
-      extraFiles: opts.extraFiles || null           /* NSO's own parts (Metadata/nso_calibration.json): Studio and the printer pass them by */
+      extraFiles: extra.length ? extra : null       /* NSO's own parts (Metadata/nso_calibration.json) and Studio's marks for the steps */
     }).then(function (w) { return { bytes: w.bytes, plan: P, fields: w.fields }; });
   }
 

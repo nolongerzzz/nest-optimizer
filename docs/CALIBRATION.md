@@ -314,3 +314,16 @@ Two towers 32 mm apart (the left as wide as its tally, 12.8 mm for 8 bands; the 
 every; the planner sets each layer's retraction and marks `; NSO retraction test: <mm> from z <z>`). PLA starts at 0.2 by 0.2, PETG 0.4 by
 0.2, TPU 0 by 0.1, 8 bands. Read: the shortest band with no strings across the gap and a clean start where the nozzle arrives. The result
 fills the Retraction length row. Studio's file cannot carry the bands (no G-code line changes a Bambu retraction).
+
+## The test's steps, seen before printing (2026-12-05)
+
+The owner: NSO's temperature tower opened in Studio showed none of its steps (a MakerWorld tower shows each as "Custom" on the layer slider),
+and "would love to be able to see the custom changes marked on the layers of the g-scope slidebar with a plain english note of what it does,
+so I could verify the test is valid before sending to studio and printing".
+- **G-scope**: a flag beside the layer slider at every setting change the G-code makes (nso-gcode-lines.js `eventOf`, parsed.events):
+  NSO's calibration bands (temperature, fan, pressure advance, max flow, retraction), its bridge / wave temperatures and pauses, and any
+  Studio CUSTOM_GCODE (M104 / M106 / M900 / M220 / M221 / pause). The value on the flag ("230°", "50%", "K0.02"), the note in words and the
+  line on hover; a click puts the slider's top on that layer (app-microscope.js `syncZEvents`).
+- **Studio**: a sliced `.gcode.3mf` carries the steps as Studio's own marks, `Metadata/custom_gcode_per_layer.xml` (the planner's
+  `toGcode3mf`), each its tagged line (a max flow band's is a comment: shown, nothing printed).
+Held by `print:calibrate-drive` (the quick tower: 230 / 225 / 220 at 0.4 / 5.2 / 10.2 mm, in the file and on the slider).

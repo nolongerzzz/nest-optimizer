@@ -4999,6 +4999,50 @@ var NSO_MICROSCOPE = (function () {
     var kids = host.children;
     for (var i = 0; i < kids.length; i++) kids[i].classList.toggle('on', !sp || sp.solo == null || sp.solo === i);
     host.hidden = !cols.length;
+    syncZEvents();
+  }
+
+  /**
+   * THE PRINT'S OWN CHANGES beside the slider (the owner, 2026-12-05: "see the custom changes marked on the layers of the g-scope slidebar
+   * with a plain english note of what it does, so I could verify the test is valid before sending to studio and printing"): a flag at the
+   * layer of every setting change the G-code makes (nso-gcode-lines.js eventOf: NSO's calibration bands, Studio's CUSTOM_GCODE), its value
+   * on the flag, the note and the G-code line on hover; a click puts the slider's top on that layer.
+   */
+  function eventShort(e) {
+    var m;
+    if ((m = /(\d+) \u00b0C/.exec(e.text))) return m[1] + '\u00b0';
+    if ((m = /([\d.]+) %/.exec(e.text))) return m[1] + '%';
+    if ((m = /K ([\d.]+)/.exec(e.text))) return 'K' + m[1];
+    if ((m = /([\d.]+) mm\u00b3\/s/.exec(e.text))) return m[1];
+    if ((m = /Retraction ([\d.]+) mm/.exec(e.text))) return m[1] + 'mm';
+    return e.kind === 'pause' ? 'II' : '\u2022';
+  }
+  function zEvents() { return doc && doc.kind === 'toolpath' && doc.parsed && doc.parsed.events ? doc.parsed.events : []; }
+  function syncZEvents() {
+    var host = $('ms-zr-events');
+    if (!host) return;
+    var ev = zEvents(), n = doc && doc.kind === 'toolpath' ? doc.zLevels.length : 0;
+    var sig = n + ':' + ev.map(function (e) { return e.z + e.code; }).join('|');
+    if (host.dataset.sig !== sig) {
+      host.dataset.sig = sig;
+      host.textContent = '';
+      ev.forEach(function (e, k) {
+        var idx = zIndexOf(e.z), b = document.createElement('button');
+        b.type = 'button'; b.className = 'ms-zr-event ms-zr-event-' + e.kind; b.dataset.k = String(k); b.dataset.step = String(idx);
+        b.style.bottom = (n > 1 ? idx / (n - 1) * 100 : 0) + '%';
+        b.textContent = eventShort(e);
+        b.title = 'Layer ' + (idx + 1) + ' (z ' + (+e.z).toFixed(2) + ' mm): ' + e.text + '\n' + e.code + '\nClick: show the print up to this layer';
+        b.setAttribute('aria-label', 'At layer ' + (idx + 1) + ': ' + e.text);
+        host.appendChild(b);
+      });
+    }
+    host.hidden = !ev.length;
+  }
+  /** The slider step a print height falls on: the first level at or above it. */
+  function zIndexOf(z) {
+    var L = doc && doc.zLevels ? doc.zLevels : [];
+    for (var i = 0; i < L.length; i++) if (L[i] >= z - 1e-6) return i;
+    return Math.max(0, L.length - 1);
   }
 
   function wireZRange() {
@@ -5051,6 +5095,17 @@ var NSO_MICROSCOPE = (function () {
       stopsEl.addEventListener('click', function (e) {
         var b = e.target.closest ? e.target.closest('.ms-zr-stop') : null;
         if (b) splitSolo(+b.dataset.k);
+      });
+    }
+    var evEl = $('ms-zr-events');
+    if (evEl) {
+      evEl.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+      evEl.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('.ms-zr-event') : null;
+        if (!b || !zr) return;
+        var ev = zEvents()[+b.dataset.k];
+        setZRange(zr.lo > +b.dataset.step ? 0 : zr.lo, +b.dataset.step);
+        if (ev) say('Layer ' + (+b.dataset.step + 1) + ': ' + ev.text + '  (' + ev.code + ')');
       });
     }
     var fill = $('ms-zr-fill');
