@@ -4352,29 +4352,55 @@
         here = pts[pts.length - 1];
       }
     };
-    /* the cap first (WAVE CAP): rings in the held part, the innermost first, out to its edge - then the fronts carry on over the air */
-    if (cap) {
-      var rings = [];
-      for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
-        var inr = g.offset(cap, -dd);
-        if (g.isEmpty(inr)) break;
-        rings.push(inr);
-      }
-      rings.reverse().forEach(function (inr) { var pieces = []; ringsOf(inr).forEach(function (r) { pieces = pieces.concat(clipLine(r, roomPolys)); }); if (pieces.length) lay(pieces); });
-    }
+    /* the fronts, gathered first: the cap is laid before them and takes their direction */
+    var frontPieces = [];
     for (var k = 0; k < WAVE_MAX_FRONTS; k++) {
       var d = WAVE_FIRST * w + k * sp, grown = g.offset(below, d);
       var pieces = [];
       ringsOf(grown).forEach(function (r) { pieces = pieces.concat(clipLine(r, roomPolys)); });
-      if (pieces.length) { lay(pieces); fronts++; }
+      if (pieces.length) frontPieces.push(pieces);
       if (g.isEmpty(g.diff(room, g.offset(below, d + sp / 2)))) break;
     }
+    /* THE CAP (WAVE CAP), laid first. Where the first front is one straight line (a post with a straight edge), the cap is the same strands
+       carried back over the post: straight lines parallel to it, one spacing apart, from the post's back edge up to it - one band laid
+       strand beside strand across the post and straight on out over the air, the joint no different from any other two strands (the owner,
+       2026-12-04: "if it can fly over nothing, it can perform the very same over something to begin with"). A curved first front (a round
+       post): rings in the held part, innermost first, out to its edge. */
+    if (cap) {
+      var capPolys = g.polys(g.inter(cap, room)), f0 = frontPieces.length ? frontPieces[0] : [], straight = null;
+      if (f0.length === 1 && f0[0].pts.length >= 2) {
+        var P0 = f0[0].pts[0], P1 = f0[0].pts[f0[0].pts.length - 1], Lf = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
+        var bent = Lf > 1e-6 ? f0[0].pts.some(function (q) { return Math.abs((q[0] - P0[0]) * (P1[1] - P0[1]) - (q[1] - P0[1]) * (P1[0] - P0[0])) / Lf > 0.05; }) : true;
+        if (!bent) straight = Math.atan2(P1[1] - P0[1], P1[0] - P0[0]);
+      }
+      if (straight != null && capPolys.length) {
+        var cs = Math.cos(straight), sn = Math.sin(straight), yOf = function (q) { return -q[0] * sn + q[1] * cs; };
+        var yF = yOf(f0[0].pts[0]), ph = ((yF % sp) + sp) % sp;
+        var lines = scanFill(capPolys, straight, sp, ph).map(function (sg) { return { pts: [sg.a, sg.b], y: yOf(sg.a) }; })
+          .filter(function (ln) { return Math.abs(ln.y - yF) > sp / 2; });
+        /* from the far side of the post towards the first front */
+        lines.sort(function (p1, p2) { return Math.abs(p2.y - yF) - Math.abs(p1.y - yF); });
+        var byY = [];
+        lines.forEach(function (ln) { var last = byY[byY.length - 1]; if (last && Math.abs(last.y - ln.y) < 1e-6) last.pieces.push(ln); else byY.push({ y: ln.y, pieces: [ln] }); });
+        byY.forEach(function (row) { lay(row.pieces.map(function (ln) { return { pts: ln.pts }; })); });
+      } else {
+        var rings = [];
+        for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
+          var inr = g.offset(cap, -dd);
+          if (g.isEmpty(inr)) break;
+          rings.push(inr);
+        }
+        rings.reverse().forEach(function (inr) { var pcs = []; ringsOf(inr).forEach(function (r) { pcs = pcs.concat(clipLine(r, roomPolys)); }); if (pcs.length) lay(pcs); });
+      }
+    }
+    var nCap = out.length;
+    frontPieces.forEach(function (pcs) { lay(pcs); fronts++; });
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
        from the tip back to the post, before anything was laid on the waves */
     /* the fronts' own direction (their longest straight run): the floor's lines may follow it (FLOOR FILL ALONG THE WAVES) */
     var angle = null, longest = 0;
-    out.forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
+    out.slice(nCap).forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
     if (o.waveOutline === false) return { paths: out, fronts: fronts, angle: angle };
     var rim = [];
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
