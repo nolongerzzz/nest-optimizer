@@ -795,6 +795,19 @@ async function main() {
         a.r.ok && b.r.ok && a.rises.length > 20 && a.rises.every(v => Math.abs(v - 0.2) < 1e-6 || v === 0) && a.rises.filter(v => Math.abs(v - 0.2) < 1e-6).length > a.rises.length * 0.9 && a.off === 0 && b.off === 0, JSON.stringify([a.rises.slice(0, 8), a.off, b.off]));
     }
 
+    // A GAP RUN IN LINE IS ONE MOVE (nso_slicer.js variableRuns/inLine): the max flow bar's cup wall gap, not 0.1 mm steps
+    {
+      const base = PRINT.settingsFromConfig(tpl), CAL = require(path.join(ROOT, 'app-calibrate.js'));
+      const T = CAL.TESTS.find(t => t.id === 'maxflow'), pl = T.plan({ base: { maxFlow: 12 } }, { start: 6, step: 1, bands: 10 });
+      const pcs = PRINT.pieceObjects(pl.pieces.map((p, i) => ({ name: p.name, file: 'mf.stl', soup: Float32Array.from(p.soup), sourceId: 90 + i })), a1.bed);
+      const rM = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: false }, pl.rows) });
+      const gl = L.text(await L.R.openZip(rM.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ft = '', gapMoves = 0, short = 0, px = null, py = null;
+      gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+        if ((m = /^G1 X([\d.]+) Y([\d.]+)/.exec(l))) { const x = +m[1], y = +m[2]; if (z === 10 && ft === 'Gap infill' && / E[\d.]/.test(l)) { gapMoves++; if (Math.hypot(x - px, y - py) < 0.5) short++; } px = x; py = y; } });
+      check('a gap run in line is one move: the max flow bar\'s cup-wall gap, ' + gapMoves + ' gap infill moves on a layer (2,207 when every 0.1 mm step was one), ' + short + ' under 0.5 mm (its ends, where the gap closes); the file ' + (gl.join('\n').length / 1e6).toFixed(2) + ' MB',
+        rM.ok && gapMoves > 0 && gapMoves < 40 && short <= 12, JSON.stringify([gapMoves, short]));
+    }
+
     // SMALL PERIMETERS (small_perimeter_speed / _threshold): a tag's digit loops slowed when the threshold is set; Bambu's 0 is off
     {
       const base = PRINT.settingsFromConfig(tpl), CAL = require(path.join(ROOT, 'app-calibrate.js'));

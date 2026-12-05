@@ -2732,7 +2732,22 @@
       if (run && run.width === wv && run.outer === s.outer) run.pts.push(s.b);
       else { run = { width: wv, outer: s.outer, pts: [s.a, s.b] }; runs.push(run); }
     });
+    /* A RUN'S STEPS JOINED where they lie in line: the room is read every ARACHNE_STEP_MM, but a straight run of one width is one move. The
+       owner's max flow bar (2026-12-05): its 1.2 mm cup wall's middle gap laid as 0.1 mm moves - 2,200 a layer, 9 MB of G-code - each a
+       segment the printer must plan, at 117 mm/s over a thousand a second */
+    runs.forEach(function (r) { r.pts = inLine(r.pts); });
     return runs.filter(function (r) { return r.width > 0 && pathLength(r.pts, false) >= minFeat; });
+  }
+  function inLine(pts) {
+    if (pts.length < 3) return pts;
+    var out = [pts[0]];
+    for (var i = 1; i + 1 < pts.length; i++) {
+      var a = out[out.length - 1], b = pts[i], c = pts[i + 1], dx = c[0] - a[0], dy = c[1] - a[1], L = Math.hypot(dx, dy);
+      if (L > 1e-9 && Math.abs((b[0] - a[0]) * dy - (b[1] - a[1]) * dx) / L < 0.002 && (b[0] - a[0]) * dx + (b[1] - a[1]) * dy > 0) continue;
+      out.push(b);
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
   }
 
   /**
