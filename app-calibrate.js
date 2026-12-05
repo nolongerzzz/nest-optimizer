@@ -13,6 +13,7 @@
  *   3  Pressure advance a hollow square tower, the K stepped up band by band (the card's PA test row; an M900 at each band)
  *   4  Flow ratio       squares side by side, each its own share more or less filament (a piece named "Flow ratio test +4 %")
  *   5  Cooling          a long hollow box, the part fan fixed band by band (the card's Fan test row): snap it to find where layers split
+ *   6  Retraction       two towers 40 mm apart, the retraction length stepped up band by band (the card's Retraction test row)
  *
  * QUICK START first (the owner, 2026-12-01): First layer, then three-band Temperature, Flow ratio and Cooling - a few minutes each, read by
  * picking what they show. The five above are the full tests after it.
@@ -359,7 +360,7 @@
    * rows hold now) }. A piece is { name, soup (Z-up mm about its own centre), at: [x, y] (mm about the plate's centre) }. `rows` is what
    * the card's rows are set to: every test row of another test is turned off, so one test prints at a time.
    */
-  var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '' };
+  var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
   /* what a filament is, for the tests that differ for PETG and TPU: its type (app-print.js filamentType - an added filament's base's), and its id */
@@ -506,6 +507,36 @@
       unit: '%', step: 10,
       result: function (ctx, v) { return { fanMax: Math.round(clamp(v, 0, 100)) }; },
       resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
+    },
+    {
+      id: 'retract', title: 'Retraction',
+      fixes: 'Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.',
+      /* the owner, 2026-12-04: the P1S's rough spots were all where it lifts and moves - a nonplanar dome's rim, the wave's starts */
+      params: function (ctx) {
+        var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
+        return tpu ? { start: 0, step: 0.1, bands: 8 } : petg ? { start: 0.4, step: 0.2, bands: 8 } : { start: 0.2, step: 0.2, bands: 8 };
+      },
+      plan: function (ctx, p) {
+        var B = p.bandMm || 4, n = clamp(Math.round(p.bands), 2, 15), lens = [];
+        for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
+        return {
+          pieces: [{ name: 'Retraction towers ' + lens[0] + '-' + lens[n - 1] + ' mm', soup: (function () {
+            /* two 8 mm towers 40 mm apart: every layer the nozzle retracts, travels across and starts again; the left tower's front carries the band's tally */
+            var out = [];
+            box(-4, -4, 0, 4, 4, n * B, out);
+            box(36, -4, 0, 44, 4, n * B, out);
+            tallied(out, n, B, -4, -1);
+            return seamRib(out, 0, 4, n * B);
+          })(), at: [-20, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { retractTest: [p.start, p.step, B].join(', '), retractLen: '' }),
+          bands: lens.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
+          words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 40 mm of air between the towers.'
+        };
+      },
+      read: 'Look between the towers and at the tower faces where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start.',
+      unit: 'mm', step: 0.1,
+      result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
+      resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
     }
   ];
   TESTS.forEach(function (t) { t.group = 'fine'; });
@@ -722,7 +753,7 @@
 
   /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
-                      pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
+                      pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {

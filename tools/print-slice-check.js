@@ -232,7 +232,7 @@ async function main() {
     check('the settings start at the A1 mini template\'s values: 0.4 nozzle, 0.2 mm layers, 2 walls, 15 % grid, support below 30°, auto brim, no raft (0.1 contact)',
       JSON.stringify(base) === JSON.stringify({ nozzle: 0.4, quality: '0.20mm Standard @BBL A1M', layer: 0.2, walls: 2, density: 15, pattern: 'grid', surface: 'zigzag', angle: 30, brim: 'auto', raft: 0, raftGap: 0.1, ifaceAngle: 'studio36', interfaceRule: null,
         filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
-        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, fanTest: null, paTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: 'Textured PEI Plate',   /* the filament's own; calibration off; the template's nozzle */
+        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: 'Textured PEI Plate',   /* the filament's own; calibration off; the template's nozzle */
         /* Bambu's Advanced support rows start at the template's own values (docs/PRINT-CARD.md "Starting values"): first layer 90 %, top Z 0.2, every bridge held */
         supDensity: 90, supExpand: -1, supWalls: -1, supTopZ: 0.2, supBottomZ: 0.2, supBase: 'default', supBaseSpacing: 2.5, supAngle: 0, supIfacePattern: 'default', supIfaceSpacing: 0.5,
         supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true,
@@ -743,6 +743,21 @@ async function main() {
       const firstCurved = Math.min(...cOn), flatUnder = [...new Set(mOn.filter(m => m.layer < firstCurved && m.layer >= firstCurved - 3 && m.e > 0).map(m => m.layer))];
       check('...the flat layers stop under them: the 3 flat layers before the first curved one have no top surface (' + flatUnder.length + ' of them printed)',
         flatUnder.length === 3 && !rawP.split('; CHANGE_LAYER').slice(firstCurved - 3, firstCurved).some(b => /; FEATURE: Top surface/.test(b)), '');
+    }
+
+    // RETRACTION TEST (nso-print-planner.js retractTest; the card's Retraction test row, Calibrate's sixth test)
+    {
+      const base = PRINT.settingsFromConfig(tpl);
+      const CAL = require(path.join(ROOT, 'app-calibrate.js')), T = CAL.TESTS.find(t => t.id === 'retract');
+      const plan = T.plan({ filament: 'pla' }, T.params({ filament: 'pla' }));
+      const pcs = PRINT.pieceObjects(plan.pieces.map((p, i) => ({ name: p.name, file: p.name + '.stl', soup: Float32Array.from(p.soup), sourceId: 51 + i })), a1.bed);
+      const rR = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, PRINT.cleanSettings(Object.assign({}, base, plan.rows))) });
+      const gl = rR.ok ? L.text(await L.R.openZip(rR.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+      let z = 0; const byBand = {};
+      gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if (z > 0.3 && (m = /^G1 E-([\d.]+)/.exec(l))) { const b = Math.floor((z - 0.2 + 1e-6) / 4); byBand[b] = (byBand[b] || 0) + +m[1]; } });
+      const marks = gl.filter(l => /^; NSO retraction test: /.test(l)).length;
+      check('the retraction test: two towers 40 mm apart, 8 bands of 4 mm from 0.2 mm by 0.2 (' + JSON.stringify(rR.stats && rR.stats.retractTest && rR.stats.retractTest.map(b => b.value)) + '), each band\'s retractions that long, marked in the file',
+        rR.ok && rR.stats.retractTest && rR.stats.retractTest.length === 8 && rR.stats.retractTest[0].value === 0.2 && rR.stats.retractTest[7].value === 1.6 && marks === 8 && byBand[1] > byBand[0] && byBand[6] > byBand[2], JSON.stringify([rR.reason, byBand]));
     }
 
     // IRONING (nso_slicer.js IRONING; Quality > Ironing): the dome's top ironed, flat and curved

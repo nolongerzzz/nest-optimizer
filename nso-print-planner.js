@@ -2338,6 +2338,9 @@
       return t && +t.bandMm > 0 && isFinite(+t.start) ? { start: +t.start, step: +t.step || 0, bandMm: +t.bandMm, lo: lo, hi: hi, dp: dp } : null;
     };
     var fanTest = bandOf(opts.fanTest, 0, 100, 0), paTest = bandOf(opts.paTest, 0, 2, 4);
+    /* retractTest { start, step, bandMm } (mm): the retraction length of every layer at start + step x (its band) - the strings and the
+       blobs where the nozzle starts again, band by band (the owner, 2026-12-04: the P1S's marks are all where it lifts and moves) */
+    var retractTest = bandOf(opts.retractTest, 0, 10, 2), retractBands = [];
     var bandValue = function (t, pl) {
       var v = t.start + t.step * Math.floor((pl.printZ - pl.h + 1e-6) / t.bandMm);
       return +Math.max(t.lo, Math.min(t.hi, v)).toFixed(t.dp);
@@ -3116,6 +3119,11 @@
       }
       /* CALIBRATION: the dialed-in pressure advance at the first layer; a PA test's or a fan test's band, marked where it starts */
       if (first && paK != null && !paTest) put(paLine(paK) + ' ; NSO pressure advance');
+      if (retractTest) {
+        var rNow = bandValue(retractTest, pl);
+        R.length = rNow;
+        if (notePush(retractBands, rNow, pl, layerNo)) put('; NSO retraction test: ' + rNow + ' mm from z ' + fc(pl.printZ - pl.h, 4));
+      }
       if (paTest && !first) {
         var paNow = bandValue(paTest, pl);
         if (notePush(paBands, paNow, pl, layerNo)) put(paLine(paNow) + ' ; NSO PA test: K ' + paNow + ' from z ' + fc(pl.printZ - pl.h, 4));
@@ -3436,7 +3444,8 @@
         pauses: pauseStat.length ? pauseStat : null,
         flowTest: flowTest ? flowBands : null,
         fanTest: fanTest ? fanBands : null,                    // [{ value (%), fromZ, toZ, layerFrom }]
-        paTest: paTest ? paBands : null,                       // [{ value (K), fromZ, toZ, layerFrom }]
+        paTest: paTest ? paBands : null,
+        retractTest: retractTest ? retractBands : null,       // [{ value (mm), fromZ, toZ, layerFrom }]                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,
         firstLayerFlow: firstK !== 1 ? firstK : null,

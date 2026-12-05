@@ -307,3 +307,10 @@ it as a dot matrix (`dotTab`): each pixel of the 3 x 5 font a 0.9 mm square hole
 bit joined (the middle of a 0 or an 8 cannot drop out as a stencil's would). On the plate the holes show the bed; held to the light they
 shine; a marker fills them. Whatever the Tags setting. The print is one layer (it was three, or six with stamped tabs). Held by
 `print:calibrate` 2d2 / 6 and `print:calibrate-drive` (the "90" read from its holes).
+
+## 6. Retraction (2026-12-04)
+
+Two 8 mm towers 40 mm apart, bands of 4 mm, the retraction length stepped band by band (the card's **Retraction test** row: start, step,
+every; the planner sets each layer's retraction and marks `; NSO retraction test: <mm> from z <z>`). PLA starts at 0.2 by 0.2, PETG 0.4 by
+0.2, TPU 0 by 0.1, 8 bands. Read: the shortest band with no strings across the gap and a clean start where the nozzle arrives. The result
+fills the Retraction length row. Studio's file cannot carry the bands (no G-code line changes a Bambu retraction).

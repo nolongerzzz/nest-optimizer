@@ -466,6 +466,32 @@
                         <p class="cal-done-row"><span id="cal-fan-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-fan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test" id="cal-test-retract">
+                        <p class="cal-test-head"><span class="cal-n">6</span> Retraction</p>
+                        <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.</p>
+                        <label class="vp-bend-field" for="cal-retract-start">Start
+                          <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-retract-step">Step
+                          <input type="number" id="cal-retract-step" step="0.05" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-retract-bands">Bands
+                          <input type="number" id="cal-retract-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <div class="cal-put-row">
+                          <button id="cal-retract-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-retract-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-retract-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look between the towers and at the tower faces where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start.</p>
+                        <p id="cal-retract-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-retract-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-retract-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-retract-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-retract-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-retract-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-retract-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                   </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-notes">
@@ -638,6 +664,9 @@
                   <label class="vp-bend-field" for="slice-set-pa-test">PA test
                     <input type="text" id="slice-set-pa-test" placeholder="off" inputmode="decimal"
                            title="A pressure advance tower from any model: start, step, every - e.g. 0, 0.005, 2 prints K 0 up to 2 mm, then 0.005, 0.01 ... an M900 at each band. The band with the sharpest corners is the K. Empty: off." autocomplete="off"><span>K</span></label>
+                  <label class="vp-bend-field" for="slice-set-retract-test">Retraction test
+                    <input type="text" id="slice-set-retract-test" placeholder="off" inputmode="decimal"
+                           title="A retraction tower from any model: start, step, every - e.g. 0.2, 0.2, 4 retracts 0.2 mm up to 4 mm, then 0.4, 0.6 ... Two towers apart make the nozzle retract and travel every layer; the band with the fewest strings and no blob where it starts again is the length. Empty: off." autocomplete="off"><span>mm</span></label>
                   <label class="vp-bend-field" for="slice-set-pause-at">Pause at
                     <input type="text" id="slice-set-pause-at" placeholder="none" inputmode="decimal"
                            title="Heights, mm, separated by commas (40, 60, 80): before the first layer at or over each, the nozzle retracts, lifts 5 mm, parks and the printer pauses (Bambu's M400 U1) - resume from the printer. For the steady chuck: pause a few mm above where its head will sit, drop it over the stem, close the jaws, resume." autocomplete="off"><span>mm</span></label>
@@ -4459,15 +4488,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=b4e01277"></script>
+  <script src="nso-print-planner.js?v=d9217d50"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=5c5af060"></script>
+  <script src="app-print.js?v=d4a087de"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=fca1ed6b"></script>
+  <script src="app-calibrate.js?v=32957364"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

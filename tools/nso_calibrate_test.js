@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('five tests, in the order they are run: temperature, max flow, pressure advance, flow ratio, cooling',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,flow,fan');
+    check('six tests, in the order they are run: temperature, max flow, pressure advance, flow ratio, cooling, retraction',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,flow,fan,retract');
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -138,7 +138,7 @@ async function main() {
     check('...around a first layer flow already set (105): 95 ... 142, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,116,121,126,131,137,142]' &&
       PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
-    check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '' }));
+    check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' }));
     const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
     check('a tag: 3 x 5 pixel digits, 1.2 mm a pixel - "+10" is 13.2 mm wide, its boxes on the pixel grid', Math.abs(tag.width - 13.2) < 1e-9 && tag.soup.length % 108 === 0, tag.width);
     check('...and fits the 20 mm flow squares\' tab ("1.08": 18 mm)', CAL.glyphs('1.08', 0, 0, 0, 1, 1.2).width <= 20 - 1e-9);
