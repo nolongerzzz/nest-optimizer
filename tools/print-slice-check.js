@@ -876,6 +876,17 @@ async function main() {
           check('...Wave cap over the post: the wave layer is waves only (' + feats.join(', ') + '), over the column\'s top as well, starting in its middle; the row writes wave_overhang_cap',
             tC.ok && feats.length === 1 && feats[0] === 'Overhang wall' && Math.abs(mc[0].x1 - cx) < 4 && tC.changed.indexOf('wave_overhang_cap') >= 0, tC.reason);
         }
+        /* ...and on a post with one straight edge (the 30 mm reach, a 0.6 mm plate) the cap is the waves' own band carried back over the post:
+           straight strands from the post's back edge to the tip, every one a spacing from the last across the joint */
+        {
+          const stl = f => { const bb = fs.readFileSync(f), n = bb.readUInt32LE(80), a3 = new Float32Array(n * 9); for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) a3[i * 9 + k] = bb.readFloatLE(84 + i * 50 + 12 + k * 4); return a3; };
+          const thin = PRINT.pieceObjects([{ name: 'thin', file: 'thin.stl', soup: stl(path.join(ROOT, 'models/wave-reach/wave_reach_30_thin.stl')), sourceId: 61 }], a1.bed);
+          const tS = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, waveSpacing: 0.35, waveFlow: 0.15 }) });
+          const ms = await movesAt(tS, 5.2), xs = [...new Set(ms.map(m => m.x1.toFixed(3)))].map(Number).sort((p2, q2) => p2 - q2);
+          const gaps = xs.slice(1).map((v, i) => v - xs[i]), even = gaps.every(gp => Math.abs(gp - 0.35) < 0.02);
+          check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint',
+            tS.ok && even && xs.length > 90 && [...new Set(ms.map(m => m.ft))].join() === 'Overhang wall', JSON.stringify([gaps.filter(gp => Math.abs(gp - 0.35) >= 0.02).slice(0, 5), [...new Set(ms.map(m => m.ft))]]));
+        }
         /* BROKEN FLOOR WALLS (wave_overhang_floor_wall_dash / _gap): the floor walls over the waves in dashes, the next floor's over the gaps */
         {
           const tD = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorWalls: 1, waveFloorDash: 3, waveFloorGap: 1 }) });
