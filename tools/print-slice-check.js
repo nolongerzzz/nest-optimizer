@@ -565,7 +565,7 @@ async function main() {
         const wipes = b => { const out = []; b.forEach((l, i) => { if (l === '; WIPE_START') { const e = b.indexOf('; WIPE_END', i); out.push({ pre: b[i - 1], mid: b.slice(i + 2, e), post: b[e + 1] }); } }); return out; };
         const w0 = wipes(b0), w100 = wipes(b100), w50 = wipes(b50);
         check('...at 100 the whole 0.8 mm is pulled standing still, then the wipe is bare moves and nothing is pulled after it (' + w100.length + ' wipes, ' + w0.length + ' at 0)',
-          w100.length === w0.length && w100.length > 5 && w100.every(w => w.pre === 'G1 E-.8 F1800' && w.mid.every(l => /^(G1 X[\d.]+ Y[\d.]+|M204 S\d+|M73 .*)$/.test(l)) && !/^G1 E-/.test(w.post)), JSON.stringify(w100.find(w => !(w.pre === 'G1 E-.8 F1800' && w.mid.every(l => /^(G1 X[\d.]+ Y[\d.]+|M204 S\d+|M73 .*)$/.test(l)) && !/^G1 E-/.test(w.post)))));
+          w100.length === w0.length && w100.length > 5 && w100.every(w => w.pre === 'G1 E-.8 F1800' && w.mid.every(l => /^(G1 X[\d.]+ Y[\d.]+( Z[\d.]+)?|M204 S\d+|M73 .*)$/.test(l)) && !/^G1 E-/.test(w.post)), JSON.stringify(w100.find(w => !(w.pre === 'G1 E-.8 F1800' && w.mid.every(l => /^(G1 X[\d.]+ Y[\d.]+( Z[\d.]+)?|M204 S\d+|M73 .*)$/.test(l)) && !/^G1 E-/.test(w.post)))));
         check('...at 50 half of it first, the rest along the wipe and after, summing to the retraction',
           w50.every(w => w.pre === 'G1 E-.4 F1800' && Math.abs(w.mid.concat([w.post]).reduce((a, l) => a + (+((/E-([\d.]+)/.exec(l) || [0, 0])[1])), 0) - 0.4) < 2e-5), JSON.stringify(w50[1]));
         check('...and at 0 the file is as it was: no retraction before a wipe', w0.every(w => !/^G1 E-/.test(w.pre)));
@@ -776,6 +776,23 @@ async function main() {
         if (/; WIPE_END/.test(l)) { inW = false; if (z >= 0.6 && z <= 1.0) { wipes++; if (Math.hypot(x - sx, y - sy) < 0.8 * wl) back++; } } });
       check('a wipe stops at a sharp turn: a stamped tag\'s digits (1.05) - ' + wipes + ' wipes on their layers, none off a fill turning more than 50 deg (' + turns + ' turns; a wall\'s wipe goes on round its loop), ' + back + ' ending much nearer its start than its length',
         rT.ok && wipes > 20 && turns === 0 && back <= 2, rT.reason);
+    }
+
+    // THE WIPE RISES (nso-print-planner.js WIPE_LIFT_MM): up 0.2 over its length, and the nozzle back down to the layer before any line
+    {
+      const base = PRINT.settingsFromConfig(tpl), CAL = require(path.join(ROOT, 'app-calibrate.js'));
+      const run = async st => { const pcs = PRINT.pieceObjects([{ name: 'tag', file: 'tag.stl', soup: Float32Array.from(CAL.tagged(20, 20, 3, '1.05', 0.6, 0.4, null)), sourceId: 73 }], a1.bed);
+        const r = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: false }, st) });
+        const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'), body = gl.slice(gl.indexOf('; MACHINE_START_GCODE_END'), gl.indexOf('; MACHINE_END_GCODE_START'));
+        let zl = 0, zc = 0, inW = false, w0 = 0, rises = [], off = 0;
+        body.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zl = +m[1];
+          if (/; WIPE_START/.test(l)) { inW = true; w0 = zc; } if (/; WIPE_END/.test(l)) { inW = false; rises.push(+(zc - w0).toFixed(3)); }
+          if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
+          if (/^G1 X.* E[\d.]/.test(l) && zl > 0.25 && Math.abs(zc - zl) > 1e-6) off++; });
+        return { r, rises, off }; };
+      const a = await run({}), b = await run({ zHop: 0 });
+      check('a wipe rises 0.2 mm over its length (' + a.rises.filter(v => Math.abs(v - 0.2) < 1e-6).length + ' of ' + a.rises.length + ' wipes), and every line is laid back at its layer\'s height (' + a.off + ' not) - with no z hop too (' + b.off + ')',
+        a.r.ok && b.r.ok && a.rises.length > 20 && a.rises.every(v => Math.abs(v - 0.2) < 1e-6 || v === 0) && a.rises.filter(v => Math.abs(v - 0.2) < 1e-6).length > a.rises.length * 0.9 && a.off === 0 && b.off === 0, JSON.stringify([a.rises.slice(0, 8), a.off, b.off]));
     }
 
     // IRONING (nso_slicer.js IRONING; Quality > Ironing): the dome's top ironed, flat and curved

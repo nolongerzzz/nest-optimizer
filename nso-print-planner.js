@@ -2668,7 +2668,7 @@
       /* over the pillar's first point when the layer starts on it (the ooze goes into the pillar), else off the layer's outline */
       var ax = over ? over[0] : w.box.x1 + COOL_WAIT_AWAY <= bed.x - 2 ? w.box.x1 + COOL_WAIT_AWAY : Math.max(2, w.box.x0 - COOL_WAIT_AWAY);
       var ay = over ? over[1] : Math.max(2, Math.min(bed.y - 2, (w.box.y0 + w.box.y1) / 2));
-      var zl = st.z + COOL_WAIT_LIFT;
+      var zl = (st.wipeLifted ? st.z - WIPE_LIFT_MM : st.z) + COOL_WAIT_LIFT;
       put('; NSO cool wait: ' + w.seconds.toFixed(1) + ' s' + (over ? ' over the cool pillar' : ''));
       accel(S.accel.travel);
       put('G1 Z' + fx(zl) + ' F' + fmt(S.speed.travel * 60, 0));
@@ -2680,7 +2680,7 @@
     /** PAUSE AT: retracted, 5 mm up, to the park, M400 U1 (the template's machine_pause_gcode). */
     function pauseHere(zLayer) {
       if (!st.retracted && R.length > 0) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; st.retractLen = R.length; }
-      var zl = Math.min(bed.z, st.z + 5);
+      var zl = Math.min(bed.z, (st.wipeLifted ? st.z - WIPE_LIFT_MM : st.z) + 5);   /* (from the layer, not from where a wipe rose to) */
       put('; PAUSE_PRINT');
       put('; NSO pause before the layer at ' + fc(zLayer, 4) + ' mm');
       accel(S.accel.travel);
@@ -2697,6 +2697,7 @@
     }
     /** The wipe and retraction that end the path pending in `st` (Studio writes
      *  them after the next marker, so a layer's last wipe follows CHANGE_LAYER). */
+    var WIPE_LIFT_MM = 0.2;   /* how far a wipe rises over its length (flushRetract) - a layer at 0.2 mm, under the z hop that follows */
     function flushRetract() {
       var pd = st.pending;
       if (!pd) return;
@@ -2716,13 +2717,18 @@
         accel(S.accel.def);
         var wp = pd.it.loop ? wipeForward(pd.lastPts[pd.lastPts.length - 1], pd.it.loop, R.wipeDistance) : wipePath(pd.lastPts, R.wipeDistance, pd.it.feature === 'Top surface');
         var wl = pathLength(wp);
-        var spent = 0;
+        var spent = 0, gone = 0, z0 = st.z, lift = st.z != null && wl > 0 ? WIPE_LIFT_MM : 0;
         for (var q = 1; q < wp.length; q++) {
           // what the file says, so the cycle sums to the retraction to the last digit
           var share = +fe(rest * RETRACT_DURING_WIPE * dist(wp[q - 1], wp[q]) / wl);
-          put('G1 X' + gx(wp[q][0]) + ' Y' + gy(wp[q][1]) + (share > 0 ? ' E-' + fe(share) : ''));
+          /* THE WIPE RISES (the owner, 2026-12-05: "at least one corner of top surfaces leaving a heavy wipe/lift mark"): from the layer's height
+             up WIPE_LIFT_MM over its length - the nozzle's tip wiped clean along the line, not pressed through the soft top it has just laid */
+          gone += dist(wp[q - 1], wp[q]);
+          var zw = lift > 0 ? ' Z' + fx(z0 + lift * gone / wl) : '';
+          put('G1 X' + gx(wp[q][0]) + ' Y' + gy(wp[q][1]) + zw + (share > 0 ? ' E-' + fe(share) : ''));
           spent += share;
         }
+        if (lift > 0) { st.z = +fx(z0 + lift); st.wipeLifted = true; }
         put('; WIPE_END');
         var tail = +(rest - spent).toFixed(5);
         if (tail > 0) put('G1 E-' + fe(tail) + ' F' + fmt(R.speed * 60, 0));
@@ -2937,7 +2943,7 @@
       if (first) put('M204 S' + fmt(travelAcc, 0));
       put('G17');
       put('G3 Z' + fx(z + R.hop) + ' I' + fx(SPIRAL_R) + ' J0 P1  F' + fmt(TW.liftF, 0));
-      st.z = z + R.hop;
+      st.z = z + R.hop; st.wipeLifted = false;
       st.x = wp[wp.length - 1][0]; st.y = wp[wp.length - 1][1];
       st.A = null;                                   /* Studio forgets the acceleration after the tower: the next travel writes it */
       st.feature = null; st.lw = null;
@@ -3226,6 +3232,7 @@
           accel(travelA(first));
           put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           put('G1 Z' + fx(z));
+          st.wipeLifted = false;
           deretract();
         } else if (MC && it.slot !== st.slot) {
           /* a change between two paths of a layer (two objects of different filaments): closed out, changed, and back down to the layer */
@@ -3236,6 +3243,7 @@
           accel(travelA(first));
           put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           put('G1 Z' + fx(z));
+          st.wipeLifted = false;
           deretract();
         } else {
           flushRetract();
@@ -3258,7 +3266,9 @@
             if (atHop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + R.hop) + ' F' + fmt(travelV(first) * 60, 0));
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
-            if (atHop || t.hop) put('G1 Z' + fx(z));
+            /* (a wipe rose, and no hop takes the nozzle down again: down to the layer before the line starts) */
+            if (atHop || t.hop || st.wipeLifted) put('G1 Z' + fx(z));
+            st.wipeLifted = false; st.z = z;
             deretract();
           } else if (it.np && st.npStep && !atHop) {
             /* a curved line's step from the one before (npStep): straight to its start and its height, no lift */
