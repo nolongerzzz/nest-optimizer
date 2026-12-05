@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3012,10 +3012,18 @@
             if (o.firstLayerInfillWidthMm > 0) { oW.infillWidthMm = o.firstLayerInfillWidthMm; oW.topWidthMm = null; oW.solidWidthMm = null; }
           }
           /* WAVE OVERHANGS (waveZoneOf): the air grown as waves is out of this layer's walls and fill - the walls stop at the held edge */
-          var waveZone = null, regionFull = region;
+          var waveZone = null, waveCap = null, regionFull = region;
           if (o.waveOverhangs && P.role === 'part' && below && !g.isEmpty(below)) {
             waveZone = waveZoneOf(g, region, below, oW.outerWallWidthMm, spacingOf(oW.infillWidthMm, h), !!o.waveInsteadOfBridges);
             if (waveZone) region = g.diff(region, waveZone);
+            /* WAVE CAP (o.waveCap): the part of the layer the shelf grows from is laid as waves too - one sheet over the post's top and out over
+               the air, its joint to the post the whole top, not one strand along its edge (the owner, 2026-12-04: the floor melted that thin
+               joint and the shelf dropped like a drawbridge) */
+            if (waveZone && o.waveCap) {
+              var capW = oW.outerWallWidthMm;
+              waveCap = g.unionAll(g.parts(region).filter(function (pc) { return !g.isEmpty(g.inter(g.offset(pc, capW), waveZone)); }));
+              if (g.isEmpty(waveCap)) waveCap = null; else region = g.diff(region, waveCap);
+            }
           }
           /* FLOOR WALL LOOPS (o.waveFloorWallLoops; -1 the profile's): the floor layers over waves laid with fewer walls - each loop round the
              free sheet shrinks along it and draws the sheet up (the owner's 30 mm PETG lip, 2026-12-04: with the outline gone, the floor's
@@ -3573,7 +3581,7 @@
             waveFloor.left--;
           }
           if (waveZone) {
-            var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, o);
+            var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, o, waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
@@ -4321,8 +4329,8 @@
   }
 
   /** The wave paths of a zone: the fronts, nearest first and each from where the last ended, then the zone's outline. */
-  function wavePaths(g, zone, regionFull, below, w, h, o) {
-    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), room = g.inter(zone, g.offset(regionFull, -w / 2));
+  function wavePaths(g, zone, regionFull, below, w, h, o, cap) {
+    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), room = g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, -w / 2));
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
@@ -4344,6 +4352,16 @@
         here = pts[pts.length - 1];
       }
     };
+    /* the cap first (WAVE CAP): rings in the held part, the innermost first, out to its edge - then the fronts carry on over the air */
+    if (cap) {
+      var rings = [];
+      for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
+        var inr = g.offset(cap, -dd);
+        if (g.isEmpty(inr)) break;
+        rings.push(inr);
+      }
+      rings.reverse().forEach(function (inr) { var pieces = []; ringsOf(inr).forEach(function (r) { pieces = pieces.concat(clipLine(r, roomPolys)); }); if (pieces.length) lay(pieces); });
+    }
     for (var k = 0; k < WAVE_MAX_FRONTS; k++) {
       var d = WAVE_FIRST * w + k * sp, grown = g.offset(below, d);
       var pieces = [];

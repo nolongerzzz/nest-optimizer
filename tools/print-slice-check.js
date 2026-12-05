@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveCap: false, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -868,6 +868,13 @@ async function main() {
           const a4 = await dirs(tA, 5.4), a0 = await dirs(tOn, 5.4), along = v => v.filter(a2 => Math.abs(a2 - 90) < 3).length / Math.max(1, v.length);
           check('...Floor fill along the waves: the floor layer\'s solid lines run across the slab with the waves (' + Math.round(along(a4) * 100) + ' % of them, ' + Math.round(along(a0) * 100) + ' % without); the row writes wave_overhang_floor_along_waves',
             tA.ok && along(a4) > 0.8 && along(a0) < 0.3 && tA.changed.indexOf('wave_overhang_floor_along_waves') >= 0, tA.reason);
+        }
+        /* WAVE CAP (wave_overhang_cap): the wave layer covers the column's top as waves too - nothing but waves on it, from the column's middle out */
+        {
+          const tC = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true }) });
+          const mc = await movesAt(tC, 5.2), feats = [...new Set(mc.map(m => m.ft))], xs = mc.map(m => m.x1), cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+          check('...Wave cap over the post: the wave layer is waves only (' + feats.join(', ') + '), over the column\'s top as well, starting in its middle; the row writes wave_overhang_cap',
+            tC.ok && feats.length === 1 && feats[0] === 'Overhang wall' && Math.abs(mc[0].x1 - cx) < 4 && tC.changed.indexOf('wave_overhang_cap') >= 0, tC.reason);
         }
         /* BROKEN FLOOR WALLS (wave_overhang_floor_wall_dash / _gap): the floor walls over the waves in dashes, the next floor's over the gaps */
         {
