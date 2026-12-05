@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -743,6 +743,31 @@ async function main() {
       const firstCurved = Math.min(...cOn), flatUnder = [...new Set(mOn.filter(m => m.layer < firstCurved && m.layer >= firstCurved - 3 && m.e > 0).map(m => m.layer))];
       check('...the flat layers stop under them: the 3 flat layers before the first curved one have no top surface (' + flatUnder.length + ' of them printed)',
         flatUnder.length === 3 && !rawP.split('; CHANGE_LAYER').slice(firstCurved - 3, firstCurved).some(b => /; FEATURE: Top surface/.test(b)), '');
+    }
+
+    // IRONING (nso_slicer.js IRONING; Quality > Ironing): the dome's top ironed, flat and curved
+    {
+      const base = PRINT.settingsFromConfig(tpl);
+      const stlSoup = f => { const b = fs.readFileSync(f), n = b.readUInt32LE(80), a = new Float32Array(n * 9); for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) a[i * 9 + k] = b.readFloatLE(84 + i * 50 + 12 + k * 4); return a; };
+      const dome = PRINT.pieceObjects([{ name: 'dome', file: 'nonplanar_dome.stl', soup: stlSoup(path.join(ROOT, 'models/nonplanar/nonplanar_dome.stl')), sourceId: 41 }], a1.bed);
+      const ironOf = async r => { const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : []; let f = '', x = 0, y = 0, layer = 0; const out = { n: 0, zs: new Set(), epm: [], lastFeat: [] };
+        const N = gl.filter(l => /^; CHANGE_LAYER/.test(l)).length;
+        gl.forEach(l => { if (/^; CHANGE_LAYER/.test(l)) layer++; let m; if ((m = /^; FEATURE: (.*)$/.exec(l))) { f = m[1]; if (layer === N && out.lastFeat[out.lastFeat.length - 1] !== f) out.lastFeat.push(f); }
+          if (!(m = /^G1 (.*)/.exec(l))) return; const d = {}; m[1].split(';')[0].trim().split(/\s+/).forEach(t => { if ('XYZE'.includes(t[0])) d[t[0]] = +t.slice(1); });
+          const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y, len = Math.hypot(nx - x, ny - y);
+          if (f === 'Ironing' && d.E > 0) { out.n++; if (d.Z != null) out.zs.add(d.Z); if (len > 0.05) out.epm.push(d.E / len); } x = nx; y = ny; });
+        out.epm.sort((p, q) => p - q); out.med = out.epm[out.epm.length >> 1]; return out; };
+      const i0 = await ironOf(await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) }));
+      const rT = await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { ironType: 'top', ironFlow: 10, ironSpacing: 0.15 }) });
+      const iT = await ironOf(rT);
+      const want = 0.10 * 0.2 * 0.15 / (Math.PI * 0.875 * 0.875);           /* 10 % of a 0.2 x 0.15 line, per mm of 1.75 filament */
+      check('ironing: off, no Ironing; Top surfaces, the tops ironed at 10 % of a 0.15-wide line (' + (iT.med || 0).toFixed(5) + ' mm of filament a mm, ' + want.toFixed(5) + ' wanted), after the top surface; the row writes ironing_type',
+        i0.n === 0 && iT.n > 50 && Math.abs(iT.med / want - 1) < 0.15 && iT.lastFeat.indexOf('Ironing') > iT.lastFeat.indexOf('Top surface') && rT.changed.indexOf('ironing_type') >= 0, rT.reason);
+      const iC = await ironOf(await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { ironType: 'top', npOn: true }) }));
+      check('...with nonplanar layers the curved top is ironed along its curve: the ironing lines change height as they go (' + iC.zs.size + ' heights), last on the top layer (' + iC.lastFeat.join(' > ') + ')',
+        iC.n > 50 && iC.zs.size > 100 && iC.lastFeat[iC.lastFeat.length - 1 - (iC.lastFeat[iC.lastFeat.length - 1] === 'Custom' ? 1 : 0)] === 'Ironing', '');
+      const iK = await ironOf(await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { ironType: 'topmost', ironPattern: 'concentric' }) }));
+      check('...Topmost surface irons only the last layer, and Concentric lays rings (' + iK.n + ' moves)', iK.n > 20 && iK.n < iT.n, '');
     }
 
     // WAVE OVERHANGS (nso_slicer.js waveZoneOf; Quality > Overhangs): a cantilever grown out from its held edge, a bridge left a bridge

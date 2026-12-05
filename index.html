@@ -744,6 +744,36 @@
                       <input type="checkbox" id="slice-set-wave-floor-first" autocomplete="off"> Floor fill before walls</label>
                     <label class="vp-check" for="slice-set-wave-outline" title="After the waves, one strand is traced round the shelf's free edges, tying the ends of the waves together. As it cools it shrinks along its whole length and can bow a long shelf up. Off: the waves' own ends are the edge.">
                       <input type="checkbox" id="slice-set-wave-outline" checked autocomplete="off"> Trace wave outline</label>
+                  <div class="slice-subhead" title="A last pass over a top surface: the nozzle goes back over it in close lines with a trickle of plastic, pressing the ridges between the lines flat.">Ironing</div>
+                    <label class="vp-bend-field" for="slice-set-iron-type">Ironing type
+                      <select class="vp-select" id="slice-set-iron-type" title="Which surfaces are ironed. Top surfaces: every top. Topmost surface: only the part's very top layer. All solid layer: every solid layer. On a part with nonplanar layers, the curved top is ironed along its curve." autocomplete="off">
+                        <option value="no ironing" selected>No ironing</option>
+                        <option value="top">Top surfaces</option>
+                        <option value="topmost">Topmost surface</option>
+                        <option value="solid">All solid layer</option>
+                      </select></label>
+                    <label class="vp-bend-field" for="slice-set-iron-pattern">Ironing pattern
+                      <select class="vp-select" id="slice-set-iron-pattern" title="Zig-zag: straight lines back and forth. Concentric: rings in from the edge." autocomplete="off">
+                        <option value="zig-zag" selected>Zig-zag</option>
+                        <option value="concentric">Concentric</option>
+                      </select></label>
+                    <label class="vp-bend-field" for="slice-set-iron-flow">Ironing flow
+                      <input type="number" id="slice-set-iron-flow" value="10" min="0" max="100" step="1" inputmode="numeric"
+                             title="How much plastic the ironing lines carry, % of a full line of the layer's height at the ironing spacing. Too much leaves ridges, too little a matte, scuffed top." autocomplete="off"><span>%</span></label>
+                    <label class="vp-bend-field" for="slice-set-iron-spacing">Ironing line spacing
+                      <input type="number" id="slice-set-iron-spacing" value="0.15" min="0.03" max="1" step="0.01" inputmode="decimal"
+                             title="How far apart the ironing lines are, mm." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-iron-inset">Ironing inset
+                      <input type="number" id="slice-set-iron-inset" value="0.21" min="0" max="5" step="0.01" inputmode="decimal"
+                             title="How far in from the top's edge the ironing stops, mm - so it does not run over the edge and round it off." autocomplete="off"><span>mm</span></label>
+                    <label class="vp-bend-field" for="slice-set-iron-speed">Ironing speed
+                      <input type="number" id="slice-set-iron-speed" value="30" min="1" max="300" step="1" inputmode="decimal"
+                             title="How fast the ironing lines are laid, mm/s." autocomplete="off"><span>mm/s</span></label>
+                    <label class="vp-bend-field" for="slice-set-iron-angle">Ironing angle
+                      <input type="number" id="slice-set-iron-angle" value="-1" min="-1" max="359" step="1" inputmode="numeric"
+                             title="The ironing lines' angle, degrees, from the top surface's own lines (or from the plate's X axis with Fixed ironing angle). -1: the profile's ironing direction (Studio's 45°)." autocomplete="off"><span>°</span></label>
+                    <label class="vp-check" for="slice-set-iron-angle-fixed" title="The ironing angle is measured from the plate's X axis, the same on every top - not from that top's own lines.">
+                      <input type="checkbox" id="slice-set-iron-angle-fixed" autocomplete="off"> Fixed ironing angle</label>
                   <div class="slice-subhead" title="Curved top layers that follow the part's surface instead of stepping up it.">Nonplanar layers</div>
                     <label class="vp-check" for="slice-set-np" title="Experimental. A gently curved top - a dome, a shallow slope - is printed as layers that follow the surface, the nozzle rising and falling along each line, instead of flat layers that stair-step up it. The flat layers stop under it; the curved ones are laid on top, one layer under the next, after everything beneath them. Each curved line is lifted off and retracted before the head moves on. Keep it to slopes the hotend clears: Bambu's hotends sit about 4 mm above the nozzle tip.">
                       <input type="checkbox" id="slice-set-np" autocomplete="off"> Use nonplanar layers</label>
@@ -4176,7 +4206,7 @@
   <script src="nso-gcode-lines.js?v=8e7f6224"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=a9bdbba4"></script>
+  <script src="nso_slicer.js?v=c351931a"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -4418,13 +4448,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=2fc537e5"></script>
+  <script src="nso-print-planner.js?v=dd230852"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=f1a758f3"></script>
+  <script src="app-print.js?v=4a1466cf"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=fca1ed6b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

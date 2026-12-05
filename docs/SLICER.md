@@ -1518,3 +1518,11 @@ The Unlayered Slicer's `nonplanar_layers`, built into NSO so it can be tested on
   low side up to the highest stroke, then from the far side up to it; walls go outer first. Points riding over a higher neighbour went from
   about 950 a layer to 2. Steps between strokes go at the higher end's height.
 - **The first curved layer's plastic** follows its real gap to the flat layers (0.4 - 2x), the flat layers stopping on their own grid.
+
+## Ironing (`ironingType`, IRONING, 2026-12-04)
+
+Studio's `ironing_type` (no ironing / top / topmost / solid), `ironing_pattern` (zig-zag / concentric), `ironing_flow` (% of a line of the
+layer's height at the ironing spacing), `ironing_spacing`, `ironing_inset`, `ironing_speed`, and Orca's `ironing_angle` (from the top's own
+lines; -1: the profile's `ironing_direction`, Studio's 45°) and `ironing_angle_fixed` (the angle from the plate's X axis). After a layer's fill,
+the ironed area (shrunk by the inset) is covered again in close lines - feature `Ironing`. On a part with nonplanar layers the curved top's
+ironing is cut the same way and laid on the surface last, so a dome is ironed along its curve.

@@ -342,6 +342,7 @@
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
@@ -3563,6 +3564,30 @@
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), seed: g.polys(below), left: fl } : null;
           }
+          /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
+             over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the
+             lines follow the surface like the top's own. */
+          if (P.role === 'part' && o.ironingType && o.ironingType !== 'no ironing') {
+            var lastSolid = true;
+            for (var ia = i + 1; ia < n; ia++) if (!g.isEmpty(SF[ia])) { lastSolid = false; break; }
+            var ironArea = o.ironingType === 'solid' ? g.union(topOnly, internal) : o.ironingType === 'topmost' ? (lastSolid ? topOnly : g.empty()) : topOnly;
+            var ironSp = o.ironingSpacingMm > 0 ? o.ironingSpacingMm : 0.15;
+            if (!g.isEmpty(ironArea) && o.ironingInsetMm > 0) ironArea = g.offset(ironArea, -o.ironingInsetMm);
+            if (!g.isEmpty(ironArea) && g.area(ironArea) > ironSp * ironSp) {
+              var ironAng = o.ironingAngleDeg != null && o.ironingAngleDeg >= 0 ? (o.ironingAngleFixed ? 0 : solidAngle) + o.ironingAngleDeg * Math.PI / 180
+                : o.ironingDirectionDeg != null && isFinite(o.ironingDirectionDeg) ? o.ironingDirectionDeg * Math.PI / 180 : solidAngle + Math.PI / 4;
+              var ironPaths = [];
+              if (o.ironingPattern === 'concentric') {
+                for (var id = 0, ic = ironArea; id < IRON_MAX_RINGS && !g.isEmpty(ic); id++, ic = g.offset(ironArea, -id * ironSp))
+                  loopsOf(g, ic).forEach(function (pa) { ironPaths.push({ pts: pa.pts, closed: true }); });
+              } else {
+                var ironHull = g.polys(g.offset(ironArea, ironSp + 1e-4));
+                connect(scanFill(g.polys(ironArea), ironAng, ironSp, 0), 3 * ironSp, ironHull).forEach(function (pa) { ironPaths.push({ pts: pa.pts, closed: false }); });
+              }
+              ironPaths.forEach(function (pa) { if (pa.pts.length > 1) L.paths.push({ feature: 'Ironing', width: ironSp, closed: pa.closed, pts: pa.pts, iron: true }); });
+              L.ironing = ironPaths.length;
+            }
+          }
           sparsePrev = sparse;
           L.sparseCs = sparse;                                     /* where a travel need not retract (the planner: Studio's reduce_infill_retraction) */
         }
@@ -3648,8 +3673,8 @@
              and smear it (11 deg at 0.4 mm apart: 0.08 mm into it) - the owner's NSO domes (2026-12-04) were rough exactly where each layer's
              fill swept down the slope to the rim, front left. So the fill is cut into its straight strokes, and they are laid from the low
              side up to the highest stroke and then from the far side up to it again - every stroke beside one lower than itself. */
-          var fills = [], others = [];
-          (Ls.paths || []).forEach(function (pa) { (FILL_FEATURES[pa.feature] && !pa.closed && pa.pts.length > 1 ? fills : others).push(pa); });
+          var fills = [], others = [], irons = [];
+          (Ls.paths || []).forEach(function (pa) { (pa.iron ? irons : FILL_FEATURES[pa.feature] && !pa.closed && pa.pts.length > 1 ? fills : others).push(pa); });
           /* ...and the walls from the outside in: the outer wall first, the inner ones beside it - on a dome, each laid beside a lower one */
           others.sort(function (a, b) { return (a.feature === 'Outer wall' ? 0 : 1) - (b.feature === 'Outer wall' ? 0 : 1); });
           others.forEach(function (pa) { paths.push(curve(pa, pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts)); });
@@ -3682,6 +3707,8 @@
               paths.push(st); here = st.pts[st.pts.length - 1];
             });
           });
+          /* ...and the ironing last, over the finished top, on the surface */
+          irons.forEach(function (pa) { paths.push(curve(pa, pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts)); });
           if (!paths.length) continue;
           P.npLayers.push({ index: -1, printZ: +(top + 0.0005).toFixed(4), h: hh, paths: paths, areaMm2: g.area(NP.F), wallCount: Ls.wallCount || 0,
                             areas: Ls.areas || null, nonplanar: { shell: j, top: +top.toFixed(3) }, sectionPolys: g.polys(NP.F) });
@@ -4135,6 +4162,7 @@
      more than nonplanarMaxHeightMm, is a curved top. Its K top layers become curved: the flat layers under it stop K layers under the surface
      (each cut back to the section K layers higher), and K curved layers lie on it, each one layer under the last - printed after the flat
      layers under them. Sets P.np { K, F (the curved region), zones, heightAt(x, y): the surface's height in the print's frame } and P.Snp. */
+  var IRON_MAX_RINGS = 400;                    /* concentric ironing: at most this many rings */
   var NP_SEG_MM = 0.8;                         /* a curved line's points no further apart than this: its height follows the surface between them */
   var NP_MIN_SLOPE_DEG = 0.5;
   var NP_STROKE_SIN = 0.09;                   /* a fill segment within about 5 deg of the fill's direction is one of its strokes; others are its turns */

@@ -193,6 +193,7 @@
         sparse: num(config, 'sparse_infill_speed', 100),
         solid: num(config, 'internal_solid_infill_speed', 100),
         top: num(config, 'top_surface_speed', 60),
+        iron: num(config, 'ironing_speed', 30),
         first: num(config, 'initial_layer_speed', 30),
         firstInfill: num(config, 'initial_layer_infill_speed', 60),
         travel: travel,
@@ -238,6 +239,7 @@
         wipeSpeed: (function () { var v = String(raw(config, 'wipe_speed') || '80%'), n = parseFloat(v); if (!(n > 0)) n = 80; return /%/.test(v) ? n / 100 * travel : n; })()
       },
       scarf: scarfOf(config),
+      ironFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100,
       /* a curved layer's lines (nonplanar): no faster than nonplanar_print_speed (NSO's), and never asking Z for more than zFrac of its top speed */
       np: { speed: num(config, 'nonplanar_print_speed', 60), zMax: num(config, 'machine_max_speed_z', 20), zFrac: NP_Z_FRAC, maxTan: Math.tan(Math.min(60, Math.max(0, num(config, 'nonplanar_max_angle', 12))) * Math.PI / 180) },
       /* Studio's smooth_speed_discontinuity_area / smooth_coefficient: a wall's speed eased into and out of a slower neighbour (smoothSpeeds) */
@@ -367,6 +369,13 @@
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */
+      ironingType: String(raw(config, 'ironing_type') || 'no ironing'),
+      ironingPattern: String(raw(config, 'ironing_pattern') || 'zig-zag'),
+      ironingSpacingMm: num(config, 'ironing_spacing', 0.15),
+      ironingInsetMm: num(config, 'ironing_inset', 0),
+      ironingAngleDeg: num(config, 'ironing_angle', -1),
+      ironingAngleFixed: num(config, 'ironing_angle_fixed', 0) === 1,
+      ironingDirectionDeg: raw(config, 'ironing_direction') != null && raw(config, 'ironing_direction') !== '' ? num(config, 'ironing_direction', 0) : null,
       nonplanarLayers: num(config, 'nonplanar_layers', 0) === 1,
       nonplanarMaxAngleDeg: num(config, 'nonplanar_max_angle', 12),
       nonplanarMaxHeightMm: num(config, 'nonplanar_max_height', 5),
@@ -443,6 +452,7 @@
       case 'Top surface': v = sp.top; a = ac.top; break;
       case 'Bottom surface': v = sp.solid; a = ac.solid; break;
       case 'Bridge': v = sp.bridge; a = ac.bridge; break;
+      case 'Ironing': v = sp.iron; a = ac.top; break;
       case 'Gap infill': v = sp.gap; a = ac.inner; break;
       case 'Support': v = sp.support; a = ac.support; break;
       // Bambu's transition layers print at the support speed (decision, see the docs)
@@ -468,6 +478,8 @@
    * every bridge as the round strand: 1.6 times the plastic of Studio's over a gap, and for a filament held to a volumetric limit a slower one.
    */
   function beadOf(S, feature, width, h, free) {
+    /* ironing: a line the spacing wide, its plastic ironing_flow of the layer height over that width (Studio's) */
+    if (feature === 'Ironing') return { w: width, h: h, area: S.ironFlow * h * width };
     if (feature === 'Bridge') {
       if (free ? S.filament.thickBridges : S.filament.thickInternalBridges) {
         var d = S.nozzleMm * Math.sqrt(S.filament.bridgeFlow);
