@@ -886,6 +886,14 @@ async function main() {
           const gaps = xs.slice(1).map((v, i) => v - xs[i]), even = gaps.every(gp => Math.abs(gp - 0.35) < 0.02);
           check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint',
             tS.ok && even && xs.length > 90 && [...new Set(ms.map(m => m.ft))].join() === 'Overhang wall', JSON.stringify([gaps.filter(gp => Math.abs(gp - 0.35) >= 0.02).slice(0, 5), [...new Set(ms.map(m => m.ft))]]));
+          /* ...on the post filled to the gap (0.35 x 0.2), out in the air at the wave's 0.15; and no wipe dragged back along a strand */
+          const glS = L.text(await L.R.openZip(tS.bytes).read('Metadata/plate_1.gcode')).split('\n');
+          let zS = 0; const eOf = []; let wipes = 0;
+          glS.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zS = +m[1]; if (Math.abs(zS - 5.2) > 1e-6) return;
+            if ((m = /^G1 X([\d.]+) Y[\d.]+ E([\d.]+)$/.exec(l))) eOf.push([+m[1], +m[2]]); if (/^G1 X.* E-/.test(l)) wipes++; });
+          const onPost = eOf.filter(q => q[0] < 95.5), out2 = eOf.filter(q => q[0] > 96.5), r2 = onPost.length && out2.length ? onPost[0][1] / out2[0][1] : 0;
+          check('...the cap\'s strands on the post are filled to the gap, ' + (r2 * 100).toFixed(0) + ' % of a strand in the air (0.07 of 0.15), and no strand ends in a wipe back along it',
+            Math.abs(r2 - 0.07 / 0.15) < 0.03 && wipes <= 3, JSON.stringify([r2, wipes]));
         }
         /* BROKEN FLOOR WALLS (wave_overhang_floor_wall_dash / _gap): the floor walls over the waves in dashes, the next floor's over the gaps */
         {

@@ -4334,7 +4334,7 @@
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
-    var lay = function (pieces) {
+    var lay = function (pieces, area) {
       pieces = pieces.filter(function (pc) { return pc.pts.length > 1; });
       while (pieces.length) {
         var bi = 0, rev = false, bd = Infinity;
@@ -4347,7 +4347,7 @@
         var pts = pieces.splice(bi, 1)[0].pts.slice();
         if (rev) pts.reverse();
         /* the strand's own flow, speed and fan ride on the path for the planner (path.wave) */
-        out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true, waveArea: o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
+        out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
                    waveSpeed: o.waveSpeedMm > 0 ? o.waveSpeedMm : null, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
         here = pts[pts.length - 1];
       }
@@ -4366,6 +4366,10 @@
        strand beside strand across the post and straight on out over the air, the joint no different from any other two strands (the owner,
        2026-12-04: "if it can fly over nothing, it can perform the very same over something to begin with"). A curved first front (a round
        post): rings in the held part, innermost first, out to its edge. */
+    /* ON THE POST the cap's strands are laid into a layer's gap - one spacing wide, a layer high - and filled to just that: a wave's own flow
+       (0.15 mm^3 a mm, the round strand that hangs) is twice what fits there, and the owner's thin-model cap (2026-12-04) came out lumpy, the
+       excess squeezed up beside every strand and plowed by the next. Speed and fan stay the wave's, one rhythm from the back edge to the tip */
+    var capArea = sp * h;
     if (cap) {
       var capPolys = g.polys(g.inter(cap, room)), f0 = frontPieces.length ? frontPieces[0] : [], straight = null;
       if (f0.length === 1 && f0[0].pts.length >= 2) {
@@ -4382,7 +4386,7 @@
         lines.sort(function (p1, p2) { return Math.abs(p2.y - yF) - Math.abs(p1.y - yF); });
         var byY = [];
         lines.forEach(function (ln) { var last = byY[byY.length - 1]; if (last && Math.abs(last.y - ln.y) < 1e-6) last.pieces.push(ln); else byY.push({ y: ln.y, pieces: [ln] }); });
-        byY.forEach(function (row) { lay(row.pieces.map(function (ln) { return { pts: ln.pts }; })); });
+        byY.forEach(function (row) { lay(row.pieces.map(function (ln) { return { pts: ln.pts }; }), capArea); });
       } else {
         var rings = [];
         for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
@@ -4390,7 +4394,7 @@
           if (g.isEmpty(inr)) break;
           rings.push(inr);
         }
-        rings.reverse().forEach(function (inr) { var pcs = []; ringsOf(inr).forEach(function (r) { pcs = pcs.concat(clipLine(r, roomPolys)); }); if (pcs.length) lay(pcs); });
+        rings.reverse().forEach(function (inr) { var pcs = []; ringsOf(inr).forEach(function (r) { pcs = pcs.concat(clipLine(r, roomPolys)); }); if (pcs.length) lay(pcs, capArea); });
       }
     }
     var nCap = out.length;
