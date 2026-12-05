@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -842,6 +842,17 @@ async function main() {
           const at = await movesAt(t4, 6.0), cx = (Math.min(...at.map(m => m.x0)) + Math.max(...at.map(m => m.x0))) / 2, over = at.filter(m => Math.min(m.x0, m.x1) > cx + 6 || Math.max(m.x0, m.x1) < cx - 6);
           check('...4 floor layers: the fourth, past the bottom shell, is solid over the waves - no sparse infill there (' + [...new Set(over.map(m => m.ft))].join(', ') + ')',
             t4.ok && over.length > 0 && !over.some(m => m.ft === 'Sparse infill'), t4.reason);
+        }
+        /* FLOOR FILL ALONG THE WAVES: the floor layers' solid lines over the waves run the fronts' way (across the slab: y on the tee), not at 45 deg */
+        {
+          const tA = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorAlong: true }) });
+          const dirs = async (r, zt) => { const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, f = '', x = null, y = null; const out = [];
+            gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; else if ((m = /^; FEATURE: (.*)$/.exec(l))) f = m[1]; if (!/^G1 /.test(l)) return;
+              const d = {}; l.split(';')[0].replace(/([XYE])(-?\.?[\d.]+)/g, (a2, k, v) => { d[k] = +v; return a2; }); const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+              if (Math.abs(z - zt) < 1e-6 && f === 'Internal solid infill' && d.E > 0 && x != null && Math.hypot(nx - x, ny - y) > 3) out.push(Math.abs(Math.atan2(ny - y, nx - x)) * 180 / Math.PI); x = nx; y = ny; }); return out; };
+          const a4 = await dirs(tA, 5.4), a0 = await dirs(tOn, 5.4), along = v => v.filter(a2 => Math.abs(a2 - 90) < 3).length / Math.max(1, v.length);
+          check('...Floor fill along the waves: the floor layer\'s solid lines run across the slab with the waves (' + Math.round(along(a4) * 100) + ' % of them, ' + Math.round(along(a0) * 100) + ' % without); the row writes wave_overhang_floor_along_waves',
+            tA.ok && along(a4) > 0.8 && along(a0) < 0.3 && tA.changed.indexOf('wave_overhang_floor_along_waves') >= 0, tA.reason);
         }
         /* FLOOR WALL LOOPS (wave_overhang_floor_wall_loops): one loop on the floor layers, none, and the profile's two after them */
         {

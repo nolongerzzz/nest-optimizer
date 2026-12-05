@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3241,6 +3241,10 @@
           var wInf = oW.infillWidthMm, sInf = spacingOf(wInf, h);
           var dirA = (o.infillDirectionDeg) * Math.PI / 180;
           var solidAngle = (i % 2 === 0) ? dirA : dirA + Math.PI / 2;
+          /* FLOOR FILL ALONG THE WAVES (o.waveFloorAlongWaves): the floor layers' solid lines laid parallel to the wave fronts - across the shelf,
+             like a second wave. A line along the shelf shrinks along it and draws the free end up (the owner's 30 mm PETG lip, 2026-12-04: every
+             floor at 45 deg - half along it - and every wall loop added to the bow); a line across it shrinks across, and stiffens without pulling. */
+          if (o.waveFloorAlongWaves && waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.angle != null) solidAngle = waveFloor.angle;
           var hull = g.polys(g.offset(inner, wInf / 2 + 1e-4));
           var solidJoin = o.solidPattern === 'lines' ? 0 : 3 * sInf;
           /* A concentric fill's room. The fill region bounds bead CENTRES (perimeters: 0.85 x the wall's spacing in from the last loop); the rings
@@ -3572,7 +3576,8 @@
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
-            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl } : null;
+            var wAng = wv.angle;
+            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, angle: wAng } : null;
           }
           /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
              over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the
@@ -4348,11 +4353,14 @@
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
        from the tip back to the post, before anything was laid on the waves */
-    if (o.waveOutline === false) return { paths: out, fronts: fronts };
+    /* the fronts' own direction (their longest straight run): the floor's lines may follow it (FLOOR FILL ALONG THE WAVES) */
+    var angle = null, longest = 0;
+    out.forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
+    if (o.waveOutline === false) return { paths: out, fronts: fronts, angle: angle };
     var rim = [];
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
     lay(rim);
-    return { paths: out, fronts: fronts };
+    return { paths: out, fronts: fronts, angle: angle };
   }
 
   /* WAVE FLOOR LAYERS (o.waveFloorLayers, the Unlayered Slicer's wave_overhang_floor_layers, 2). The owner's PETG ladder, 2026-12-03: the

@@ -223,6 +223,7 @@
     { key: 'waveFloorFillFirst', id: 'slice-set-wave-floor-first', cfg: 'wave_overhang_floor_fill_first', kind: 'bool', def: false },
     { key: 'waveOutline', id: 'slice-set-wave-outline', cfg: 'wave_overhang_outline', kind: 'bool', def: true },
     { key: 'waveFloorWalls', id: 'slice-set-wave-floor-walls', cfg: 'wave_overhang_floor_wall_loops', kind: 'int', lo: -1, hi: 10, def: -1 },
+    { key: 'waveFloorAlong', id: 'slice-set-wave-floor-along', cfg: 'wave_overhang_floor_along_waves', kind: 'bool', def: false },
     /* NONPLANAR LAYERS (Quality > Nonplanar layers; the owner, 2026-12-04): the Unlayered Slicer's rows and defaults (nso_slicer.js nonplanarPrep),
        and NSO's own speed for the curved lines */
     { key: 'npOn', id: 'slice-set-np', cfg: 'nonplanar_layers', kind: 'bool', def: false },
