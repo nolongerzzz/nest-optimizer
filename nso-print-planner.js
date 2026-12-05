@@ -366,6 +366,7 @@
       waveFloorFanPct: num(config, 'wave_overhang_floor_fan_speed', -1),
       waveFloorFillFirst: num(config, 'wave_overhang_floor_fill_first', 0) === 1,
       waveOutline: num(config, 'wave_overhang_outline', 1) !== 0,
+      waveFloorWallLoops: num(config, 'wave_overhang_floor_wall_loops', -1),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */

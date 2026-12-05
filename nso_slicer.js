@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3017,6 +3017,10 @@
             waveZone = waveZoneOf(g, region, below, oW.outerWallWidthMm, spacingOf(oW.infillWidthMm, h), !!o.waveInsteadOfBridges);
             if (waveZone) region = g.diff(region, waveZone);
           }
+          /* FLOOR WALL LOOPS (o.waveFloorWallLoops; -1 the profile's): the floor layers over waves laid with fewer walls - each loop round the
+             free sheet shrinks along it and draws the sheet up (the owner's 30 mm PETG lip, 2026-12-04: with the outline gone, the floor's
+             two loops still lifted it); 0: none, the fill out to the edge */
+          if (waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorWallLoops >= 0 && P.role === 'part') oW = Object.assign({}, oW, { wallLoops: Math.round(o.waveFloorWallLoops) });
           var thin = P.thin && !arachne ? thinWalls(g, region, oW) : null;
           /* a support has one loop and no top shell: the one-wall-on-top rule has no loop to drop there, and left to run it kept the fill out from under
              whatever stands on the layer - a pad with a pocket between its trunks printed hollow under every trunk, their second layer over air */
@@ -3140,6 +3144,12 @@
           if (!cover) cover = region;
           var solid = g.diff(inner, cover);
           var sparse = g.inter(inner, cover);
+          /* A FLOOR OVER WAVES IS SOLID: the floor layers are the sheet's thickness while it is thin, and one past the bottom shell was sparse
+             (the owner's 3-floor 30 mm lip, 2026-12-04: its third floor a 15 % grid over a one-strand sheet) */
+          if (waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.zoneCs && !g.isEmpty(sparse)) {
+            var flz = g.inter(sparse, waveFloor.zoneCs);
+            if (g.area(flz) > 1e-6) { solid = g.union(solid, flz); sparse = g.diff(sparse, flz); }
+          }
           /* ENSURE VERTICAL SHELL THICKNESS (Studio's ensure_vertical_shell_thickness, on in every Bambu process). A wall that starts on this
              part's own interior - a step rising out of a flat top - stood on sparse infill: the owner's PETG cooling steps (2026-12-03) tore
              along every step's back edge, the next step's outer wall laid over 15 % infill and the top's edge beside it held by nothing. As
@@ -3562,7 +3572,7 @@
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
-            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), seed: g.polys(below), left: fl } : null;
+            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl } : null;
           }
           /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
              over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the

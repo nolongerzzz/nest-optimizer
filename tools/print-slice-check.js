@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -835,6 +835,24 @@ async function main() {
           const along = ms => ms.filter(m => Math.abs(m.x1 - m.x0) > 3).length;
           check('...Trace wave outline off: no strand along the shelf\'s free edges (' + along(wOn) + ' with it, ' + along(wNo) + ' without), the fronts as they were; the row writes wave_overhang_outline 0',
             tNo.ok && along(wOn) > 0 && along(wNo) === 0 && tNo.changed.indexOf('wave_overhang_outline') >= 0, tNo.reason);
+        }
+        /* A FLOOR OVER WAVES IS SOLID: with 4 floor layers the fourth (past the 3 bottom shells) is solid over the waves, not sparse */
+        {
+          const t4 = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorLayers: 4 }) });
+          const at = await movesAt(t4, 6.0), cx = (Math.min(...at.map(m => m.x0)) + Math.max(...at.map(m => m.x0))) / 2, over = at.filter(m => Math.min(m.x0, m.x1) > cx + 6 || Math.max(m.x0, m.x1) < cx - 6);
+          check('...4 floor layers: the fourth, past the bottom shell, is solid over the waves - no sparse infill there (' + [...new Set(over.map(m => m.ft))].join(', ') + ')',
+            t4.ok && over.length > 0 && !over.some(m => m.ft === 'Sparse infill'), t4.reason);
+        }
+        /* FLOOR WALL LOOPS (wave_overhang_floor_wall_loops): one loop on the floor layers, none, and the profile's two after them */
+        {
+          const wallsAt = async (r, zt) => { const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0; const fs = new Set();
+            gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if (Math.abs(z - zt) < 1e-6 && (m = /^; FEATURE: (.*)$/.exec(l))) fs.add(m[1]); }); return fs; };
+          const t1 = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorWalls: 1 }) });
+          const t0w = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveFloorWalls: 0 }) });
+          const f1 = await wallsAt(t1, 5.4), f0 = await wallsAt(t0w, 5.4), fOn = await wallsAt(tOn, 5.4), after = await wallsAt(t1, 6.0);
+          check('...Floor wall loops 1: the floor layer has its outer wall and no inner; 0: no wall at all; the profile\'s two by default and above the floor; the row writes wave_overhang_floor_wall_loops',
+            t1.ok && f1.has('Outer wall') && !f1.has('Inner wall') && !f0.has('Outer wall') && !f0.has('Inner wall') && fOn.has('Inner wall') && after.has('Inner wall') && t1.changed.indexOf('wave_overhang_floor_wall_loops') >= 0,
+            JSON.stringify([[...f1], [...f0], [...fOn], [...after]]));
         }
         /* WAVE TEMP (Unlayered's wave_overhang_nozzle_temp): the wave layer at it, the M104 a layer early, back after - no stop */
         const tW = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveTemp: 200 }) });
