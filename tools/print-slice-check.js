@@ -886,12 +886,12 @@ async function main() {
           const gaps = xs.slice(1).map((v, i) => v - xs[i]), even = gaps.every(gp => Math.abs(gp - 0.35) < 0.02);
           check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint',
             tS.ok && even && xs.length > 90 && [...new Set(ms.map(m => m.ft))].join() === 'Overhang wall', JSON.stringify([gaps.filter(gp => Math.abs(gp - 0.35) >= 0.02).slice(0, 5), [...new Set(ms.map(m => m.ft))]]));
-          /* TIMELAPSE PHOTO off: no photo block in any layer, and the hook's clog check at the layer change - the wave layer unbroken */
+          /* THE LAYER HOOK BLOCKS off: no timelapse photo and no clog check in any layer, and no mid-layer retraction for them */
           const tT = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false }) });
           const glT = L.text(await L.R.openZip(tT.bytes).read('Metadata/plate_1.gcode')).split('\n'), bodyT = glT.slice(glT.indexOf('; MACHINE_START_GCODE_END'));
-          let zT = 0, eSeen = false, hookMid = 0; bodyT.forEach(l => { if (/^; Z_HEIGHT/.test(l)) { zT++; eSeen = false; } if (/^G1 X.* E[\d.]/.test(l)) eSeen = true; if (/SKIPTYPE: head_wrap_detect/.test(l) && eSeen) hookMid++; });
-          check('...Timelapse photo block off: no photo in any layer (' + bodyT.filter(l => /SKIPTYPE: timelapse/.test(l)).length + '), the clog check at every layer change, never mid-layer (' + hookMid + '); the row writes nso_timelapse_photo = 0',
-            tT.ok && !bodyT.some(l => /SKIPTYPE: timelapse/.test(l)) && bodyT.some(l => /SKIPTYPE: head_wrap_detect/.test(l)) && hookMid === 0 && tT.changed.indexOf('nso_timelapse_photo') >= 0, tT.reason);
+          let inWave = false, laid = false, waveRetracts = 0; bodyT.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { inWave = Math.abs(+m[1] - 5.2) < 1e-6; laid = false; return; } if (inWave && /^G1 X.* E[\d.]/.test(l)) laid = true; if (inWave && laid && /^G1 .*E-/.test(l)) waveRetracts++; });
+          check('...Timelapse & clog-check blocks off: no photo and no clog check in any layer (' + bodyT.filter(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)).length + ' lines), the wave layer one run, no retraction once it starts (' + waveRetracts + '); the row writes nso_layer_hook_blocks = 0',
+            tT.ok && !bodyT.some(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)) && waveRetracts === 0 && tT.changed.indexOf('nso_layer_hook_blocks') >= 0, tT.reason);
           /* ...on the post filled to the gap (0.35 x 0.2), out in the air at the wave's 0.15; and no wipe dragged back along a strand */
           const glS = L.text(await L.R.openZip(tS.bytes).read('Metadata/plate_1.gcode')).split('\n');
           let zS = 0; const eOf = []; let wipes = 0;

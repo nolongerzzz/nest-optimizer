@@ -2523,11 +2523,12 @@
     }
     var hooks = opts.hooks || {};
     var flags = { spaghetti: hooks.spaghetti !== false, timelapse: hooks.timelapse !== false, clog: hooks.clog !== false };
-    /* TIMELAPSE PHOTO (NSO's nso_timelapse_photo, the card's row; on by default, as Studio writes it): off, no photo block at all, and what
-       is left of the hook (the A1's nozzle-clog check) goes at the layer change - never in the middle of a layer. The A1's photo comes after
-       the layer's first run of walls, so the head retracted, lifted and came back off the first strand of every layer, the waves' too
-       (the owner, 2026-12-04: "I don't even run timelapse") */
-    if (num(opts.config || {}, 'nso_timelapse_photo', 1) === 0) flags.timelapse = false;
+    /* THE LAYER HOOK BLOCKS (NSO's nso_layer_hook_blocks, the card's row; on by default, as Studio writes them): off, neither the timelapse
+       photo nor the nozzle-clog check is written, in any layer. Both are gated on the printer (timelapse recording, Nozzle Clumping Detection)
+       and skip themselves when those are off - but the retraction, wipe, lift and travel back around them are not, and on the A1 mini they
+       came after the layer's first run of walls: a mid-layer stop for nothing, on the wave layer right after its first strand (the owner,
+       2026-12-04: "always wiping at a bad spot or dragging a string back in for a meaningless pause and travel") */
+    if (num(opts.config || {}, 'nso_layer_hook_blocks', 1) === 0) { flags.timelapse = false; flags.clog = false; }
 
     var nObj = res.objects.length;
     var labelled = nObj > 1;                       // Studio labels objects when the plate has more than one
