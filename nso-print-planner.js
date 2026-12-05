@@ -202,6 +202,10 @@
         interface: num(config, 'support_interface_speed', 40),
         bridge: num(config, 'bridge_speed', 25),
         gap: num(config, 'gap_infill_speed', 50),
+        /* SMALL PERIMETERS (Bambu's small_perimeter_speed / _threshold): a wall loop no longer than a circle of the threshold's radius goes at
+           this speed - "50%" of its own, or mm/s. Bambu ships 50% with a threshold of 0, which is off (Studio: a loop of length <= 2 pi r) */
+        smallPerim: raw(config, 'small_perimeter_speed') || '50%',
+        smallPerimR: num(config, 'small_perimeter_threshold', 0),
         overhang: [num(config, 'overhang_1_4_speed', 0), num(config, 'overhang_2_4_speed', 50),
                    num(config, 'overhang_3_4_speed', 30), num(config, 'overhang_4_4_speed', 10)]
       },
@@ -961,6 +965,13 @@
         if (p.wave) {
           if (p.waveArea > 0) bead = { w: Math.max(bead.w, 2 * Math.sqrt(p.waveArea / Math.PI)), h: bead.h, area: p.waveArea };
           if (p.waveSpeed > 0) fs = { v: p.waveSpeed, a: fs.a };
+        }
+        /* a small wall loop (S.speed.smallPerim): the digits on a tag, a pin - slower, as Studio does when its threshold is set (the owner,
+           2026-12-05: the tags' digits "still a little sloppy", laid at the walls' full speed) */
+        if (p.closed && S.speed.smallPerimR > 0 && (p.feature === 'Outer wall' || p.feature === 'Inner wall' || p.feature === 'Overhang wall') &&
+            pathLength(p.pts) <= 2 * Math.PI * S.speed.smallPerimR) {
+          var spv = /%$/.test(S.speed.smallPerim) ? fs.v * parseFloat(S.speed.smallPerim) / 100 : parseFloat(S.speed.smallPerim);
+          if (spv > 0) fs = { v: Math.min(fs.v, spv), a: fs.a };
         }
         /* ...and a wave floor's (path.floorSpeed): never faster than that */
         if (p.floorSpeed > 0) fs = { v: Math.min(fs.v, p.floorSpeed), a: fs.a };

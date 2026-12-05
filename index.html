@@ -636,6 +636,12 @@
                   <label class="vp-bend-field" for="slice-set-speed-pct">Print speed
                     <input type="number" id="slice-set-speed-pct" value="100" min="10" max="300" step="5" inputmode="numeric"
                            title="The whole print faster or slower: every line of every layer but the first at this share of its own speed (the filament's max flow still holds it), before the slowing for layer time. 100: as the profile has it." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-small-perim-speed">Small perimeters
+                    <input type="number" id="slice-set-small-perim-speed" value="50" min="5" max="100" step="5" inputmode="numeric"
+                           title="A wall loop small enough (the next row) goes at this share of its own speed - digits, pins, small holes. Bambu's small_perimeter_speed." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-small-perim-r">up to
+                    <input type="number" id="slice-set-small-perim-r" value="0" min="0" max="50" step="0.5" inputmode="decimal"
+                           title="How small a loop is small: as long as a circle this many mm across the radius, or less (Bambu's small_perimeter_threshold). 0: off - Bambu ships it off." autocomplete="off"><span>mm</span></label>
                   <label class="vp-bend-field" for="slice-set-speed-ramp">Speed ramp
                     <input type="number" id="slice-set-speed-ramp" min="0" max="100" step="1" placeholder="off" inputmode="numeric"
                            title="Eases the slowing for layer time in and out, in steps: no layer is slowed more than this much over the layer beside it, so the print slows down over the layers before a small one and speeds back up over the layers after, instead of crawling on one layer and jumping back. The nozzle never stops. A filament can bring its own (CR-TPU: 10); empty is the filament's, 0 turns it off." autocomplete="off"><span>%/layer</span></label>
@@ -4516,13 +4522,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=4a97893f"></script>
+  <script src="nso-print-planner.js?v=90962c94"></script>
   <script src="nso-gcode3mf-write.js?v=37c477b4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=a85e06bc"></script>
+  <script src="app-print.js?v=90fc58aa"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=d1c9c5e5"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

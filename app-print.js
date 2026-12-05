@@ -244,6 +244,8 @@
     /* IRONING (Quality > Ironing; the owner, 2026-12-04): Studio's ironing keys, Orca's angle pair (nso_slicer.js IRONING) */
     { key: 'ironType', id: 'slice-set-iron-type', cfg: 'ironing_type', kind: 'enum', opts: ['no ironing', 'top', 'topmost', 'solid'], def: 'no ironing' },
     { key: 'ironPattern', id: 'slice-set-iron-pattern', cfg: 'ironing_pattern', kind: 'enum', opts: ['zig-zag', 'concentric'], def: 'zig-zag' },
+    { key: 'smallPerimSpeed', id: 'slice-set-small-perim-speed', cfg: 'small_perimeter_speed', kind: 'pct', lo: 5, hi: 100, def: 50 },
+    { key: 'smallPerimR', id: 'slice-set-small-perim-r', cfg: 'small_perimeter_threshold', kind: 'num', lo: 0, hi: 50, def: 0 },
     { key: 'ironFlow', id: 'slice-set-iron-flow', cfg: 'ironing_flow', kind: 'pct', lo: 0, hi: 100, def: 10 },
     { key: 'ironSpacing', id: 'slice-set-iron-spacing', cfg: 'ironing_spacing', kind: 'num', lo: 0.03, hi: 1, def: 0.15 },
     { key: 'ironInset', id: 'slice-set-iron-inset', cfg: 'ironing_inset', kind: 'num', lo: 0, hi: 5, def: 0.21 },

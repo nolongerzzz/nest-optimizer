@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: false, waveSpeedStep: 0, waveSpeedEvery: 5, timelapse: true, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: false, waveSpeedStep: 0, waveSpeedEvery: 5, timelapse: true, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -793,6 +793,20 @@ async function main() {
       const a = await run({}), b = await run({ zHop: 0 });
       check('a wipe rises 0.2 mm over its length (' + a.rises.filter(v => Math.abs(v - 0.2) < 1e-6).length + ' of ' + a.rises.length + ' wipes), and every line is laid back at its layer\'s height (' + a.off + ' not) - with no z hop too (' + b.off + ')',
         a.r.ok && b.r.ok && a.rises.length > 20 && a.rises.every(v => Math.abs(v - 0.2) < 1e-6 || v === 0) && a.rises.filter(v => Math.abs(v - 0.2) < 1e-6).length > a.rises.length * 0.9 && a.off === 0 && b.off === 0, JSON.stringify([a.rises.slice(0, 8), a.off, b.off]));
+    }
+
+    // SMALL PERIMETERS (small_perimeter_speed / _threshold): a tag's digit loops slowed when the threshold is set; Bambu's 0 is off
+    {
+      const base = PRINT.settingsFromConfig(tpl), CAL = require(path.join(ROOT, 'app-calibrate.js'));
+      const run = async st => { const pcs = PRINT.pieceObjects([{ name: 'tag', file: 'tag.stl', soup: Float32Array.from(CAL.tagged(20, 20, 3, '1.05', 0.6, 0.4, null)), sourceId: 74 }], a1.bed);
+        const r = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: false, speedRamp: 0 }, st) });
+        const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, f = 0, ft = ''; const vs = [];
+        gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; if ((m = /^G1 F([\d.]+)/.exec(l))) f = +m[1];
+          if (z === 0.8 && ft === 'Outer wall' && /^G1 X.* E[\d.]/.test(l)) vs.push(f / 60); });
+        return { r, top: Math.max(...vs), slow: vs.filter(v => v <= 40 + 1e-6).length, n: vs.length }; };
+      const off = await run({}), on = await run({ smallPerimR: 5, smallPerimSpeed: 20 });
+      check('Small perimeters: Bambu\'s threshold 0 leaves a tag\'s digit walls at the walls\' speed (' + off.slow + ' outer-wall moves at 40 mm/s or under); up to 5 mm at 20 %, the digits\' at a fifth of the outer wall\'s 200 (' + on.slow + ' of ' + on.n + ', the plate\'s own wall still ' + on.top.toFixed(0) + ') - and the row writes small_perimeter_threshold',
+        off.r.ok && on.r.ok && off.slow === 0 && on.slow > 20 && on.top > 60 && on.r.changed.indexOf('small_perimeter_threshold') >= 0, JSON.stringify([off.slow, on.slow, on.n]));
     }
 
     // IRONING (nso_slicer.js IRONING; Quality > Ironing): the dome's top ironed, flat and curved
