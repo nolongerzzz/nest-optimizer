@@ -327,3 +327,12 @@ so I could verify the test is valid before sending to studio and printing".
 - **Studio**: a sliced `.gcode.3mf` carries the steps as Studio's own marks, `Metadata/custom_gcode_per_layer.xml` (the planner's
   `toGcode3mf`), each its tagged line (a max flow band's is a comment: shown, nothing printed).
 Held by `print:calibrate-drive` (the quick tower: 230 / 225 / 220 at 0.4 / 5.2 / 10.2 mm, in the file and on the slider).
+
+**The max flow bar's wall is two lines** (the owner's bar, 2026-12-06): at 1.2 mm a third of it was gap infill between the wall's two loops,
+and gap lines are thin - at 32 mm3/s they asked 891 mm/s of the A1 mini's 500, so they ran at half the band's flow and blurred where the
+band fails. `MAXFLOW_WALL` 0.84: one line each face, nothing between (sliced: no gap infill but 88 short lines where the tally marks join).
+
+**The retraction test is two round pins** (the owner's MakerWorld stringing test, 2026-12-06: "a clearer reading on any gaps/stringing"): 6 mm
+pins 34 mm apart on a 1 mm base, the retraction stepped band by band as before; every layer retracts, crosses the gap and starts again (sliced:
+every crossing retracted). The bands' tallies on a fin off the left pin, facing front; the seam on a rib at each pin's back. Read it against a
+dark background. Held by `print:calibrate` 2.

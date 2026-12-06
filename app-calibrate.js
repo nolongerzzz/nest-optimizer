@@ -127,6 +127,21 @@
     return box(x - RIB.w / 2, yFace - EMBED, 0, x + RIB.w / 2, yFace + RIB.d, h, out);
   }
 
+  /** A round pin: radius r, centred on (cx, cy), from z0 to z1, `segs` sides - one closed shell, facing out. */
+  function pin(cx, cy, r, z0, z1, segs, out) {
+    out = out || [];
+    markShell(out, out.length);
+    segs = segs || 48;
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 0; k < segs; k++) {
+      var a0 = 2 * Math.PI * k / segs, a1 = 2 * Math.PI * (k + 1) / segs;
+      var p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+      tri([p0[0], p0[1], z0], [p1[0], p1[1], z0], [p1[0], p1[1], z1]); tri([p0[0], p0[1], z0], [p1[0], p1[1], z1], [p0[0], p0[1], z1]);
+      tri([cx, cy, z1], [p0[0], p0[1], z1], [p1[0], p1[1], z1]); tri([cx, cy, z0], [p1[0], p1[1], z0], [p0[0], p0[1], z0]);
+    }
+    return out;
+  }
+
   /** A rectangular ring w x d (outside), `wall` thick, from z0 to z1, centred on the origin: one closed shell with a hole. */
   function ring(w, d, wall, z0, z1, out) {
     out = out || [];
@@ -201,16 +216,17 @@
     for (var n = 1; n <= bands; n++) { var dashes = Math.floor(n / 5), dots = n % 5, k = dashes + dots; best = Math.max(best, (3 * dashes + dots + Math.max(0, k - 1)) * u); }
     return best;
   }
-  function tallied(out, bands, bandMm, yFace, dir) {
+  function tallied(out, bands, bandMm, yFace, dir, cx) {
+    cx = cx || 0;
     var h = Math.min(1.2, bandMm - 0.8), u = TALLY.u;
     for (var k = 0; k < bands; k++) {
       var n = k + 1, dashes = Math.floor(n / 5), dots = n % 5, marks = [];
       for (var d = 0; d < dashes; d++) marks.push(3 * u);
       for (var e = 0; e < dots; e++) marks.push(u);
-      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = -w / 2, z0 = k * bandMm + (bandMm - h) / 2;
+      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = cx - w / 2, z0 = k * bandMm + (bandMm - h) / 2;
       /* read from the face's own side: the marks run left to right as seen from it */
       marks.forEach(function (m) {
-        var xa = dir < 0 ? x : -x - m;
+        var xa = dir < 0 ? x : 2 * cx - x - m;
         wallBlock(xa, xa + m, z0, z0 + h, yFace, dir, TAG_RELIEF, out);
         x += m + u;
       });
@@ -366,6 +382,9 @@
    * rows hold now) }. A piece is { name, soup (Z-up mm about its own centre), at: [x, y] (mm about the plate's centre) }. `rows` is what
    * the card's rows are set to: every test row of another test is turned off, so one test prints at a time.
    */
+  /* THE MAX FLOW BAR'S WALL: two lines, one each face, nothing between (the owner's bar, 2026-12-06: at 1.2 mm a third of it was gap infill,
+     which at 32 mm3/s asked 891 mm/s of a 500 mm/s printer - those lines ran at half the band's flow and blurred where it fails) */
+  var MAXFLOW_WALL = 0.84;
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
@@ -415,7 +434,7 @@
         var B = 3, n = clamp(Math.round(p.bands), 2, 15), flows = [];
         for (var k = 0; k < n; k++) flows.push(round(p.start + k * p.step, 2));
         return {
-          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: seamRib(tallied(cup(100, 14, n * B, 1.2, 0.6), n, B, 7, 1), 40, 7, n * B), at: [0, 0] }],
+          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: seamRib(tallied(cup(100, 14, n * B, MAXFLOW_WALL, 0.6), n, B, 7, 1), 40, 7, n * B), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
@@ -525,23 +544,26 @@
       plan: function (ctx, p) {
         var B = p.bandMm || 4, n = clamp(Math.round(p.bands), 2, 15), lens = [];
         for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
+        /* TWO ROUND PINS (the owner, 2026-12-06, a MakerWorld stringing test: "something like this instead of the dual towers ... a clearer
+           reading on any gaps/stringing"): 6 mm pins 34 mm apart on a 1 mm base, every layer a retraction, a travel across the gap and a
+           start - the strings hang in the open between them. The bands' tallies on a fin off the left pin's outside, facing front; the seam
+           on a rib at each pin's back, away from the gap */
+        var H = n * B, R = 3, X = 20, fw = Math.max(8, tallyWidth(n) + 2), fx1 = -X - R + 0.6, fx0 = fx1 - fw;
         return {
-          pieces: [{ name: 'Retraction towers ' + lens[0] + '-' + lens[n - 1] + ' mm', soup: (function () {
-            /* two towers 32 mm apart (the right one 8 mm square): every layer the nozzle retracts, travels across and starts again; the left tower's front carries the band's tally */
-            /* the left tower as wide as its widest tally and a margin each side: 8 mm held bands 1 to 3, and band 4's four dots (8.4 mm), 7's and
-               8's (10.8 mm) stood past its edges - their end marks out in the air beside it (the owner's P1S preview, 2026-12-05) */
-            var out = [], half = Math.max(4, tallyWidth(n) / 2 + 1);
-            box(-half, -4, 0, half, 4, n * B, out);
-            box(half + 32, -4, 0, half + 40, 4, n * B, out);
-            tallied(out, n, B, -4, -1);
-            return seamRib(out, 0, 4, n * B);
-          })(), at: [-20, 0] }],
+          pieces: [{ name: 'Retraction pins ' + lens[0] + '-' + lens[n - 1] + ' mm', soup: (function () {
+            var out = [];
+            box(fx0 - 1, -10, 0, X + R + 4, 10, 1, out);                      /* the base */
+            pin(-X, 0, R, 0.8, H, 48, out); pin(X, 0, R, 0.8, H, 48, out);
+            box(fx0, -1.2, 0.8, fx1, 1.2, H, out);                              /* the fin, 2.4 mm thick, its front at y -1.2 */
+            tallied(out, n, B, -1.2, -1, (fx0 + fx1) / 2);
+            seamRib(out, -X, R - 0.3, H); return seamRib(out, X, R - 0.3, H);
+          })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { retractTest: [p.start, p.step, B].join(', '), retractLen: '' }),
           bands: lens.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 32 mm of air between the towers.'
+          words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 34 mm of air between the pins.'
         };
       },
-      read: 'Look between the towers and at the tower faces where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start.',
+      read: 'Look between the pins, against a dark background, and at the pins where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin\'s marks count the band.',
       unit: 'mm', step: 0.1,
       result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
       resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
@@ -950,7 +972,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    box: box, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    MAXFLOW_WALL: MAXFLOW_WALL, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

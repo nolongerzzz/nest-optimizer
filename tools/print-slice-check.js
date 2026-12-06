@@ -813,12 +813,13 @@ async function main() {
     {
       const base = PRINT.settingsFromConfig(tpl), CAL = require(path.join(ROOT, 'app-calibrate.js'));
       const T = CAL.TESTS.find(t => t.id === 'maxflow'), pl = T.plan({ base: { maxFlow: 12 } }, { start: 6, step: 1, bands: 10 });
-      const pcs = PRINT.pieceObjects(pl.pieces.map((p, i) => ({ name: p.name, file: 'mf.stl', soup: Float32Array.from(p.soup), sourceId: 90 + i })), a1.bed);
+      /* the bar as it was (a 1.2 mm cup wall, a gap between its two loops): the bar itself is two lines now, with no gap (2026-12-06) */
+      const pcs = PRINT.pieceObjects(pl.pieces.map((p, i) => ({ name: p.name, file: 'mf.stl', soup: Float32Array.from(CAL.cup(100, 14, 30, 1.2, 0.6)), sourceId: 90 + i })), a1.bed);
       const rM = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: false }, pl.rows) });
       const gl = L.text(await L.R.openZip(rM.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ft = '', gapMoves = 0, short = 0, px = null, py = null;
       gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
         if ((m = /^G1 X([\d.]+) Y([\d.]+)/.exec(l))) { const x = +m[1], y = +m[2]; if (z === 10 && ft === 'Gap infill' && / E[\d.]/.test(l)) { gapMoves++; if (Math.hypot(x - px, y - py) < 0.5) short++; } px = x; py = y; } });
-      check('a gap run in line is one move: the max flow bar\'s cup-wall gap, ' + gapMoves + ' gap infill moves on a layer (2,207 when every 0.1 mm step was one), ' + short + ' under 0.5 mm (its ends, where the gap closes); the file ' + (gl.join('\n').length / 1e6).toFixed(2) + ' MB',
+      check('a gap run in line is one move: a 1.2 mm cup wall\'s gap (the old max flow bar), ' + gapMoves + ' gap infill moves on a layer (2,207 when every 0.1 mm step was one), ' + short + ' under 0.5 mm (its ends, where the gap closes); the file ' + (gl.join('\n').length / 1e6).toFixed(2) + ' MB',
         rM.ok && gapMoves > 0 && gapMoves < 40 && short <= 12, JSON.stringify([gapMoves, short]));
     }
 

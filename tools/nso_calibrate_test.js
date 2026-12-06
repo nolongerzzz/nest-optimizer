@@ -94,15 +94,30 @@ async function main() {
     check('its bands: one per 8 mm, each named for its temperature', tp.bands.length === p0.bands && tp.bands[1].fromZ === 8 && tp.bands[1].value === 225, JSON.stringify(tp.bands.slice(0, 2)));
     const bad = T('temp').plan(pla, { start: 300, step: -5, bands: 3 });
     check('a band outside the filament\'s range is refused in words', !!bad.refused && /prints between/.test(bad.refused), bad.refused);
-    /* the retraction towers' tally stands on the left tower's face, every mark of every band - none out in the air beside it (2026-12-05: band 8's
-       end marks on a P1S preview, floating) */
+    /* THE RETRACTION PINS (the owner, 2026-12-06, from a MakerWorld stringing test): two 6 mm round pins 34 mm apart on a base, the bands' tally
+       on the fin off the left pin, facing front - every mark on the fin's face, none in the air beside it (2026-12-05: band 8's end marks
+       floated on the old towers' P1S preview) */
     [8, 15].forEach(nb => {
       const rp = T('retract').plan(pla, Object.assign({}, T('retract').params(pla), { bands: nb })), sp = rp.pieces[0].soup;
-      let lo = Infinity, hi = -Infinity, out = 0, marks = 0;
-      for (let k = 0; k < sp.length; k += 3) if (Math.abs(sp[k + 1] - 4) < 1e-6 && sp[k] < 20) { lo = Math.min(lo, sp[k]); hi = Math.max(hi, sp[k]); }
-      for (let k = 0; k < sp.length; k += 3) if (sp[k + 1] < -4 - 1e-6) { marks++; if (sp[k] < lo - 1e-6 || sp[k] > hi + 1e-6) out++; }
-      check('the retraction towers, ' + nb + ' bands: every tally mark on the left tower\'s face (' + (hi - lo).toFixed(1) + ' mm wide), none past its edges (' + out + ')', marks > 0 && out === 0);
+      let lo = Infinity, hi = -Infinity, out = 0, marks = 0, pinL = [Infinity, -Infinity], pinR = [Infinity, -Infinity];
+      for (let k = 0; k < sp.length; k += 3) {
+        if (Math.abs(sp[k + 1] + 1.2) < 1e-6 && sp[k + 2] > 1) { lo = Math.min(lo, sp[k]); hi = Math.max(hi, sp[k]); }      /* the fin's front face */
+        if (sp[k + 2] > 2 && Math.abs(sp[k + 1]) < 3.01 && sp[k] > -23.01 && sp[k] < -16.99) { pinL[0] = Math.min(pinL[0], sp[k]); pinL[1] = Math.max(pinL[1], sp[k]); }
+        if (sp[k + 2] > 2 && Math.abs(sp[k + 1]) < 3.01 && sp[k] > 16.99) { pinR[0] = Math.min(pinR[0], sp[k]); pinR[1] = Math.max(pinR[1], sp[k]); }
+      }
+      /* a mark's points: in front of the fin (y -1.2 to -1.8, its relief), over the base, not on either pin's round wall or its rib */
+      for (let k = 0; k < sp.length; k += 3) {
+        const x = sp[k], y = sp[k + 1], z = sp[k + 2];
+        if (!(y < -1.2 - 1e-6 && y > -1.81 && z > 1)) continue;
+        if (Math.abs(Math.hypot(x + 20, y) - 3) < 1e-3 || Math.abs(Math.hypot(x - 20, y) - 3) < 1e-3) continue;
+        marks++; if (x < lo - 1e-6 || x > hi + 1e-6) out++;
+      }
+      check('the retraction pins, ' + nb + ' bands: two 6 mm pins, 34 mm of air between them; every tally mark on the fin\'s face (' + (hi - lo).toFixed(1) + ' mm), none past its edges (' + out + ')',
+        marks > 0 && out === 0 && Math.abs(pinR[0] - pinL[1] - 34) < 0.05, JSON.stringify([pinL, pinR, lo, hi, marks, out]));
     });
+    /* THE MAX FLOW BAR (the owner's, 2026-12-06): its wall two lines, so no gap infill - a third of the old bar was, and at 32 mm3/s it asked
+       891 mm/s of a 500 mm/s printer */
+    check('the max flow bar\'s wall is two lines (0.84 mm): no room for gap infill between them', T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.84);
     const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
     check('max flow: the card\'s Flow test row, 3 mm bands', /^\d+(\.\d+)?, \d+(\.\d+)?, 3$/.test(mf.rows.flowTest) && mf.pieces.length === 1, mf.rows.flowTest);
     const pa = T('pa').plan(pla, T('pa').params(pla));
