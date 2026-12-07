@@ -4201,6 +4201,7 @@
      fork - its WAVE_OVERHANG_CONFIG header): fronts 0.35 apart, each a heavy strand of 0.15 mm^3 a mm (about twice a 0.42 line's) laid at
      2 mm/s under the fan at 100 %, a wave no narrower than 0.7 mm. Its fronts are the same as NSO's - offsets of the held layer, clipped,
      each its own run - and its outline is traced too (outer_perimeters 1). The keys are its own (wave_overhang_*), read by the planner. */
+  var WAVE_TIE_LAG = 2;            // a tie above (o.waveTie) goes over the joint this many fronts behind the newest: clear of the nozzle laying the next
   var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it (Unlayered: 0.7 mm)
   var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge (unless o.waveInsteadOfBridges)
   var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
@@ -4536,8 +4537,10 @@
        two layers thick from a strand behind the front all the way out, built as it grows (the owner, 2026-12-07: "build the wave ledge and
        tie it in above instead of with the next wave ... the double-layer wave that could be more easily built on"). The bead fills its gap
        (a spacing wide, a layer high), like the cap's; the next layer leaves what the ties laid (wave.tied) */
+    /* ...a few fronts back (WAVE_TIE_LAG): the nozzle laying the next front is wider than its bore - its flat tip, then its cone - and a tie
+       over the newest joint, 1.5 spacings behind it, would be in its way a layer up. Two fronts back the tie's edge is past the tip */
     var tieAfter = function (k) {
-      if (!o.waveTie) return;
+      if (!o.waveTie || k < 0) return;
       var dT = frontD[k] - sp / 2;
       if (!(dT > 0)) return;
       var tp = [];
@@ -4546,15 +4549,16 @@
       if (tp.length) lay(tp, capArea, speedAt(k), h);
     };
     frontPieces.forEach(function (pcs, k) {
-      if (!heldOut) { lay(pcs, null, speedAt(k)); tieAfter(k); fronts++; return; }
+      if (!heldOut) { lay(pcs, null, speedAt(k)); tieAfter(k - WAVE_TIE_LAG); fronts++; return; }
       var air = [], held = [];
       pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
       air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });
       if (air.length) lay(air, null, speedAt(k));
       if (held.length) lay(held, capArea, speedAt(k));
-      tieAfter(k);
+      tieAfter(k - WAVE_TIE_LAG);
       fronts++;
     });
+    for (var kt = Math.max(0, frontPieces.length - WAVE_TIE_LAG); kt < frontPieces.length; kt++) tieAfter(kt);   /* the last fronts' ties */
     /* what the ties laid, a layer up: from half a spacing behind the first front's tie out to the zone's edge (the last front's tie and the hair
        past it) - the next layer leaves it */
     var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;
