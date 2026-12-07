@@ -697,6 +697,23 @@
                   <p class="slice-settings-note" id="slice-filament-note" hidden></p>
                 </div>
               </details>
+              <details class="vp-sec print-sec" id="print-sec-adhesion">
+                <summary class="vp-sec-head" title="The brim and the raft. They are the plate's, with supports or without.">Adhesion</summary>
+                <div class="vp-sec-body">
+                  <label class="vp-bend-field" for="slice-set-brim">Brim
+                    <select class="vp-select" id="slice-set-brim" title="A brim round the first layer, 5 mm, 0.1 mm off the wall (Bambu's auto_brim: a part that is tall for its foot gets one). It stays off a support's pad." autocomplete="off">
+                        <option value="auto" selected>auto</option>
+                        <option value="outer">every part</option>
+                        <option value="none">off</option>
+                      </select></label>
+                  <label class="vp-bend-field" for="slice-set-raft">Raft
+                    <input type="number" id="slice-set-raft" value="0" min="0" max="30" step="1" aria-label="Raft layers"
+                           title="Raft layers under everything on the plate - its own system between the plate and the first layer of every part and support, with or without a support style (Bambu's raft_layers): the top half (rounded up) Support interface, the rest Support. 0: no raft (and the brim as set); with a raft there is no brim. Generate slices with it." autocomplete="off"><span>layers</span></label>
+                  <label class="vp-bend-field" for="slice-set-raft-gap">Raft contact
+                    <input type="number" id="slice-set-raft-gap" value="0.1" min="0" max="1" step="0.05" aria-label="Raft contact Z distance, mm"
+                           title="Raft contact Z distance, mm: the gap between the raft's top and the first layer on it (Bambu's raft_contact_distance, 0.1)." autocomplete="off"><span>mm</span></label>
+                </div>
+              </details>
               <details class="vp-sec print-sec" id="print-sec-quality">
                 <summary class="vp-sec-head" title="Layer height, the line widths, the wall generator (Classic or Arachne), and how a bridge is printed.">Quality</summary>
                 <div class="vp-sec-body">
@@ -1019,7 +1036,7 @@
                     </select></label>
                 </div>
               </details>
-              <details class="vp-sec print-sec" id="print-sec-supports" open>
+              <details class="vp-sec print-sec" id="print-sec-supports">
                 <summary class="vp-sec-head" title="Whether the plate is sliced with supports, and everything they are built and laid by.">Supports</summary>
                 <div class="vp-sec-body">
                   <div id="print-sup-body">
@@ -1232,23 +1249,6 @@
                   </details>
                   <p id="sup-hint" class="hint sup-hint">Click an outlined area to leave it out, or put it back. Shift-click the piece to add a spot. Click a support to pick it.</p>
                   </div>
-                </div>
-              </details>
-              <details class="vp-sec print-sec" id="print-sec-adhesion">
-                <summary class="vp-sec-head" title="The brim and the raft. They are the plate's, with supports or without.">Adhesion</summary>
-                <div class="vp-sec-body">
-                  <label class="vp-bend-field" for="slice-set-brim">Brim
-                    <select class="vp-select" id="slice-set-brim" title="A brim round the first layer, 5 mm, 0.1 mm off the wall (Bambu's auto_brim: a part that is tall for its foot gets one). It stays off a support's pad." autocomplete="off">
-                        <option value="auto" selected>auto</option>
-                        <option value="outer">every part</option>
-                        <option value="none">off</option>
-                      </select></label>
-                  <label class="vp-bend-field" for="slice-set-raft">Raft
-                    <input type="number" id="slice-set-raft" value="0" min="0" max="30" step="1" aria-label="Raft layers"
-                           title="Raft layers under everything on the plate - its own system between the plate and the first layer of every part and support, with or without a support style (Bambu's raft_layers): the top half (rounded up) Support interface, the rest Support. 0: no raft (and the brim as set); with a raft there is no brim. Generate slices with it." autocomplete="off"><span>layers</span></label>
-                  <label class="vp-bend-field" for="slice-set-raft-gap">Raft contact
-                    <input type="number" id="slice-set-raft-gap" value="0.1" min="0" max="1" step="0.05" aria-label="Raft contact Z distance, mm"
-                           title="Raft contact Z distance, mm: the gap between the raft's top and the first layer on it (Bambu's raft_contact_distance, 0.1)." autocomplete="off"><span>mm</span></label>
                 </div>
               </details>
               <p class="slice-settings-note" id="slice-settings-note">Each row starts at the printer profile's value. They take effect on the next Slice, and the exported file records them.</p>
@@ -4289,7 +4289,7 @@
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
-  <script src="nso-gcode-lines.js?v=00d75abe"></script>
+  <script src="nso-gcode-lines.js?v=adfbfe01"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
   <script src="nso_slicer.js?v=103c9ecf"></script>

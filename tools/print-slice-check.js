@@ -1913,7 +1913,7 @@ async function main() {
   check('...and G-scope is not first in the column (Scale is)', col.indexOf('id="menu-scale"') < col.indexOf('id="btn-microscope"') && col.indexOf('id="menu-scale"') > 0);
   check('G-scope\'s button is the same button: its id, class, label and its file input beside it',
     /<button id="btn-microscope" class="vp-bar-btn btn-gscope" type="button"\s+aria-label="G-scope"\s+title="G-scope: put the plate under the lens[^"]*">G-scope<\/button>\s*<input type="file" id="ms-input" accept="\.stl,\.3mf" class="hidden-quiet" \/>/.test(html));
-  check('the Print card (docs/PRINT-CARD.md) is the one card: Printer, Filament and the Supports tick first, Slice, Preview and Export its only buttons, and every other slice row in its own sections - printer, quality, strength, supports, adhesion',
+  check('the Print card (docs/PRINT-CARD.md) is the one card: Printer, Filament and the Supports tick first, Slice, Preview and Export its only buttons, and every other slice row in its own sections - printer, adhesion, quality, strength, supports, all closed to begin with',
     (() => { const m = /<details class="vp-menu vp-shell-menu vp-col-menu" id="menu-supports">[\s\S]*?<\/details>\s*<!-- ADD/.exec(html);
       if (!m) return false;
       const c = m[0], has = id => c.includes('id="' + id + '"'), from = id => { const i = c.indexOf('id="' + id + '"'); return i < 0 ? '' : c.slice(i); };
@@ -1935,6 +1935,9 @@ async function main() {
         c.indexOf('id="sup-on"') < c.indexOf('id="btn-sup-all"') && !sec('print-sec-printer').includes('id="slice-set-filament"') && sec('print-sec-quality').includes('id="slice-set-layer"') && sec('print-sec-strength').includes('id="slice-set-walls"') &&
         /* the raft is adhesion's: reached with Supports unticked (it is outside the body the tick greys) */
         sec('print-sec-adhesion').includes('id="slice-set-raft"') && sec('print-sec-adhesion').includes('id="slice-set-brim"') && !sec('print-sec-supports').includes('id="slice-set-raft"') &&
+        /* the sections in their order - Adhesion just under Printer and filament, above Quality - and every one closed when the card opens (the owner, 2026-12-07) */
+        ['print-sec-printer', 'print-sec-adhesion', 'print-sec-quality', 'print-sec-strength', 'print-sec-supports'].every((id, i, a) => !i || c.indexOf('id="' + a[i - 1] + '"') < c.indexOf('id="' + id + '"')) &&
+        (c.match(/<details class="vp-sec print-sec"[^>]*>/g) || []).length === 5 && (c.match(/<details class="vp-sec print-sec"[^>]*>/g) || []).every(t => !/\sopen\b/.test(t)) &&
         c.indexOf('id="print-sup-body"') < c.indexOf('id="sup-style"') &&
         /* the types: Straight strut, Tree, Gecko Hands - None is the tick, not a type */
         /^id="sup-style"[^>]*>\s*<option value="strut">Straight strut<\/option>\s*<option value="tree" selected>Tree<\/option>\s*<option value="gecko-hand">Gecko Hands<\/option>\s*<\/select>/.test(from('sup-style')) &&

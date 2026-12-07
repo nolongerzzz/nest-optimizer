@@ -27,12 +27,12 @@ There is one now. The card kept its file and its ids (`sup-*`, `slice-set-*`), s
 | **Printers...** | `#btn-slice-printers`, beside Send to printer: **desktop app only**. Opens the Printers window. Under the two, `#slice-printer-line` says what each printer is doing ("testmini: printing, 42 %, 18 min left") |
 | Printer and filament | nozzle, temperatures, max flow, flow ratio, retraction length and speed, z-hop, temperature steps |
 | Print / Calibrate | the switch at the top of the card. Calibrate hides the print rows and shows a quick start (first layer, temperature, flow, cooling), What's wrong?, the full tests, and what they found filling the rows per printer, nozzle, filament and spool ([CALIBRATION.md](CALIBRATION.md)) |
+| Adhesion | Brim, Raft layers, Raft contact - outside the part the tick greys, so a raft is set with or without supports. Just under Printer and filament, above Quality (the owner, 2026-12-07: the brim without going to the bottom of the card) |
 | Quality | layer height, **line width** (Studio's nine: Default, Initial layer, Initial layer infill, Outer wall, Inner wall, Top surface, Sparse infill, Internal solid infill, Support - 0 is the Default), wall generator (Classic / Arachne, and Arachne's six levers when it is picked - [SLICER.md "Arachne"](SLICER.md#arachne-wallgenerator-arachne-2026-11-16)), bridge speed, bridge flow, bridge temp |
 | Strength | walls (0: none, the infill to the outline), infill density and pattern; Studio's surface rows in its order: **top surface pattern** and **density**, top shell layers and thickness, **top paint penetration layers**, **bottom surface pattern** and **density**, bottom shell layers and thickness, **bottom paint penetration layers**, **internal solid infill pattern** (0 layers: no shell - the thickness adds layers only to 1 or more) |
 | Supports (section) | Auto / Assisted / Custom, Paint, Supports Blocker, Angle, Type, Size, May rest on the part, Exclude small overhangs, Interface angle, Tree settings, Advanced (Bambu's 17 rows), Tree planner |
-| Adhesion | Brim, Raft layers, Raft contact - outside the part the tick greys, so a raft is set with or without supports |
 
-Slice, Preview and Export are the only buttons on the web; the desktop app adds Send to printer. Gone: Generate, None, Remove, the Slice section's own Slice button, the second support angle,
+Every section opens closed, Supports too. Slice, Preview and Export are the only buttons on the web; the desktop app adds Send to printer. Gone: Generate, None, Remove, the Slice section's own Slice button, the second support angle,
 the interface-rule row, "Platform under flat faces" (the owner does not use it), and G-scope's settings box.
 
 ## 2. Slice
