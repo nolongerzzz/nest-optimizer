@@ -165,6 +165,14 @@
     return out;
   }
 
+  /** A soup turned `deg` degrees about z (a piece's `turn`, applied once it is one solid). */
+  function turnSoup(soup, deg) {
+    if (!deg) return soup;
+    var a = deg * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), out = Array.prototype.slice.call(soup);
+    for (var i = 0; i < out.length; i += 3) { var x = out[i], y = out[i + 1]; out[i] = c * x - sn * y; out[i + 1] = sn * x + c * y; }
+    return out;
+  }
+
   /** A rectangular ring w x d (outside), `wall` thick, from z0 to z1, centred on the origin: one closed shell with a hole. */
   function ring(w, d, wall, z0, z1, out) {
     out = out || [];
@@ -464,22 +472,26 @@
       plan: function (ctx, p) {
         var B = p.bandMm || 1, n = clamp(Math.round(p.bands), 2, 40), flows = [];
         for (var k = 0; k < n; k++) flows.push(round(p.start + k * p.step, 2));
-        var bed = ctx.bedMm || 180, Lx = Math.min(150, bed - 30), Wy = Math.min(100, bed - 60), H = n * B;
+        /* A RACETRACK ON THE DIAGONAL (the owner, 2026-12-07, the 150 x 100 ring: "the straight runs are only about 53 mm ... held all the way
+           through"; and its round ends, each a run of short segments, held the nozzle far under the band's speed - most of every lap). Long and
+           thin, laid along the bed's diagonal: straights as long as the bed allows (180 mm on the A1 mini), tight ends where alone it slows.
+           At 450 mm/s it is up to speed in about 20 mm - the straights hold the band's flow, so the band past the hotend breaks */
+        var bed = ctx.bedMm || 180, Wy = 30, Lx = Math.min(320, Math.floor((bed - 12) * Math.SQRT2 - Wy)), H = n * B;
         return {
-          pieces: [{ name: 'Max flow ring ' + flows[0] + '-' + flows[n - 1], soup: (function () {
+          pieces: [{ name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: (function () {
             /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), into the ring's wall to its
                inner face (no sliver), its front at y -FT/2 */
             var FT = 2 * MAXFLOW_WALL, out = stadiumRing(Lx, Wy, MAXFLOW_WALL, H), px = tagPx(5), fx1 = -Lx / 2 + MAXFLOW_WALL + 0.05, fx0 = -Lx / 2 - 9;
             box(fx0, -FT / 2, 0, fx1, FT / 2, H, out);
             for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 - Lx / 2) / 2, k * B + 2.5 * px + 0.3, -FT / 2, px, out);
             return out;
-          })(), at: [0, 0] }],
+          })(), at: [0, 0], turn: 45 }],                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a ring with no corners (' + Lx + ' x ' + Wy + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
+          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a racetrack along the diagonal (straights of ' + (Lx - Wy) + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
         };
       },
-      read: 'Look along the long straights: the first band that goes matte, thin or gappy, or loses its grip on the layer below, is past the hotend. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope\'s slider. Pick the last clean band; 10 % under it is saved.',
+      read: 'Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope\'s slider. Pick the last clean band; 10 % under it is saved.',
       unit: 'mm³/s', step: 0.5,
       result: function (ctx, v) { return { maxFlow: round(v * 0.9, 1) }; },
       resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
@@ -1011,7 +1023,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    MAXFLOW_WALL: MAXFLOW_WALL, stadiumRing: stadiumRing, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    MAXFLOW_WALL: MAXFLOW_WALL, stadiumRing: stadiumRing, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1039,7 +1051,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
 
   function prefs(key) {
     var o;
@@ -1170,7 +1182,7 @@
     say('Building the ' + test.title.toLowerCase() + ' test\u2026', false);
     return Promise.all(plan.pieces.map(function (pc) { return solidify(pc.soup, root.NSO_CSG); })).then(function (solids) {
       C.placing = false;
-      solids.forEach(function (sd, i) { plan.pieces[i] = Object.assign({}, plan.pieces[i], { soup: sd.soup }); });
+      solids.forEach(function (sd, i) { plan.pieces[i] = Object.assign({}, plan.pieces[i], { soup: turnSoup(sd.soup, plan.pieces[i].turn) }); });
       var unmerged = solids.filter(function (sd) { return !sd.merged && sd.reason; }).length;
       var r = place(test, ctx, s, p, plan, round);
       if (r.ok && unmerged) say(r.said + ' (The boolean kernel was not available, so ' + unmerged + ' piece' + (unmerged === 1 ? ' is' : 's are') + ' still built of touching parts: it slices the same.)', false);

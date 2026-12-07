@@ -344,3 +344,10 @@ stadium ring 150 x 100 mm (`stadiumRing`), no corner anywhere: two straights and
 five bands on a fin off the left end (four lines thick: no infill), where the ring's seam goes too; G-scope's slider and Studio's marks
 name every band. Sliced on the A1 mini, the ring's outer wall climbs from 112 to 451 mm/s, every band at its flow under the printer's 500;
 only the fin's digits' thin lines ask for more and print slower. Held by `print:calibrate` 2.
+
+**...and then a racetrack on the diagonal** (the owner, 2026-12-07: "we need to make this test designed to break ... the straight runs are
+only about 53 mm ... held all the way through"). The ring's round ends were most of each lap, and each a run of short segments the printer
+took well under the band's speed. Now a racetrack 30 mm wide, as long as the bed's diagonal allows (straights of 177 mm on the A1 mini,
+285 mm on the P1S), tight round ends where alone it slows; at 450 mm/s the nozzle is up to speed in about 20 mm, so the straights hold the
+band's flow and the band past the hotend breaks. Merged straight, then turned 45 degrees (a piece's `turn`, `turnSoup`: merged turned, the
+fin met the ring in slivers). Squeeze the straights: it splits at the first band past the hotend.

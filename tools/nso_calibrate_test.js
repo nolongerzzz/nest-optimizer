@@ -123,11 +123,14 @@ async function main() {
     /* THE MAX FLOW RING (the owner, 2026-12-07: "just having corners threw the whole test off"): a stadium ring, no corner - every point of its
        outline either on a straight or on a round end; it fits the A1 mini's bed */
     {
-      const so = mf.pieces[0].soup; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      const so = CAL.turnSoup(mf.pieces[0].soup, mf.pieces[0].turn); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (let k = 0; k < so.length; k += 3) { x0 = Math.min(x0, so[k]); x1 = Math.max(x1, so[k]); y0 = Math.min(y0, so[k + 1]); y1 = Math.max(y1, so[k + 1]); }
       const R = CAL.stadiumRing(150, 100, CAL.MAXFLOW_WALL, 5); let off = 0;
       for (let k = 0; k < R.length; k += 3) { const x = R[k], y = R[k + 1], dx = Math.max(0, Math.abs(x) - 25), r = Math.hypot(dx, y); if (!(Math.abs(r - 50) < 1e-3 || Math.abs(r - (50 - CAL.MAXFLOW_WALL)) < 1e-3)) off++; }
-      check('...a corner-less ring (150 x 100: straights and round ends, nothing else), its label fin off the left end, on the A1 mini\'s bed', /^Max flow ring/.test(mf.pieces[0].name) && off === 0 && x1 - x0 < 170 && y1 - y0 < 110, JSON.stringify([off, x1 - x0, y1 - y0]));
+      /* ...and long (the owner, 2026-12-07: the 150 x 100 ring's 53 mm straights held all the way through): a racetrack on the diagonal,
+         straights of 177 mm on the A1 mini, turned 45 degrees once merged, inside its 180 mm bed */
+      check('...a corner-less racetrack (straights and round ends, nothing else) on the bed\'s diagonal: 177 mm straights, inside the A1 mini\'s bed', /^Max flow track/.test(mf.pieces[0].name) && off === 0 && mf.pieces[0].turn === 45 &&
+        /straights of 177 mm/.test(mf.words) && x1 - x0 < 172 && y1 - y0 < 172, JSON.stringify([off, x1 - x0, y1 - y0]));
     }
     const pa = T('pa').plan(pla, T('pa').params(pla));
     check('pressure advance: the PA test row, 2 mm bands, and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.005, 2' && pa.rows.pa === '', JSON.stringify(pa.rows));
