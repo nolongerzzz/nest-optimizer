@@ -57,8 +57,8 @@ check('sliced: PETG, ELEGOO PETG\'s range and temperature (220 - 270, 245) - not
 await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
 check('its own panel in Calibrate: starts as ELEGOO PETG, its range 220 - 270', await page.evaluate(() => [!document.getElementById('filament-own').hidden, document.getElementById('filament-own-base').value, document.getElementById('filament-own-lo').value, document.getElementById('filament-own-hi').value]),
   [true, 'elegoo-petg', '220', '270']);
-await page.fill('#filament-own-lo', '220'); await page.fill('#filament-own-hi', '250');
-await page.evaluate(() => document.getElementById('filament-own-hi').dispatchEvent(new Event('change', { bubbles: true })));
+await page.waitForTimeout(100);
+await page.evaluate(() => { document.getElementById('filament-own-lo').value = '220'; const h = document.getElementById('filament-own-hi'); h.value = '250'; h.dispatchEvent(new Event('change', { bubbles: true })); });
 await page.waitForTimeout(150);
 check('the spool\'s own range (220 - 250, the owner\'s JAYO\'s label) goes into the slice', await sliceCfg(), ['PETG', '220', '250', '245']);
 await page.evaluate(() => window.NSO_Calibrate.card.store.put(window.NSO_Calibrate.card.context(), { firstFlow: 115 }));
@@ -71,8 +71,8 @@ check('...starts as Bambu PETG Basic instead: its id and what was dialed in stay
 await page.evaluate(() => window.NSO_Calibrate.card.mode('cal'));
 await page.waitForTimeout(100);
 check('in Calibrate its panel is under Calibrate\'s list, shown', await page.evaluate(() => { const o = document.getElementById('filament-own'); return [!o.hidden, !!o.closest('#cal-panel'), !!(o.offsetWidth || o.offsetHeight)]; }), [true, true, true]);
-await page.fill('#filament-own-lo', '220'); await page.fill('#filament-own-hi', '250');
-await page.evaluate(() => document.getElementById('filament-own-hi').dispatchEvent(new Event('change', { bubbles: true })));
+await page.waitForTimeout(100);
+await page.evaluate(() => { document.getElementById('filament-own-lo').value = '220'; const h = document.getElementById('filament-own-hi'); h.value = '250'; h.dispatchEvent(new Event('change', { bubbles: true })); });
 await page.waitForTimeout(150);
 await page.waitForFunction(() => { const b = window.NSO_Calibrate.card.context().base; return b && b.rangeHigh === 250; }, null, { timeout: 5000 }).catch(() => {});
 check('...its range set there is the temperature test\'s: the tower from 250 down to 220', await page.evaluate(() => { const t = window.NSO_Calibrate.test('temp'), c = window.NSO_Calibrate.card.context(); const p = t.params(c); return [p.start, p.start + (p.bands - 1) * p.step]; }), [250, 220]);

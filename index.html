@@ -364,7 +364,7 @@
                       </div>
                       <div class="cal-test" id="cal-test-maxflow">
                         <p class="cal-test-head"><span class="cal-n">2</span> Max flow</p>
-                        <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
+                        <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
                         <label class="vp-bend-field" for="cal-maxflow-start">Start
                           <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
                         <label class="vp-bend-field" for="cal-maxflow-step">Step
@@ -376,7 +376,7 @@
                           <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.</p>
+                        <p class="hint cal-read">Look along the long straights: the first band that goes matte, thin or gappy, or loses its grip on the layer below, is past the hotend. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope's slider. Pick the last clean band; 10 % under it is saved.</p>
                         <p id="cal-maxflow-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-maxflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-maxflow-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -4532,7 +4532,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=90fc58aa"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=caf1e20a"></script>
+  <script src="app-calibrate.js?v=393182e3"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

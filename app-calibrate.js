@@ -142,6 +142,29 @@
     return out;
   }
 
+  /** A stadium ring: Lx x Wy outside (round ends of radius Wy / 2), `wall` thick, from 0 to h, centred - one closed shell, no corner. */
+  function stadiumRing(Lx, Wy, wall, h, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var R = Wy / 2, S = Lx / 2 - R, segs = 64, O = [], I = [];
+    [[S, -Math.PI / 2], [-S, Math.PI / 2]].forEach(function (end) {
+      for (var k = 0; k <= segs; k++) {
+        var a = end[1] + Math.PI * k / segs;
+        O.push([end[0] + R * Math.cos(a), R * Math.sin(a)]); I.push([end[0] + (R - wall) * Math.cos(a), (R - wall) * Math.sin(a)]);
+      }
+    });
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    var at = function (p, z) { return [p[0], p[1], z]; };
+    for (var k = 0; k < O.length; k++) {
+      var a = O[k], b = O[(k + 1) % O.length], ia = I[k], ib = I[(k + 1) % I.length];
+      tri(at(a, 0), at(b, 0), at(b, h)); tri(at(a, 0), at(b, h), at(a, h));
+      tri(at(ib, 0), at(ia, 0), at(ia, h)); tri(at(ib, 0), at(ia, h), at(ib, h));
+      tri(at(a, h), at(b, h), at(ib, h)); tri(at(a, h), at(ib, h), at(ia, h));
+      tri(at(a, 0), at(ib, 0), at(b, 0)); tri(at(a, 0), at(ia, 0), at(ib, 0));
+    }
+    return out;
+  }
+
   /** A rectangular ring w x d (outside), `wall` thick, from z0 to z1, centred on the origin: one closed shell with a hole. */
   function ring(w, d, wall, z0, z1, out) {
     out = out || [];
@@ -425,22 +448,38 @@
     },
     {
       id: 'maxflow', title: 'Max flow',
-      fixes: 'How much the hotend can melt. Past it, lines come out thin whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.',
+      fixes: 'How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.',
       params: function (ctx) {
         var b = ctx.base || {}, m = num(b.maxFlow, 12);
-        return { start: Math.max(1, round(m * 0.6, 0)), step: m < 6 ? 0.5 : m < 15 ? 1 : 2, bands: 10 };
+        return { start: Math.max(1, round(m * 0.6, 0)), step: m < 6 ? 0.5 : 1, bands: 25, bandMm: 1 };
       },
+      /*
+       * THE MAX FLOW RING (the owner, 2026-12-07: "just having corners threw the whole test off, as it was speeding up and slowing down too
+       * much to gain momentum" - a MakerWorld volumetric flow ring read the A1 mini's PETG at once, losing grip at 21 mm3/s, twice). A
+       * stadium ring, no corner anywhere on it: two long straights and two wide round ends the nozzle takes at speed. Its wall two lines
+       * (MAXFLOW_WALL, no gap infill to outrun the printer), a 1 mm band a flow step, every line of a band at exactly that flow. The flow is
+       * written every five bands on a fin off the left end (facing front, where the ring's seam goes too), and G-scope's slider and Studio's
+       * marks name every band.
+       */
       plan: function (ctx, p) {
-        var B = 3, n = clamp(Math.round(p.bands), 2, 15), flows = [];
+        var B = p.bandMm || 1, n = clamp(Math.round(p.bands), 2, 40), flows = [];
         for (var k = 0; k < n; k++) flows.push(round(p.start + k * p.step, 2));
+        var bed = ctx.bedMm || 180, Lx = Math.min(150, bed - 30), Wy = Math.min(100, bed - 60), H = n * B;
         return {
-          pieces: [{ name: 'Max flow bar ' + flows[0] + '-' + flows[n - 1], soup: seamRib(tallied(cup(100, 14, n * B, MAXFLOW_WALL, 0.6), n, B, 7, 1), 40, 7, n * B), at: [0, 0] }],
+          pieces: [{ name: 'Max flow ring ' + flows[0] + '-' + flows[n - 1], soup: (function () {
+            /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), into the ring's wall to its
+               inner face (no sliver), its front at y -FT/2 */
+            var FT = 2 * MAXFLOW_WALL, out = stadiumRing(Lx, Wy, MAXFLOW_WALL, H), px = tagPx(5), fx1 = -Lx / 2 + MAXFLOW_WALL + 0.05, fx0 = -Lx / 2 - 9;
+            box(fx0, -FT / 2, 0, fx1, FT / 2, H, out);
+            for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 - Lx / 2) / 2, k * B + 2.5 * px + 0.3, -FT / 2, px, out);
+            return out;
+          })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
+          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a ring with no corners (' + Lx + ' x ' + Wy + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
         };
       },
-      read: 'Look along the long sides and at the corners: the first band that goes matte, thin, gappy or rough is past the hotend. Pick the last clean band; 10 % under it is saved.',
+      read: 'Look along the long straights: the first band that goes matte, thin or gappy, or loses its grip on the layer below, is past the hotend. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope\'s slider. Pick the last clean band; 10 % under it is saved.',
       unit: 'mm³/s', step: 0.5,
       result: function (ctx, v) { return { maxFlow: round(v * 0.9, 1) }; },
       resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
@@ -972,7 +1011,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
-    MAXFLOW_WALL: MAXFLOW_WALL, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    MAXFLOW_WALL: MAXFLOW_WALL, stadiumRing: stadiumRing, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1000,7 +1039,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
 
   function prefs(key) {
     var o;

@@ -117,9 +117,18 @@ async function main() {
     });
     /* THE MAX FLOW BAR (the owner's, 2026-12-06): its wall two lines, so no gap infill - a third of the old bar was, and at 32 mm3/s it asked
        891 mm/s of a 500 mm/s printer */
-    check('the max flow bar\'s wall is two lines (0.84 mm): no room for gap infill between them', T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.84);
+    check('the max flow ring\'s wall is two lines (0.84 mm): no room for gap infill between them', T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.84);
     const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
-    check('max flow: the card\'s Flow test row, 3 mm bands', /^\d+(\.\d+)?, \d+(\.\d+)?, 3$/.test(mf.rows.flowTest) && mf.pieces.length === 1, mf.rows.flowTest);
+    check('max flow: the card\'s Flow test row, 1 mm bands, 25 of them a flow step apart', /^\d+(\.\d+)?, \d+(\.\d+)?, 1$/.test(mf.rows.flowTest) && mf.pieces.length === 1 && mf.bands.length === 25, mf.rows.flowTest);
+    /* THE MAX FLOW RING (the owner, 2026-12-07: "just having corners threw the whole test off"): a stadium ring, no corner - every point of its
+       outline either on a straight or on a round end; it fits the A1 mini's bed */
+    {
+      const so = mf.pieces[0].soup; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let k = 0; k < so.length; k += 3) { x0 = Math.min(x0, so[k]); x1 = Math.max(x1, so[k]); y0 = Math.min(y0, so[k + 1]); y1 = Math.max(y1, so[k + 1]); }
+      const R = CAL.stadiumRing(150, 100, CAL.MAXFLOW_WALL, 5); let off = 0;
+      for (let k = 0; k < R.length; k += 3) { const x = R[k], y = R[k + 1], dx = Math.max(0, Math.abs(x) - 25), r = Math.hypot(dx, y); if (!(Math.abs(r - 50) < 1e-3 || Math.abs(r - (50 - CAL.MAXFLOW_WALL)) < 1e-3)) off++; }
+      check('...a corner-less ring (150 x 100: straights and round ends, nothing else), its label fin off the left end, on the A1 mini\'s bed', /^Max flow ring/.test(mf.pieces[0].name) && off === 0 && x1 - x0 < 170 && y1 - y0 < 110, JSON.stringify([off, x1 - x0, y1 - y0]));
+    }
     const pa = T('pa').plan(pla, T('pa').params(pla));
     check('pressure advance: the PA test row, 2 mm bands, and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.005, 2' && pa.rows.pa === '', JSON.stringify(pa.rows));
     const fp = T('flow').plan(pla, { start: -10, step: 5, bands: 5 });
@@ -244,7 +253,7 @@ async function main() {
     const marksOf = (soup) => CAL.shellSoups(soup).slice(1, -1).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
       for (let j = 0; j < m.length; j += 3) { z += m[j + 2]; x0 = Math.min(x0, m[j]); x1 = Math.max(x1, m[j]); y0 = Math.min(y0, m[j + 1]); y1 = Math.max(y1, m[j + 1]); n++; }
       return { z: z / n, y: Math.abs(y0) > Math.abs(y1) ? y0 : y1, w: +(x1 - x0).toFixed(2), x0, x1 }; });
-    for (const [id, face, side] of [['pa', -20, 'front'], ['maxflow', 7, 'back']]) {
+    for (const [id, face, side] of [['pa', -20, 'front']]) {
       const t = CAL.test(id), plan = t.plan(glow, t.params(glow)), m = marksOf(plan.pieces[0].soup);
       const per = plan.bands.map(b => m.filter(k => k.z > b.fromZ && k.z < b.toZ));
       const want = plan.bands.map((b, i) => Math.floor((i + 1) / 5) + (i + 1) % 5);

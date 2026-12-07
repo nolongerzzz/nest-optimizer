@@ -336,3 +336,11 @@ band fails. `MAXFLOW_WALL` 0.84: one line each face, nothing between (sliced: no
 pins 34 mm apart on a 1 mm base, the retraction stepped band by band as before; every layer retracts, crosses the gap and starts again (sliced:
 every crossing retracted). The bands' tallies on a fin off the left pin, facing front; the seam on a rib at each pin's back. Read it against a
 dark background. Held by `print:calibrate` 2.
+
+**The max flow test is a ring** (the owner, 2026-12-07: "just having corners threw the whole test off, as it was speeding up and slowing down
+too much to gain momentum" - a MakerWorld volumetric flow ring read the A1 mini's PETG at once, losing grip at about 21 mm3/s, twice). A
+stadium ring 150 x 100 mm (`stadiumRing`), no corner anywhere: two straights and two wide round ends. Its wall two lines (`MAXFLOW_WALL`),
+25 bands of 1 mm, a flow step each (1 mm3/s; 0.5 under a 6 mm3/s filament), from 60 % of the filament's max flow. The flow written every
+five bands on a fin off the left end (four lines thick: no infill), where the ring's seam goes too; G-scope's slider and Studio's marks
+name every band. Sliced on the A1 mini, the ring's outer wall climbs from 112 to 451 mm/s, every band at its flow under the printer's 500;
+only the fin's digits' thin lines ask for more and print slower. Held by `print:calibrate` 2.
