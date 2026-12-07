@@ -314,6 +314,20 @@ async function main() {
     return window.NSO_Calibrate.card.importCalFile(new File([b], 'cube - A1 mini.gcode.3mf')).then((n) => [n && n.added, !!window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context())]); });
   check('...and Import of that print file brings it back to an emptied browser', fromFile, [1, true]);
 
+  console.log('-- the brim (the owner\'s max flow track popped off the P1S plate twice, 2026-12-07)');
+  await page.evaluate(() => { const b = document.getElementById('slice-set-brim'); b.value = 'none'; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
+  const brimAuto = await val('slice-set-brim');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qflow')); await settle();
+  const brimOther = await val('slice-set-brim');
+  await set('cal-brim', 'off');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
+  const brimOff = await val('slice-set-brim');
+  await set('cal-brim', 'on');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qflow')); await settle();
+  check('Brim Auto: the max flow track gets one, another test leaves the row as it is; Off: none even on the track; On: every test',
+    [brimAuto, brimOther, brimOff, await val('slice-set-brim')], ['outer', 'outer', 'none', 'outer']);
+  await set('cal-brim', 'auto');
   console.log('-- a test for Studio: the plate\'s 3MF carries its bands as Studio\'s per-layer custom G-code');
   /* the owner's MakerWorld PETG temperature tower (2026-12-03) slices in Studio with its steps: Metadata/custom_gcode_per_layer.xml */
   await page.evaluate(() => { const e = document.getElementById('slice-set-filament'); e.value = 'bambu-petg-basic'; e.dispatchEvent(new Event('change', { bubbles: true })); });

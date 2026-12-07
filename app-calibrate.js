@@ -455,7 +455,7 @@
       resultWords: function (r) { return 'nozzle ' + r.nozzleTemp + ' °C' + (r.firstTemp != null ? ', first layer ' + r.firstTemp + ' °C' : ''); }
     },
     {
-      id: 'maxflow', title: 'Max flow',
+      id: 'maxflow', title: 'Max flow', brim: 'outer',      /* a 0.84 mm wall 25 mm tall on a 250 mm track: it lifts without one (the owner's P1S, twice) */
       fixes: 'How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.',
       params: function (ctx) {
         var b = ctx.base || {}, m = num(b.maxFlow, 12);
@@ -1043,7 +1043,7 @@
   var storage = null;
   try { storage = root.localStorage; } catch (e) { storage = null; }
   var store = makeStore(storage);
-  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode', TAGS_KEY = 'nso.calibration.tags';
+  var MAT_KEY = 'nso.calibration.nozzle', SPOOL_KEY = 'nso.calibration.spool', MODE_KEY = 'nso.print.mode', TAGS_KEY = 'nso.calibration.tags', BRIM_KEY = 'nso.calibration.brim';
   /* a filament's tags: as set for it (Calibrate > Tags), else stamped for a clear one (its name says clear, transparent or translucent) */
   function tagStyleFor(fil, label) {
     var t = prefs(TAGS_KEY)[fil];
@@ -1208,6 +1208,10 @@
     /* one test at a time: the other tests' rows off, this one's on; no supports (the bridges are the test) */
     Object.keys(plan.rows).forEach(function (k) { if (ROW_OF[k]) setRow(ROW_OF[k], plan.rows[k]); });
     setRow('sup-on', false);
+    /* THE BRIM (the owner, 2026-12-07: the max flow track popped off the P1S plate twice): Calibrate's Brim - On puts one round every test
+       piece, Off none, Auto the test's own (the max flow track's thin wall always, every other the Print card's brim as it is) */
+    var bp = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto', want = bp === 'on' ? 'outer' : bp === 'off' ? 'none' : test.brim || null;
+    if (want) setRow('slice-set-brim', want);
     var r = round || 1;
     keepProgress(ctx, test, { round: r, params: p, at: new Date().toISOString() });
     render();
@@ -1450,6 +1454,8 @@
     if (mat && mat.value !== ctx.nozzleMaterial) mat.value = ctx.nozzleMaterial;
     var tg = $('cal-tags');
     if (tg && tg.value !== ctx.tagStyle) tg.value = ctx.tagStyle;
+    var br = $('cal-brim'), brv = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto';
+    if (br && br.value !== brv) br.value = brv;
     var dl = $('cal-spools');
     if (dl) dl.innerHTML = store.spools(ctx.filament).map(function (x) { return '<option value="' + x.replace(/"/g, '&quot;') + '"></option>'; }).join('');
     savedList(ctx);
@@ -1541,6 +1547,11 @@
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });
     });
+    var brs = $('cal-brim');
+    if (brs) {
+      brs.value = prefs(BRIM_KEY)[printerId() || '-'] || 'auto';
+      brs.addEventListener('change', function () { savePref(BRIM_KEY, printerId() || '-', brs.value); say('Brim for the tests on this printer: ' + brs.options[brs.selectedIndex].text + '. The next test put on the plate has it.', false); });
+    }
     var tgs = $('cal-tags');
     if (tgs) tgs.addEventListener('change', function () { savePref(TAGS_KEY, rowVal('slice-set-filament') || NEW_PLA, tgs.value); render(); say('Tags ' + tgs.value + ' for ' + context().filamentLabel + ': the next test put on the plate has them.', false); });
     var ex = $('cal-export'), im = $('cal-import'), imf = $('cal-import-file');

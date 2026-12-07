@@ -357,3 +357,8 @@ no print zone on the front of the plate"). The P1S keeps an 18 x 28 mm corner at
 corner to corner through it. It now runs front-right to back-left (`turn` -45), clear on both printers, and Slice refuses a piece that
 reaches into a printer's no-print area, by name (app-print.js `inExcludeArea`; held by `print:slice` 3b). The A1 mini's PETG broke in the
 20 - 21 mm3/s band on the track, as on the MakerWorld ring.
+
+**Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
+Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
+every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by
+`print:calibrate-drive`.

@@ -199,6 +199,10 @@
                   <select id="cal-tags" class="vp-select" autocomplete="off"
                           title="How the tests' tabs carry their numbers. Raised: digits standing on the tab - they read best on solid colours. Stamped: digits sunk into a thicker tab (1.2 mm, three solid layers under each digit) - for clear filament, where raised digits vanish: the recess's edges catch the light, and a marker rubbed over it stays in the digits. Kept per filament; a clear one starts stamped.">
                     <option value="raised">Raised</option><option value="stamped">Stamped (clear filament)</option></select></label>
+                <label class="vp-bend-field" for="cal-brim">Brim
+                  <select id="cal-brim" class="vp-select" autocomplete="off"
+                          title="A brim round the test pieces, set as each is put on the plate. Auto: the tests that need one get it (the max flow track's thin wall), the rest as the Print card's Brim is. On: every test piece, for a plate that lets go (PETG on a worn plate). Off: none. Kept per printer.">
+                    <option value="auto">Auto (where a test needs one)</option><option value="on">On, every test</option><option value="off">Off</option></select></label>
                 <p id="cal-for" class="bend-readout cal-for">&nbsp;</p>
                 <p id="cal-record" class="slice-settings-note cal-record">&nbsp;</p>
                 <p id="cal-verified" class="bend-readout cal-verified" role="status">&nbsp;</p>
@@ -4532,7 +4536,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=370ee7cd"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=ef28a309"></script>
+  <script src="app-calibrate.js?v=0fe447a9"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
