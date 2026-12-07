@@ -96,6 +96,18 @@ section('2. Parser state machine');
   near(rel.moves[0].width, 0.42, 1e-9, 'M83: width recovered');
   ok(rel.meta.absoluteE === false && rel.meta.eModeFromFile, 'M83 detected from the file');
 
+  // The pressure advance a print runs at is a G-scope flag on its layer: NSO's own, Studio's override, not the start block's.
+  const pa = G.parseGcode([
+    'G90', 'M83', 'M900 K0.0 L1000 M10 ; start block',
+    '; CHANGE_LAYER', '; Z_HEIGHT: 0.2', '; LAYER_HEIGHT: 0.2',
+    'M900 K0.025 L1000 M10 ; NSO pressure advance',
+    'M900 K0.03 L1000 M10 ; Override pressure advance value',
+    '; FEATURE: Outer wall', 'G1 X0 Y0 F12000', 'G1 X10 Y0 E' + eFor(0.42, 0.2, 10)
+  ].join('\n'));
+  const paEv = (pa.events || []).filter(e => e.kind === 'pa');
+  ok(paEv.length === 2 && /K 0\.025 \(the filament's/.test(paEv[0].text) && /K 0\.03 \(the slicer's/.test(paEv[1].text),
+     'pressure advance for the whole print is flagged on its layer (' + paEv.map(e => e.text).join(' | ') + ')');
+
   // Absolute E (M82): the same physical move written as a running total.
   const e1 = eFor(0.42, 0.2, 10);
   const abs = G.parseGcode([

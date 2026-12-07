@@ -164,6 +164,8 @@
     if ((m = /^; NSO bridge temperature: (\d+) (.*)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C ' + m[2], code: t };
     if ((m = /^; NSO wave temperature: (\d+) (.*)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C ' + m[2], code: t };
     if ((m = /^; NSO pause before the layer at ([\d.]+)/.exec(t))) return { kind: 'pause', text: 'Pause before the layer at ' + m[1] + ' mm', code: t };
+    if ((m = /^M900 K([\d.]+).*; NSO pressure advance/.exec(t))) return { kind: 'pa', text: 'Pressure advance K ' + (+m[1]) + ' (the filament\'s, for the whole print)', code: t };
+    if ((m = /^M900 K([\d.]+).*Override pressure advance/i.exec(t))) return { kind: 'pa', text: 'Pressure advance K ' + (+m[1]) + ' (the slicer\'s, for the whole print)', code: t };
     if (!custom) return null;
     if ((m = /^M10[49] S(\d+)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C', code: t };
     if ((m = /^M106 (?:P1 )?S(\d+)/.exec(t))) return { kind: 'fan', text: 'Part fan to ' + Math.round(+m[1] / 2.55) + ' %', code: t };
