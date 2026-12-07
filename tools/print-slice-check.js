@@ -1417,6 +1417,19 @@ async function main() {
     check('...a filament with no bed temperature for the plate (PETG on the Cool Plate) is refused, in words', typeof cool === 'string' && /no bed temperature for the Cool Plate/.test(cool), String(cool));
   }
 
+  {
+    /* THE P1S'S NO-PRINT CORNER (bed_exclude_area 0x0 - 18x28; the owner's max flow track ran into it on the front-left diagonal, 2026-12-07):
+       a piece reaching into it is named and refused; one clear of it is not. The track itself runs the other diagonal */
+    const CAL = require(path.join(ROOT, 'app-calibrate.js'));
+    const p1 = await PRINT.readTemplate(new Uint8Array(fs.readFileSync(path.join(ROOT, 'fixtures/bambu-templates/p1s-0.4/project_test.3mf'))));
+    const P1 = L.printer('p1s-0.4'), sq = (x, y) => Float32Array.from(CAL.box(x, y, 0, x + 10, y + 10, 2));
+    const on = (soup) => PRINT.inExcludeArea(PRINT.pieceObjects([{ name: 'cube', soup, sourceId: 'c' }], P1.bed), p1);
+    const diag = (turn) => { const t = CAL.test('maxflow'), pl = t.plan({ bedMm: 256, base: { maxFlow: 12 } }, t.params({ base: { maxFlow: 12 } })); return Float32Array.from(CAL.turnSoup(pl.pieces[0].soup, turn)); };
+    check('the P1S\'s no-print corner: a cube in it is refused by name, one beside it is not; the max flow track on the front-left diagonal reaches in, on its own (front-right) diagonal it does not',
+      /cube reaches into the printer's no-print area/.test(on(sq(-123, -123)) || '') && on(sq(-100, -100)) === null && !!on(diag(45)) && on(diag(-45)) === null && PRINT.inExcludeArea([], tpl) === null,
+      JSON.stringify([on(sq(-123, -123)), on(diag(45)), on(diag(-45))]));
+  }
+
   // ===========================================================================
   section('4. A plate the planner refuses shows the planner\'s reason');
   // ===========================================================================

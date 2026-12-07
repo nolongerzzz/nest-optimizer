@@ -129,7 +129,7 @@ async function main() {
       for (let k = 0; k < R.length; k += 3) { const x = R[k], y = R[k + 1], dx = Math.max(0, Math.abs(x) - 25), r = Math.hypot(dx, y); if (!(Math.abs(r - 50) < 1e-3 || Math.abs(r - (50 - CAL.MAXFLOW_WALL)) < 1e-3)) off++; }
       /* ...and long (the owner, 2026-12-07: the 150 x 100 ring's 53 mm straights held all the way through): a racetrack on the diagonal,
          straights of 177 mm on the A1 mini, turned 45 degrees once merged, inside its 180 mm bed */
-      check('...a corner-less racetrack (straights and round ends, nothing else) on the bed\'s diagonal: 177 mm straights, inside the A1 mini\'s bed', /^Max flow track/.test(mf.pieces[0].name) && off === 0 && mf.pieces[0].turn === 45 &&
+      check('...a corner-less racetrack (straights and round ends, nothing else) on the bed\'s diagonal: 177 mm straights, inside the A1 mini\'s bed', /^Max flow track/.test(mf.pieces[0].name) && off === 0 && mf.pieces[0].turn === -45 &&
         /straights of 177 mm/.test(mf.words) && x1 - x0 < 172 && y1 - y0 < 172, JSON.stringify([off, x1 - x0, y1 - y0]));
     }
     const pa = T('pa').plan(pla, T('pa').params(pla));

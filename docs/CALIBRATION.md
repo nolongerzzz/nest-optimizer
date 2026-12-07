@@ -351,3 +351,9 @@ took well under the band's speed. Now a racetrack 30 mm wide, as long as the bed
 285 mm on the P1S), tight round ends where alone it slows; at 450 mm/s the nozzle is up to speed in about 20 mm, so the straights hold the
 band's flow and the band past the hotend breaks. Merged straight, then turned 45 degrees (a piece's `turn`, `turnSoup`: merged turned, the
 fin met the ring in slivers). Squeeze the straights: it splits at the first band past the hotend.
+
+**The track on the other diagonal, and the no-print area** (the owner, 2026-12-07: "the track will not print on the P1S, as it encroaches the
+no print zone on the front of the plate"). The P1S keeps an 18 x 28 mm corner at the front left (bed_exclude_area, its wiper); the track ran
+corner to corner through it. It now runs front-right to back-left (`turn` -45), clear on both printers, and Slice refuses a piece that
+reaches into a printer's no-print area, by name (app-print.js `inExcludeArea`; held by `print:slice` 3b). The A1 mini's PETG broke in the
+20 - 21 mm3/s band on the track, as on the MakerWorld ring.

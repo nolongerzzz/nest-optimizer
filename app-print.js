@@ -1267,6 +1267,43 @@
     return { away: away, straddle: straddle, floating: floating };
   }
 
+  /**
+   * THE PRINTER'S NO-PRINT AREA (bed_exclude_area: the P1S's 18 x 28 mm front-left corner, where its nozzle wiper and the purge chute come
+   * down; the owner's max flow track ran into it on its diagonal and the P1S would not print it). The pieces that reach into it, by name,
+   * in words, or null. A triangle reaches in when an edge (sampled every 0.5 mm) or a corner of the area falls in it.
+   */
+  function inExcludeArea(objects, config) {
+    var raw = config && config.bed_exclude_area, pts = (Array.isArray(raw) ? raw : String(raw || '').split(',')).map(function (v) { return String(v).split('x').map(Number); })
+      .filter(function (q) { return q.length === 2 && isFinite(q[0]) && isFinite(q[1]); });
+    if (pts.length < 3) return null;
+    var x0 = Math.min.apply(null, pts.map(function (q) { return q[0]; })), x1 = Math.max.apply(null, pts.map(function (q) { return q[0]; }));
+    var y0 = Math.min.apply(null, pts.map(function (q) { return q[1]; })), y1 = Math.max.apply(null, pts.map(function (q) { return q[1]; }));
+    if (!(x1 > x0 && y1 > y0)) return null;
+    var inR = function (x, y) { return x > x0 && x < x1 && y > y0 && y < y1; };
+    var hit = [];
+    objects.forEach(function (o) {
+      var s = o.soup, found = false;
+      for (var t = 0; t + 8 < s.length && !found; t += 9) {
+        var P = [[s[t], s[t + 1]], [s[t + 3], s[t + 4]], [s[t + 6], s[t + 7]]];
+        if (Math.max(P[0][0], P[1][0], P[2][0]) <= x0 || Math.min(P[0][0], P[1][0], P[2][0]) >= x1 || Math.max(P[0][1], P[1][1], P[2][1]) <= y0 || Math.min(P[0][1], P[1][1], P[2][1]) >= y1) continue;
+        for (var e = 0; e < 3 && !found; e++) {
+          var a = P[e], b = P[(e + 1) % 3], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / 0.5));
+          for (var k = 0; k <= n; k++) if (inR(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) { found = true; break; }
+        }
+        var side = function (p, q, r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
+        [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].forEach(function (c) {
+          if (found) return;
+          var d1 = side(P[0], P[1], c), d2 = side(P[1], P[2], c), d3 = side(P[2], P[0], c);
+          if (!((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))) found = true;
+        });
+      }
+      if (found) hit.push(o.name);
+    });
+    if (!hit.length) return null;
+    return hit.slice(0, 4).join(', ') + (hit.length > 4 ? ' and ' + (hit.length - 4) + ' more' : '') + ' reach' + (hit.length === 1 ? 'es' : '') +
+      ' into the printer\'s no-print area (the ' + (x1 - x0) + ' x ' + (y1 - y0) + ' mm corner at the front left, where its wiper works). Move ' + (hit.length === 1 ? 'it' : 'them') + ' out of that corner, then Slice again.';
+  }
+
   /** offBed's floating pieces set down on the bed (their soups moved down); what was set down, in words, or ''. */
   function setDownFloating(objects, floating) {
     if (!floating || !floating.length) return '';
@@ -1693,7 +1730,7 @@
   }
 
   var api = {
-    PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects, offBed: offBed, setDownFloating: setDownFloating,
+    PROFILES: PROFILES, ENGINE: ENGINE, profileFor: profileFor, readTemplate: readTemplate, pieceObjects: pieceObjects, offBed: offBed, inExcludeArea: inExcludeArea, setDownFloating: setDownFloating,
     fileName: fileName, gcodeName: gcodeName, build: build, withProjectFilaments: withProjectFilaments, layerSlots: layerSlots, fmtTime: fmtTime, describe: describe, buildForWorker: buildForWorker,
     SETTINGS_DEFAULT: SETTINGS_DEFAULT, settingsFromConfig: settingsFromConfig, cleanSettings: cleanSettings, profileCooling: profileCooling,
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
@@ -2398,6 +2435,8 @@
       var objects = pieceObjects(pieces, assets.printer.bed);
       var where = offBed(objects, assets.printer.bed);
       if (where.straddle) return { ok: false, reason: where.straddle };
+      var excl = inExcludeArea(objects.filter(function (o, i) { return where.away.indexOf(i) < 0; }), assets.config);
+      if (excl) return { ok: false, reason: excl };
       S.setDown = setDownFloating(objects, where.floating);
       if (where.away.length) {
         if (where.away.length === objects.length) return { ok: false, reason: 'Every piece sits off the ' + assets.printer.bed.x + ' x ' + assets.printer.bed.y + ' mm bed - move them onto it (or Optimize), then Slice again.' };

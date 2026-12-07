@@ -485,7 +485,7 @@
             box(fx0, -FT / 2, 0, fx1, FT / 2, H, out);
             for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 - Lx / 2) / 2, k * B + 2.5 * px + 0.3, -FT / 2, px, out);
             return out;
-          })(), at: [0, 0], turn: 45 }],                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
+          })(), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a racetrack along the diagonal (straights of ' + (Lx - Wy) + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
