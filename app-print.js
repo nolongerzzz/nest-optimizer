@@ -883,6 +883,13 @@
       var tfr = String(+s.topFlow.toFixed(4));
       if (cfgRaw(config, 'top_solid_infill_flow_ratio') !== tfr) out.top_solid_infill_flow_ratio = tfr;
     }
+    /* PRESSURE ADVANCE AS THE FILAMENT'S OWN SETTING (the owner, 2026-12-07, trying the Unlayered slicer: "I think Bambu doesn't honor the
+       pressure advance settings"): the slice writes it as M900 in the G-code; a project file carries it as Studio's enable_pressure_advance /
+       pressure_advance, so a slicer opening the project uses it. Not while the PA test steps it. */
+    if (s.pa != null && !s.paTest && config.pressure_advance !== undefined) {
+      if (cfgRaw(config, 'enable_pressure_advance') !== '1') out.enable_pressure_advance = '1';
+      if (cfgRaw(config, 'pressure_advance') !== String(s.pa)) out.pressure_advance = String(s.pa);
+    }
     /* THE NOZZLE'S MATERIAL: nozzle_type, where the template has the key (the A1 mini's does; the P1S project does not) - Studio checks it against
        the filament's required_nozzle_HRC (Bambu PLA Glow's 40) and the printer against the nozzle it has */
     if (s.nozzleMat && config.nozzle_type !== undefined) {
@@ -916,7 +923,7 @@
 
   /** The keys of an overlay that are a filament's (they are listed under the filament in different_settings_to_system, not the process). */
   var PRINTER_KEY = /^nozzle_type$/;   /* the printer's own (the last slot of different_settings_to_system) */
-  var FILAMENT_KEY = /^(filament_|required_nozzle_HRC$|fan_(min|max)_speed$|slow_down_layer_time$|pre_start_fan_time$|impact_strength_z$|nozzle_temperature|temperature_vitrification|close_fan_|additional_cooling_|close_additional_|(cool|eng|hot|textured|supertack)_plate_temp)/;
+  var FILAMENT_KEY = /^(filament_|(enable_)?pressure_advance$|required_nozzle_HRC$|fan_(min|max)_speed$|slow_down_layer_time$|pre_start_fan_time$|impact_strength_z$|nozzle_temperature|temperature_vitrification|close_fan_|additional_cooling_|close_additional_|(cool|eng|hot|textured|supertack)_plate_temp)/;
 
   /** The bridge temperature a slice is made with: the row's (0: none), else the filament's own on this printer; null for none. */
   /** Whether a layer's open-air bridges go before its walls: the row's (bridgeFirst true / false), else the filament's own, else no. */
@@ -2701,7 +2708,9 @@
       });
       exportBusy(true, 'Building the 3MF of ' + what + '...');
       var profileId = typeof root.getCoolingProfileId === 'function' ? root.getCoolingProfileId() : undefined;
-      return N3.build3MF({ objects: objects, profileId: profileId, plateName: plate ? plate.name : 'plate' }).then(function (res) {
+      var proj = (function () { try { return projectSettingsNow(rec.settings, sub); } catch (e) { console.error('[project settings]', e); return null; } })();
+      return N3.build3MF({ objects: objects, profileId: profileId, plateName: plate ? plate.name : 'plate', template: proj ? proj.template : undefined,
+                           projectSettings: proj ? proj.config : undefined, coolingValues: proj ? proj.cooling : undefined }).then(function (res) {
         var name = fileName(sub, rec.profile).replace(/\.gcode\.3mf$/i, '.3mf');
         saveBytes(res.bytes, name, 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml');
         exportBusy(false);
@@ -2882,6 +2891,24 @@
   }
 
   api.sliceOptionsForPlate = sliceOptionsForPlate;
+  /**
+   * THE PROJECT'S SETTINGS AS THE SLICE HAS THEM (the owner, 2026-12-07: "make the 3MF exports carry the profile" - a project for the Unlayered
+   * slicer, which cannot open a .gcode.3mf). The printer's template, one filament slot (unless the plate is painted in several), the card's
+   * settings over it (configOverlay: the filament preset, the calibrated values, the plate, every row) and the filament's cooling: the same
+   * project_settings a slice of the plate writes. { config, cooling, template } or null before the printer's template is fetched.
+   */
+  function projectSettingsNow(settings, pieces) {
+    var profile = profileFor(plateId()), assets = profile && S.assets[profile.id];
+    if (!assets) return null;
+    var st = cleanSettings(settings || readSettings());
+    assets = withProjectFilaments(assets, pieces || (function () { try { return readPieces() || []; } catch (e) { return []; } })());
+    if (assets.error) return null;
+    var config = assets.filamentOver ? assets.config : oneFilament(assets.config);
+    config = withOverlay(config, configOverlay(config, st));
+    return { config: config, cooling: plannerExtras(config, st).cooling, template: profile.id };
+  }
+  root.nsoProjectSettingsNow = function (pieces) { try { return projectSettingsNow(null, pieces); } catch (e) { console.error('[project settings]', e); return null; } };
+
   /**
    * THE TEST'S BANDS FOR STUDIO (the owner, 2026-12-03: a MakerWorld PETG temperature tower slices in Bambu Studio with its temperature steps,
    * Metadata/custom_gcode_per_layer.xml - "Custom" on Studio's layer slider). The calibration rows as Studio's per-layer custom G-code, so the

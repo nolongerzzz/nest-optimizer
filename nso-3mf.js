@@ -895,7 +895,7 @@
   function buildProjectEntries(objects, tpl, values, opts) {
     var places = objects.map(placementOf);
     var ids = identifyIds(objects);
-    var settingsText = overlayProjectSettings(tpl.settings, values);
+    var settingsText = overlayProjectSettings(opts.projectSettings || tpl.settings, values);
     var sourceFile = opts.sourceFile || ((opts.plateName || 'nso_plate') + '.3mf');
     var generated = {};
     generated[PART_MODEL] = function () { return buildProjectModelXml(objects, places, tpl, opts.date || todayIso()); };
@@ -958,7 +958,9 @@
       ? opts.profileId
       : Profiles.DEFAULT_PROFILE_ID;
 
-    var values = Profiles.resolveValues(profileId);
+    /* the slice's own cooling and project settings (app-print.js projectSettingsNow), when the caller has them: the project opens in Studio
+       (or another slicer) as the plate would slice */
+    var values = opts.coolingValues && typeof opts.coolingValues === 'object' ? opts.coolingValues : Profiles.resolveValues(profileId);
     var hasScene = opts.sceneJson != null && String(opts.sceneJson).length > 0;
 
     var provenance = JSON.stringify({

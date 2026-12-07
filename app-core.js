@@ -6241,7 +6241,10 @@ function export3MF() {
   const overlapNote = typeof nsoExportOverlapNote === 'function' ? nsoExportOverlapNote({ objects }) : '';
   /* a calibration test's bands as Studio's per-layer custom G-code (app-print.js studioLayerCodes): Studio slices the test with the same steps */
   const studio = typeof window.nsoStudioLayerCodes === 'function' ? window.nsoStudioLayerCodes() : null;
-  return window.NSO3MF.build3MF({ objects, profileId, plateName: plate.name, sceneJson, template: nsoBambuTemplateFor(), layerGcode: studio ? studio.codes : null })
+  /* the plate's project settings as its slice has them (app-print.js projectSettingsNow): the filament, the calibrated values, the plate */
+  const proj = typeof window.nsoProjectSettingsNow === 'function' ? window.nsoProjectSettingsNow() : null;
+  return window.NSO3MF.build3MF({ objects, profileId, plateName: plate.name, sceneJson, template: proj ? proj.template : nsoBambuTemplateFor(), layerGcode: studio ? studio.codes : null,
+                                  projectSettings: proj ? proj.config : undefined, coolingValues: proj ? proj.cooling : undefined })
     .then(result => {
       const blob = new Blob([result.bytes], { type: 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' });
       const filename = plateExportFilename('3mf');

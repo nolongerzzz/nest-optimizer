@@ -299,6 +299,26 @@ async function main() {
     ['fan,first,flow,temp', true, 0, 225, 0.96, 110]);
   check('...and the panel says it is dialed in', /^Dialed in: 225 °C/.test(await text('cal-record')), true);
 
+  console.log('-- the plate\'s 3MF export carries the profile (the owner, 2026-12-07: a project for another slicer)');
+  const filWas = await val('slice-set-filament');
+  await page.evaluate(() => { if (!state.placed.length) addModelFromZUpGeometry('cube', new THREE.BoxGeometry(10, 2, 10).toNonIndexed()); });
+  await page.evaluate(() => { const set = (id, v) => { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles: true })); };
+    set('slice-set-filament', 'bambu-petg-basic'); set('slice-set-flow-ratio', '0.93'); set('slice-set-pa', '0.025'); set('slice-set-nozzle-temp', '250'); });
+  await page.waitForTimeout(150);
+  const proj = await page.evaluate(() => new Promise((go) => {
+    const keep = window.downloadBlob;
+    setTimeout(() => { window.downloadBlob = keep; go({ timeout: (document.getElementById('status') || {}).textContent }); }, 30000);
+    window.downloadBlob = (blob) => { window.downloadBlob = keep; blob.arrayBuffer().then((b) => window.NSO3MFRead.openZip(new Uint8Array(b)).read('Metadata/project_settings.config')).then((d) => go(JSON.parse(new TextDecoder().decode(d)))); };
+    Promise.resolve(window.export3MF()).catch((e) => go({ threw: e.message }));
+  }));
+  if (proj.timeout != null || proj.threw) console.log('   export: ' + JSON.stringify(proj));
+  await page.evaluate((f) => { const set = (id, v) => { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles: true })); };
+    set('slice-set-filament', f); set('slice-set-pa', ''); }, filWas);
+  await page.waitForTimeout(150);
+  check('the project names Bambu PETG Basic in one slot, with the card\'s flow ratio 0.93, 250 C and pressure advance 0.025 (on)',
+    [proj.filament_settings_id, proj.filament_flow_ratio, proj.nozzle_temperature, proj.enable_pressure_advance, proj.pressure_advance],
+    [['Bambu PETG Basic @BBL A1M 0.4 nozzle'], ['0.93'], ['250'], ['1'], ['0.025']]);
+
   console.log('-- calibration that travels: Export, Import, and the print file carrying its own');
   const exported = await page.evaluate(() => window.NSO_Calibrate.card.exportCal());
   check('Export: one file with every combination (the two above)', exported ? Object.keys(JSON.parse(exported).records).length : 0, 2);

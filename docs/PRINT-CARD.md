@@ -223,3 +223,12 @@ Textured PEI plate only (nso-print-planner.js `thaw`). A filament with no bed te
 is refused in words. Held by `print:slice` 3b.
 
 The added filament's Starts as / Temp range / Remove panel is Calibrate's alone (the owner: "kinda funky on the print card").
+
+## The 3MF carries the profile (2026-12-07)
+
+The owner, trying the Unlayered slicer ("I think Bambu doesn't honor the pressure advance settings"), which cannot open a .gcode.3mf: the plate's
+plain 3MF export (Export > .3mf, and G-scope's Export card) now writes the project settings a slice of the plate writes (app-print.js
+`projectSettingsNow`: the printer's template, one filament slot unless painted in several, configOverlay - the filament preset, the
+calibrated values, the plate, every row - and the filament's cooling), where it wrote the bare template. Pressure advance, which the slice
+writes as M900, is also the filament's own enable_pressure_advance / pressure_advance in the project (not while the PA test steps it), so a
+slicer opening the project uses it. Held by `print:calibrate-drive` (the export of Bambu PETG Basic at flow ratio 0.93, 250 C, PA 0.025).
