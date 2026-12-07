@@ -117,7 +117,27 @@ async function main() {
     });
     /* THE MAX FLOW BAR (the owner's, 2026-12-06): its wall two lines, so no gap infill - a third of the old bar was, and at 32 mm3/s it asked
        891 mm/s of a 500 mm/s printer */
-    check('the max flow ring\'s wall is two lines (0.84 mm): no room for gap infill between them', T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.84);
+    /* ...ONE line now (the owner, 2026-12-07: the two-line track held 7 - 38 on the P1S four times; MakerWorld's one-wall track tore at 26) */
+    check('the max flow wall is one line (the outer wall width, 0.42 mm, + 0.02 to clear the checker\'s thin-wall rule); the fin four lines',
+      T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.42 && CAL.MAXFLOW_FIN === 1.68);
+    /* THE HORSESHOE (the owner's MakerWorld track, 2026-12-07: "I can hear every single ramp up"): a closed loop, no bend under 25 mm */
+    {
+      const hs = Object.assign({}, pla, { bedMm: 180 }), hp = Object.assign(T('maxflow').params(hs), { shape: 'horseshoe' }), hq = T('maxflow').plan(hs, hp);
+      const line = CAL.horseshoeLine(1); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, tight = Infinity;
+      line.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      for (let k = 0; k < line.length; k++) {                          /* the tightest bend: three points' circle */
+        const a = line[(k + line.length - 1) % line.length], b = line[k], c = line[(k + 1) % line.length];
+        const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
+        const cr = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+        if (cr > 1e-9) tight = Math.min(tight, ab * bc * ca / (4 * cr));
+      }
+      const sh = shellCheck(CAL.pathRing(line, 0.44, 3));
+      let bx0 = Infinity, bx1 = -Infinity; const so = hq.pieces[0].soup; for (let i = 0; i < so.length; i += 3) { bx0 = Math.min(bx0, so[i]); bx1 = Math.max(bx1, so[i]); }
+      check('the horseshoe: 170 x 154 mm at full size, no bend tighter than 24.5 mm, its wall a closed shell; on the A1 mini scaled into the bed with its fin, not turned (' +
+        [x1 - x0, y1 - y0, tight].map(v => v.toFixed(1)) + ', ' + [bx0, bx1].map(v => v.toFixed(1)) + ')',
+        Math.abs(x1 - x0 - 169.6) < 0.5 && Math.abs(y1 - y0 - 153.6) < 0.5 && tight > 24.5 && sh.open === 0 && sh.vol > 0 &&
+          /Max flow horseshoe/.test(hq.pieces[0].name) && !hq.pieces[0].turn && bx0 > -82 && bx1 < 82 && /on a horseshoe, one wall/.test(hq.words), JSON.stringify(sh));
+    }
     const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
     check('max flow: the card\'s Flow test row, 1 mm bands, 25 of them a flow step apart', /^\d+(\.\d+)?, \d+(\.\d+)?, 1$/.test(mf.rows.flowTest) && mf.pieces.length === 1 && mf.bands.length === 25, mf.rows.flowTest);
     /* NO BAND PAST THE PRINTER'S TOP SPEED (the owner's P1S track, 2026-12-07: 18-42 mm3/s at 0.2 mm asked 580 mm/s of 500) */
@@ -295,8 +315,8 @@ async function main() {
     const glowS = ctxFor('bambu-pla-glow');
     const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
     check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
-    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 6, 'its six bridge undersides - the test'], ['pa', 0], ['maxflow', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
-      const t = CAL.test(id), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), t.params(glowS)).pieces[0];
+    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 6, 'its six bridge undersides - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
+      const [tid, shape] = id.split(':'), t = CAL.test(tid), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), Object.assign(t.params(glowS), shape ? { shape } : {})).pieces[0];
       const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
       const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
       /* the first layer squares are one 0.2 mm layer by design: the checker's 0.42 mm wall rule calls them thin, nothing else */

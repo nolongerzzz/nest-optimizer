@@ -367,6 +367,18 @@ Calibrate's max flow test stops its default range at the flow a wall line carrie
 kept back (about 35.8 mm3/s at 0.2 mm), and its words say so. For more, thicker layers. Held by `print:slice` (Flow test "30, 20, 4"),
 `print:calibrate` and `gcode:lines`.
 
+**One wall, and a horseshoe** (the owner, 2026-12-07: four P1S runs of the two-line track held from 7 to 38 mm3/s; MakerWorld's one-wall
+"Max Flow Rate PLA" track tore at layer 33 on the first try - 352 mm/s of a 0.42 mm line, about 26 mm3/s - and "I can hear every single ramp
+up"). Past the hotend each line comes out thin; two thin lines side by side prop each other up, one has nothing to lean on and tears. The
+wall is now one line: the card's outer wall width + 0.02 mm (`MAXFLOW_WALL` 0.42 where it has none; the 0.02 clears the mesh checker's
+0.42 mm thin-wall rule, and still slices as one 0.42 line), the fin four lines (`MAXFLOW_FIN` 1.68) to carry its numbers. Calibrate >
+Max flow > **Shape**: Racetrack (the diagonal, 15 mm round ends, where alone it slows - at 5000 mm/s2 about 270 mm/s) or **Horseshoe**
+(`horseshoeLine`, after MakerWorld's: one closed loop 170 x 154 mm with a slot from the right, straights of 54 - 95 mm and no bend under
+25 mm, so it holds its speed all the way round; full size on the P1S, scaled to the A1 mini's bed, clear of the P1S's no-print corner
+without turning; its wall `pathRing`, the centre line offset half the wall each side). Both are test pieces Put on plate takes off
+again (`TEST_PIECE`, which had also missed the retraction pins). Held by `print:calibrate` (the horseshoe's size, its tightest bend, one
+solid through the checker) and `print:calibrate-drive` (Shape Horseshoe on the plate, with a brim, sliced).
+
 **Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
 every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by

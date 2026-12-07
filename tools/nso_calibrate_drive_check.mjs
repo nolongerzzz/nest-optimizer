@@ -356,6 +356,14 @@ async function main() {
   check('Brim Auto: the max flow track gets one, another test leaves the row as it is; Off: none even on the track; On: every test',
     [brimAuto, brimOther, brimOff, await val('slice-set-brim')], ['outer', 'outer', 'none', 'outer']);
   await set('cal-brim', 'auto');
+  console.log('-- the max flow horseshoe (the owner\'s MakerWorld track, 2026-12-07: "I can hear every single ramp up")');
+  await set('cal-maxflow-shape', 'horseshoe');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
+  const shoeNames = await page.evaluate(() => state.models.map((m) => m.name));
+  const shoeRead = await sliceNow();
+  check('Shape Horseshoe: the horseshoe on the plate (the earlier test off, the two cubes left), with a brim, and it slices',
+    [shoeNames.filter((n) => /^Max flow horseshoe \d/.test(n)).length, shoeNames.filter((n) => !/^(cube|Max flow horseshoe)/.test(n)), await val('slice-set-brim'), /layers/i.test(shoeRead)], [1, [], 'outer', true]);
+  await set('cal-maxflow-shape', 'track');
   console.log('-- a test for Studio: the plate\'s 3MF carries its bands as Studio\'s per-layer custom G-code');
   /* the owner's MakerWorld PETG temperature tower (2026-12-03) slices in Studio with its steps: Metadata/custom_gcode_per_layer.xml */
   await page.evaluate(() => { const e = document.getElementById('slice-set-filament'); e.value = 'bambu-petg-basic'; e.dispatchEvent(new Event('change', { bubbles: true })); });

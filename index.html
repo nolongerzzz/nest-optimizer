@@ -376,6 +376,11 @@
                           <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
                         <label class="vp-bend-field" for="cal-maxflow-bands">Bands
                           <input type="number" id="cal-maxflow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-maxflow-shape">Shape
+                          <select id="cal-maxflow-shape" class="vp-select" autocomplete="off" title="Racetrack: long and thin, along the bed's diagonal, tight round ends. Horseshoe: a closed loop with a slot from the right and wide bends (no tighter than 25 mm), so it holds its speed all the way round. Both one wall thick.">
+                            <option value="track" selected>Racetrack</option>
+                            <option value="horseshoe">Horseshoe</option>
+                          </select></label>
                         <div class="cal-put-row">
                           <button id="cal-maxflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -4537,7 +4542,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=b32da41e"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=a92f5afd"></script>
+  <script src="app-calibrate.js?v=08bcfa0b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

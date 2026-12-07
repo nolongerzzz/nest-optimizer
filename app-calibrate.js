@@ -165,6 +165,59 @@
     return out;
   }
 
+  /**
+   * A wall `wall` thick and `h` tall along a closed centre line `pts` ([[x, y], ...], smooth - no sharp corner): one closed shell with a
+   * hole, the wall's two faces the line offset half the wall each side.
+   */
+  function pathRing(pts, wall, h, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var P = pts.filter(function (p, k) { var q = pts[(k + pts.length - 1) % pts.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-6; });
+    var area = 0;
+    for (var k = 0; k < P.length; k++) { var a = P[k], b = P[(k + 1) % P.length]; area += a[0] * b[1] - b[0] * a[1]; }
+    if (area < 0) P.reverse();                                       /* counter-clockwise: the left of the way round is inside */
+    var O = [], I = [], hw = wall / 2;
+    for (var j = 0; j < P.length; j++) {
+      var pv = P[(j + P.length - 1) % P.length], nx = P[(j + 1) % P.length], tx = nx[0] - pv[0], ty = nx[1] - pv[1], tl = Math.hypot(tx, ty);
+      var ox = ty / tl, oy = -tx / tl;                                /* outward (right of the way round) */
+      O.push([P[j][0] + ox * hw, P[j][1] + oy * hw]); I.push([P[j][0] - ox * hw, P[j][1] - oy * hw]);
+    }
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    var at = function (p, z) { return [p[0], p[1], z]; };
+    for (var i = 0; i < O.length; i++) {
+      var a2 = O[i], b2 = O[(i + 1) % O.length], ia = I[i], ib = I[(i + 1) % I.length];
+      tri(at(a2, 0), at(b2, 0), at(b2, h)); tri(at(a2, 0), at(b2, h), at(a2, h));
+      tri(at(ib, 0), at(ia, 0), at(ia, h)); tri(at(ib, 0), at(ia, h), at(ib, h));
+      tri(at(a2, h), at(b2, h), at(ib, h)); tri(at(a2, h), at(ib, h), at(ia, h));
+      tri(at(a2, 0), at(ib, 0), at(b2, 0)); tri(at(a2, 0), at(ia, 0), at(ib, 0));
+    }
+    return out;
+  }
+
+  /**
+   * THE HORSESHOE (the owner's MakerWorld max flow track on the P1S, 2026-12-07: "I can hear every single ramp up"): one closed loop,
+   * 170 x 154 mm at scale 1, a slot cut in from the right - straights of 70, 95, 54, 95 and 70 mm and nothing tighter than a 25 mm
+   * radius, so the nozzle holds its speed all the way round. Its centre line, centred on the origin, `s` its scale.
+   */
+  function horseshoeLine(s) {
+    var pts = [], line = function (x, y) { pts.push([x, y]); };
+    var arc = function (cx, cy, r, a0, a1) { var n = Math.max(8, Math.ceil(Math.abs(a1 - a0) * r / 1.5)); for (var k = 1; k <= n; k++) { var a = a0 + (a1 - a0) * k / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } };
+    var H = Math.PI / 2;
+    line(103.52, 153.21); line(173.52, 153.21);
+    arc(173.52, 178, 24.79, -H, H);                 /* the upper arm's end */
+    line(78.52, 202.79);
+    arc(78.52, 152.99, 49.8, H, 2 * H);             /* the back left */
+    line(28.72, 99);
+    arc(78.52, 99, 49.8, 2 * H, 3 * H);             /* the front left */
+    line(173.52, 49.2);
+    arc(173.52, 74, 24.8, -H, H);                   /* the lower arm's end */
+    line(103.52, 98.8);
+    arc(103.52, 126.005, 27.205, -H, -3 * H);        /* the slot's round end */
+    pts.pop();                                      /* that ends where it began */
+    var cx = (28.72 + 198.32) / 2, cy = (49.2 + 202.79) / 2;
+    return pts.map(function (p) { return [(p[0] - cx) * s, (p[1] - cy) * s]; });
+  }
+
   /** A soup turned `deg` degrees about z (a piece's `turn`, applied once it is one solid). */
   function turnSoup(soup, deg) {
     if (!deg) return soup;
@@ -415,7 +468,10 @@
    */
   /* THE MAX FLOW BAR'S WALL: two lines, one each face, nothing between (the owner's bar, 2026-12-06: at 1.2 mm a third of it was gap infill,
      which at 32 mm3/s asked 891 mm/s of a 500 mm/s printer - those lines ran at half the band's flow and blurred where it fails) */
-  var MAXFLOW_WALL = 0.84;
+  /* ...and now ONE line (the owner, 2026-12-07: four P1S runs of the two-line track held from 7 to 38 mm3/s; MakerWorld's one-wall track tore
+     at 26 on the first try - two thin lines side by side prop each other up past the hotend, one has nothing to lean on). The wall is the
+     card's outer wall line width (MAXFLOW_WALL where it has none); the fin stays four lines (MAXFLOW_FIN), to carry its numbers */
+  var MAXFLOW_WALL = 0.42, MAXFLOW_FIN = 1.68;
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
@@ -480,18 +536,28 @@
            thin, laid along the bed's diagonal: straights as long as the bed allows (180 mm on the A1 mini), tight ends where alone it slows.
            At 450 mm/s it is up to speed in about 20 mm - the straights hold the band's flow, so the band past the hotend breaks */
         var bed = ctx.bedMm || 180, Wy = 30, Lx = Math.min(320, Math.floor((bed - 12) * Math.SQRT2 - Wy)), H = n * B;
+        var W = num(ctx.wallMm, MAXFLOW_WALL) + 0.02, FT = MAXFLOW_FIN, px = tagPx(5), shoe = p.shape === 'horseshoe';
+        /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), from fx0 into the wall to its
+           inner face (no sliver), its front at y fy - FT/2; the flow written on its front every five bands */
+        var finned = function (out, fx0, fx1, fy, xo) {                       /* xo: the wall's outer face */
+          box(fx0, fy - FT / 2, 0, fx1, fy + FT / 2, H, out);
+          for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 + xo) / 2, k * B + 2.5 * px + 0.3, fy - FT / 2, px, out);
+          return out;
+        };
+        /* the horseshoe at its full size on the P1S, smaller on the A1 mini (its fin and brim inside the bed), centred with its fin */
+        var sc = Math.min(1, (bed - 32) / 170), line = shoe ? horseshoeLine(sc) : null, xl = shoe ? Math.min.apply(null, line.map(function (q) { return q[0]; })) : 0;
         return {
-          pieces: [{ name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: (function () {
-            /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), into the ring's wall to its
-               inner face (no sliver), its front at y -FT/2 */
-            var FT = 2 * MAXFLOW_WALL, out = stadiumRing(Lx, Wy, MAXFLOW_WALL, H), px = tagPx(5), fx1 = -Lx / 2 + MAXFLOW_WALL + 0.05, fx0 = -Lx / 2 - 9;
-            box(fx0, -FT / 2, 0, fx1, FT / 2, H, out);
-            for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 - Lx / 2) / 2, k * B + 2.5 * px + 0.3, -FT / 2, px, out);
+          pieces: [shoe ? { name: 'Max flow horseshoe ' + flows[0] + '-' + flows[n - 1], soup: (function () {
+            var out = pathRing(line, W, H);
+            out = finned(out, xl - 9, xl + W / 2 + 0.05, 0, xl - W / 2);                  /* off the left side, facing front */
+            for (var i = 0; i < out.length; i += 3) out[i] += 4.5;
             return out;
+          })(), at: [0, 0] } : { name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: (function () {
+            return finned(stadiumRing(Lx, Wy, W, H), -Lx / 2 - 9, -Lx / 2 + W + 0.05, 0, -Lx / 2);
           })(), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a racetrack along the diagonal (straights of ' + (Lx - Wy) + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.' + (p.top ? ' At this layer height the printer\'s top speed carries about ' + p.top + ' mm³/s - a band past that prints slower than its number (G-scope says so); for more, thicker layers.' : '')
+          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, ' + (shoe ? 'on a horseshoe, one wall (straights of ' + Math.round(54 * sc) + ' to ' + Math.round(95 * sc) + ' mm, no bend tighter than ' + Math.round(25 * sc) + ' mm)' : 'on a racetrack along the diagonal, one wall (straights of ' + (Lx - Wy) + ' mm)') + '. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.' + (p.top ? ' At this layer height the printer\'s top speed carries about ' + p.top + ' mm³/s - a band past that prints slower than its number (G-scope says so); for more, thicker layers.' : '')
         };
       },
       read: 'Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope\'s slider. Pick the last clean band; 10 % under it is saved.',
@@ -1027,7 +1093,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    MAXFLOW_WALL: MAXFLOW_WALL, stadiumRing: stadiumRing, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    MAXFLOW_WALL: MAXFLOW_WALL, MAXFLOW_FIN: MAXFLOW_FIN, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1055,7 +1121,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|PA tower|Flow ratio test|Cooling box|Cooling steps)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Retraction pins)\b/;
 
   function prefs(key) {
     var o;
@@ -1143,7 +1209,8 @@
     var d = test.params(ctx);
     if (test.group === 'quick') return d;
     var g = function (k) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d[k]; };
-    return Object.assign({}, d, { start: g('start'), step: g('step'), bands: g('bands') });
+    var sh = $('cal-' + test.id + '-shape');
+    return Object.assign({}, d, { start: g('start'), step: g('step'), bands: g('bands') }, sh && sh.value ? { shape: sh.value } : {});
   }
 
   /** The earlier test pieces off the plate (each its own Undo), so a test prints alone. How many went. */
