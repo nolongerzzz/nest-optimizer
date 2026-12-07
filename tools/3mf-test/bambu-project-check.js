@@ -465,7 +465,7 @@ const hex8 = (n) => ('0000000' + (n >>> 0).toString(16)).slice(-8);
       ps.printer_model === 'Bambu Lab P1S' && /P1S/.test(String(ps.printer_settings_id)), (ps.printer_model || p1.templateError) + ' / ' + ps.printer_settings_id);
     const core = fs.readFileSync(path.join(__dirname, '..', '..', 'app-core.js'), 'utf8');
     check('the page asks for the plate\'s template at both exports (the plate, a selected piece), and knows the P1S\'s',
-      (core.match(/build3MF\(\{[^}]*template: nsoBambuTemplateFor\(\)/g) || []).length === 2 && /p1s: 'p1s-0\.4'/.test(core) && fs.existsSync(path.join(__dirname, '..', '..', 'fixtures', 'bambu-templates', 'p1s-0.4', 'template.json')));
+      (core.match(/build3MF\(\{[^}]*template: (?:proj \? proj\.template : )?nsoBambuTemplateFor\(\)/g) || []).length === 2 && /p1s: 'p1s-0\.4'/.test(core) && fs.existsSync(path.join(__dirname, '..', '..', 'fixtures', 'bambu-templates', 'p1s-0.4', 'template.json')));
   }
 
   console.log('\n' + (fail ? 'FAILED  ' + fail + ' of ' + (pass + fail) : 'PASSED  all ' + pass) + '  (' + file + ')');
