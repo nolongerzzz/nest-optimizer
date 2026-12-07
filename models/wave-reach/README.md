@@ -80,4 +80,5 @@ The card's **Tie each wave above**: after each front the nozzle steps up a layer
 front before, then comes down for the next front - the sheet two layers thick from a strand behind the front out to the tip, built
 as it grows. On `band_reach_40` (one layer) the ties add a second layer on top; on `band_double_30` (two layers) they are the second
 layer, and the layer over the band leaves what they laid. Results to come; round band (2026-12-07, 4 mm/s, no ties): flat, solid
-welds, a very slight cup, a seam line where the rings start.
+welds, a very slight cup, a seam line where the rings start. Outside corner (`band_corner_out`, same settings): flat as a board; the two legs'
+fronts meet along a clean diagonal from the post's corner to the band's.
