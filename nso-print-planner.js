@@ -388,6 +388,7 @@
       waveSpeedEveryMm: num(config, 'wave_overhang_speed_every', 5),
       waveTurnMm: num(config, 'wave_overhang_turn_length', 0),
       waveTurnSpeedMm: num(config, 'wave_overhang_turn_speed', 2),
+      waveTie: num(config, 'wave_overhang_tie', 0) === 1,
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */
@@ -1012,6 +1013,8 @@
           item.np = true; item.npSteep = steepest;
           if (p.ef && p.ef.length === pts.length) item.ef = p.ef;     /* the first curved layer's plastic by its gap to the flat layers */
         }
+        /* A WAVE TIED ABOVE (the slicer's path.waveLift, o.waveTie): the bead a layer up, over the joint of two fronts - the whole line at that height */
+        if (p.waveLift > 0 && !item.np) { item.lift = p.waveLift; item.dz = pts.map(function () { return p.waveLift; }); }
         items.push(item);
       });
     });
@@ -3276,7 +3279,7 @@
           accel(travelA(first));
           put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           put('G1 Z' + fx(z));
-          st.wipeLifted = false;
+          st.wipeLifted = false; st.zLift = 0;
           deretract();
         } else if (MC && it.slot !== st.slot) {
           /* a change between two paths of a layer (two objects of different filaments): closed out, changed, and back down to the layer */
@@ -3287,11 +3290,13 @@
           accel(travelA(first));
           put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           put('G1 Z' + fx(z));
-          st.wipeLifted = false;
+          st.wipeLifted = false; st.zLift = 0;
           deretract();
         } else {
           flushRetract();
           var atHop = false;
+          /* a tie above (it.lift): up before the step to it, so the nozzle never drags across the fronts it ties */
+          if (it.lift > 0 && st.zLift !== it.lift) { put('G1 Z' + fx(z + it.lift)); st.zLift = it.lift; }
           if (k - 1 === hookAt) {
             // the hook: lift in a circle, close the object, the photo, open the object again
             /* the head leaves for the photo whatever the lift: the way back is a travel with its own F and Z, never a glide (with no z hop - CR-TPU
@@ -3315,7 +3320,7 @@
             /* ...a curved line: down to its own start on the surface, and only then the filament pushed back - not into the air above it */
             if (it.np) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
             else if (atHop || t.hop || st.wipeLifted) put('G1 Z' + fx(z));
-            st.wipeLifted = false; st.z = z;
+            st.wipeLifted = false; st.z = z; st.zLift = 0;
             deretract();
           } else if (it.np && st.npStep && !atHop) {
             /* a curved line's step from the one before (npStep): straight to its start and its height, no lift */
@@ -3334,6 +3339,8 @@
             put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           }
         }
+        /* ...and down again for the next front only once over it, past the ties */
+        if (!(it.lift > 0) && st.zLift) { put('G1 Z' + fx(z)); st.zLift = 0; }
         // ----- the path
         if (it.feature !== st.feature) {
           put('; FEATURE: ' + it.feature);
@@ -3356,7 +3363,7 @@
         var lastPts = [it.pts[0]];
         /* a scarf joint (scarfLoop): the loop begins under the layer and climbs; each move carries its Z while it differs from the layer's */
         var zNow = z;
-        if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; if (!npDown) put('G1 Z' + fx(zNow)); }
+        if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; if (!npDown && !(it.lift > 0 && st.zLift === it.lift)) put('G1 Z' + fx(zNow)); if (it.lift > 0) st.zLift = it.lift; }
         npDown = false;
         for (var m = 1; m < it.pts.length; m++) {
           var tx = +fx(it.pts[m][0]), ty = +fx(it.pts[m][1]);

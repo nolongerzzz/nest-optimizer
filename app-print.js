@@ -230,6 +230,7 @@
     { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 20, def: 0 },
     { key: 'waveTurnSpeed', id: 'slice-set-wave-turn-speed', cfg: 'wave_overhang_turn_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
     { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 0 },
+    { key: 'waveTie', id: 'slice-set-wave-tie', cfg: 'wave_overhang_tie', kind: 'bool', def: false },
     { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: false },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },

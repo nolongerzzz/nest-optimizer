@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -2997,6 +2997,8 @@
         for (var i = 0; i < n; i++) {
           var h = PL[i].h;
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
+          /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
+          if (P._waveTied) { if (!g.isEmpty(region)) region = g.diff(region, P._waveTied); P._waveTied = null; }
           var L = { index: i, printZ: PL[i].printZ, h: h, paths: [], areaMm2: g.area(region) };
           P.layers.push(L);
           if (g.isEmpty(region)) { L.wallCount = 0; sparsePrev = g.empty(); continue; }
@@ -3604,6 +3606,7 @@
           if (waveZone) {
             var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, o, waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
+            if (wv.tied) P._waveTied = wv.tied;
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
@@ -4383,7 +4386,7 @@
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
-    var lay = function (pieces, area, speed) {
+    var lay = function (pieces, area, speed, lift) {
       pieces = pieces.filter(function (pc) { return pc.pts.length > 1; });
       while (pieces.length) {
         var bi = 0, rev = false, bd = Infinity;
@@ -4398,8 +4401,10 @@
         /* the strand's own flow, speed and fan ride on the path for the planner (path.wave) */
         var v = speed > 0 ? speed : o.waveSpeedMm > 0 ? o.waveSpeedMm : null;
         var strand = function (p2, v2) {
-          out.push({ feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
-                     waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
+          var pa = { feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
+                     waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null };
+          if (lift > 0) pa.waveLift = lift;
+          out.push(pa);
         };
         /* SLOW AT THE TURNS (o.waveTurnMm at o.waveTurnSpeedMm; NSO's wave_overhang_turn_length / _turn_speed): a strand's first and last
            few mm laid slow, its middle at its own speed. The owner's speed test (2026-12-07): the band bonds fine at 6-8 mm/s, but its corners
@@ -4526,15 +4531,34 @@
       var every = o.waveSpeedEveryMm > 0 ? o.waveSpeedEveryMm : 5;
       return o.waveSpeedMm + o.waveSpeedStepMm * Math.floor((frontD[k] - frontD[0]) / every + 1e-9);
     };
+    /* TIE EACH WAVE ABOVE (o.waveTie, NSO's wave_overhang_tie): after each front, the nozzle steps up a layer and lays a bead over the joint
+       between it and the front before - a brick laid on two, not a strand hung beside one - then comes down for the next front. The sheet is
+       two layers thick from a strand behind the front all the way out, built as it grows (the owner, 2026-12-07: "build the wave ledge and
+       tie it in above instead of with the next wave ... the double-layer wave that could be more easily built on"). The bead fills its gap
+       (a spacing wide, a layer high), like the cap's; the next layer leaves what the ties laid (wave.tied) */
+    var tieAfter = function (k) {
+      if (!o.waveTie) return;
+      var dT = frontD[k] - sp / 2;
+      if (!(dT > 0)) return;
+      var tp = [];
+      ringsOf(g.offset(src, dT)).forEach(function (r) { tp = tp.concat(clipLine(r, roomPolys)); });
+      tp = tp.filter(function (pc) { return pathLenW(pc.pts) > w; });
+      if (tp.length) lay(tp, capArea, speedAt(k), h);
+    };
     frontPieces.forEach(function (pcs, k) {
-      if (!heldOut) { lay(pcs, null, speedAt(k)); fronts++; return; }
+      if (!heldOut) { lay(pcs, null, speedAt(k)); tieAfter(k); fronts++; return; }
       var air = [], held = [];
       pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
       air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });
       if (air.length) lay(air, null, speedAt(k));
       if (held.length) lay(held, capArea, speedAt(k));
+      tieAfter(k);
       fronts++;
     });
+    /* what the ties laid, a layer up: from half a spacing behind the first front's tie out to the zone's edge (the last front's tie and the hair
+       past it) - the next layer leaves it */
+    var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;
+    if (tied && g.isEmpty(tied)) tied = null;
 
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
@@ -4542,11 +4566,11 @@
     /* the fronts' own direction (their longest straight run): the floor's lines may follow it (FLOOR FILL ALONG THE WAVES) */
     var angle = null, longest = 0;
     out.slice(nCap).forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
-    if (o.waveOutline === false) return { paths: out, fronts: fronts, angle: angle };
+    if (o.waveOutline === false) return { paths: out, fronts: fronts, angle: angle, tied: tied };
     var rim = [];
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
     lay(rim);
-    return { paths: out, fronts: fronts, angle: angle };
+    return { paths: out, fronts: fronts, angle: angle, tied: tied };
   }
 
   /* WAVE FLOOR LAYERS (o.waveFloorLayers, the Unlayered Slicer's wave_overhang_floor_layers, 2). The owner's PETG ladder, 2026-12-03: the
