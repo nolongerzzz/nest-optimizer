@@ -227,6 +227,8 @@
     { key: 'waveOneSide', id: 'slice-set-wave-one-side', cfg: 'wave_overhang_one_side', kind: 'bool', def: false },
     { key: 'waveSpeedStep', id: 'slice-set-wave-speed-step', cfg: 'wave_overhang_speed_step', kind: 'num', lo: 0, hi: 100, def: 0 },
     { key: 'waveSpeedEvery', id: 'slice-set-wave-speed-every', cfg: 'wave_overhang_speed_every', kind: 'num', lo: 1, hi: 50, def: 5 },
+    { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 20, def: 0 },
+    { key: 'waveTurnSpeed', id: 'slice-set-wave-turn-speed', cfg: 'wave_overhang_turn_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
     { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: true },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },

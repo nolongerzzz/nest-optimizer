@@ -384,6 +384,8 @@
       waveOneSide: num(config, 'wave_overhang_one_side', 0) === 1,
       waveSpeedStepMm: num(config, 'wave_overhang_speed_step', 0),
       waveSpeedEveryMm: num(config, 'wave_overhang_speed_every', 5),
+      waveTurnMm: num(config, 'wave_overhang_turn_length', 0),
+      waveTurnSpeedMm: num(config, 'wave_overhang_turn_speed', 2),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */
@@ -3324,7 +3326,7 @@
                own speed and acceleration - "G1 X Y", no F, no M204 - so the nozzle steps across and goes on */
             put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]));
             glided = true;
-          } else {
+          } else if (!(t.d < 1e-6 && it.wave)) {         /* (a wave strand cut in three for its turns runs straight on: no travel of nothing) */
             accel(t.d < 2 ? S.accel.short : travelA(first));
             put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           }

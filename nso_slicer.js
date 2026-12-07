@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4203,6 +4203,18 @@
   var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
   var WAVE_MAX_FRONTS = 600;
   function pathLenW(pts) { var L = 0; for (var q = 1; q < pts.length; q++) L += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); return L; }
+  /* a polyline cut d mm along it: what comes before and after, each with the cut point */
+  function cutAlong(pts, d) {
+    for (var q = 1; q < pts.length; q++) {
+      var sl = Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]);
+      if (sl >= d && sl > 0) {
+        var t = d / sl, c = [pts[q - 1][0] + (pts[q][0] - pts[q - 1][0]) * t, pts[q - 1][1] + (pts[q][1] - pts[q - 1][1]) * t];
+        return { before: pts.slice(0, q).concat([c]), after: [c].concat(pts.slice(q)) };
+      }
+      d -= sl;
+    }
+    return { before: pts.slice(), after: [pts[pts.length - 1], pts[pts.length - 1]] };
+  }
   function midAlong(pts) {
     var half = pathLenW(pts) / 2;
     for (var q = 1; q < pts.length; q++) {
@@ -4381,8 +4393,20 @@
         var pts = pieces.splice(bi, 1)[0].pts.slice();
         if (rev) pts.reverse();
         /* the strand's own flow, speed and fan ride on the path for the planner (path.wave) */
-        out.push({ feature: 'Overhang wall', width: w, closed: false, pts: pts, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
-                   waveSpeed: speed > 0 ? speed : o.waveSpeedMm > 0 ? o.waveSpeedMm : null, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
+        var v = speed > 0 ? speed : o.waveSpeedMm > 0 ? o.waveSpeedMm : null;
+        var strand = function (p2, v2) {
+          out.push({ feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
+                     waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null });
+        };
+        /* SLOW AT THE TURNS (o.waveTurnMm at o.waveTurnSpeedMm; NSO's wave_overhang_turn_length / _turn_speed): a strand's first and last
+           few mm laid slow, its middle at its own speed. The owner's speed test (2026-12-07): the band bonds fine at 6-8 mm/s, but its corners
+           drooped and it bounced as it sped up - each strand's end, where the head turns back for the next, still soft when the next is
+           pressed to it. "Let these things fly" between the turns */
+        var Lt = o.waveTurnMm > 0 && o.waveTurnSpeedMm > 0 && v > o.waveTurnSpeedMm ? o.waveTurnMm : 0, Ls = Lt ? pathLenW(pts) : 0;
+        if (Lt && Ls > 2 * Lt + w) {
+          var a1 = cutAlong(pts, Lt), a2 = cutAlong(a1.after, Ls - 2 * Lt);
+          strand(a1.before, o.waveTurnSpeedMm); strand(a2.before, v); strand(a2.after, o.waveTurnSpeedMm);
+        } else strand(pts, Lt ? o.waveTurnSpeedMm : v);
         here = pts[pts.length - 1];
       }
     };
