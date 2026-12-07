@@ -329,13 +329,13 @@ withApp(async (page, logs) => {
       f3(sh.volume) + ' vs ' + f3(p.rawVolume) + ', diff ' + (sh.volume - p.rawVolume).toExponential(2));
     check('#' + (p.i + 1) + ' ' + p.name + ': shell triangle count = the piece\'s raw soup', sh.tris === p.rawTris, sh.tris + ' vs ' + p.rawTris);
   }
-  // The scene draws a piece 0.2 mm above the bed once it has been settled
-  // (applyPlacedXZ / settlePlacedOnBed) and 0.3 mm where a file drop left it
-  // (placeModelMovable's drop baseline); the export puts both on z = 0. That
-  // 0.1 mm difference is in the SCENE, not the file: pinned here so the
-  // number is on record rather than rediscovered.
+  // The scene draws every piece 0.2 mm above the bed, the floor settlePlacedOnBed
+  // puts it on; the export puts it on z = 0. A piece a file drop left and nothing
+  // moved stood at 0.3 (placeModelMovable's old size / 2 + 0.3) until 6db5120e
+  // seated it on the floor too - that 0.1 mm sliced an undragged piece from layer
+  // 2. Pinned here so the drop baseline cannot drift off the floor again.
   const bedFree = bedOffsets[freeS.name + '#' + freeS.i];
-  check('untouched free piece: scene draws it 0.3 above the bed (drop baseline), exports at 0', near(bedFree, 0.3, 1e-5), f6(bedFree));
+  check('untouched free piece: scene draws it 0.2 above the bed (the floor, as a settled piece), exports at 0', near(bedFree, 0.2, 1e-5), f6(bedFree));
   for (const m of matched) {
     if (m.piece.id === idFree) continue;
     check('#' + (m.piece.i + 1) + ' ' + m.piece.name + ': settled piece, scene 0.2 above the bed, exports at its liftY', near(bedOffsets[m.piece.name + '#' + m.piece.i], 0.2, 1e-5), f6(bedOffsets[m.piece.name + '#' + m.piece.i]));

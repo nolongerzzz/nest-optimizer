@@ -470,15 +470,18 @@ function frustum(n, r0, r1, z0, z1) {
     // stand on is solid for the top shell's layers under it, where that wall starts well inside the layer (the owner's PETG cooling steps tore
     // along each step's back edge, the next step's wall laid on sparse infill): the sphere's near-flat cap at both nozzles, the torus's top and
     // the coupon's ledge @0.4. The box, cylinder, tube, hinge and the clips are as they were.
+    // ...and on 2026-12-05 (c86ac7a2), when a gap line's 0.1 mm steps began to be one move where they lie in line at one width (variableRuns;
+    // the owner's max flow bar laid 2,207 gap moves a layer): the hinge, torus and tube at both nozzles, the coupon @0.6. Same lines, fewer
+    // moves - the hinge @0.4 8704 extruding moves -> 4923, the same E; the tube @0.6 13996 -> 3484, E -0.4 %. The rest are as they were.
     const PINS = {
       'fixtures/box-20mm.stl': ['bf4fa6385480d9a1', '1ce8c7eb4eca30e8'],
       'fixtures/cylinder_r10h30_s64.stl': ['a7733b6013bb2178', '68c8495358f7f205'],
       'fixtures/fixture_sphere_curved.stl': ['4a081a52daad797a', '83fb58a3fce30db3'],
-      'fixtures/hinge_knuckle_box.stl': ['49e3e35c89de1f87', '286edb2f7e331a5d'],
-      'fixtures/quick/shape-torus.stl': ['4cb98851488390ea', '9b7395305023f22e'],
-      'fixtures/quick/shape-tube.stl': ['998e799525db1289', '3bf086f28f00df14'],
+      'fixtures/hinge_knuckle_box.stl': ['ffc9921ba7458535', '5984eb300113c0cc'],
+      'fixtures/quick/shape-torus.stl': ['c04b710bcb452d68', 'df847de7995f53fb'],
+      'fixtures/quick/shape-tube.stl': ['1aa87a17de4d2f2c', '7591cdeed8169305'],
       'fixtures/supports/top_clip_x2.stl': ['f2e0f2a3fa01b21f', '970e78e801afadf4'],
-      'fixtures/supports/top_clip_x2_coupon.stl': ['39f569a306052787', '196d5db127e28341']
+      'fixtures/supports/top_clip_x2_coupon.stl': ['39f569a306052787', 'c85191dfc4426930']
     };
     const bad = [];
     let n = 0;
