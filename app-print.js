@@ -549,7 +549,8 @@
       if (was && was !== ADD_VALUE && sel.querySelector('option[value="' + was.replace(/"/g, '') + '"]')) sel.value = was;
     });
   }
-  root.nsoCustomFilaments = { list: customList, add: addCustomFilament, update: updateCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions };
+  root.nsoCustomFilaments = { list: customList, add: addCustomFilament, update: updateCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions,
+    label: function (id) { return FILAMENTS[id] ? FILAMENTS[id].label : null; } };
 
   /* the rows that are a filament's: each the config key the planner reads (the bed's is its plate's, bedKeyOf) */
   var BED_KEYS = { 'Cool Plate': 'cool_plate_temp', 'Engineering Plate': 'eng_plate_temp', 'High Temp Plate': 'hot_plate_temp',
