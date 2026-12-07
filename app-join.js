@@ -2715,9 +2715,11 @@ function cutActiveModel(opts) {
     }
     cutModel = cutRightSideOutCopy(m);
   }
+  // Leave open if it won't close (Cut card): a side whose cut face cannot be closed comes back open, counted here.
+  const cutOpts = { leaveOpen: !!state.cutLeaveOpen };
   let pair;
   try {
-    pair = pre || cutSplitAt(cutModel, info);
+    pair = pre || cutSplitAt(cutModel, info, cutOpts);
   } catch (err) {
     if (err && err.name === 'CutRefused') {
       if (err.insideOut && !rightSideOut) {
@@ -2901,7 +2903,10 @@ function cutActiveModel(opts) {
       ' triangles reversed), then cut; one Undo puts the original back. ' : '') +
     'Cut @ ' + cutMm.toFixed(1) + ' mm' + (info.deg ? ', mitre ' + info.deg + '°' : '') + ' -> ' +
     nameA + ' ' + mL.along.toFixed(1) + ' mm + ' + nameB + ' ' + mR.along.toFixed(1) +
-    ' mm [' + pair.engine + ']. List: ' + state.models.length + ' models. Undo: ' + state.undoStack.length + '.'
+    ' mm [' + pair.engine + ']. List: ' + state.models.length + ' models. Undo: ' + state.undoStack.length + '.' +
+    (cutOpts.openSides ? ' Cut face LEFT OPEN on ' + (cutOpts.openSides === 2 ? 'both halves' : 'one half') +
+      ' (' + cutOpts.openReason + ') - close it with Check & Repair or Fill & Fix before printing.' : ''),
+    !!cutOpts.openSides
   );
   } catch (err) {
     console.error(err);

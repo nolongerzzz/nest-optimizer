@@ -3594,16 +3594,34 @@ function cutFaceProblem(soup, axisIdx, planeVal) {
 }
 
 // One side: rawCut, then the cut-face check, in the frame rawCut ran in.
-function cutOneSide(soup, axisIdx, plane, keepMin) {
+// opts.leaveOpen (the Cut card's "Leave open if it won't close"): where the
+// cut face cannot be closed - the plane crosses an open or self-touching
+// surface, or the cap would cover part of the section twice - the side is
+// kept with its cut face OPEN (rawCutOpen: the walls, clipped at the plane,
+// nothing on it) instead of being refused, and opts.openSides counts it.
+// Closing it up is then the owner's job (Check & Repair, Fill & Fix). An
+// inside-out piece is still refused: that has its own fix, offered on the
+// refusal.
+function cutOneSide(soup, axisIdx, plane, keepMin, opts) {
+  const leaveOpen = !!(opts && opts.leaveOpen);
+  function open(reason) {
+    const kept = rawCutOpen(soup, axisIdx, plane, keepMin);
+    if (!kept || kept.length < 9) throw cutRefused('nothing is left on one side of the red plane');
+    opts.openSides = (opts.openSides || 0) + 1;
+    if (!opts.openReason) opts.openReason = reason;
+    return rawSplitDegenerates(new Float32Array(kept));
+  }
   let out;
   try {
     out = rawCut(soup, axisIdx, plane, keepMin);
   } catch (err) {
+    if (leaveOpen) return open(cutPlainReason(err));
     throw cutRefused(cutPlainReason(err));
   }
   if (!out || out.length < 9) throw cutRefused('nothing is left on one side of the red plane');
   const problem = cutFaceProblem(out, axisIdx, plane);
   if (problem) {
+    if (leaveOpen && problem !== CUT_INSIDE_OUT_REASON) return open(problem);
     const err = cutRefused(problem);
     if (problem === CUT_INSIDE_OUT_REASON) err.insideOut = true;
     throw err;
@@ -3616,12 +3634,12 @@ function displaySoupOf(geometry) {
   return new Float32Array(g.attributes.position.array);
 }
 
-function splitBothSides(model, axis, leftPlane, rightPlane) {
+function splitBothSides(model, axis, leftPlane, rightPlane, opts) {
   const mapL = mapPlaneToRaw(model, axis, leftPlane, false);
   const mapR = mapPlaneToRaw(model, axis, rightPlane, true);
   if (mapL && mapR) {
-    const rawL = cutOneSide(model.rawTris, mapL.axisIdx, mapL.plane, mapL.keepMin);
-    const rawR = cutOneSide(model.rawTris, mapR.axisIdx, mapR.plane, mapR.keepMin);
+    const rawL = cutOneSide(model.rawTris, mapL.axisIdx, mapL.plane, mapL.keepMin, opts);
+    const rawR = cutOneSide(model.rawTris, mapR.axisIdx, mapR.plane, mapR.keepMin, opts);
     return {
       left: rawResultToDisplayGeometry(rawL, model.centerOffset),
       right: rawResultToDisplayGeometry(rawR, model.centerOffset),
@@ -3636,8 +3654,8 @@ function splitBothSides(model, axis, leftPlane, rightPlane) {
   if (axisIdx == null) throw cutRefused('the cut axis "' + axis + '" is not X, Y or Z');
   const soup = displaySoupOf(model.geometry);
   return {
-    left: cutDisplayGeometry(cutOneSide(soup, axisIdx, leftPlane, false)),
-    right: cutDisplayGeometry(cutOneSide(soup, axisIdx, rightPlane, true)),
+    left: cutDisplayGeometry(cutOneSide(soup, axisIdx, leftPlane, false, opts)),
+    right: cutDisplayGeometry(cutOneSide(soup, axisIdx, rightPlane, true, opts)),
     engine: 'display'
   };
 }
@@ -3697,14 +3715,14 @@ function cutTurnRawSoup(raw, off, T) {
 
 /** Cut `model` at `info` (getCutPlaneForSplit): the clean split, square or
     mitred. Same result shape as splitBothSides. */
-function cutSplitAt(model, info) {
-  if (!info.turn) return splitBothSides(model, info.axis, info.plane, info.plane);
+function cutSplitAt(model, info, opts) {
+  if (!info.turn) return splitBothSides(model, info.axis, info.plane, info.plane, opts);
   const raw = !!(model.rawTris && model.centerOffset && model.rawAxis === 'zup');
   const copy = raw
     ? { rawTris: cutTurnRawSoup(model.rawTris, model.centerOffset, info.turn), rawAxis: 'zup',
         centerOffset: model.centerOffset, geometry: model.geometry }
     : { geometry: cutDisplayGeometry(cutTurnDisplaySoup(displaySoupOf(model.geometry), info.turn)) };
-  const pair = splitBothSides(copy, info.axis, info.plane, info.plane);
+  const pair = splitBothSides(copy, info.axis, info.plane, info.plane, opts);
   if (pair.engine === 'raw') {
     const rawA = cutTurnRawSoup(pair.rawA, model.centerOffset, info.frame);
     const rawB = cutTurnRawSoup(pair.rawB, model.centerOffset, info.frame);
@@ -3848,6 +3866,11 @@ function cutWireBladeControls() {
   });
   const hideBox = document.getElementById('chk-cut-hide-blade');
   if (hideBox) hideBox.addEventListener('change', function () { cutSetHideBlade(hideBox.checked); });
+  const openBox = document.getElementById('chk-cut-leave-open');
+  if (openBox) {
+    openBox.checked = !!state.cutLeaveOpen;
+    openBox.addEventListener('change', function () { state.cutLeaveOpen = openBox.checked; });
+  }
   if (typeof cutFollowWire === 'function') cutFollowWire();
   syncCutBladeUI();
 }

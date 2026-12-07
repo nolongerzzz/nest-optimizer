@@ -2394,6 +2394,7 @@
                    without it moving about. Cut is off while it is hidden (app-cut.js cutSetHideBlade). -->
               <div class="cut-switches cut-hide">
               <label class="cut-switch" title="Hide the blade while you turn or move the piece. A click on the piece then just picks it - the blade is not placed or dragged - and Cut is off until the blade is shown again."><input type="checkbox" id="chk-cut-hide-blade"><span>Hide blade</span></label>
+              <label class="cut-switch" title="Where the cut face cannot be closed (the piece is open, or has shells that touch or overlap where the red plane crosses it), make the cut anyway and leave that face open, instead of refusing. Close it afterwards with Check &amp; Repair or Fill &amp; Fix."><input type="checkbox" id="chk-cut-leave-open"><span>Leave open if it won't close</span></label>
               </div>
               <div class="cut-rotate-axes cut-per-piece" role="group" aria-label="Rotate about">
               <label class="cut-seg" title="Turn the piece about the plate's vertical, as seen from above (the default)."><input type="checkbox" id="chk-cut-rot-h" checked><span>Horizontal</span></label>
@@ -4333,7 +4334,7 @@
 
 
 
-  <script src="app-cut.js?v=4b71523a"></script>
+  <script src="app-cut.js?v=61fcd19e"></script>
   <!-- Cut card, Follow strand: the sized blade put square across a cord and walked along it (nso_strand.js, docs/CUT-FOLLOW.md). After app-cut.js. -->
   <!-- Cut card, Notch From / To: the notch set by its two ends. After app-cut.js. -->
   <script src="app-cut-notch-span.js?v=c62e150e"></script>
@@ -4437,7 +4438,7 @@
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>
-  <script src="app-join.js?v=091d6fff"></script>
+  <script src="app-join.js?v=853254ef"></script>
   <script src="app-center-lock.js?v=88c6bc06"></script>
   <script src="app-oversize-washer.js?v=a445c3ff"></script>
   <script src="app-join-triple.js?v=6798e389"></script>
