@@ -1023,6 +1023,7 @@
   var api = {
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
+    studioPresets: function (all, labels) { return studioPresets(all, labels); },
     MAXFLOW_WALL: MAXFLOW_WALL, stadiumRing: stadiumRing, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
@@ -1416,6 +1417,70 @@
       return takeFile(JSON.parse(new TextDecoder().decode(bytes)), name);
     }).catch(function (err) { console.error('[calibration import]', err); say('Could not read ' + name + ': ' + ((err && err.message) || err), true); return null; });
   }
+  /* FOR BAMBU STUDIO AND ORCA (the owner, 2026-12-07: "I'm unable to load these configs into any other slicer" - Studio's Import Configs read
+     NSO's calibration file as "0 configs imported"). Studio and Orca take filament presets: a JSON per filament, "from": "User", built on one of
+     their own presets ("inherits") with only the calibrated keys over it. One per printer / nozzle / filament / spool dialed in, in a .zip
+     (File > Import > Import Configs takes the .zip or any one .json in it). What a filament preset cannot carry - first layer and top surface
+     flow are Studio's process settings - is listed in the zip's README. */
+  function studioPresets(all, labels) {
+    var STUDIO_PRINTER = { a1mini: { name: 'Bambu Lab A1 mini', tag: '@BBL A1M' }, p1s: { name: 'Bambu Lab P1S', tag: '@BBL P1S' } };
+    var B = root.NSO_BAMBU_FILAMENTS || (typeof module === 'object' && module.exports && typeof require === 'function' ? require('./nso-bambu-filaments.js') : null);
+    var CF = root.nsoCustomFilaments, out = [], notes = [];
+    Object.keys(all).sort().forEach(function (k) {
+      var p = k.split('|'), printer = p[0], nozzle = p[1], fil = p[3], spool = p[4], r = all[k] || {}, P = STUDIO_PRINTER[printer];
+      if (!P) return;
+      var keys = {};
+      var put = function (key, v) { if (v != null && isFinite(v)) keys[key] = [String(+(+v).toFixed(4))]; };
+      put('nozzle_temperature', r.nozzleTemp); put('nozzle_temperature_initial_layer', r.firstTemp != null ? r.firstTemp : r.nozzleTemp);
+      put('filament_flow_ratio', r.flowRatio); put('filament_max_volumetric_speed', r.maxFlow); put('filament_retraction_length', r.retractLen);
+      if (r.fanMax != null) put('fan_max_speed', r.fanMax);
+      if (r.pa != null) { keys.enable_pressure_advance = ['1']; put('pressure_advance', r.pa); }
+      if (!Object.keys(keys).length) return;
+      /* built on: Bambu's own preset for this filament and printer (0.4 nozzle), else the Generic one of its type */
+      var bd = B && B.data && B.data[fil], own = bd && bd.printers && bd.printers[printer];
+      var tm = /(petg|pla|abs|asa|tpu|pctg|pc)/i.exec(fil);
+      var known = CF && CF.label && CF.label(fil);      /* (a filament this browser does not list: its type from its name) */
+      var type = String((known && CF.type ? CF.type(fil) : null) || (bd && bd.type) || (tm && tm[1]) || 'PLA').toUpperCase();
+      var inherits = own && nozzle === '0.4' ? own.preset : 'Generic ' + type + (printer === 'a1mini' ? ' @BBL A1M' : '');
+      /* a calibrated fan ceiling under the base's floor: the floor brought down to it */
+      var baseMin = own && own.keys ? parseFloat(own.keys.fan_min_speed) : NaN;
+      if (r.fanMax != null && isFinite(baseMin) && baseMin > r.fanMax) put('fan_min_speed', r.fanMax);
+      var label = (CF && CF.label && CF.label(fil)) || (labels && labels[fil]) || (bd && bd.label) || fil;
+      var name = label + (spool && label.toLowerCase().indexOf(String(spool).toLowerCase()) < 0 ? ' ' + spool : '') + ' (NSO) ' + P.tag + (nozzle !== '0.4' ? ' ' + nozzle + ' nozzle' : '');
+      /* as Studio writes a user preset: its printers come from what it inherits; its version, the system presets' it was read from */
+      var ver = B && B.tag ? String(B.tag).replace(/^v/, '').split('.').map(function (x) { return String(+x); }).join('.') : '2.0.0.0';
+      var json = Object.assign({ type: 'filament', name: name, inherits: inherits, from: 'User', filament_settings_id: [name], is_custom_defined: '0', version: ver }, keys);
+      /* (one name once: the same filament with and without its spool named - the one saved last) */
+      var dup = out.findIndex(function (o) { return o.name === name; });
+      if (dup >= 0) { if ((r.updated || '') < (out[dup].updated || '')) return; out.splice(dup, 1); notes = notes.filter(function (n) { return n.indexOf(name + ':') !== 0; }); }
+      out.push({ name: name, json: json, updated: r.updated });
+      var left = [];
+      if (r.firstFlow != null && r.firstFlow !== 100) left.push('first layer flow ' + r.firstFlow + ' % (initial_layer_flow_ratio ' + (r.firstFlow / 100).toFixed(2) + ', where your slicer has it)');
+      if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
+      if (left.length) notes.push(name + ':\n  ' + left.join('\n  '));
+    });
+    return { presets: out, notes: notes };
+  }
+  function exportStudio() {
+    var all = store.all(), Z = root.NSO3MF, sp = studioPresets(all);
+    if (!sp.presets.length) { say('Nothing dialed in here yet to make a filament preset of.', true); return null; }
+    if (!Z || !Z.buildZip) { say('The ZIP writer is not loaded.', true); return null; }
+    var enc = new TextEncoder(), safe = function (s) { return s.replace(/[\\/:*?"<>|]/g, '-'); };
+    var entries = sp.presets.map(function (p) { return { name: 'filament/' + safe(p.name) + '.json', data: enc.encode(JSON.stringify(p.json, null, 4)) }; });
+    var readme = 'NSO calibration as Bambu Studio / Orca filament presets.\n\nImport: File > Import > Import Configs, and pick this .zip (or any one .json in it).\n' +
+      'Each preset is built on Bambu\'s own (inherits) and carries only what was calibrated: nozzle temperatures, flow ratio, max volumetric speed,\n' +
+      'retraction length, fan ceiling and pressure advance.\n' + (sp.notes.length ? '\nNot in a filament preset - set these in the process:\n' + sp.notes.join('\n') + '\n' : '');
+    entries.push({ name: 'README.txt', data: enc.encode(readme) });
+    var name = 'nso-filament-presets-' + new Date().toISOString().slice(0, 10) + '.zip';
+    return Z.buildZip(entries).then(function (bytes) {
+      try {
+        var a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }));
+        a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      } catch (e) { say('The download did not start: ' + e.message, true); return null; }
+      say(sp.presets.length + ' filament preset' + (sp.presets.length === 1 ? '' : 's') + ' for Bambu Studio / Orca in ' + name + ': File > Import > Import Configs.', false);
+      return bytes;
+    });
+  }
   function exportCal() {
     var all = store.all();
     if (!Object.keys(all).length) { say('Nothing dialed in on this browser to export yet.', true); return null; }
@@ -1555,6 +1620,7 @@
     var tgs = $('cal-tags');
     if (tgs) tgs.addEventListener('change', function () { savePref(TAGS_KEY, rowVal('slice-set-filament') || NEW_PLA, tgs.value); render(); say('Tags ' + tgs.value + ' for ' + context().filamentLabel + ': the next test put on the plate has them.', false); });
     var ex = $('cal-export'), im = $('cal-import'), imf = $('cal-import-file');
+    var exs = $('cal-export-studio'); if (exs) exs.addEventListener('click', function () { exportStudio(); });
     if (ex) ex.addEventListener('click', exportCal);
     if (im && imf) { im.addEventListener('click', function () { imf.value = ''; imf.click(); }); imf.addEventListener('change', function () { importCalFile(imf.files && imf.files[0]); }); }
     var use = $('cal-use');

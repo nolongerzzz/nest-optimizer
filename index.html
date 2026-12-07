@@ -219,6 +219,7 @@
                       <button id="cal-export" class="btn btn-secondary" type="button" title="Download every combination dialed in here as one file - keep it, and Import it on any browser, computer or the desktop app.">Export</button>
                       <button id="cal-import" class="btn btn-secondary" type="button" title="Take in a calibration file, or a .gcode.3mf NSO sliced (it carries the calibration it was made with). A combination already here keeps the later save, with every lock.">Import</button>
                     </div>
+                    <button id="cal-export-studio" class="btn btn-secondary" type="button" title="Download every combination dialed in here as Bambu Studio / Orca filament presets - a .zip to take in with File > Import > Import Configs. Each is built on Bambu's own preset, with only the calibrated values over it.">Export for Bambu Studio / Orca</button>
                     <input type="file" id="cal-import-file" accept=".json,.3mf,application/json" hidden>
                     <div id="cal-saved-list"></div>
                   </div>
@@ -4534,9 +4535,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=a72a49b5"></script>
+  <script src="app-print.js?v=b32da41e"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=0fe447a9"></script>
+  <script src="app-calibrate.js?v=0152cff2"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

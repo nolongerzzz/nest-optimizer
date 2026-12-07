@@ -699,6 +699,28 @@ async function main() {
     }
   }
 
+  /* FOR BAMBU STUDIO AND ORCA (studioPresets): a filament preset per combination, built on Bambu's own, only the calibrated keys over it */
+  {
+    const recs = {
+      'p1s|0.4|stainless|bambu-pla-basic|': { updated: '2026-12-07', nozzleTemp: 220, firstTemp: 220, flowRatio: 0.96, maxFlow: 30.6, retractLen: 1, fanMax: 100, pa: 0.02, topFlow: 1, firstFlow: 104 },
+      'a1mini|0.4|hardened|custom-petg-jayo-petg-clear|': { updated: '2026-12-07', nozzleTemp: 240, firstTemp: 240, flowRatio: 0.95, maxFlow: 18, fanMax: 50 },
+      'a1mini|0.4|hardened|bambu-pla-glow|': { updated: '2026-12-02', nozzleTemp: 225, flowRatio: 0.96 },
+      'a1mini|0.4|hardened|bambu-pla-glow|pla glow': { updated: '2026-12-03', nozzleTemp: 225, flowRatio: 0.96 },
+      'a1mini|0.4|hardened|bambu-pla-basic|': { updated: '2026-12-05', firstFlow: 120 }
+    };
+    const sp = CAL.studioPresets(recs, { 'custom-petg-jayo-petg-clear': 'JAYO PETG- Clear' }), by = {};
+    sp.presets.forEach(p => { by[p.name] = p.json; });
+    const p1 = by['Bambu PLA Basic (NSO) @BBL P1S'], jy = by['JAYO PETG- Clear (NSO) @BBL A1M'];
+    check('Export for Bambu Studio / Orca: a user filament preset per combination (' + sp.presets.length + ': the glow once, the plain PLA with nothing a preset holds left out), built on Bambu\'s own - ' +
+      (p1 && p1.inherits) + ', ' + (jy && jy.inherits) + ' for the JAYO PETG',
+      sp.presets.length === 3 && p1 && p1.from === 'User' && p1.type === 'filament' && p1.inherits === 'Bambu PLA Basic @BBL P1S 0.4 nozzle' && jy && jy.inherits === 'Generic PETG @BBL A1M' &&
+      JSON.stringify(p1.filament_settings_id) === JSON.stringify([p1.name]), JSON.stringify(Object.keys(by)));
+    check('...every calibrated value as Studio\'s own key, a list of one string - pressure advance switched on with it; first layer and top flow (process settings) listed, not written',
+      p1 && p1.nozzle_temperature[0] === '220' && p1.filament_flow_ratio[0] === '0.96' && p1.filament_max_volumetric_speed[0] === '30.6' && p1.filament_retraction_length[0] === '1' &&
+      p1.fan_max_speed[0] === '100' && p1.enable_pressure_advance[0] === '1' && p1.pressure_advance[0] === '0.02' && p1.initial_layer_flow_ratio === undefined &&
+      sp.notes.some(n => /Bambu PLA Basic \(NSO\) @BBL P1S:[\s\S]*first layer flow 104/.test(n)), JSON.stringify(p1));
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 }
