@@ -108,6 +108,13 @@ section('2. Parser state machine');
   ok(paEv.length === 2 && /K 0\.025 \(the filament's/.test(paEv[0].text) && /K 0\.03 \(the slicer's/.test(paEv[1].text),
      'pressure advance for the whole print is flagged on its layer (' + paEv.map(e => e.text).join(' | ') + ')');
 
+  // A max flow band past the printer's top speed says so on G-scope's slider.
+  const fo = G.parseGcode(['G90', 'M83', '; CHANGE_LAYER', '; Z_HEIGHT: 0.2', '; LAYER_HEIGHT: 0.2',
+    "; NSO flow test: 40 mm3/s from z 22 - needs 552 mm/s, past the printer's 500: not a test",
+    '; FEATURE: Outer wall', 'G1 X0 Y0 F12000', 'G1 X10 Y0 E' + eFor(0.42, 0.2, 10)].join('\n'));
+  const foEv = (fo.events || []).filter(e => e.kind === 'flow');
+  ok(foEv.length === 1 && /40 mm\u00b3\/s would need 552 mm\/s, past the printer's 500/.test(foEv[0].text), 'a flow band past the top speed is named on its flag (' + foEv.map(e => e.text) + ')');
+
   // Absolute E (M82): the same physical move written as a running total.
   const e1 = eFor(0.42, 0.2, 10);
   const abs = G.parseGcode([

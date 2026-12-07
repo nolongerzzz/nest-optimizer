@@ -358,6 +358,15 @@ corner to corner through it. It now runs front-right to back-left (`turn` -45), 
 reaches into a printer's no-print area, by name (app-print.js `inExcludeArea`; held by `print:slice` 3b). The A1 mini's PETG broke in the
 20 - 21 mm3/s band on the track, as on the MakerWorld ring.
 
+**No band past the printer's top speed** (the owner's P1S track, PLA Basic, 2026-12-07: "sounds like it topped out on speed about half
+way"). The track ran 18 - 42 mm3/s at 0.2 mm; a 0.42 mm wall line carries about 0.072 mm3 a mm, so 42 mm3/s asked 580 mm/s of a 500 mm/s
+printer, and every band from 37 up printed at the same 500 mm/s - six bands of no test. Now the planner works out the speed every flow band
+asks of its runs (lines over 5 mm - not a gap fill's crumb) and a band past `machine_max_speed_x`/`_y` says so on its `; NSO flow test:` line
+(`- needs 552 mm/s, past the printer's 500: not a test`) and in the readout (`stats.flowTest[i].over`, `.needs`); G-scope's flag names it.
+Calibrate's max flow test stops its default range at the flow a wall line carries at the printer's top speed at the card's layer height, 5 %
+kept back (about 35.8 mm3/s at 0.2 mm), and its words say so. For more, thicker layers. Held by `print:slice` (Flow test "30, 20, 4"),
+`print:calibrate` and `gcode:lines`.
+
 **Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
 every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by

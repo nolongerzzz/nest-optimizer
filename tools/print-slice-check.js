@@ -685,6 +685,14 @@ async function main() {
           wf.ok && JSON.stringify(wf.stats.flowTest.map(b => b.flow)) === '[4,5,6]' && wf.stats.flowTest[1].fromZ === 4 &&
             [0, 1, 2].every(b => rate[b] && Math.abs(med(rate[b]) - (4 + b)) < 0.05) && gf.filter(l => /^; NSO flow test: /.test(l)).length === 3,
           JSON.stringify([wf.stats && wf.stats.flowTest, [0, 1, 2].map(b => rate[b] && med(rate[b]))]));
+        /* A FLOW BAND PAST THE PRINTER'S TOP SPEED IS NAMED (the owner's P1S track, 2026-12-07: 18-42 mm3/s at 0.2 mm asked up to 580 mm/s of a 500 mm/s printer) */
+        {
+          const wo = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { flowTest: '30, 20, 4' }) });
+          const go = wo.ok ? await g(wo) : [], marks = go.filter(l => /^; NSO flow test: /.test(l));
+          check('Flow test "30, 20, 4": 30 mm^3/s fits the A1 mini\'s 500 mm/s, 50 and 70 do not - their bands say so in the file and the readout (' + marks.join(' | ') + ')',
+            wo.ok && wf.ok && !wf.stats.flowTest.some(b => b.over) && wo.stats.flowTest.map(b => !!b.over).join() === 'false,true,true' && wo.stats.flowTest[2].needs > 500 &&
+              /^; NSO flow test: 30 mm3\/s from z [\d.]+$/.test(marks[0]) && /needs \d+ mm\/s, past the printer's 500: not a test$/.test(marks[1]), JSON.stringify(wo.stats && wo.stats.flowTest));
+        }
         /* A G-CODE THAT DEFLATES PAST 20 : 1 IS STORED (nso-3mf.js ZIP_MAX_RATIO): Bambu's cloud refused the 44 : 1 flow tube with a bare HTTP 400 */
         {
           const zi = b => { const v = new DataView(b.buffer, b.byteOffset, b.byteLength); const out = {}; let at = 0;

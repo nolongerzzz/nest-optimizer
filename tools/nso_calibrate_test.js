@@ -120,6 +120,14 @@ async function main() {
     check('the max flow ring\'s wall is two lines (0.84 mm): no room for gap infill between them', T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.84);
     const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
     check('max flow: the card\'s Flow test row, 1 mm bands, 25 of them a flow step apart', /^\d+(\.\d+)?, \d+(\.\d+)?, 1$/.test(mf.rows.flowTest) && mf.pieces.length === 1 && mf.bands.length === 25, mf.rows.flowTest);
+    /* NO BAND PAST THE PRINTER'S TOP SPEED (the owner's P1S track, 2026-12-07: 18-42 mm3/s at 0.2 mm asked 580 mm/s of 500) */
+    {
+      const p1 = Object.assign({}, pla, { printer: 'p1s', bedMm: 256, base: Object.assign({}, pla.base, { maxFlow: 30.6 }), layerMm: 0.2, wallMm: 0.42, maxXY: 500 });
+      const pp = T('maxflow').params(p1), mp = T('maxflow').plan(p1, pp), topF = mp.bands[mp.bands.length - 1].value;
+      const thick = T('maxflow').params(Object.assign({}, p1, { layerMm: 0.28 }));
+      check('max flow on the P1S at 0.2 mm (PLA Basic, 30.6): from 18, the top band (' + topF + ') no more than a 0.42 mm wall carries at 500 mm/s, and the words say so; thicker layers reach further',
+        pp.start === 18 && topF <= 36 && topF >= 34 && /top speed carries about 3\d(\.\d)? mm³\/s/.test(mp.words) && thick.bands > pp.bands, JSON.stringify([pp, thick.bands, mp.words]));
+    }
     /* THE MAX FLOW RING (the owner, 2026-12-07: "just having corners threw the whole test off"): a stadium ring, no corner - every point of its
        outline either on a straight or on a round end; it fits the A1 mini's bed */
     {

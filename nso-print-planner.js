@@ -243,6 +243,8 @@
         wipeSpeed: (function () { var v = String(raw(config, 'wipe_speed') || '80%'), n = parseFloat(v); if (!(n > 0)) n = 80; return /%/.test(v) ? n / 100 * travel : n; })()
       },
       scarf: scarfOf(config),
+      /* the fastest the printer moves (machine_max_speed_x / _y, the first - normal - mode): a flow test band past it is not a test */
+      maxXY: Math.min(num(config, 'machine_max_speed_x', 500), num(config, 'machine_max_speed_y', 500)),
       ironFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100,
       /* a curved layer's lines (nonplanar): no faster than nonplanar_print_speed (NSO's), and never asking Z for more than zFrac of its top speed */
       np: { speed: num(config, 'nonplanar_print_speed', 60), zMax: num(config, 'machine_max_speed_z', 20), zFrac: NP_Z_FRAC, maxTan: Math.tan(Math.min(60, Math.max(0, num(config, 'nonplanar_max_angle', 12))) * Math.PI / 180) },
@@ -3083,10 +3085,14 @@
         flowNow = +(flowTest.start + flowTest.step * band).toFixed(3);
         if (flowNow > 0) {
           /* the filament that really goes through the hotend: the line's bead times the flow ratio, at that speed, is flowNow */
-          items.forEach(function (it) { it.v = flowNow / (it.bead.area * (F.flow || 1)); it.keep = true; });
+          var needs = 0;
+          items.forEach(function (it) { it.v = flowNow / (it.bead.area * (F.flow || 1)); it.keep = true; if (it.v > needs && pathLength(it.pts) > 5) needs = it.v; });   /* the runs that reach speed, not a gap fill's crumb */
           var lastB = flowBands[flowBands.length - 1];
-          if (!lastB || lastB.flow !== flowNow) flowBands.push({ flow: flowNow, fromZ: +(pl.printZ - pl.h).toFixed(3), toZ: +pl.printZ.toFixed(3), layerFrom: layerNo });
-          else lastB.toZ = +pl.printZ.toFixed(3);
+          /* the speed the band asks of its thinnest line - past the printer's top speed the printer runs at its top speed and the band's flow is
+             less than its number (the owner's P1S track, 2026-12-07: 18-42 mm3/s at 0.2 mm asked 580 mm/s; past 36 every band printed alike) */
+          if (!lastB || lastB.flow !== flowNow) flowBands.push({ flow: flowNow, fromZ: +(pl.printZ - pl.h).toFixed(3), toZ: +pl.printZ.toFixed(3), layerFrom: layerNo,
+                                                                  needs: Math.round(needs), over: needs > S.maxXY + 0.5 });
+          else { lastB.toZ = +pl.printZ.toFixed(3); if (needs > S.maxXY + 0.5) lastB.over = true; lastB.needs = Math.max(lastB.needs, Math.round(needs)); }
         } else flowNow = null;
       }
       var rec = { index: li, number: layerNo, z: pl.printZ, h: pl.h, seconds: cool.seconds, slowdownCap: cool.cap, fan: fan,
@@ -3178,7 +3184,8 @@
       if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
-      if (flowNow != null && flowBands.length && flowBands[flowBands.length - 1].layerFrom === layerNo) put('; NSO flow test: ' + flowNow + ' mm3/s from z ' + fc(pl.printZ - pl.h, 4));
+      if (flowNow != null && flowBands.length && flowBands[flowBands.length - 1].layerFrom === layerNo) put('; NSO flow test: ' + flowNow + ' mm3/s from z ' + fc(pl.printZ - pl.h, 4) +
+        (flowBands[flowBands.length - 1].over ? ' - needs ' + flowBands[flowBands.length - 1].needs + ' mm/s, past the printer\'s ' + Math.round(S.maxXY) + ': not a test' : ''));
       st.objId = -1;
       var layerFan = fan;
       var featuresSeen = {};

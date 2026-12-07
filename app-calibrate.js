@@ -458,8 +458,11 @@
       id: 'maxflow', title: 'Max flow', brim: 'outer',      /* a 0.84 mm wall 25 mm tall on a 250 mm track: it lifts without one (the owner's P1S, twice) */
       fixes: 'How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.',
       params: function (ctx) {
-        var b = ctx.base || {}, m = num(b.maxFlow, 12);
-        return { start: Math.max(1, round(m * 0.6, 0)), step: m < 6 ? 0.5 : 1, bands: 25, bandMm: 1 };
+        var b = ctx.base || {}, m = num(b.maxFlow, 12), start = Math.max(1, round(m * 0.6, 0)), step = m < 6 ? 0.5 : 1;
+        /* no band past the printer's top speed (the owner's P1S track, 2026-12-07: 18-42 at 0.2 mm asked 580 mm/s of a 500 mm/s printer, and
+           every band past 36 printed alike): the top band at most the flow a wall line carries at that speed (a stadium bead, 5 % kept back) */
+        var h = num(ctx.layerMm, 0.2), w = num(ctx.wallMm, 0.42), top = num(ctx.maxXY, 500) * ((w - h) * h + Math.PI * h * h / 4) * 0.95;
+        return { start: start, step: step, bands: clamp(Math.floor((top - start) / step) + 1, 5, 25), bandMm: 1, top: round(top, 1) };
       },
       /*
        * THE MAX FLOW RING (the owner, 2026-12-07: "just having corners threw the whole test off, as it was speeding up and slowing down too
@@ -488,7 +491,7 @@
           })(), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a racetrack along the diagonal (straights of ' + (Lx - Wy) + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.'
+          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, on a racetrack along the diagonal (straights of ' + (Lx - Wy) + ' mm). Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.' + (p.top ? ' At this layer height the printer\'s top speed carries about ' + p.top + ' mm³/s - a band past that prints slower than its number (G-scope says so); for more, thicker layers.' : '')
         };
       },
       read: 'Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope\'s slider. Pick the last clean band; 10 % under it is saved.',
@@ -1100,6 +1103,8 @@
     return {
       printer: printer, printerLabel: prof ? prof.short : printer || 'no printer', bedMm: printer === 'p1s' ? 256 : 180,
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
+      layerMm: num(settings && settings.layer, num(raw('layer_height'), 0.2)), wallMm: num(raw('outer_wall_line_width'), 0.42),
+      maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)),
       nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       filamentType: pr && pr.filamentType ? safe(function () { return pr.filamentType(fil); }) : null,
