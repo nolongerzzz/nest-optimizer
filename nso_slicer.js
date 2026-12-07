@@ -4367,6 +4367,9 @@
       return best;
     };
     var keep = g.parts(air).filter(function (pc) {
+      /* (a sliver of nothing - two slices of a straight post a hair apart, 2e-9 mm^2 - is not air: the owner, 2026-12-07, band_round's
+         post laid as a wave cap half way up, the inset below not catching it) */
+      if (g.area(pc) < WAVE_MIN_LINES * w * w) return false;
       if (g.isEmpty(g.offset(pc, -WAVE_MIN_LINES * w / 2))) return false;
       if (g.isEmpty(g.inter(g.offset(pc, w), below))) return false;      /* nothing to grow from: the supports' */
       return noBridges || bridgeHold(pc) < WAVE_BRIDGE_HOLD;   /* (instead of bridges: every piece, a roof held at both ends too) */

@@ -1022,6 +1022,11 @@ async function main() {
           const air = segsT.filter(q => q.x > 96.5), slow = air.filter(q => q.v === 2), fast = air.filter(q => q.v === 8);
           check('...Slow at the turns 3 mm at 2 mm/s, the wave at 8: every strand out in the air laid 2 mm/s for its 3 mm ends (' + slow.length + ' ends), 8 in its middle (' + fast.length + '), no travel of nothing between (' + nulls + ')',
             tr.r.ok && slow.length > 150 && fast.length > 70 && slow.every(q => Math.abs(q.L - 3) < 1e-3) && nulls === 0 && tr.r.changed.indexOf('wave_overhang_turn_length') >= 0, JSON.stringify([slow.length, fast.length, nulls]));
+          /* ...a ROUND post stays a post: no layer under the band laid as a wave cap over a sliver of nothing (the owner, 2026-12-07: an overhang
+             wall half way up band_round's post) */
+          const rd = await band('band_round', {}), glR = L.text(await L.R.openZip(rd.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zR = 0, fR = ''; const hangZ = new Set();
+          glR.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zR = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) fR = m[1]; if (fR === 'Overhang wall' && /^G1 X.* E[\d.]/.test(l)) hangZ.add(zR); });
+          check('...a round post: the waves on the band\'s layer only (' + [...hangZ].join(', ') + '), none buried in the post below', rd.r.ok && hangZ.size === 1 && hangZ.has(5.2), JSON.stringify([...hangZ]));
           /* ...WAVE ACCELERATION 500: the strands laid under M204 S500, the walls under their own */
           const ta = await band('band_reach_40', { waveSpeed: 8, waveTurnLen: 3, waveTurnSpeed: 2, waveAccel: 500 });
           const glA = L.text(await L.R.openZip(ta.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zA = 0, aNow = 0; const accW = new Set(), accO = new Set(); let featA = '';
