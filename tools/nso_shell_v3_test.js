@@ -76,7 +76,7 @@ const PANEL_HOLDS = ['plate-select', 'custom-w', 'custom-d', 'custom-h', 'plate-
 const GROUPS = [
   [['menu-gen', 'GENERATE'], ['menu-scale', 'SCALE'], ['menu-cut', 'CUT / CROP'], ['menu-punch', 'PUNCH'],
    ['menu-connect', 'DRAW'], ['menu-add', 'ADD'], ['menu-bit', 'SUBTRACT']],
-  [['menu-shape', 'SHAPE'], ['menu-text', 'TEXT'], ['menu-paint', 'PAINT'], ['menu-surface', 'SURFACE & EDGES'], ['menu-sculpt', 'SCULPT'],
+  [['menu-shape', 'SHAPE'], ['menu-lathe', 'LATHE'], ['menu-router', 'ROUTER'], ['menu-text', 'TEXT'], ['menu-paint', 'PAINT'], ['menu-surface', 'SURFACE & EDGES'], ['menu-sculpt', 'SCULPT'],
    ['menu-assemble', 'ASSEMBLE']],
   [['btn-microscope', 'G-SCOPE']],
   [['menu-fillfix', 'FILL & FIX'], ['menu-repair', 'CHECK & REPAIR']],
@@ -120,11 +120,13 @@ const HOLDS = {
                  'join-gap-bc-on', 'join-gap-bc', 'join-slot-c', 'btn-join', 'btn-join-clear', 'join-readout',
                  'asm-sec-seat', 'btn-seat-support', 'seat-gap', 'btn-seat-here', 'chk-oversize-washer', 'btn-seat-flush', 'btn-flip-port', 'btn-seat-grid',
                  'asm-sec-align', 'btn-join-align', 'btn-join-cx', 'btn-join-cz', 'btn-center-lock', 'btn-center-lock-pick', 'center-lock-ref'],
-  'menu-supports': ['supports-card', 'sup-angle', 'btn-sup-all', 'btn-sup-none', 'sup-style', 'sup-size',
-                    'sup-rest', 'btn-sup-remove', 'btn-sup-slice', 'btn-sup-slice-cancel', 'slice-set-raft', 'slice-set-raft-gap',
-                    // ...and SLICE, its last section (app-print.js): the plate's printer, its Slice settings (folded), Slice (and Cancel while it runs), the readout, Export .gcode.3mf
-                    'sup-slice-sec', 'slice-card', 'slice-profile', 'slice-settings-toggle', 'slice-set-layer', 'slice-set-walls', 'slice-set-density', 'slice-set-angle',
-                    'btn-slice-go', 'btn-slice-cancel', 'slice-readout', 'btn-slice-export'],
+  /* PRINT, the one card (docs/PRINT-CARD.md, 2026-11-23 on): Printer, Filament, the Supports tick, Slice, Preview, Export, the readout; then its
+     sections - Printer and filament, Adhesion (brim, raft), Quality, Strength, Supports (style, size, angle, may rest) - every one closed to begin with */
+  'menu-supports': ['supports-card', 'print-printer', 'slice-set-filament', 'sup-on', 'btn-sup-all', 'btn-sup-slice', 'btn-sup-slice-cancel',
+                    'btn-slice-export', 'btn-slice-cancel', 'slice-card', 'slice-profile', 'slice-readout',
+                    'print-sec-printer', 'print-sec-adhesion', 'slice-set-brim', 'slice-set-raft', 'slice-set-raft-gap',
+                    'print-sec-quality', 'slice-set-layer', 'print-sec-strength', 'slice-set-walls', 'slice-set-density',
+                    'print-sec-supports', 'sup-angle', 'sup-style', 'sup-size', 'sup-rest'],
   // SHAPE: Smooth · Bend · Reducer · Roll · Neck (Tube edge's three verbs)
   'menu-shape': ['btn-smooth', 'btn-bend', 'btn-tube-edge', 'bend-panel', 'te-panel', 'sel-te-verb'],
   // ADD: Thicken out · Thicken in (a live ghost: the slider, Set, Cancel in its panel) · Extend · Bridge
@@ -199,8 +201,9 @@ const BEFORE = ['menu-import', 'file-input', 'btn-load-stl', 'btn-library', 'men
   'btn-crop', 'btn-detach', 'btn-reattach', 'menu-joins', 'join-horizontal', 'join-slot-a', 'join-gap-ab-on', 'join-gap-ab',
   'join-slot-b', 'join-gap-bc-on', 'join-gap-bc', 'join-slot-c', 'btn-join', 'btn-join-clear',
   'btn-lift', 'menu-seat', 'btn-seat-support', 'seat-gap', 'btn-seat-here', 'chk-oversize-washer', 'oversize-gap',
-  'btn-seat-flush', 'btn-flip-port', 'btn-seat-grid', 'menu-supports', 'sup-angle', 'btn-sup-all', 'btn-sup-none',
-  'sup-style', 'sup-size', 'sup-rest', 'btn-sup-remove', 'menu-bit', 'btn-subtract', 'btn-extract-bit',
+  /* (Remove all supports and Remove one went with the Print card, 2026-11-23: the Supports tick and Undo do their jobs - docs/PRINT-CARD.md "Gone") */
+  'btn-seat-flush', 'btn-flip-port', 'btn-seat-grid', 'menu-supports', 'sup-angle', 'btn-sup-all',
+  'sup-style', 'sup-size', 'sup-rest', 'menu-bit', 'btn-subtract', 'btn-extract-bit',
   'menu-shape', 'inp-soften-r', 'chk-full-wrap', 'btn-soften', 'sel-edge-treat', 'btn-smooth', 'btn-extend', 'inp-extend-mm',
   'btn-mirror', 'inp-mirror-plane', 'btn-bridge', 'inp-bridge-dia', 'inp-bridge-thick', 'btn-bridge-go', 'btn-bridge-cancel',
   'btn-thicken-out', 'inp-thicken-mm', 'btn-thicken-in', 'btn-hollow', 'inp-hollow-mm', 'btn-hollow-safe', 'btn-fill',
@@ -780,11 +783,14 @@ withApp(async (page, logs) => {
     const op1 = await page.evaluate(() => ({ n: state.placed.length, status: document.getElementById('status').textContent }));
     check('OPTIMIZE (the old Pack button) nests the pieces', !op0.dis && c.ok && op1.n >= 1 && op1.status !== '-',
       JSON.stringify({ before: op0, after: op1, why: c.why }));
+    await page.evaluate(() => { window.__cpBefore = { placed: state.placed.length, models: state.models.length }; });
     c = await clickFace(page, '#btn-clear-plate');
     await page.waitForTimeout(200);
-    const cp = await page.evaluate(() => ({ placed: state.placed.length, models: state.models.length }));
-    check('CLEAR PLATE takes every piece off the plate and keeps the loaded pieces', c.ok && cp.placed === 0 && cp.models >= 1,
-      JSON.stringify(cp));
+    const cp = await page.evaluate(() => ({ placed: state.placed.length, models: state.models.length, before: window.__cpBefore, status: document.getElementById('status').textContent }));
+    /* (Clear plate is a fresh start - app-core.js clearPlateOnly: the pieces, the loaded models and the Undo line all go; a piece comes
+       back from Import > Recent, as the status line says) */
+    check('CLEAR PLATE takes every piece off the plate and starts fresh, the loaded pieces kept in Import > Recent', c.ok && cp.before && cp.before.placed >= 1 &&
+      cp.placed === 0 && cp.models === 0 && /Import > Recent/.test(cp.status), JSON.stringify(cp));
   }
 
   /* The capture report's drawer docks top right too: its heading and Close
