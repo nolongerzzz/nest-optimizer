@@ -383,3 +383,14 @@ solid through the checker) and `print:calibrate-drive` (Shape Horseshoe on the p
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
 every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by
 `print:calibrate-drive`.
+
+**The PA tower at speed** (the owner's PETG on the A1 mini, 2026-12-07: several PA towers in PETG showed nothing, while the P1S's PLA
+tower read at once; MakerWorld's adaptive PA chevrons and Bambu's own flow dynamics calibration didn't help either). Bambu's PETG presets
+for the A1 mini keep a layer at least 12 s (PLA on the P1S: 4 s); the tower's 40 mm cup is about half a metre of path a layer, so its
+walls crawled near 40 mm/s - too slow for pressure to build, so no K looked different. Now a PA test's layers (after the first) print every
+line at one speed - `PA_TEST_FLOW` (90 %) of the filament's max flow over the line's bead, no faster than the printer goes - and the
+layer's time does not slow them (`keep`, as the flow test). PETG Basic on the mini at Bambu's 13 mm3/s: 165 mm/s; at a locked 18: about
+230. Each band's `; NSO PA test:` line says the speed (`, lines at 165 mm/s`), as does its G-scope flag - which had never shown: the note
+sits on the `M900` line, and the reader only looked for it at a line's start (fixed). Calibrate's words say to lock Max flow first. Held
+by `print:calibrate` (the PETG tower on the mini: one outer wall speed, 90 % of the max flow, every band marked) and `gcode:lines`.
+

@@ -540,9 +540,26 @@ async function main() {
       check('the tallied PA tower slices: one object, 24 mm, an M900 at each of its 12 bands', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 24) < 1e-6 && (pat.r.stats.paTest || []).length === 12,
         pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
     }
+    /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every
+       band printed alike): every band's outer walls at one speed, 90 % of the filament's max flow, the layer's time not slowing them */
+    {
+      const pg = ctxFor('bambu-petg-basic'), pt = CAL.test('pa'), pp = pt.plan(pg, pt.params(pg));
+      const pat = await slice([{ name: 'PA tower', soup: new Float32Array(pp.pieces[0].soup), sourceId: 'pt' }], Object.assign({ filament: 'bambu-petg-basic' }, pp.rows));
+      const Af = Math.PI * 1.75 * 1.75 / 4, sp = new Set(), fl = []; let feat = '', F = 0, x = 0, y = 0, lay = 0;
+      body(pat.g).split('\n').forEach(l => { let m; if (l === '; CHANGE_LAYER') lay++; if ((m = /^; FEATURE: (.*)/.exec(l))) feat = m[1];
+        if ((m = /^G1 (.*)/.exec(l))) { const d = {}; m[1].replace(/([XYEF])(-?[\d.]+)/g, (q, k2, v) => { d[k2] = +v; return q; }); if (d.F) F = d.F;
+          const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y, len = Math.hypot(nx - x, ny - y);
+          if (lay > 1 && feat === 'Outer wall' && d.E > 0 && len > 5) { sp.add(Math.round(F / 60)); fl.push(d.E * Af / len * F / 60); } x = nx; y = ny; } });
+      const maxV = +(/^; filament_max_volumetric_speed = ([\d.]+)/m.exec(pat.g) || [])[1], slow = +(/^; slow_down_layer_time = ([\d.]+)/m.exec(pat.g) || [])[1];
+      const marks = pat.g.match(/; NSO PA test: [^\n]*/g) || [];
+      check('the PA tower in PETG Basic on the A1 mini (minimum layer time ' + slow + ' s): every band\'s outer walls at one speed (' + [...sp].join(',') + ' mm/s), ' +
+        '90 % of its ' + maxV + ' mm3/s, no slowing for the layer\'s time; each band says so',
+        slow >= 10 && sp.size === 1 && [...sp][0] > 100 && fl.every(f => Math.abs(f - 0.9 * maxV) < 0.15) && marks.length === 10 && marks.every(m => m.endsWith('lines at ' + [...sp][0] + ' mm/s')),
+        JSON.stringify([[...sp], fl.slice(0, 3), marks.slice(0, 2)]));
+    }
     const pa = await slice(one, { paTest: '0.01, 0.01, 2' });
     const bpa = body(pa.g), paL = bpa.match(/^M900 .*/gm) || [];
-    check('a PA test: an M900 at each band, Bambu\'s form', paL.length === 3 && paL[0] === 'M900 K0.01 L1000 M10 ; NSO PA test: K 0.01 from z 0.2' && /^M900 K0\.02 L1000 M10/.test(paL[1]) && /^M900 K0\.03 L1000 M10/.test(paL[2]), paL.join(' | '));
+    check('a PA test: an M900 at each band, Bambu\'s form', paL.length === 3 && /^M900 K0\.01 L1000 M10 ; NSO PA test: K 0\.01 from z 0\.2, lines at \d+ mm\/s$/.test(paL[0]) && /^M900 K0\.02 L1000 M10/.test(paL[1]) && /^M900 K0\.03 L1000 M10/.test(paL[2]), paL.join(' | '));
 
     const k = await slice(one, { pa: 0.035 });
     const bk = body(k.g).match(/^M900 .*/gm) || [];

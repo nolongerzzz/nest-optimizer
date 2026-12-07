@@ -86,6 +86,7 @@
   var NP_LIFT_MM = 0.6;                // off a curved line the head goes up at least this over the layer's highest point (nonplanar)
   var NP_STEP_MM = 1.0;                // a curved line this close to the last one's end is stepped to along the surface, not lifted to
   var NP_HOP_MM = 0.2;                 // ...and to a curved line close by, this much over the highest the surface between can be
+  var PA_TEST_FLOW = 0.9;               // a PA test's lines at this share of the filament's max flow (all at one speed, no layer-time slowing)
   var NP_Z_FRAC = 0.6;                 // a curved line asks Z for no more than this share of machine_max_speed_z
   var BRIDGE_TEMP_LEAD = 1;            // layers before a cold stretch its M104 is written, so the hotend is cooling as it reaches the bridges
   /* COOL WAIT (opts.coolWait, s): a layer that, slowed to slow_down_min_speed, still prints faster than this is followed by a wait off the part -
@@ -2365,7 +2366,8 @@
                   (its band) - overhangs and bridges included, whatever the layer's time says. Where the walls stop bonding (snap the tower by
                   hand) is too much fan for this filament.
          paTest { start, step, bandMm } (K): the pressure advance of every layer after the first at start + step x (its band), an M900 at the
-                  layer change. The band whose corners are sharpest and fullest is the filament's K.
+                  layer change, every line at one speed (PA_TEST_FLOW of the filament's max flow, no layer-time slowing). The band whose corners are
+                  sharpest and fullest is the filament's K.
          pressureAdvance (K): one M900 at the first layer, the filament's dialed-in value, over the printer's own flow dynamics calibration.
          objectFlow [multiplier per object]: an object's extrusion times its own multiplier on top of the flow ratio - the flow-ratio squares. */
     var bandOf = function (t, lo, hi, dp) {
@@ -3065,6 +3067,18 @@
           else it.v = Math.min(it.v, Math.max(cool.cap, Math.min(S.cooling.slow_down_min_speed, it.v)));
         });
       }
+      /* PA TEST: every line of a band at one speed - 90 % of the filament's max flow, no faster than the printer goes - and no slowing for the
+         layer's time (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held the tower's walls near 40 mm/s, too slow
+         for pressure to build, and every band printed alike; the P1S's PLA at 4 s read at once). Only K changes from band to band */
+      var paSpeed = null;
+      if (paTest && !first) {
+        items.forEach(function (it) {
+          if (!it.bead || !(it.bead.area > 0)) return;
+          var v = Math.min(S.maxXY, PA_TEST_FLOW * (S.filament.maxVolumetric > 0 ? S.filament.maxVolumetric : 12) / (it.bead.area * (F.flow || 1)));
+          it.v = v; it.keep = true;
+          if (it.feature === 'Outer wall' && (paSpeed == null || v > paSpeed)) paSpeed = v;     /* the speed the corners are read at */
+        });
+      }
       /* COOL WAIT: what this layer still lacks of opts.coolWait at the speeds it now prints at, waited out off the part before the next one */
       /* ...not after a layer of supports alone: a support's own layer (independent support layer height) falls between two of the part's, and
          the part's own layer has just been printed - the owner's supp_test in CR-TPU stopped 1 - 2 s off the plate on every support-only layer
@@ -3178,7 +3192,10 @@
       }
       if (paTest && !first) {
         var paNow = bandValue(paTest, pl);
-        if (notePush(paBands, paNow, pl, layerNo)) put(paLine(paNow) + ' ; NSO PA test: K ' + paNow + ' from z ' + fc(pl.printZ - pl.h, 4));
+        if (notePush(paBands, paNow, pl, layerNo)) {
+          if (paSpeed != null) paBands[paBands.length - 1].speed = Math.round(paSpeed);
+          put(paLine(paNow) + ' ; NSO PA test: K ' + paNow + ' from z ' + fc(pl.printZ - pl.h, 4) + (paSpeed != null ? ', lines at ' + Math.round(paSpeed) + ' mm/s' : ''));
+        }
       }
       if (fanTestNow != null && notePush(fanBands, fanTestNow, pl, layerNo)) put('; NSO fan test: ' + fanTestNow + ' % from z ' + fc(pl.printZ - pl.h, 4));
       if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }

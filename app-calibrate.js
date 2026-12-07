@@ -579,7 +579,7 @@
           pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: seamRib(tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), 0, 20, n * B), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), pa: '' }),
           bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. When sending, turn off the printer\'s own flow dynamics calibration.'
+          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
       read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',

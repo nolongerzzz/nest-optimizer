@@ -158,7 +158,7 @@
     var m, t = raw.trim();
     if ((m = /^M104 S(\d+) ; NSO temperature step/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C (temperature test band)', code: t };
     if ((m = /^; NSO fan test: ([\d.]+) %/.exec(t))) return { kind: 'fan', text: 'Part fan to ' + m[1] + ' % (cooling test band)', code: t };
-    if ((m = /^; NSO PA test: K ([\d.]+)/.exec(t))) return { kind: 'pa', text: 'Pressure advance K ' + m[1] + ' (pressure advance band)', code: t };
+    if ((m = /(?:^|^M900 [^;]*); NSO PA test: K ([\d.]+)(?:.*lines at (\d+) mm\/s)?/.exec(t))) return { kind: 'pa', text: 'Pressure advance K ' + m[1] + ' (pressure advance band)' + (m[2] ? ', walls at ' + m[2] + ' mm/s' : ''), code: t };
     if ((m = /^; NSO flow test: ([\d.]+) mm3\/s.*needs (\d+) mm\/s, past the printer's (\d+)/.exec(t)))
       return { kind: 'flow', text: m[1] + ' mm\u00b3/s would need ' + m[2] + ' mm/s, past the printer\'s ' + m[3] + ' - it prints slower, not a test', code: t };
     if ((m = /^; NSO flow test: ([\d.]+) mm3\/s/.exec(t))) return { kind: 'flow', text: 'Every line at ' + m[1] + ' mm\u00b3/s (max flow band)', code: t };
