@@ -40,3 +40,16 @@ band before it is the fastest it takes. Measure out from the post's edge.
 
 Each post gets its own cap: straight strands from its back edge (or, free on two sides, from its middle out), rings on a round or cornered
 post. Where two bands meet, a strand within half a spacing of another is laid once.
+
+### Results: how far the band reaches (2026-12-07)
+
+| Printer, filament | Wave fan | Reach | Result |
+|---|---|---|---|
+| A1 mini, JAYO PETG Clear (calibrated) | 30 | 40 mm | dead flat to the tip |
+| A1 mini, JAYO PETG Clear | 30 | 60 mm | prints whole, but slopes up past ~45 |
+| A1 mini, JAYO PETG Clear | under 30 | - | crashed: too soft to hold |
+| P1S, Bambu PLA Basic | 100 | 40 mm | tip curled up from ~30 |
+| P1S, Bambu PLA Basic, door open | 50 | 40 mm | whole, a gentle upward bow along its length |
+
+**40 mm is the safe flat reach** for the PETG band on the A1 mini. Past ~45 it rises; no lever tried took it further cleanly: less fan
+crashed it, more flow or wider spacing bent it more. PLA bows up as fan rises - on this band, more cooling means more curl, not less.
