@@ -50,6 +50,26 @@ post. Where two bands meet, a strand within half a spacing of another is laid on
 | A1 mini, JAYO PETG Clear | under 30 | - | crashed: too soft to hold |
 | P1S, Bambu PLA Basic | 100 | 40 mm | tip curled up from ~30 |
 | P1S, Bambu PLA Basic, door open | 50 | 40 mm | whole, a gentle upward bow along its length |
+| P1S, Bambu PLA Basic, 0.33 / 0.14, door open | - | ~58 mm (stopped) | held, fine ripples from ~35 out |
+| P1S, Bambu PLA Basic, 0.33 / 0.14, door closed, outline off | 40 | 40 mm | ripples much smaller; the tip's last strands rolled up and were lost |
 
 **40 mm is the safe flat reach** for the PETG band on the A1 mini. Past ~45 it rises; no lever tried took it further cleanly: less fan
 crashed it, more flow or wider spacing bent it more. PLA bows up as fan rises - on this band, more cooling means more curl, not less.
+
+### Results: how fast the band goes (2026-12-07)
+
+A1 mini, JAYO PETG Clear (calibrated), band_reach_40, spacing 0.35, flow 0.15, cap on, timelapse & clog-check blocks off.
+
+| Wave speed | Acceleration | Fan | Slow at the turns | Result |
+|---|---|---|---|---|
+| 2 + 2 every 10 mm (speed test) | 5000 (the wall's) | 30 | - | bonds well at every step; the corners droop as it speeds up |
+| 2 + 2 every 10 mm (speed test) | 500 | 30 | 3 mm at 2 | the whole sheet curled up off the post - the slow ends set first, the fast middle shrank between them |
+| 4 | 300 | 35 | - | dead flat to 20 mm (stopped) |
+| 6 | 300 | 35 | - | the full 40: flat, a slight crown; the long edges droop a little (an arch across the width) |
+| 6 | 300 | 35 | 2 mm at 4 | the full 40, the same: flat, the small arch across the width unchanged |
+| 6 | 300 | 50 | 2 mm at 4 | the full 40; the tip flicks up a little - more fan, more lift |
+
+**6 mm/s at acceleration 300 is the wave speed** for the PETG band on the mini - three times the old 2, flat to 40 mm. One speed a
+print (no stepping) gave the clean answers. Fan 35 lays it flattest; the small droop of the strands' turned ends across the width is
+under a millimetre and no lever tried (slower ends, more fan) took it out without adding lift.
+
