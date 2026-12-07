@@ -81,4 +81,5 @@ front before, then comes down for the next front - the sheet two layers thick fr
 as it grows. On `band_reach_40` (one layer) the ties add a second layer on top; on `band_double_30` (two layers) they are the second
 layer, and the layer over the band leaves what they laid. Results to come; round band (2026-12-07, 4 mm/s, no ties): flat, solid
 welds, a very slight cup, a seam line where the rings start. Outside corner (`band_corner_out`, same settings): flat as a board; the two legs'
-fronts meet along a clean diagonal from the post's corner to the band's.
+fronts meet along a clean diagonal from the post's corner to the band's. Inside corner (`band_corner_in`, 4 mm/s, acceleration 300): flat;
+each front turns 90 deg along the diagonal, the steps there a little rougher than the outside corner's, the welds solid.
