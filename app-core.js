@@ -6377,7 +6377,11 @@ function exportActiveModel3MF() {
   setStatus('Building 3MF...');
   const plate = getCurrentPlate();
   const sceneJson = buildModelSceneJson(m, object.basis);
-  return window.NSO3MF.build3MF({ objects: [object], profileId, plateName: plate.name, sceneJson, template: nsoBambuTemplateFor() })
+  /* the piece's project settings as a slice of the plate has them (app-print.js projectSettingsNow): the filament, the calibrated values, the
+     plate - the owner's one-piece export for the Unlayered slicer came out as Bambu PLA Basic's defaults (2026-12-07) */
+  const proj = typeof window.nsoProjectSettingsNow === 'function' ? window.nsoProjectSettingsNow() : null;
+  return window.NSO3MF.build3MF({ objects: [object], profileId, plateName: plate.name, sceneJson, template: proj ? proj.template : nsoBambuTemplateFor(),
+                                  projectSettings: proj ? proj.config : undefined, coolingValues: proj ? proj.cooling : undefined })
     .then(result => {
       const blob = new Blob([result.bytes], { type: 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' });
       downloadBlob(blob, filename);

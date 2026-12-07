@@ -2106,8 +2106,9 @@
     if (use) { use.hidden = on; use.textContent = 'Project settings'; }
     if (!on) { txt.textContent = seen.file + ' is a Studio project: Project settings slices it with the settings it was sliced with in Studio (' + Object.keys(seen.keys).length + ' changed).'; return; }
     var ks = Object.keys(pj.keys), prof = profileFor(plateId()), a = prof && S.assets[prof.id], tplPreset = a ? cfgRaw(a.config, 'print_settings_id') : '', tplPrinter = a ? cfgRaw(a.config, 'printer_model') : '';
-    var parts = ['Rows from ' + pj.file + '\'s project settings - the ' + ks.length + ' it changed' + (pj.preset ? ' from ' + pj.preset : '') + ': ' +
-      ks.map(function (k) { return k + ' ' + pj.keys[k]; }).join(', ') + '.'];
+    var parts = [ks.length ? 'Rows from ' + pj.file + '\'s project settings - the ' + ks.length + ' it changed' + (pj.preset ? ' from ' + pj.preset : '') + ': ' +
+      ks.map(function (k) { return k + ' ' + pj.keys[k]; }).join(', ') + '.'
+      : pj.file + ' changed none of ' + (pj.preset || 'its process preset') + '\'s settings: the rows are the card\'s.'];
     if (pj.preset && tplPreset && pj.preset !== tplPreset) parts.push('Its process is ' + pj.preset + ', the printer profile\'s ' + tplPreset + ': only what it changed is taken.');
     if (pj.printer && tplPrinter && pj.printer !== tplPrinter) parts.push('It was sliced for the ' + pj.printer + ', the plate is the ' + tplPrinter + '.');
     if (pj.filament) parts.push('Its filament: ' + pj.filament + ' (the Filament row is the card\'s).');

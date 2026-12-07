@@ -312,6 +312,14 @@ async function main() {
     Promise.resolve(window.export3MF()).catch((e) => go({ threw: e.message }));
   }));
   if (proj.timeout != null || proj.threw) console.log('   export: ' + JSON.stringify(proj));
+  /* ...and the one-piece export ("Download selected 3MF": the owner's export for the Unlayered slicer came out as Bambu PLA Basic's defaults) */
+  const one = await page.evaluate(() => new Promise((go) => {
+    const keep = window.downloadBlob; state.editId = state.models[state.models.length - 1].id;
+    setTimeout(() => { window.downloadBlob = keep; go({ timeout: (document.getElementById('status') || {}).textContent }); }, 30000);
+    window.downloadBlob = (blob) => { window.downloadBlob = keep; blob.arrayBuffer().then((b) => window.NSO3MFRead.openZip(new Uint8Array(b)).read('Metadata/project_settings.config')).then((d) => go(JSON.parse(new TextDecoder().decode(d)))); };
+    Promise.resolve(window.exportActiveModel3MF()).catch((e) => go({ threw: e.message }));
+  }));
+  check('...and the one-piece export the same', [one.filament_settings_id, one.filament_flow_ratio, one.pressure_advance], [['Bambu PETG Basic @BBL A1M 0.4 nozzle'], ['0.93'], ['0.025']]);
   await page.evaluate((f) => { const set = (id, v) => { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles: true })); };
     set('slice-set-filament', f); set('slice-set-pa', ''); }, filWas);
   await page.waitForTimeout(150);
