@@ -229,7 +229,8 @@
     { key: 'waveSpeedEvery', id: 'slice-set-wave-speed-every', cfg: 'wave_overhang_speed_every', kind: 'num', lo: 1, hi: 50, def: 5 },
     { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 20, def: 0 },
     { key: 'waveTurnSpeed', id: 'slice-set-wave-turn-speed', cfg: 'wave_overhang_turn_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
-    { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: true },
+    { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 0 },
+    { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: false },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
@@ -1587,7 +1588,11 @@
       var ex = plannerExtras(config, settings);
       /* a painted project's filaments go into the file's CONFIG_BLOCK as lists, under the card's own changes */
       if (assets.filamentOver) over = Object.assign({}, assets.filamentOver, over);
-      return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: config, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
+      /* THE LAYER HOOK BLOCKS: off unless the card's row is ticked (the owner, 2026-12-07: still in that day's wave bands, the row left on -
+         the mini stopping after the wave layer's first strand). A file without the key is Studio's, with them: off goes to the planner as
+         nso_layer_hook_blocks = 0, not among the changes from the profile */
+      var hookConfig = settings && !settings.timelapse ? withOverlay(config, { nso_layer_hook_blocks: '0' }) : config;
+      return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: hookConfig, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
                                 fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */

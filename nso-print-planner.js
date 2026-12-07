@@ -207,6 +207,8 @@
            this speed - "50%" of its own, or mm/s. Bambu ships 50% with a threshold of 0, which is off (Studio: a loop of length <= 2 pi r) */
         smallPerim: raw(config, 'small_perimeter_speed') || '50%',
         smallPerimR: num(config, 'small_perimeter_threshold', 0),
+        /* a wave strand's acceleration (NSO's wave_overhang_acceleration; 0: the wall's): gentle, so a fast middle does not jerk the strand */
+        waveAccel: num(config, 'wave_overhang_acceleration', 0),
         overhang: [num(config, 'overhang_1_4_speed', 0), num(config, 'overhang_2_4_speed', 50),
                    num(config, 'overhang_3_4_speed', 30), num(config, 'overhang_4_4_speed', 10)]
       },
@@ -970,6 +972,7 @@
         if (p.wave) {
           if (p.waveArea > 0) bead = { w: Math.max(bead.w, 2 * Math.sqrt(p.waveArea / Math.PI)), h: bead.h, area: p.waveArea };
           if (p.waveSpeed > 0) fs = { v: p.waveSpeed, a: fs.a };
+          if (S.speed.waveAccel > 0) fs = { v: fs.v, a: S.speed.waveAccel };
         }
         /* a small wall loop (S.speed.smallPerim): the digits on a tag, a pin - slower, as Studio does when its threshold is set (the owner,
            2026-12-05: the tags' digits "still a little sloppy", laid at the walls' full speed) */
@@ -2560,7 +2563,7 @@
     }
     var hooks = opts.hooks || {};
     var flags = { spaghetti: hooks.spaghetti !== false, timelapse: hooks.timelapse !== false, clog: hooks.clog !== false };
-    /* THE LAYER HOOK BLOCKS (NSO's nso_layer_hook_blocks, the card's row; on by default, as Studio writes them): off, neither the timelapse
+    /* THE LAYER HOOK BLOCKS (NSO's nso_layer_hook_blocks, the card's row - off there by default since 2026-12-07; here, with no key, as Studio writes them): off, neither the timelapse
        photo nor the nozzle-clog check is written, in any layer. Both are gated on the printer (timelapse recording, Nozzle Clumping Detection)
        and skip themselves when those are off - but the retraction, wipe, lift and travel back around them are not, and on the A1 mini they
        came after the layer's first run of walls: a mid-layer stop for nothing, on the wave layer right after its first strand (the owner,

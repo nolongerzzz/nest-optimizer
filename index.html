@@ -684,7 +684,7 @@
                     <input type="text" id="slice-set-retract-test" placeholder="off" inputmode="decimal"
                            title="A retraction tower from any model: start, step, every - e.g. 0.2, 0.2, 4 retracts 0.2 mm up to 4 mm, then 0.4, 0.6 ... Two towers apart make the nozzle retract and travel every layer; the band with the fewest strings and no blob where it starts again is the length. Empty: off." autocomplete="off"><span>mm</span></label>
                   <label class="vp-check" for="slice-set-timelapse" title="Bambu's per-layer blocks: the timelapse photo and the nozzle-clog check (Nozzle Clumping Detection). The printer skips their insides when those are off on its screen, but the retraction, wipe, lift and travel back around them still run - on the A1 mini in the middle of every layer, after its first run of walls. Off: neither block is written; the layer runs straight through.">
-                    <input type="checkbox" id="slice-set-timelapse" checked autocomplete="off"> Timelapse &amp; clog-check blocks</label>
+                    <input type="checkbox" id="slice-set-timelapse" autocomplete="off"> Timelapse &amp; clog-check blocks</label>
                   <label class="vp-bend-field" for="slice-set-pause-at">Pause at
                     <input type="text" id="slice-set-pause-at" placeholder="none" inputmode="decimal"
                            title="Heights, mm, separated by commas (40, 60, 80): before the first layer at or over each, the nozzle retracts, lifts 5 mm, parks and the printer pauses (Bambu's M400 U1) - resume from the printer. For the steady chuck: pause a few mm above where its head will sit, drop it over the stem, close the jaws, resume." autocomplete="off"><span>mm</span></label>
@@ -793,6 +793,9 @@
                     <label class="vp-bend-field" for="slice-set-wave-turn-speed">at
                       <input type="number" id="slice-set-wave-turn-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
                              title="The speed of a wave strand's ends (Slow at the turns). Only used where the wave speed is faster." autocomplete="off"><span>mm/s</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-accel">Wave acceleration
+                      <input type="number" id="slice-set-wave-accel" value="0" min="0" max="20000" step="100" inputmode="decimal"
+                             title="How hard the head speeds up and slows down on a wave strand, mm/s². Low (300-1000) eases each strand from its slow ends into its fast middle and round each turn, instead of snapping - the snap tugs the strand before it has set. 0: the outer wall's." autocomplete="off"><span>mm/s²</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-speed">Wave speed
                       <input type="number" id="slice-set-wave-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
                              title="How fast each wave line is laid, mm/s. Slow, so each line sets before the next leans on it (the Unlayered Slicer's 2)." autocomplete="off"><span>mm/s</span></label>
@@ -4540,13 +4543,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=1275dc76"></script>
+  <script src="nso-print-planner.js?v=6ef7ef85"></script>
   <script src="nso-gcode3mf-write.js?v=57243a7c"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=e073e9df"></script>
+  <script src="app-print.js?v=c0ac1971"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=2a7ef57c"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

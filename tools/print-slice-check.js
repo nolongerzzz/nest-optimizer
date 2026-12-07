@@ -212,7 +212,7 @@ async function main() {
   const ref3 = await PL.toGcode3mf(plate.res, { config: tpl, printer: a1, cooling: PRINT.profileCooling(tpl) });   // the card hands the planner the template's own filament's cooling
   /* the gate's plate is sliced at the engine's own support numbers (first layer solid, 0.18 under the part); the card starts at the profile's
      (90 %, 0.2 - docs/PRINT-CARD.md "Starting values"), so it is asked for the engine's two to be the same slice */
-  const outEng = await PRINT.build(objs, { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { supDensity: 100, supTopZ: 0.18 }) });
+  const outEng = await PRINT.build(objs, { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { supDensity: 100, supTopZ: 0.18, timelapse: true }) });
   const gEng = outEng.ok ? L.text(await L.R.openZip(outEng.bytes).read('Metadata/plate_1.gcode')) : '';
   const lessKeys = t => t.split('\n').filter(l => !/^; (raft_first_layer_density|support_top_z_distance) = /.test(l)).join('\n');
   check('the card\'s file, at the engine\'s own two support numbers, is the planner gate\'s: the same G-code (but the two keys it records), from the plate as the card reads it',
@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: false, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, timelapse: true, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 2, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: false, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 0, timelapse: false, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -348,7 +348,7 @@ async function main() {
     }
 
     const two = objs.slice(0, 2);
-    const same = await PRINT.build(two, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+    const same = await PRINT.build(two, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: true }) });   /* (the hook blocks, as no settings writes them) */
     const plain = await PRINT.build(two, { config: tpl, printer: a1 }, {});
     check('the profile\'s values slice to the same file as no settings at all (the G-code, byte for byte)', same.ok && plain.ok &&
       L.text(await L.R.openZip(same.bytes).read('Metadata/plate_1.gcode')) === L.text(await L.R.openZip(plain.bytes).read('Metadata/plate_1.gcode')));
@@ -698,7 +698,10 @@ async function main() {
           const zi = b => { const v = new DataView(b.buffer, b.byteOffset, b.byteLength); const out = {}; let at = 0;
             while (at + 30 <= b.length && v.getUint32(at, true) === 0x04034b50) { const m = v.getUint16(at + 8, true), cs = v.getUint32(at + 18, true), us = v.getUint32(at + 22, true), nl = v.getUint16(at + 26, true), xl = v.getUint16(at + 28, true);
               out[Buffer.from(b.subarray(at + 30, at + 30 + nl)).toString()] = { m, cs, us }; at += 30 + nl + xl + cs; } return out; };
-          const zf = zi(wf.bytes), zp = zi(w1.bytes), gq = zf['Metadata/plate_1.gcode'], gp = zp['Metadata/plate_1.gcode'];
+          /* (with the layer hook blocks, as Studio writes them: their repeated lines are what squeeze these plates to about 10 : 1) */
+          const wfH = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { flowTest: '4, 1, 4', timelapse: true }) });
+          const w1H = await PRINT.build(pObjs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu', coolWait: 0, timelapse: true }) });
+          const zf = zi(wfH.bytes), zp = zi(w1H.bytes), gq = zf['Metadata/plate_1.gcode'], gp = zp['Metadata/plate_1.gcode'];
           const ok8 = e => e.m === 0 || e.us <= 65536 || e.us < 8 * e.cs;
           check('the 3MF\'s G-code is deflated as Studio\'s is, but stored when deflating would squeeze it past 8 : 1 - Bambu\'s cloud refuses that (HTTP 400): the pillar plates (about 10 : 1) are stored, and no entry is deflated past 8 : 1',
             gp && gp.m === 0 && gq && gq.m === 0 && Object.values(zf).every(ok8) && Object.values(zp).every(ok8), JSON.stringify([gp, gq]));
@@ -972,11 +975,13 @@ async function main() {
           check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint',
             tS.ok && even && xs.length > 90 && [...new Set(ms.map(m => m.ft))].join() === 'Overhang wall', JSON.stringify([gaps.filter(gp => Math.abs(gp - 0.35) >= 0.02).slice(0, 5), [...new Set(ms.map(m => m.ft))]]));
           /* THE LAYER HOOK BLOCKS off: no timelapse photo and no clog check in any layer, and no mid-layer retraction for them */
-          const tT = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false }) });
+          const tT = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false }) });
+          const tTon = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: true }) });
           const glT = L.text(await L.R.openZip(tT.bytes).read('Metadata/plate_1.gcode')).split('\n'), bodyT = glT.slice(glT.indexOf('; MACHINE_START_GCODE_END'));
           let inWave = false, laid = false, waveRetracts = 0; bodyT.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { inWave = Math.abs(+m[1] - 5.2) < 1e-6; laid = false; return; } if (inWave && /^G1 X.* E[\d.]/.test(l)) laid = true; if (inWave && laid && /^G1 .*E-/.test(l)) waveRetracts++; });
-          check('...Timelapse & clog-check blocks off: no photo and no clog check in any layer (' + bodyT.filter(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)).length + ' lines), the wave layer one run, no retraction once it starts (' + waveRetracts + '); the row writes nso_layer_hook_blocks = 0',
-            tT.ok && !bodyT.some(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)) && waveRetracts === 0 && tT.changed.indexOf('nso_layer_hook_blocks') >= 0, tT.reason);
+          check('...Timelapse & clog-check blocks off (the default since 2026-12-07): no photo and no clog check in any layer (' + bodyT.filter(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)).length + ' lines), the wave layer one run, no retraction once it starts (' + waveRetracts + '); nothing written for it; ticked, the row writes nso_layer_hook_blocks = 1 and the blocks are back',
+            tT.ok && !bodyT.some(l => /SKIPTYPE: (timelapse|head_wrap_detect)|^\s*G39(\.\d)? /.test(l)) && waveRetracts === 0 && tT.changed.indexOf('nso_layer_hook_blocks') < 0 &&
+              tTon.ok && tTon.changed.indexOf('nso_layer_hook_blocks') >= 0 && /SKIPTYPE: timelapse/.test(L.text(await L.R.openZip(tTon.bytes).read('Metadata/plate_1.gcode'))), tT.reason);
           /* FLOOR GRID SPACING (wave_overhang_floor_grid_spacing): the floors over the waves a spaced grid - ribs from the post out, then ties */
           const tG = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, waveFloorGrid: 2, timelapse: false }) });
           const glG = L.text(await L.R.openZip(tG.bytes).read('Metadata/plate_1.gcode')).split('\n');
@@ -1017,6 +1022,13 @@ async function main() {
           const air = segsT.filter(q => q.x > 96.5), slow = air.filter(q => q.v === 2), fast = air.filter(q => q.v === 8);
           check('...Slow at the turns 3 mm at 2 mm/s, the wave at 8: every strand out in the air laid 2 mm/s for its 3 mm ends (' + slow.length + ' ends), 8 in its middle (' + fast.length + '), no travel of nothing between (' + nulls + ')',
             tr.r.ok && slow.length > 150 && fast.length > 70 && slow.every(q => Math.abs(q.L - 3) < 1e-3) && nulls === 0 && tr.r.changed.indexOf('wave_overhang_turn_length') >= 0, JSON.stringify([slow.length, fast.length, nulls]));
+          /* ...WAVE ACCELERATION 500: the strands laid under M204 S500, the walls under their own */
+          const ta = await band('band_reach_40', { waveSpeed: 8, waveTurnLen: 3, waveTurnSpeed: 2, waveAccel: 500 });
+          const glA = L.text(await L.R.openZip(ta.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zA = 0, aNow = 0; const accW = new Set(), accO = new Set(); let featA = '';
+          glA.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zA = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) featA = m[1]; if ((m = /^M204 S(\d+)/.exec(l))) aNow = +m[1];
+            if (Math.abs(zA - 5.2) > 1e-6 || !/^G1 X[\d.]+ Y[\d.]+ E[\d.]/.test(l)) return; (featA === 'Overhang wall' ? accW : accO).add(aNow); });
+          check('...Wave acceleration 500: every wave strand laid under M204 S500 (' + [...accW] + '), the rest of the layer under its own (' + [...accO] + ')',
+            ta.r.ok && accW.size === 1 && accW.has(500) && !accO.has(500) && ta.r.changed.indexOf('wave_overhang_acceleration') >= 0, JSON.stringify([[...accW], [...accO]]));
           const sp40 = await band('band_reach_40', { waveSpeed: 2, waveSpeedStep: 4, waveSpeedEvery: 5 }), vOut = sp40.st.filter(q => q.x > 96.3);
           const v1 = vOut.filter(q => q.x < 101.2).map(q => q.v), v2 = vOut.filter(q => q.x > 101.5 && q.x < 106.2).map(q => q.v), vLast = vOut[vOut.length - 1].v;
           check('...Wave speed test 2 + 4 every 5 mm: 2 mm/s out to 5 mm from the post, 6 to 10, and so on - ' + vLast + ' mm/s at the 40 mm tip',
@@ -1321,7 +1333,7 @@ async function main() {
     }
     const cold = await PRINT.build(tower, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { filament: 'cr-tpu', nozzleTemp: 210, tempStep: -10, tempBand: 10 }) });
     check('steps that leave the filament\'s range are refused in words, not clamped', !cold.ok && /temperature steps reach 190 .C at 20 mm; this filament prints between 200 and 250/.test(cold.reason), cold.reason);
-    const plain3 = await PRINT.build(tower, { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+    const plain3 = await PRINT.build(tower, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { timelapse: true }) });
     const plain0 = await PRINT.build(tower, { config: tpl, printer: a1 }, {});
     check('no steps and the profile\'s filament: no M104 beyond the template\'s, the same file as no settings',
       plain3.ok && plain0.ok && L.text(await L.R.openZip(plain3.bytes).read('Metadata/plate_1.gcode')) === L.text(await L.R.openZip(plain0.bytes).read('Metadata/plate_1.gcode')) && plain3.stats.tempBands === null);
@@ -1624,7 +1636,7 @@ async function main() {
       !assets.error && JSON.stringify(assets.config.filament_colour) === JSON.stringify(['#8E9089', '#FFFFFF', '#000000']) &&
         assets.config.flush_volumes_matrix.join(',') === '0,381,123,123,0,143,439,623,0' && p1sCfg.filament_colour.length === 1, JSON.stringify(assets.error || assets.config.filament_colour));
     const objsMC = PRINT.pieceObjects(pieces, p1sPrinter.bed);
-    const r = await PRINT.build(objsMC, assets, { settings: PRINT.settingsFromConfig(p1sCfg) });
+    const r = await PRINT.build(objsMC, assets, { settings: Object.assign(PRINT.settingsFromConfig(p1sCfg), { timelapse: true }) }   /* Studio wrote the hook blocks */);
     check('...and slices', r.ok, r.reason);
     if (r.ok) {
       const z = L.R.openZip(r.bytes), g = L.text(await z.read('Metadata/plate_1.gcode')), gl = g.split('\n'), sl = st.gcode.split('\n');
@@ -1676,7 +1688,7 @@ async function main() {
     check('5d. with the project\'s prime tower on, its tower settings come with its filaments (10 mm wide at 59.78, 211; rib walls off)',
       !assetsT.error && assetsT.config.enable_prime_tower === '1' && assetsT.config.prime_tower_width === '10' && assetsT.config.prime_tower_rib_wall === '0' &&
         String(assetsT.config.wipe_tower_x) === '59.7781' && p1sCfg.prime_tower_width === '35', JSON.stringify([assetsT.error, assetsT.config.prime_tower_width, assetsT.config.wipe_tower_x]));
-    const rT = await PRINT.build(PRINT.pieceObjects(pieces, p1sPrinter.bed), assetsT, { settings: PRINT.settingsFromConfig(p1sCfg) });
+    const rT = await PRINT.build(PRINT.pieceObjects(pieces, p1sPrinter.bed), assetsT, { settings: Object.assign(PRINT.settingsFromConfig(p1sCfg), { timelapse: true }) });
     check('...and slices', rT.ok, rT.reason);
     if (rT.ok) {
       const gT = L.text(await L.R.openZip(rT.bytes).read('Metadata/plate_1.gcode'));
