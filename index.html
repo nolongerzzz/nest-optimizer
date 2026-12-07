@@ -796,11 +796,11 @@
                       <input type="number" id="slice-set-wave-turn-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
                              title="The speed of a wave strand's ends (Slow at the turns). Only used where the wave speed is faster." autocomplete="off"><span>mm/s</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-accel">Wave acceleration
-                      <input type="number" id="slice-set-wave-accel" value="0" min="0" max="20000" step="100" inputmode="decimal"
-                             title="How hard the head speeds up and slows down on a wave strand, mm/s². Low (300-1000) eases each strand from its slow ends into its fast middle and round each turn, instead of snapping - the snap tugs the strand before it has set. 0: the outer wall's." autocomplete="off"><span>mm/s²</span></label>
+                      <input type="number" id="slice-set-wave-accel" value="300" min="0" max="20000" step="100" inputmode="decimal"
+                             title="How hard the head speeds up and slows down on a wave strand, mm/s². Low (300-1000) eases each strand from its slow ends into its fast middle and round each turn, instead of snapping - the snap tugs the strand before it has set. 300 with the wave speed's 4 laid the band flat. 0: the outer wall's." autocomplete="off"><span>mm/s²</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-speed">Wave speed
-                      <input type="number" id="slice-set-wave-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
-                             title="How fast each wave line is laid, mm/s. Slow, so each line sets before the next leans on it (the Unlayered Slicer's 2)." autocomplete="off"><span>mm/s</span></label>
+                      <input type="number" id="slice-set-wave-speed" value="4" min="0.5" max="50" step="0.5" inputmode="decimal"
+                             title="How fast each wave line is laid, mm/s. Slow, so each line sets before the next leans on it - 4: the owner's clean setting (2026-12-07: flat to 40 mm at 4 and 6, 4 the more controllable; the Unlayered Slicer's 2)." autocomplete="off"><span>mm/s</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-spacing">Wave line spacing
                       <input type="number" id="slice-set-wave-spacing" value="0.35" min="0.1" max="1" step="0.01" inputmode="decimal"
                              title="How far apart the wave lines are, centre to centre, mm (the Unlayered Slicer's 0.35)." autocomplete="off"><span>mm</span></label>
@@ -4303,7 +4303,7 @@
   <script src="nso-gcode-lines.js?v=adfbfe01"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=e5a447ea"></script>
+  <script src="nso_slicer.js?v=0ffbbf4d"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -4545,13 +4545,13 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=88f00ffa"></script>
+  <script src="nso-print-planner.js?v=a3d3d299"></script>
   <script src="nso-gcode3mf-write.js?v=57243a7c"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=696b9fe1"></script>
+  <script src="app-print.js?v=1e7bfd01"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=2a7ef57c"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

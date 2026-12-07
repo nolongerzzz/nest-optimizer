@@ -340,7 +340,7 @@
       seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
-      waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 2, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
+      waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)

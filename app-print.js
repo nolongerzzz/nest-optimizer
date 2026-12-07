@@ -210,7 +210,7 @@
     { key: 'waveOverhangs', id: 'slice-set-wave', cfg: 'wave_overhangs', kind: 'bool', def: false },
     /* ...and the Unlayered Slicer's own rows, its names and defaults (the owner's file of 2026-12-03) */
     { key: 'waveBridges', id: 'slice-set-wave-bridges', cfg: 'wave_overhangs_instead_of_bridges', kind: 'bool', def: false },
-    { key: 'waveSpeed', id: 'slice-set-wave-speed', cfg: 'wave_overhang_print_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
+    { key: 'waveSpeed', id: 'slice-set-wave-speed', cfg: 'wave_overhang_print_speed', kind: 'num', lo: 0.5, hi: 50, def: 4 },
     { key: 'waveSpacing', id: 'slice-set-wave-spacing', cfg: 'wave_overhang_line_spacing', kind: 'num', lo: 0.1, hi: 1, def: 0.35 },
     { key: 'waveFlow', id: 'slice-set-wave-flow', cfg: 'wave_overhang_flow_mm3_per_mm', kind: 'num', lo: 0.02, hi: 0.5, def: 0.15 },
     { key: 'waveFan', id: 'slice-set-wave-fan', cfg: 'wave_overhang_fan_speed', kind: 'int', lo: 0, hi: 100, def: 100 },
@@ -229,7 +229,7 @@
     { key: 'waveSpeedEvery', id: 'slice-set-wave-speed-every', cfg: 'wave_overhang_speed_every', kind: 'num', lo: 1, hi: 50, def: 5 },
     { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 20, def: 0 },
     { key: 'waveTurnSpeed', id: 'slice-set-wave-turn-speed', cfg: 'wave_overhang_turn_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
-    { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 0 },
+    { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 300 },
     { key: 'waveTie', id: 'slice-set-wave-tie', cfg: 'wave_overhang_tie', kind: 'bool', def: false },
     { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: false },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },

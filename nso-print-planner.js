@@ -208,7 +208,7 @@
         smallPerim: raw(config, 'small_perimeter_speed') || '50%',
         smallPerimR: num(config, 'small_perimeter_threshold', 0),
         /* a wave strand's acceleration (NSO's wave_overhang_acceleration; 0: the wall's): gentle, so a fast middle does not jerk the strand */
-        waveAccel: num(config, 'wave_overhang_acceleration', 0),
+        waveAccel: num(config, 'wave_overhang_acceleration', 300),   /* (300 since 2026-12-07: the band flat at 4 and 6 mm/s) */
         overhang: [num(config, 'overhang_1_4_speed', 0), num(config, 'overhang_2_4_speed', 50),
                    num(config, 'overhang_3_4_speed', 30), num(config, 'overhang_4_4_speed', 10)]
       },
@@ -367,7 +367,7 @@
       waveInsteadOfBridges: num(config, 'wave_overhangs_instead_of_bridges', 0) === 1,
       waveSpacingMm: num(config, 'wave_overhang_line_spacing', 0.35),
       waveFlowMm3: num(config, 'wave_overhang_flow_mm3_per_mm', 0.15),
-      waveSpeedMm: num(config, 'wave_overhang_print_speed', 2),
+      waveSpeedMm: num(config, 'wave_overhang_print_speed', 4),   /* (NSO's 4 since 2026-12-07 - the owner's clean setting; Unlayered's 2) */
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),
       waveFloorLayers: num(config, 'wave_overhang_floor_layers', 2),
       waveFloorSpeedMm: num(config, 'wave_overhang_floor_print_speed', 0),
