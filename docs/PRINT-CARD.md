@@ -101,11 +101,20 @@ Every inspection tool (regions, gap ruler, bands, features, measure, play) works
 - `npm run support:advanced` (28): each row from the profile, changed, to the slicer and to Bambu's key.
 - `npm run print:card` (11, headless): Slice builds, builds nothing when nothing changed, builds again after a change; Assisted and Custom
   on the flow tree; strut still the lattice; the tick off takes the supports away.
+- `npm run gcode:gscope-slice` section 9 (a guard, 2026-12-08): Filament, Nozzle and Printer changed on the card by hand, each followed by
+  Preview - the file G-scope shows names the new choice (PETG at 245 C, a 0.6 nozzle drawn wider, the P1S's 256 mm bed); the card opened
+  after a G-scope Slice offers every nozzle.
 - `npm run support:settings`, `npm run support:settings-drive` (the real page: Slice ticked and unticked, Undo, NSO classic, Preview, the Printer row).
 - The support gates (`support:gate`, `support:gate-rest`) slice at the engine's own 0.18 / solid first layer; `--profile` runs them at the
   profile's 0.2 / 90 %.
 
 ## 8. Known edges
+
+- Fixed 2026-12-08: a plate sliced in G-scope (or previewed) before the card was first opened left Nozzle at 0.4 alone and Quality at one
+  choice - the card skipped a template another path had already fetched (`seedFromTemplate`). It takes it now.
+- Fixed 2026-12-08: after Settings for Plate | Object (a1bdfd4) no slice was ever fresh - the slice stored its settings' signature
+  without the parts' own settings, which `settingsSignature()` now holds - so Preview and G-scope's Slice refused every slice ("The plate
+  changed while it was slicing"). The slice stores the same shape now; `gcode:gscope-slice` section 2 holds it.
 
 - The A1 and the other printers without a slice profile can be picked on the card; Slice then says which printers it can slice for.
 - With Supports unticked the supports leave the plate (Undo brings them back); they are not hidden and kept.

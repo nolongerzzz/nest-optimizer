@@ -885,8 +885,70 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Play's timeline (G-scope's Play row). Pure, so Node can check it.
+  // ---------------------------------------------------------------------------
+
+  // Feed rates (mm/s) where the file never set one - an NSO slice and Bambu's both always do.
+  var PLAY_FALLBACK_MMS = { print: 60, travel: 200, wipe: 100, retract: 30, unretract: 30, zmove: 10, jump: 200 };
+  var PLAY_MIN_DUR = 1e-4;   // s: every step takes some time, so "where the nozzle is" is never ambiguous
+
+  /** A parse's non-printing moves keyed by how many printing moves came before each (null: the parse kept none). Kept on the parse. */
+  function motionsByAfter(parsed) {
+    if (!parsed || !parsed.motions) return null;
+    if (parsed._motionsByAfter) return parsed._motionsByAfter;
+    var by = new Map();
+    parsed.motions.forEach(function (m) { var a = by.get(m.after); if (!a) by.set(m.after, a = []); a.push(m); });
+    try { Object.defineProperty(parsed, '_motionsByAfter', { value: by, enumerable: false, configurable: true }); } catch (e) { /* frozen: rebuilt each time */ }
+    return by;
+  }
+
+  /**
+   * A list of printing moves (a layer's, in print order; each `{id, x0, y0, x1, y1,
+   * z, layer, mv}`, `id` the move's index in the parse) as a timeline: the moves
+   * and, between them, what the nozzle did in between - every step with its start
+   * time `t0` and duration `dur` in seconds at the file's feed rates. Where two
+   * moves of the list are not next to each other in the file (an isolation, moves
+   * cleared from view, another Z between), the nozzle's path between them is not
+   * the list's to show, and it is one straight `jump`. `by` is motionsByAfter's map.
+   * Returns `{items, printEnd, T, motions}`: printEnd[n] the time the n+1-th move ends.
+   */
+  function playTimeline(list, by) {
+    var items = [], printEnd = [], t = 0;
+    function mms(f, kind) { return f > 0 ? f / 60 : PLAY_FALLBACK_MMS[kind]; }
+    function add(it) {
+      var d3 = Math.hypot(it.x1 - it.x0, it.y1 - it.y0, it.z1 - it.z0);
+      var len = d3 > 1e-9 ? d3 : Math.abs(it.e || 0);
+      it.len = d3; it.dur = Math.max(PLAY_MIN_DUR, len / mms(it.f, it.kind)); it.t0 = t;
+      t += it.dur; items.push(it);
+      return it;
+    }
+    function addMotions(after, layer) {
+      var ms = by && by.get(after);
+      if (!ms) return false;
+      ms.forEach(function (m) {
+        if (layer != null && m.layer !== layer) return;
+        add({ kind: m.kind, x0: m.x0, y0: m.y0, z0: m.z0, x1: m.x1, y1: m.y1, z1: m.z1, e: m.e, f: m.f, line: m.line, m: m });
+      });
+      return true;
+    }
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i], prev = i ? list[i - 1] : null;
+      if (!prev) addMotions(s.id, s.layer);
+      else if (s.id === prev.id + 1) addMotions(s.id, null);
+      else if (Math.hypot(s.x0 - prev.x1, s.y0 - prev.y1) > 0.05) {
+        add({ kind: 'jump', x0: prev.x1, y0: prev.y1, z0: prev.z, x1: s.x0, y1: s.y0, z1: s.z, e: 0, f: 0 });
+      }
+      add({ kind: 'print', x0: s.x0, y0: s.y0, z0: s.z, x1: s.x1, y1: s.y1, z1: s.z, e: s.mv.e, f: s.mv.f, line: s.mv.line, seg: s, n: i + 1 });
+      printEnd.push(t);
+    }
+    if (list.length) addMotions(list[list.length - 1].id + 1, list[list.length - 1].layer);
+    return { items: items, printEnd: printEnd, T: t, motions: !!by };
+  }
+
   return {
     listPlateGcode: listPlateGcode,
+    playTimeline: playTimeline, motionsByAfter: motionsByAfter, PLAY_FALLBACK_MMS: PLAY_FALLBACK_MMS,
     parseGcode: parseGcode, eventOf: eventOf,
     widthFromExtrusion: widthFromExtrusion,
     areaFromWidth: areaFromWidth,

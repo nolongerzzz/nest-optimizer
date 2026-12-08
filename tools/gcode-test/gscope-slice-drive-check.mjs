@@ -34,6 +34,11 @@
  *   8  THE PIECE STAYS EXPORTABLE while its slice is shown, with nothing
  *      selected: Export piece as STL downloads the piece's exact triangles,
  *      Export piece to plate adds them as a new piece with one Undo step.
+ *   9  A PRINTER OR FILAMENT CHANGE REACHES THE NEXT PREVIEW (a guard): on the
+ *      Print card, by hand - Filament, then Nozzle, then Printer - each followed
+ *      by the card's Preview (it slices first); the file G-scope then shows names the new choice
+ *      (and draws a 0.6 nozzle's wider lines). The card opened after a G-scope
+ *      Slice offers every nozzle (it offered 0.4 alone until 2026-12-08).
  *
  * Usage: node tools/gcode-test/gscope-slice-drive-check.mjs
  */
@@ -369,6 +374,45 @@ async function main() {
   await page.click('#btn-undo');
   await page.waitForFunction((m) => state.models.length === m, pre.models, { timeout: 15000 });
   check('... and Undo takes it off again', await page.evaluate(() => state.models.length), pre.models);
+
+  // =======================================================================
+  console.log('\n--- 9. a printer or filament change reaches the next preview ---');
+  // =======================================================================
+  /* the file the shown preview was read from: its header, and the outer wall's line width as G-scope draws it */
+  const shown = () => page.evaluate(async () => {
+    const d = window.NSO_MICROSCOPE.getDoc(), z = window.NSO3MFRead.openZip(new Uint8Array(d.nsoPlateSlice.bytes));
+    const text = new TextDecoder().decode(await z.read(window.NSOGcodeLines.listPlateGcode(z)[0].name));
+    const key = (k) => { const m = new RegExp('^; ' + k + ' = (.*)$', 'm').exec(text); return m ? m[1] : null; };
+    const w = d.parsed.moves.filter((m) => m.feature === 'Outer wall').map((m) => m.width).sort((a, b) => a - b);
+    return { filament: key('filament_type'), nozzle: key('nozzle_diameter'), printer: key('printer_model'), area: key('printable_area'),
+      temp: key('nozzle_temperature'), heats: (text.match(/^M109 S(\d+)\s*$/gm) || []).map((l) => +l.slice(6)), wall: w[w.length >> 1] };
+  });
+  /* G-scope shut, a row changed on the card as a hand would, then the card's Preview (which slices first) */
+  async function previewAfter(id, value) {
+    if (await page.evaluate(() => window.NSO_MICROSCOPE.isOpen())) await page.click('#ms-close');
+    await page.waitForFunction(() => !window.NSO_MICROSCOPE.isOpen());
+    if (!(await page.evaluate(() => document.getElementById('menu-supports').open))) await page.click('#menu-supports > summary');   // Preview shuts the card
+    await page.selectOption('#' + id, value);
+    await page.evaluate(() => { window.__shownBefore = window.NSO_MICROSCOPE.getDoc(); });
+    await page.click('#btn-sup-slice');                  // Preview: slices first when a setting changed, then opens G-scope
+    await page.waitForFunction(() => { const d = window.NSO_MICROSCOPE.isOpen() && window.NSO_MICROSCOPE.getDoc();
+      return d && d !== window.__shownBefore && d.kind === 'toolpath' && !!d.nsoPlateSlice && window.NSO_Print.card.fresh(); }, null, { timeout: 180000 });
+    return shown();
+  }
+  if (await page.evaluate(() => window.NSO_MICROSCOPE.isOpen())) await page.click('#ms-close');   // Export piece to plate shuts it
+  await page.waitForFunction(() => !window.NSO_MICROSCOPE.isOpen());
+  if (!(await page.evaluate(() => document.getElementById('menu-supports').open))) await page.click('#menu-supports > summary');
+  await page.waitForFunction(() => document.getElementById('slice-set-nozzle').options.length > 1, null, { timeout: 30000 }).catch(() => {});
+  check('the Print card, opened after a G-scope Slice, offers every nozzle of the A1 mini',
+    await page.evaluate(() => [...document.getElementById('slice-set-nozzle').options].map((o) => o.value)), ['0.2', '0.4', '0.6', '0.8']);
+
+  const petg = await previewAfter('slice-set-filament', 'bambu-petg-basic');
+  check('Filament PETG: the preview\'s file is PETG\'s, heated to its 245 C', [/^PETG(;PETG)*$/.test(petg.filament), petg.temp.split(',')[0], petg.heats.includes(245)], [true, '245', true]);
+  const n6 = await previewAfter('slice-set-nozzle', '0.6');
+  check('Nozzle 0.6: the preview\'s file is for a 0.6 nozzle, still PETG, and G-scope draws its wider lines',
+    [n6.nozzle, /^PETG/.test(n6.filament), n6.wall > 0.55], ['0.6', true, true]);
+  const p1s = await previewAfter('print-printer', 'p1s');
+  check('Printer P1S: the preview\'s file is the P1S\'s, on its 256 mm bed', [p1s.printer, p1s.area], ['Bambu Lab P1S', '0x0,256x0,256x256,0x256']);
 
   check('the kernel came from the vendored copy (no network)', cdn.includes('manifold-3d@3.5.3/manifold.wasm'), true);
   check('no page errors', errors, []);

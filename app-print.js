@@ -2194,26 +2194,29 @@
      saved setting holds through a reload and a change of printer - unless this was the Reset button, which is the owner asking for the profile's */
   function seeded(reset) { if (root && typeof root.nsoSliceRowsSeeded === 'function') { try { root.nsoSliceRowsSeeded(reset); } catch (err) { /* the card's own */ } } }
 
-  /** The open card fetches its profile's template once, and rows nobody has changed take its values. */
+  /** The open card fetches its profile's template once, and rows nobody has changed take its values. A template another path fetched first
+      (G-scope's Slice, Preview, before the card was ever opened) is taken the same way when the card opens: before 2026-12-08 the card
+      skipped it, and Nozzle offered 0.4 alone and Quality one choice until a reload or another printer. */
   function seedFromTemplate(profile) {
-    if (!profile || S.assets[profile.id] || S.seeding === profile.id) return;
+    if (!profile || S.seeding === profile.id) return;
+    if (S.assets[profile.id]) { if (S.templateFor !== profile.id) fromTemplate(profile, S.assets[profile.id]); return; }
+    S.seeding = profile.id;
+    loadAssets(profile).then(function (a) { S.seeding = null; fromTemplate(profile, a); },
+      function () { S.seeding = null; /* not served: the rows keep the usual values, and Slice says which file is missing */ });
+  }
+  function fromTemplate(profile, a) {
+    if (S.seededFor !== profile.id || S.busy) return;     // another printer since, or a slice running: the next refresh tries again
+    S.templateFor = profile.id;
     if (S.touched) {
-      /* rows already changed: fetch the template all the same, so an empty filament row can show the filament's own value */
-      S.seeding = profile.id;
-      loadAssets(profile).then(function () {
-        S.seeding = null;
-        if (S.seededFor !== profile.id || S.busy) return;
-        var base = filamentBase(knownConfig(), ($('slice-set-filament') || {}).value);
-        FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]); if (el && el.value === '' && base && base[r[1]] != null) el.value = String(base[r[1]]); });
-        filamentNote(); refresh();
-      }, function () { S.seeding = null; });
+      /* rows already changed: they stay; the template gives the Nozzle and Quality lists, and an empty filament row the filament's own value */
+      var st = readSettings();
+      fillNozzleRows(st.nozzle, st.quality);
+      var base = filamentBase(knownConfig(), ($('slice-set-filament') || {}).value);
+      FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]); if (el && el.value === '' && base && base[r[1]] != null) el.value = String(base[r[1]]); });
+      filamentNote(); refresh();
       return;
     }
-    S.seeding = profile.id;
-    loadAssets(profile).then(function (a) {
-      S.seeding = null;
-      if (S.seededFor === profile.id && !S.touched && !S.busy) { showSettings(settingsFromConfig(S.project ? withOverlay(a.config, projectOverlay(a.config)) : a.config)); seeded(false); refresh(); }
-    }, function () { S.seeding = null; /* not served: the rows keep the usual values, and Slice says which file is missing */ });
+    showSettings(settingsFromConfig(S.project ? withOverlay(a.config, projectOverlay(a.config)) : a.config)); seeded(false); refresh();
   }
 
   function setSettingsOpen(on) {
@@ -2658,7 +2661,7 @@
     var calNow = typeof root.nsoCalibrationNow === 'function' ? (function () { try { return root.nsoCalibrationNow(); } catch (err) { return null; } })() : null;
     S.result = null; S.pieces = null;
     clearRaftView();
-    var sig = plateSignature(), setSig = JSON.stringify(settings);
+    var sig = plateSignature(), setSig = JSON.stringify([settings, allPartOvers()]);   // settingsSignature()'s shape: isFresh compares the two
     readout('', false);
     S.hook = hook || null;
     S.t0 = Date.now(); S.stage = 'Loading the ' + profile.short + ' profile';

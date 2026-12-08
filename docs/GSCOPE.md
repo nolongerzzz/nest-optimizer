@@ -595,8 +595,9 @@ document change or CLEAR shuts it too.
 (`opts.motions === false` skips them). After the file's last printing move only the
 wipe and retraction that finish it and the first Z move are kept: the machine's end
 G-code (parking, cooling) is no layer's, and the last layer would otherwise play it. `app-microscope.js`: `playLayerMoves` (the
-segments of the top step, in file order), `playTimeline` (those moves with the motions
-put back between them by `after`, each step timed; kept per list), `timelineGroup`
+segments of the top step, in file order), `playTimeline` (kept per list; the timeline
+itself is `NSOGcodeLines.playTimeline` in nso-gcode-lines.js, pure, so Node checks it:
+those moves with the motions put back between them by `after`, each step timed), `timelineGroup`
 (the trail, the dashed travels and wipes, the dots and the nozzle at a time `t`,
 positioned by the active plate's offset), `playSeekTime` / `playSeek` (by move count)
 / `playStep` / `playRunSet` (a `requestAnimationFrame` clock in seconds), `syncPlay`
@@ -604,7 +605,11 @@ positioned by the active plate's offset), `playSeekTime` / `playSeek` (by move c
 real click opens it on the top layer with the scrubber at the layer's end in time;
 the layer has travels, retractions and unretractions; the scrubber at 0 and at 10;
 scrubbing by time sees the nozzle print and travel; ▶ then ◀ comes back; Play runs to
-the end and stops; BACK shuts it).
+the end and stops; BACK shuts it). **Guarded** in `gcode:lines` section 8 (Node, 2026-12-08):
+a hand-built file read motion by motion with its feed rates and timed step by step; on
+both committed Bambu slices, every middle layer has travels, retractions, unretractions
+and wipes, nothing after the last line but its wipe, retraction and first Z move, and on
+every layer the times add up and each step starts where the last one ended.
 
 **Not here yet.** Edits on a layer (snip, a detour) and playing a draft through GRISPR's
 verifier are the next rounds; Play is the layer they will be drawn and checked on.

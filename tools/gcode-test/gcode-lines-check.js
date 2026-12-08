@@ -18,6 +18,11 @@
  *     NSO_GCODE_REAL=/path/to/a.gcode.3mf points it at others instead. The
  *     hand-verified measurements off those two files live in
  *     tools/gcode-test/gcode-zfilter-check.js.
+ *  4. PLAY (a guard). What G-scope's Play row stands on: the parse's `motions`
+ *     (the moves that lay nothing) and playTimeline. The rules: each kind is
+ *     read as what it is, with its feed rate; nothing after the last line laid
+ *     but its wipe, retraction and first Z move; every step starts where the
+ *     one before ended; the times add up.
  *
  * Run: node tools/gcode-test/gcode-lines-check.js
  */
@@ -542,11 +547,141 @@ async function realFile() {
   }
 }
 
+
+// ===========================================================================
+// 8. Play's motions and timeline (a guard)
+// ===========================================================================
+const PLAY_KINDS = new Set(['travel', 'retract', 'unretract', 'wipe', 'zmove']);
+
+/** A layer's printing moves as G-scope lists them (app-microscope.js's segments). */
+function layerList(P, L) {
+  const list = [];
+  for (let k = L.moveStart; k < L.moveEnd; k++) {
+    const m = P.moves[k];
+    list.push({ id: k, x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1, z: m.z, layer: m.layer, mv: m });
+  }
+  return list;
+}
+/** The timeline's two rules: times add up, and each step starts where the one before ended. */
+function timelineHolds(tl, label) {
+  let t = 0, timeBad = 0, gap = 0, at = '';
+  tl.items.forEach((it, i) => {
+    if (Math.abs(it.t0 - t) > 1e-9 || !(it.dur > 0)) timeBad++;
+    t += it.dur;
+    if (i) {
+      const p = tl.items[i - 1], d = Math.hypot(it.x0 - p.x1, it.y0 - p.y1, it.z0 - p.z1);
+      if (d > gap) { gap = d; at = p.kind + ' -> ' + it.kind + ' at step ' + i; }
+    }
+  });
+  ok(timeBad === 0 && Math.abs(t - tl.T) < 1e-6, label + ': the times add up - each step starts as the last ends, and they sum to T (' + timeBad + ' off)');
+  ok(gap < 1e-6, label + ': every step starts where the one before ended (worst gap ' + gap.toFixed(4) + ' mm' + (at ? ', ' + at : '') + ')');
+  let n = 0, endsOk = true;
+  tl.items.forEach((it) => { if (it.kind === 'print') { if (Math.abs(tl.printEnd[n] - (it.t0 + it.dur)) > 1e-9) endsOk = false; n++; } });
+  ok(endsOk && n === tl.printEnd.length, label + ': printEnd is each printing move\'s end time (' + n + ' moves)');
+}
+
+function playHandBuilt() {
+  section('8a. Play: a hand-built file');
+  const text = [
+    '; filament_diameter = 1.75', 'M83', 'G90',
+    '; CHANGE_LAYER', '; Z_HEIGHT: 0.2', '; LAYER_HEIGHT: 0.2',
+    'G1 Z0.2 F600',
+    'G1 X10 Y10 F12000',                 // travel 14.142 mm at 200 mm/s
+    'G1 E0.8 F1800',                     // unretract 0.8 mm at 30 mm/s
+    '; FEATURE: Outer wall', '; LINE_WIDTH: 0.42',
+    'G1 X20 Y10 E0.5 F3000',             // print 10 mm at 50 mm/s
+    'G1 X20 Y20 E0.5',                   // print, the modal F
+    'G1 E-0.8 F1800',                    // retract
+    '; WIPE_START', 'G1 X18 Y20 F6000', '; WIPE_END',   // wipe 2 mm at 100 mm/s
+    'G1 Z0.6 F600',                      // Z hop 0.4 mm at 10 mm/s
+    'G1 X30 Y30 F12000',                 // travel 15.620 mm
+    'G1 Z0.2 F600',                      // Z down
+    'G1 E0.8 F1800',                     // unretract
+    'G1 X40 Y30 E0.5 F3000',             // print 10 mm
+    'G1 E-0.8 F1800',                    // retract
+    'G1 Z1 F600',                        // the first Z move after the last line: kept
+    'G1 X0 Y200 F12000'                  // end G-code parking: no layer's, dropped
+  ].join('\n');
+  const P = G.parseGcode(text);
+  const want = [
+    ['travel', 0, 12000], ['unretract', 0, 1800], ['retract', 2, 1800], ['wipe', 2, 6000],
+    ['zmove', 2, 600], ['travel', 2, 12000], ['zmove', 2, 600], ['unretract', 2, 1800],
+    ['retract', 3, 1800], ['zmove', 3, 600]
+  ];
+  const got = P.motions.map((m) => [m.kind, m.after, m.f]);
+  ok(JSON.stringify(got) === JSON.stringify(want), 'each motion read as what it is, after the move it follows, with its feed rate (got ' + JSON.stringify(got) + ')');
+  ok(P.moves.every((m) => m.f === 3000), 'printing moves carry their feed rate, the modal F included');
+  ok(P.motions.every((m) => m.layer === 0), 'every motion belongs to the layer it is in');
+
+  const by = G.motionsByAfter(P), list = layerList(P, P.layers[0]);
+  const tl = G.playTimeline(list, by);
+  const sec = (mm, mms) => mm / mms;
+  const wantSteps = [
+    ['travel', sec(Math.hypot(10, 10), 200)], ['unretract', sec(0.8, 30)],
+    ['print', sec(10, 50)], ['print', sec(10, 50)],
+    ['retract', sec(0.8, 30)], ['wipe', sec(2, 100)], ['zmove', sec(0.4, 10)],
+    ['travel', sec(Math.hypot(12, 10), 200)], ['zmove', sec(0.4, 10)], ['unretract', sec(0.8, 30)],
+    ['print', sec(10, 50)], ['retract', sec(0.8, 30)], ['zmove', sec(0.8, 10)]
+  ];
+  ok(JSON.stringify(tl.items.map((it) => it.kind)) === JSON.stringify(wantSteps.map((w) => w[0])),
+    'the timeline is the file in order: ' + tl.items.map((it) => it.kind).join(', '));
+  let worst = 0;
+  tl.items.forEach((it, i) => { if (wantSteps[i]) worst = Math.max(worst, Math.abs(it.dur - wantSteps[i][1])); });
+  ok(worst < 1e-9, 'each step takes its length over its feed rate (worst ' + worst.toExponential(2) + ' s)');
+  near(tl.T, wantSteps.reduce((a, w) => a + w[1], 0), 1e-9, 'the layer takes the sum of its steps');
+  timelineHolds(tl, 'hand-built');
+
+  // An isolation: the moves either side of a gap meet in one straight jump, and the gap's own motions are not shown.
+  const iso = G.playTimeline([list[0], list[2]], by);
+  ok(iso.items.map((it) => it.kind).join(',') === 'travel,unretract,print,jump,print,retract,zmove',
+    'moves not next to each other in the file meet in a jump (got ' + iso.items.map((it) => it.kind).join(',') + ')');
+  timelineHolds(iso, 'isolated');
+  const none = G.playTimeline(list, null);
+  ok(none.items.every((it) => it.kind === 'print') && !none.motions, 'a parse with no motions plays its moves alone');
+}
+
+async function playReal() {
+  section('8b. Play: real Bambu Studio slices');
+  for (const name of ['tabletop.gcode.3mf', 'supportwithinsupport.gcode.3mf']) {
+    const f = path.join(REPO, 'fixtures', '3mf', name);
+    if (!fs.existsSync(f)) { ok(false, name + ': not found'); continue; }
+    const P = (await G.readSlicedGcode3MF(new Uint8Array(fs.readFileSync(f)), { name })).parsed;
+    ok(P.motions.length > 0 && P.motions.every((m) => PLAY_KINDS.has(m.kind)), name + ': ' + P.motions.length + ' motions, each a known kind');
+    ok(P.motions.every((m) => m.f > 0) && P.moves.every((m) => m.f > 0), name + ': every move and motion has the file\'s feed rate');
+    let order = true;
+    for (let i = 1; i < P.motions.length; i++) if (P.motions[i].after < P.motions[i - 1].after) order = false;
+    ok(order && P.motions.every((m) => m.after <= P.moves.length), name + ': motions in file order');
+    const tail = P.motions.filter((m) => m.after === P.moves.length).map((m) => m.kind);
+    ok(tail.length > 0 && tail[tail.length - 1] === 'zmove' && tail.slice(0, -1).every((k) => k === 'retract' || k === 'wipe'),
+      name + ': after the last line, only its wipe and retraction and the first Z move (' + tail.join(', ') + ')');
+
+    const by = G.motionsByAfter(P);
+    let short = [], all = [];
+    P.layers.forEach((L) => {
+      const tl = G.playTimeline(layerList(P, L), by), ks = new Set(tl.items.map((it) => it.kind));
+      if (L.index > 0 && L.index < P.layers.length - 1 && !['travel', 'retract', 'unretract', 'wipe'].every((k) => ks.has(k))) short.push(L.index);
+      all.push(tl);
+    });
+    ok(short.length === 0, name + ': every layer between the first and last has travels, retractions, unretractions and wipes' + (short.length ? ' (not layers ' + short.slice(0, 8).join(', ') + ')' : ''));
+    const mid = all[Math.floor(all.length / 2)];
+    timelineHolds(mid, name + ' middle layer');
+    let bad = 0;
+    all.forEach((tl) => {
+      let t = 0, g = 0;
+      tl.items.forEach((it, i) => { if (Math.abs(it.t0 - t) > 1e-9) bad++; t += it.dur; if (i) { const p = tl.items[i - 1]; g = Math.max(g, Math.hypot(it.x0 - p.x1, it.y0 - p.y1, it.z0 - p.z1)); } });
+      if (g > 1e-6 || Math.abs(t - tl.T) > 1e-6) bad++;
+    });
+    ok(bad === 0, name + ': on all ' + all.length + ' layers the times add up and the path never jumps');
+  }
+}
+
 (async () => {
   await groundTruth();
   await solidity();
   await refusals();
   await realFile();
+  playHandBuilt();
+  await playReal();
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   if (fail) { failures.forEach(f => console.log('  - ' + f)); process.exit(1); }
 })().catch(e => { console.error(e); process.exit(1); });

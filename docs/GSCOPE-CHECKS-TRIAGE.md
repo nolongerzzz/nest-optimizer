@@ -6,7 +6,7 @@ Node, and **2,149 s** in the browser (`driveSteps`). The times are the weights i
 on purpose and the check had not (commit be5aa82 has the list); the 13th handed a
 200,000-move document back to Node. None had found a bug.
 
-Step 1 below is done (2026-12-08), and the watch checks are suspended. The rest is a
+Steps 1 and 2 below are done (2026-12-08), and the watch checks are suspended. The rest is a
 proposal for the owner to decide check by check. The aim is to keep what protects **preview**: the plate's slice in G-scope, the
 parser behind it, and the files it reads and writes.
 
@@ -89,7 +89,10 @@ island and heads checks (343 s, before they become Node guards).
 1. **Done (2026-12-08).** `compare:diff` and `gscope:measure` moved to `testSteps`; the
    speed steps out of `driveSteps` (scripts kept, run by hand); `gcode:lines-build`
    retired; the two watch checks suspended. CI's browser list is about 900 s lighter (3 s of it now in Node).
-2. Add the Play and printer/filament guards: the preview work is happening now.
+2. **Done (2026-12-08).** The Play guard is `gcode:lines` section 8 (Node; Play's timeline
+   moved into nso-gcode-lines.js to make that possible). The printer/filament guard is
+   `gcode:gscope-slice` section 9. Writing it found a bug: a plate sliced in G-scope before
+   the Print card was first opened left Nozzle at 0.4 alone. Fixed in app-print.js.
 3. The **routes** and **layout** guards: each replaces three checks.
 4. Compare's island and heads checks as Node guards.
 5. Retire the camera and zoom checks. (The watch checks: suspended, step 1.)

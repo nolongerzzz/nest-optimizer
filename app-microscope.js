@@ -5314,9 +5314,8 @@ var NSO_MICROSCOPE = (function () {
   var playOpen = false, playPos = 0, playT = 0, playMoves = [], playKey = '', playRunning = false, playRaf = 0, playLast = 0, playGroup = null;
   var PLAY_TRAIL = 80;                       // moves behind the nozzle that fade from bright to dim
   var playFollow = false;                    // the nozzle is following the slider's part-way handle
-  // Feed rates (mm/s) where the file never set one - an NSO slice and Bambu's both always do.
-  var PLAY_FALLBACK_MMS = { print: 60, travel: 200, wipe: 100, retract: 30, unretract: 30, zmove: 10, jump: 200 };
-  var PLAY_MIN_DUR = 1e-4;                   // s: every step takes some time, so "where the nozzle is" is never ambiguous
+  // Feed rates where the file set none, and the timeline itself: NSOGcodeLines's playTimeline (Node checks it in gcode:lines).
+  var PLAY_FALLBACK_MMS = window.NSOGcodeLines.PLAY_FALLBACK_MMS;
   var PLAY_KIND_NAME = { travel: 'Travel', wipe: 'Wipe', retract: 'Retract', unretract: 'Unretract', zmove: 'Z move', jump: 'Jump' };
   var PLAY_MARKER = { print: 0xffa63a, travel: 0xb8c4d4, wipe: 0xc07cff, retract: 0xff4d4d, unretract: 0x4cd964, zmove: 0xffe14d, jump: 0xb8c4d4 };
 
@@ -5328,59 +5327,13 @@ var NSO_MICROSCOPE = (function () {
     return { key: key, list: list, zi: zi, same: false };
   }
 
-  /** The document's non-printing moves keyed by how many printing moves came before each. Kept on the parse. */
-  function motionsByAfter() {
-    var P = doc && doc.parsed;
-    if (!P || !P.motions) return null;
-    if (P._motionsByAfter) return P._motionsByAfter;
-    var by = new Map();
-    P.motions.forEach(function (m) { var a = by.get(m.after); if (!a) by.set(m.after, a = []); a.push(m); });
-    try { Object.defineProperty(P, '_motionsByAfter', { value: by, enumerable: false, configurable: true }); } catch (e) { /* frozen: rebuilt each time */ }
-    return by;
-  }
-
-  /**
-   * A list of printing moves (a layer's, in print order) as a timeline: the moves
-   * and, between them, what the nozzle did in between - every step with its start
-   * time `t0` and duration `dur` in seconds at the file's feed rates. Where two
-   * moves of the list are not next to each other in the file (an isolation, moves
-   * cleared from view, another Z between), the nozzle's path between them is not
-   * the list's to show, and it is one straight `jump`. Kept per list.
-   */
+  /** A list of printing moves as Play's timeline (NSOGcodeLines.playTimeline, which says what it holds). Kept per list. */
   var timelineKept = new WeakMap();
   function playTimeline(list) {
     var tl = timelineKept.get(list);
     if (tl && tl.doc === doc) return tl;
-    var by = motionsByAfter(), items = [], printEnd = [], t = 0;
-    function mms(f, kind) { return f > 0 ? f / 60 : PLAY_FALLBACK_MMS[kind]; }
-    function add(it) {
-      var d3 = Math.hypot(it.x1 - it.x0, it.y1 - it.y0, it.z1 - it.z0);
-      var len = d3 > 1e-9 ? d3 : Math.abs(it.e || 0);
-      it.len = d3; it.dur = Math.max(PLAY_MIN_DUR, len / mms(it.f, it.kind)); it.t0 = t;
-      t += it.dur; items.push(it);
-      return it;
-    }
-    function addMotions(after, layer) {
-      var ms = by && by.get(after);
-      if (!ms) return false;
-      ms.forEach(function (m) {
-        if (layer != null && m.layer !== layer) return;
-        add({ kind: m.kind, x0: m.x0, y0: m.y0, z0: m.z0, x1: m.x1, y1: m.y1, z1: m.z1, e: m.e, f: m.f, line: m.line, m: m });
-      });
-      return true;
-    }
-    for (var i = 0; i < list.length; i++) {
-      var s = list[i], prev = i ? list[i - 1] : null;
-      if (!prev) addMotions(s.id, s.layer);
-      else if (s.id === prev.id + 1) addMotions(s.id, null);
-      else if (Math.hypot(s.x0 - prev.x1, s.y0 - prev.y1) > 0.05) {
-        add({ kind: 'jump', x0: prev.x1, y0: prev.y1, z0: prev.z, x1: s.x0, y1: s.y0, z1: s.z, e: 0, f: 0 });
-      }
-      add({ kind: 'print', x0: s.x0, y0: s.y0, z0: s.z, x1: s.x1, y1: s.y1, z1: s.z, e: s.mv.e, f: s.mv.f, line: s.mv.line, seg: s, n: i + 1 });
-      printEnd.push(t);
-    }
-    if (list.length) addMotions(list[list.length - 1].id + 1, list[list.length - 1].layer);
-    tl = { doc: doc, items: items, printEnd: printEnd, T: t, motions: !!by };
+    tl = window.NSOGcodeLines.playTimeline(list, window.NSOGcodeLines.motionsByAfter(doc && doc.parsed));
+    tl.doc = doc;
     timelineKept.set(list, tl);
     return tl;
   }
