@@ -391,7 +391,7 @@
                           <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope's slider. Pick the last clean band; 10 % under it is saved.</p>
+                        <p class="hint cal-read">Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Note the layer it breaks at - the printer's screen counts them as it prints, and Studio's slider - and find it in the layers listed above. Pick the last clean band; 10 % under it is saved.</p>
                         <p id="cal-maxflow-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-maxflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-maxflow-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -4590,7 +4590,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=0d04b452"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=505b60f5"></script>
+  <script src="app-calibrate.js?v=640c9e3e"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

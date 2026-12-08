@@ -495,8 +495,9 @@
      which at 32 mm3/s asked 891 mm/s of a 500 mm/s printer - those lines ran at half the band's flow and blurred where it fails) */
   /* ...and now ONE line (the owner, 2026-12-07: four P1S runs of the two-line track held from 7 to 38 mm3/s; MakerWorld's one-wall track tore
      at 26 on the first try - two thin lines side by side prop each other up past the hotend, one has nothing to lean on). The wall is the
-     card's outer wall line width (MAXFLOW_WALL where it has none); the fin stays four lines (MAXFLOW_FIN), to carry its numbers */
-  var MAXFLOW_WALL = 0.42, MAXFLOW_FIN = 1.68;
+     card's outer wall line width (MAXFLOW_WALL where it has none). No fin since 2026-12-08: read by layer (the owner: "the layer reading will
+     be sufficient, and accurate" - a number every five bands was too coarse to place the break), the loop one clean wall all round */
+  var MAXFLOW_WALL = 0.42;
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
@@ -565,32 +566,17 @@
            its outline is simplified to 0.012 mm, which on a curve's inside widens the band by up to that - at + 0.02 (0.440) stretches of the
            horseshoe read as two-line wall, printed as loops of their own and the line cut in three, 140 mm travels between (the owner,
            2026-12-08: "jumping back and forth to different places on the track") */
-        var W = num(ctx.wallMm, MAXFLOW_WALL) + 0.005, FT = MAXFLOW_FIN, px = tagPx(5), shoe = p.shape === 'horseshoe';
-        /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), from fx0 into the wall to its
-           inner face (no sliver), its front at y fy - FT/2; the flow written on its front every five bands */
-        var finned = function (out, fx0, fx1, fy, xo, xt) {                   /* xo: the wall's face the fin stands off; xt: the fin's free end */
-          if (xt == null) xt = fx0;
-          box(fx0, fy - FT / 2, 0, fx1, fy + FT / 2, H, out);
-          for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (xt + xo) / 2, k * B + 2.5 * px + 0.3, fy - FT / 2, px, out, Math.abs(xo - xt) - 0.8);
-          return out;
-        };
-        /* the horseshoe at its full size on the P1S, smaller on the A1 mini (its brim inside the bed), centred. Its fin stands into the slot
-           from the slot's round end - the inner bend, where MakerWorld's track has its seam and nothing is a long run (the owner, 2026-12-08:
-           "that's where our tag should fit in, so the back wall is left uninterrupted while racing"); the loop begins and ends there */
+        var W = num(ctx.wallMm, MAXFLOW_WALL) + 0.005, shoe = p.shape === 'horseshoe';
+        /* the horseshoe at its full size on the P1S, smaller on the A1 mini (its brim inside the bed), centred; one wall, nothing on it */
         var sc = Math.min(1, (bed - 32) / 170), line = shoe ? horseshoeLine(sc) : null;
         return {
-          pieces: [shoe ? { name: 'Max flow horseshoe ' + flows[0] + '-' + flows[n - 1], soup: (function () {
-            var out = pathRing(line, W, H), xa = (103.52 - 27.205 - (28.72 + 198.32) / 2) * sc, ya = (126.005 - (49.2 + 202.79) / 2) * sc;
-            return finned(out, xa - W / 2 - 0.05, xa + W / 2 + 9, ya, xa + W / 2, xa + W / 2 + 9);   /* into the slot, its numbers facing front */
-          })(), at: [0, 0] } : { name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: (function () {
-            return finned(stadiumRing(Lx, Wy, W, H), -Lx / 2 - 9, -Lx / 2 + W + 0.05, 0, -Lx / 2);
-          })(), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
+          pieces: [shoe ? { name: 'Max flow horseshoe ' + flows[0] + '-' + flows[n - 1], soup: pathRing(line, W, H), at: [0, 0] } : { name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: stadiumRing(Lx, Wy, W, H), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
-          bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }),
+          bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }), byLayer: true,
           words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, ' + (shoe ? 'on a horseshoe, one wall (straights of ' + Math.round(54 * sc) + ' to ' + Math.round(95 * sc) + ' mm, no bend tighter than ' + Math.round(25 * sc) + ' mm)' : 'on a racetrack along the diagonal, one wall (straights of ' + (Lx - Wy) + ' mm)') + '. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.' + (p.top ? ' At this layer height the printer\'s top speed carries about ' + p.top + ' mm³/s - a band past that prints slower than its number (G-scope says so); for more, thicker layers.' : '')
         };
       },
-      read: 'Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Count its height from the plate (1 mm a band; the fin says the flow every 5) or find it on G-scope\'s slider. Pick the last clean band; 10 % under it is saved.',
+      read: 'Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Note the layer it breaks at - the printer\'s screen counts them as it prints, and Studio\'s slider - and find it in the layers listed above. Pick the last clean band; 10 % under it is saved.',
       unit: 'mm³/s', step: 0.5,
       result: function (ctx, v) { return { maxFlow: round(v * 0.9, 1) }; },
       resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
@@ -1124,7 +1110,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, MAXFLOW_FIN: MAXFLOW_FIN, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1341,11 +1327,21 @@
     return { ok: true, ids: ids, plan: plan, round: r, said: said };
   }
 
-  function showBands(test, plan) {
+  /** The layers (1 the first, as the printer and Studio count them) a band from z0 to z1 prints on: "a-b". */
+  function layersOf(ctx) {
+    var f = num(ctx.firstLayerMm, 0.2), h = num(ctx.layerMm, 0.2);
+    var first = function (z) { return z < f - 1e-6 ? 1 : Math.floor((z - f) / h + 1e-6) + 2; };
+    var last = function (z) { return z < f - 1e-6 ? 1 : Math.floor((z - f) / h + 1e-6) + 1; };
+    return function (z0, z1) { return first(z0) + '-' + last(z1); };
+  }
+  function showBands(test, plan, ctx) {
     var el = $('cal-' + test.id + '-bands-list');
     if (!el) return;
     var withZ = plan.bands.filter(function (b) { return b.fromZ != null; });
-    el.textContent = withZ.length ? withZ.map(function (b) { return b.fromZ + '-' + b.toZ + ' mm: ' + b.label; }).join(' · ') : '';
+    /* BY LAYER (the owner, 2026-12-08, max flow: "the layer reading will be sufficient, and accurate"): the printer's screen and Studio's
+       slider count layers, so a test read that way lists its bands as the layers they print on */
+    var lay = plan.byLayer && ctx ? layersOf(ctx) : null;
+    el.textContent = withZ.length ? withZ.map(function (b) { return (lay ? 'layers ' + lay(b.fromZ, b.toZ) : b.fromZ + '-' + b.toZ + ' mm') + ': ' + b.label; }).join(' · ') : '';
     el.hidden = !withZ.length;
   }
 
@@ -1371,7 +1367,7 @@
       lab.appendChild(box); lab.appendChild(document.createTextNode(' ' + c.label));
       el.appendChild(lab);
     });
-    showBands(test, test.plan(ctx, p));
+    showBands(test, test.plan(ctx, p), ctx);
     pickButtons(test);
   }
   function picks(test) {

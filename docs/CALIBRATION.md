@@ -447,3 +447,13 @@ should fit in, so the back wall is left uninterrupted while racing." The horsesh
 end (its apex), numbers facing front; the left wall is one straight run again, and the loop begins and ends at the fin - its seam on the
 inner bend, as MakerWorld's. Nothing sticks off the outside, so the horseshoe sits centred (no shift for the fin). Held by
 `print:calibrate` (16 by 1.1: every number on the fin).
+
+## No fin on max flow: read the layer (2026-12-08)
+
+The owner: "there's not really an accurate way to read the fin in correlation to the track at present... Do we even need the fin there
+on this one?" and then "The fin on the racetrack is the exact same readout on this one, so I guess eliminate that one too. The layer
+reading will be sufficient, and accurate." Both max flow shapes are now the wall alone - one unbroken loop every layer, no seam stop at
+a tag. The card lists the bands by layer as the printer counts them (1 the first): at 0.2 mm, "layers 1-5: 16 mm³/s", "layers 6-10: ...",
+each 1 mm band five layers (`layersOf`; a 0.28 mm profile gives 1-3, 4-7, ...). Note the layer the line breaks at on the printer's screen
+or Studio's slider, find it in the list, take the last clean band; 10 % under it is saved. Held by `print:calibrate`: the shapes' soup is
+the ring's alone, and in the real slice every band's flow change lands on the first layer the card lists for it.

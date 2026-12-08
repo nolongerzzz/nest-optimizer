@@ -118,20 +118,19 @@ async function main() {
     /* THE MAX FLOW BAR (the owner's, 2026-12-06): its wall two lines, so no gap infill - a third of the old bar was, and at 32 mm3/s it asked
        891 mm/s of a 500 mm/s printer */
     /* ...ONE line now (the owner, 2026-12-07: the two-line track held 7 - 38 on the P1S four times; MakerWorld's one-wall track tore at 26) */
-    check('the max flow wall is one line (the outer wall width, 0.42 mm, + 0.005: over the checker\'s 0.42, clear of the slicer\'s 0.441 one-line limit); the fin four lines',
-      T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.42 && CAL.MAXFLOW_FIN === 1.68);
-    /* THE FIN'S NUMBERS ON IT (the owner, 2026-12-08, max flow from 16 by 1.1: "32.5" wider than the 9 mm fin, its last digit in the air past
-       the fin's end): a number too wide for the face is drawn smaller; the point is one column */
-    for (const shape of ['horseshoe', 'track']) {
-      const fp = T('maxflow').plan(pla, Object.assign(T('maxflow').params(pla), { start: 16, step: 1.1, bands: 20, shape })), so = fp.pieces[0].soup;
-      /* the fin: its back face (y = fin centre + FIN/2, the vertices there); its numbers: what stands proud of its front face near it */
-      const yc = shape === 'horseshoe' ? (126.005 - (49.2 + 202.79) / 2) * Math.min(1, ((pla.bedMm || 180) - 32) / 170) : 0;
-      let f0 = Infinity, f1 = -Infinity;
-      for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 1] - (yc + CAL.MAXFLOW_FIN / 2)) < 1e-4 && so[i + 2] > 0.5) { f0 = Math.min(f0, so[i]); f1 = Math.max(f1, so[i]); }
-      let t0 = Infinity, t1 = -Infinity;
-      for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 1] - (yc - CAL.MAXFLOW_FIN / 2 - 0.6)) < 1e-4 && so[i] > f0 - 6 && so[i] < f1 + 6) { t0 = Math.min(t0, so[i]); t1 = Math.max(t1, so[i]); }   /* their fronts, 0.6 proud */
-      check('max flow ' + shape + ' from 16 by 1.1 (21.5, 27, 32.5 on the fin): every number on the fin, none past its ends (fin ' + f0.toFixed(2) + ' to ' + f1.toFixed(2) + ', numbers ' + t0.toFixed(2) + ' to ' + t1.toFixed(2) + ')',
-        isFinite(t0) && t0 >= f0 - 1e-6 && t1 <= f1 + 1e-6);
+    check('the max flow wall is one line (the outer wall width, 0.42 mm, + 0.005: over the checker\'s 0.42, clear of the slicer\'s 0.441 one-line limit)',
+      T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.42);
+    /* NO FIN (the owner, 2026-12-08: "there's not really an accurate way to read the fin in correlation to the track ... Do we even need the
+       fin there" - read by layer): each shape is its one wall alone, and the card lists the bands by the layers they print on */
+    {
+      const sc = Math.min(1, ((pla.bedMm || 180) - 32) / 170), W = CAL.MAXFLOW_WALL + 0.005;
+      const hp = T('maxflow').plan(pla, Object.assign(T('maxflow').params(pla), { shape: 'horseshoe' })), tp = T('maxflow').plan(pla, Object.assign(T('maxflow').params(pla), { shape: 'track' }));
+      const H = hp.bands.length * 1;
+      check('max flow, horseshoe and racetrack: the wall alone, no fin (the horseshoe\'s soup is its ring\'s, triangle for triangle)',
+        hp.pieces[0].soup.length === CAL.pathRing(CAL.horseshoeLine(sc), W, H).length && tp.pieces[0].soup.length === CAL.stadiumRing(1, 1, W, H).length, hp.pieces[0].soup.length + ' / ' + tp.pieces[0].soup.length);
+      const lay = CAL.layersOf({ firstLayerMm: 0.2, layerMm: 0.2 }), lay28 = CAL.layersOf({ firstLayerMm: 0.2, layerMm: 0.28 });
+      check('...its bands listed by layer: at 0.2 mm, 0-1 mm is layers 1-5, 9-10 mm 46-50; at 0.28 mm (0.2 first) 0-1 mm is 1-3, 1-2 mm 4-7',
+        hp.byLayer === true && lay(0, 1) === '1-5' && lay(9, 10) === '46-50' && lay28(0, 1) === '1-3' && lay28(1, 2) === '4-7', [lay(0, 1), lay(9, 10), lay28(0, 1), lay28(1, 2)].join(' '));
     }
     /* THE HORSESHOE (the owner's MakerWorld track, 2026-12-07: "I can hear every single ramp up"): a closed loop, no bend under 25 mm */
     {
@@ -146,7 +145,7 @@ async function main() {
       }
       const sh = shellCheck(CAL.pathRing(line, 0.44, 3));
       let bx0 = Infinity, bx1 = -Infinity; const so = hq.pieces[0].soup; for (let i = 0; i < so.length; i += 3) { bx0 = Math.min(bx0, so[i]); bx1 = Math.max(bx1, so[i]); }
-      check('the horseshoe: 170 x 154 mm at full size, no bend tighter than 24.5 mm, its wall a closed shell; on the A1 mini scaled into the bed with its fin, not turned (' +
+      check('the horseshoe: 170 x 154 mm at full size, no bend tighter than 24.5 mm, its wall a closed shell; on the A1 mini scaled into the bed, not turned (' +
         [x1 - x0, y1 - y0, tight].map(v => v.toFixed(1)) + ', ' + [bx0, bx1].map(v => v.toFixed(1)) + ')',
         Math.abs(x1 - x0 - 169.6) < 0.5 && Math.abs(y1 - y0 - 153.6) < 0.5 && tight > 24.5 && sh.open === 0 && sh.vol > 0 &&
           /Max flow horseshoe/.test(hq.pieces[0].name) && !hq.pieces[0].turn && bx0 > -82 && bx1 < 82 && /on a horseshoe, one wall/.test(hq.words), JSON.stringify(sh));
@@ -335,7 +334,7 @@ async function main() {
       /* the first layer squares are one 0.2 mm layer by design: the checker's 0.42 mm wall rule calls them thin, nothing else */
       const verdictOk = id === 'first' ? d.wall.thinFaces > 0 && clean : d.verdict === 'PASS';
       check(id + ': ' + (pc.soup.shells || []).length + ' shells -> one solid, closed, no touching or piercing pairs' + (id === 'first' ? ' (thin by design: one layer)' : ', the checker passes it') +
-        ', ' + (hangs ? hangs + ' downward faces (' + why + ')' : 'nothing hangs'), r.merged && r.parts === 1 && clean && verdictOk && hanging(r.soup) === hangs,
+        ', ' + (hangs ? hangs + ' downward faces (' + why + ')' : 'nothing hangs'), (r.merged ? r.parts === 1 : (pc.soup.shells || [0]).length <= 1) && clean && verdictOk && hanging(r.soup) === hangs,
         JSON.stringify({ merged: r.merged, parts: r.parts, verdict: d.verdict, nm: d.nonManifoldEdges, pierce: d.pierce, comp: d.components, hang: hanging(r.soup) }));
     }
   }
@@ -606,6 +605,12 @@ async function main() {
           x = nx; y = ny; });
         if (cur > 0) { runs++; longest = Math.max(longest, cur); }
         if (longest < 600) split.push(k + 5); });
+      /* ...and the card's layers are the slice's: each band's flow starts on the first layer the card lists for it (the printer's count, 1 the first) */
+      const layOf = CAL.layersOf(hc), starts = [];
+      body(hg).split('; CHANGE_LAYER').slice(1).forEach((ly, i) => { const m = /; NSO flow test: ([\d.]+) mm3\/s from z ([\d.]+)/.exec(ly); if (m) starts.push([i + 1, +m[2]]); });
+      const wrong = starts.filter(([n, z]) => +layOf(z, z + 1).split('-')[0] !== n);
+      check('...each band\'s flow begins on the layer the card lists for it (' + starts.length + ' bands; band 2 on layer ' + (starts[1] || [])[0] + ', the card says ' + layOf(1, 2) + ')',
+        starts.length > 5 && wrong.length === 0, JSON.stringify(wrong.slice(0, 4)));
       /* ...held on both sides (the owner's A1 mini, 2026-12-08: "Your brim broke ... it's one-sided"): the test's brim is inside and out */
       const brimLen = g => { let x = null, y = null, f = '', t = 0; body(g).split('; CHANGE_LAYER')[1].split('\n').forEach(l => { if (l.startsWith('; FEATURE:')) f = l.slice(10).trim();
         const m = /^G1 (.*)/.exec(l); if (!m) return; const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, kk, v) => { d[kk] = +v; }); const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
