@@ -383,7 +383,7 @@
       waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
       waveFloorRibPct: num(config, 'wave_overhang_floor_rib_reach', 100),
       waveFloorOuterDeg: num(config, 'wave_overhang_floor_outer_angle', 45),
-      waveOneSide: num(config, 'wave_overhang_one_side', 0) === 1,
+      waveOneSide: num(config, 'wave_overhang_one_side', 1) === 1,   /* (on unless a file says 0: the owner, 2026-12-07 - two fronts welded mid-air failed at 16 mm, one side carried across held) */
       waveSpeedStepMm: num(config, 'wave_overhang_speed_step', 0),
       waveSpeedEveryMm: num(config, 'wave_overhang_speed_every', 5),
       waveTurnMm: num(config, 'wave_overhang_turn_length', 0),

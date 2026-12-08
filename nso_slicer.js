@@ -341,7 +341,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: false, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4433,7 +4433,9 @@
     /* the fronts, gathered first: the cap is laid before them and takes their direction */
     /* WAVE FROM ONE SIDE (o.waveOneSide, NSO's wave_overhang_one_side): the fronts grow from the biggest held island alone - a band started
        on one column and carried across the gap onto another, rather than grown from both and welded mid-air (the owner, 2026-12-05: test the
-       weld cautiously, and the one-sided span too). The other islands' caps are laid after the fronts reach them, carried on across them */
+       weld cautiously, and the one-sided span too). The other islands' caps are laid after the fronts reach them, carried on across them.
+       Always, since 2026-12-07 (the owner: "Waves from one side is the only valid option" - band_join_16 grown from both posts tore into
+       strings where they met; band_span_16 from one side crossed flat): off only for a file that says wave_overhang_one_side = 0 */
     var src = below, srcPoly = null;
     if (o.waveOneSide) {
       g.polys(below).forEach(function (pl) { var a = signedArea(pl); if (a > 0 && (!srcPoly || a > signedArea(srcPoly))) srcPoly = pl; });

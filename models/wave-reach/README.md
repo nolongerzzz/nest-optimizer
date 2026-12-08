@@ -84,3 +84,11 @@ welds, a very slight cup, a seam line where the rings start. Outside corner (`ba
 fronts meet along a clean diagonal from the post's corner to the band's. Inside corner (`band_corner_in`, 4 mm/s, acceleration 300): flat;
 each front turns 90 deg along the diagonal, the steps there a little rougher than the outside corner's, the welds solid. Wide band (`band_wide_30x40`, 40 mm strands, 30 out): super clean -
 flat to the tip, square edges, the strands' length no trouble. **All the band shapes flat at 4 mm/s, acceleration 300, fan 35.**
+
+### Joins and spans (2026-12-07)
+
+16 mm gap, 4 mm/s, acceleration 300, fan 35, Wave overhangs instead of bridges. **Join** (`band_join_16`, grown from both posts to meet
+mid-air): tore into strings where the two fronts met. **Span** (`band_span_16`, Waves from one side: grown from the big post, carried
+across, landed on the thin one): flat and clean across. The owner: "Waves from one side is the only valid option" - it is always on
+now (the row hidden; a file can still say `wave_overhang_one_side` = 0).
+

@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: false, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1003,7 +1003,7 @@ async function main() {
             lines.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if (Math.abs(z - 5.2) > 1e-6) return; if ((m = /^G1 F(\d+)/.exec(l))) f = +m[1];
               if ((m = /^G1 X([\d.]+) Y([\d.]+) E([\d.]+)/.exec(l))) st.push({ x: +m[1], y: +m[2], e: +m[3], v: f / 60 }); });
             return { r, st }; };
-          const j8 = await band('band_join_8', { waveBridges: true }), xs8 = [...new Set(j8.st.map(q => q.x.toFixed(3)))].map(Number).sort((a, b) => a - b);
+          const j8 = await band('band_join_8', { waveBridges: true, waveOneSide: false }), xs8 = [...new Set(j8.st.map(q => q.x.toFixed(3)))].map(Number).sort((a, b) => a - b);
           const gaps8 = xs8.slice(1).map((x, i) => x - xs8[i]), allLines8 = j8.st.length === xs8.length;
           check('the band alone, two posts 8 mm apart: one straight strand to every 0.35 mm across both posts and the gap (' + xs8.length + '), none laid twice where the two bands meet, the smallest gap ' + Math.min(...gaps8).toFixed(3),
             j8.r.ok && allLines8 && Math.min(...gaps8) > 0.2 && Math.max(...gaps8) < 0.36, JSON.stringify(gaps8.filter(gp => gp < 0.34 || gp > 0.36)));
@@ -1050,13 +1050,12 @@ async function main() {
               if (Math.abs(z - 5.2) < 1e-6 && ft === 'Overhang wall' && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) (xs[ob] = xs[ob] || []).push(+m[1]); });
             return { r, pcs, xs: Object.keys(xs).sort().map(k => xs[k]) };
           };
-          const own = await twoOf({ waveOneSide: true }), none = await twoOf(null);
+          const own = await twoOf({ waveSpacing: 0.5 }), none = await twoOf(null);
           const sameJoin = JSON.stringify(own.xs[0]) === JSON.stringify(none.xs[0]);
-          const climb = a => { let up = 0; for (let k = 1; k < a.length; k++) if (a[k] >= a[k - 1] - 0.01) up++; return up / (a.length - 1); };
-          check('...a part\'s own settings: the span alone grows from one side (its fronts ' + Math.round(climb(own.xs[1]) * 100) + ' % one way, ' + Math.round(climb(none.xs[1]) * 100) +
-                ' % without), the join beside it as the plate\'s (' + (sameJoin ? 'the same strands' : 'changed') + '), the report naming it',
-            own.r.ok && none.r.ok && sameJoin && climb(own.xs[1]) > 0.9 && climb(none.xs[1]) < 0.8 && own.pcs[1].sliceOver && own.pcs[1].sliceOver.waveOneSide === true && !own.pcs[0].sliceOver &&
-              own.r.report.objects.filter(o => o.ownOptions).length === 1, JSON.stringify([climb(own.xs[1]), climb(none.xs[1]), own.pcs.map(p => p.sliceOver)]));
+          check('...a part\'s own settings: the span alone at its own wave spacing 0.5 (' + own.xs[1].length + ' strands, ' + none.xs[1].length +
+                ' at the plate\'s 0.35), the join beside it as the plate\'s (' + (sameJoin ? 'the same strands' : 'changed') + '), the report naming it',
+            own.r.ok && none.r.ok && sameJoin && own.xs[1].length < none.xs[1].length * 0.8 && own.pcs[1].sliceOver && own.pcs[1].sliceOver.waveSpacingMm === 0.5 && !own.pcs[0].sliceOver &&
+              own.r.report.objects.filter(o => o.ownOptions).length === 1, JSON.stringify([own.xs[1].length, none.xs[1].length, own.pcs.map(p => p.sliceOver)]));
           /* ...WAVE ACCELERATION 500: the strands laid under M204 S500, the walls under their own */
           const ta = await band('band_reach_40', { waveSpeed: 8, waveTurnLen: 3, waveTurnSpeed: 2, waveAccel: 500 });
           const glA = L.text(await L.R.openZip(ta.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zA = 0, aNow = 0; const accW = new Set(), accO = new Set(); let featA = '';
