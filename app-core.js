@@ -5871,6 +5871,10 @@ function buildPlacedObjects3MF() {
     // A piece's own slicer settings (the Supports card's: its sheet is a thin
     // wall) ride along as the object's override in model_settings.config.
     if (model && model.slicerSettings) out.settings = Object.assign({}, model.slicerSettings);
+    // ...and a part's own settings (the Print card's Object scope), as Studio's keys: Studio and Orca open
+    // them as the object's own (their Objects tab); the wave keys ride along for the Unlayered slicer.
+    const own = model && typeof window.nsoObjectConfigKeys === 'function' ? window.nsoObjectConfigKeys(model) : null;
+    if (own) out.settings = Object.assign(out.settings || {}, own);
     return out;
   });
 }

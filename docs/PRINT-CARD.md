@@ -232,3 +232,30 @@ plain 3MF export (Export > .3mf, and G-scope's Export card) now writes the proje
 calibrated values, the plate, every row - and the filament's cooling), where it wrote the bare template. Pressure advance, which the slice
 writes as M900, is also the filament's own enable_pressure_advance / pressure_advance in the project (not while the PA test steps it), so a
 slicer opening the project uses it. Held by `print:calibrate-drive` (the export of Bambu PETG Basic at flow ratio 0.93, 250 C, PA 0.025).
+
+## Plate and Object (2026-12-07)
+
+The owner: "a toggle for plate/object, so it will cover both different parts tuning, as well as color changes with AMS" - Studio's
+Global / Objects. **Settings for: Plate | Object** sits above the sections.
+
+- **Plate**: the rows are the whole plate's, as before. Parts with settings of their own are listed under the toggle (n own, x takes
+  them away).
+- **Object**: the list holds the plate's parts; the picked one (or the piece selected on the plate) is shown in the rows - the plate's
+  settings with its own over them. A row changed now is that part's alone: marked (an amber edge) with a back-to-the-plate button.
+  Rows the whole plate shares are greyed. Plate puts the plate's rows back.
+
+What a part can have of its own (`PART_KEYS`, app-print.js): walls, shells, fill density and pattern, the seam, ironing, and every
+wave row (speed, spacing, flow, fan, cap, outline, one side, tie, acceleration, the speed test, the turns, the floors). Not the
+printer, nozzle, layer height, filament and its temperatures, the speeds and fan the planner writes for the plate, supports, brim,
+raft or the tests: one set a plate.
+
+How it slices: a part's own (`model.nsoPrintOver`, row keys) rides on its piece (`printOver`); the build lays it over the plate's
+settings and runs it through the same rows-to-slicer path (`objectSliceOver` -> `slicerOptions`); the slicer options that come out
+different are the part's (`sliceOver`), and the slicer builds that part's layers with them (nso_slicer.js `P.partOver`). A wave's
+acceleration rides on its path (`waveAccel`). The readout after a slice names the parts with their own; G-scope's report carries
+each object's `ownOptions`.
+
+Out and in: a project 3MF writes a part's own as Studio keys in model_settings.config (its Objects tab in Studio / Orca:
+`nsoObjectConfigKeys`); a Studio project opened with objects' own settings gives those parts the rows they can have as their own.
+
+Not yet: a filament (AMS slot) per object - next, with the plate's filament list on the card.

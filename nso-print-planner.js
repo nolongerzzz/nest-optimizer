@@ -389,6 +389,7 @@
       waveTurnMm: num(config, 'wave_overhang_turn_length', 0),
       waveTurnSpeedMm: num(config, 'wave_overhang_turn_speed', 2),
       waveTie: num(config, 'wave_overhang_tie', 0) === 1,
+      waveAccel: num(config, 'wave_overhang_acceleration', 300),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),
       /* nonplanar layers (nso_slicer.js nonplanarPrep): Unlayered's nonplanar_layers and its limits */
@@ -973,7 +974,7 @@
         if (p.wave) {
           if (p.waveArea > 0) bead = { w: Math.max(bead.w, 2 * Math.sqrt(p.waveArea / Math.PI)), h: bead.h, area: p.waveArea };
           if (p.waveSpeed > 0) fs = { v: p.waveSpeed, a: fs.a };
-          if (S.speed.waveAccel > 0) fs = { v: fs.v, a: S.speed.waveAccel };
+          if (p.waveAccel > 0 || S.speed.waveAccel > 0) fs = { v: fs.v, a: p.waveAccel > 0 ? p.waveAccel : S.speed.waveAccel };   /* the path's own (a part's setting), else the plate's */
         }
         /* a small wall loop (S.speed.smallPerim): the digits on a tag, a pin - slower, as Studio does when its threshold is set (the owner,
            2026-12-05: the tags' digits "still a little sloppy", laid at the walls' full speed) */

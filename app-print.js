@@ -1167,6 +1167,39 @@
     return any ? out : null;
   }
 
+  /**
+   * A PART'S OWN SETTINGS (the Print card's Object scope; docs/PRINT-CARD.md "Plate and Object"). Some rows can differ part by part: the
+   * ones the slicer builds a part's paths with - its walls, shells, fill, seam, ironing and every wave row. Not the ones the whole plate
+   * shares as it prints: the printer, the nozzle and layer, the filament and its temperatures, the speeds and fan the planner writes, the
+   * supports, the brim, the raft, the tests. A part's own (piece.printOver: { row key: value }) is laid over the plate's settings and run
+   * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
+   * slicer builds its layers with it (nso_slicer.js P.partOver).
+   */
+  var PART_KEYS = ['walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+                   'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
+                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveOutline', 'waveOneSide', 'waveTie', 'waveAccel',
+                   'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
+                   'waveFloorLayers', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
+                   'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap'];
+  /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
+  function partOverKeys(over) {
+    var out = {};
+    if (over && typeof over === 'object') PART_KEYS.forEach(function (k) { if (Object.prototype.hasOwnProperty.call(over, k) && over[k] != null) out[k] = over[k]; });
+    return out;
+  }
+  /** Each part's own slicer options (ob.sliceOver), from its printOver over the plate's settings; what differs from the plate's o alone. */
+  function objectSliceOver(SL, PL, objects, assets, settings, plateO) {
+    var base = settings || settingsFromConfig(assets.config);
+    (objects || []).forEach(function (ob) {
+      ob.sliceOver = undefined;
+      var mine = partOverKeys(ob.printOver);
+      if (!Object.keys(mine).length || ob.role === 'support' || ob.role === 'brim') return;
+      var so = slicerOptions(SL, PL, objects, assets, cleanSettings(Object.assign({}, base, mine))), out = {};
+      Object.keys(so.o).forEach(function (k) { if (JSON.stringify(so.o[k]) !== JSON.stringify(plateO[k])) out[k] = so.o[k]; });
+      if (Object.keys(out).length) ob.sliceOver = out;
+    });
+  }
+
   /** A copy of the template's project settings with the overlay written in (and listed as the process's own changes). */
   function withOverlay(config, over) {
     var keys = Object.keys(over);
@@ -1232,7 +1265,8 @@
                supportGapMm: p.support && p.supportGapMm > 0 ? p.supportGapMm : undefined,      /* a support's own top gap (nso_slicer.js) */
                supportOptions: p.support && p.supportOptions ? p.supportOptions : undefined,      /* ...and its own interface */
                sheetLayerMm: p.support ? p.sheetLayerMm : undefined,
-               paint: p.support ? null : (p.paint || null) };            /* its painted colours (nso_paint.js): the layers' filament slots */
+               paint: p.support ? null : (p.paint || null),             /* its painted colours (nso_paint.js): the layers' filament slots */
+               printOver: !p.support && p.printOver && Object.keys(p.printOver).length ? p.printOver : undefined };   /* its own settings (the card's Object scope) */
     });
   }
 
@@ -1567,6 +1601,7 @@
     return Promise.resolve().then(function () {
       so = slicerOptions(SL, PL, objects, assets, settings);
       over = so.over; config = so.config;
+      objectSliceOver(SL, PL, objects, assets, settings, so.o);
       if (opts.stacks) so.o.columnStacks = true;       /* the supports card's Generate: the supports as they print come back with the file */
       stage('slicing', { objects: objects.length });
       return SL.run(objects, so.o);
@@ -1637,6 +1672,7 @@
         return {
           id: idOf[i] != null ? idOf[i] : ob.id, key: ob.key, name: ob.name, role: ob.role, hostKey: ob.hostKey, flipped: !!ob.flipped, nonSolid: !!ob.nonSolid,
           wallCountHistogram: ob.wallCountHistogram || {}, sectionStats: ob.sectionStats || {},
+          ownOptions: ob.partOver ? ob.partOver : null,              /* its own settings (the card's Object scope), as the slicer took them */
           layers: [{ brimLoops: ob.layers && ob.layers[0] ? ob.layers[0].brimLoops || 0 : 0 }],
           overhang: (ob.overhang || []).map(function (g) {
             return { firstZ: g.firstZ, footprintMm2: g.footprintMm2, standsOn: g.standsOn, coveredMm2: g.coveredMm2, uncoveredMm2: g.uncoveredMm2,
@@ -1752,7 +1788,8 @@
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
     FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, updateCustomFilament: updateCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
-    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf
+    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
+    slicerOptions: slicerOptions, objectSliceOver: objectSliceOver, PART_KEYS: PART_KEYS, partOverKeys: partOverKeys
   };
 
   // ===========================================================================
@@ -1762,7 +1799,7 @@
   if (typeof document === 'undefined' || !document.getElementById) return api;
 
   var $ = function (id) { return document.getElementById(id); };
-  var S = { busy: false, job: null, result: null, sig: null, setSig: null, pieces: null, profile: null, assets: {}, timer: null, t0: 0, stage: '', hook: null, exporting: false,
+  var S = { scope: 'plate', plateSt: null, scopeObj: null, scopeSel: null, busy: false, job: null, result: null, sig: null, setSig: null, pieces: null, profile: null, assets: {}, timer: null, t0: 0, stage: '', hook: null, exporting: false,
             seededFor: null, touched: false,
             project: null, projectSeen: undefined, projectOff: null };   /* the project the rows are from (plateProject), the one last seen, and one Profile values let go */
 
@@ -1796,7 +1833,8 @@
                nonSolid: !!(pm && typeof root.nsoNonSolid === 'function' && root.nsoNonSolid(pm)),
                /* its painted colours, while its triangles are the ones they were read with (the soup keeps the piece's order) */
                paint: !sup && m && m.paint && root.NSO_Paint && root.NSO_Paint.fits(m.paint, (o.positions || []).length) ? m.paint : null,
-               settings: m && m.slicerSettings ? Object.assign({}, m.slicerSettings) : null };      // a support's own slicer overrides ride into a 3MF
+               settings: m && m.slicerSettings ? Object.assign({}, m.slicerSettings) : null,      // a support's own slicer overrides ride into a 3MF
+               printOver: !sup && m && m.nsoPrintOver ? partOverKeys(m.nsoPrintOver) : null };   // the part's own settings (the card's Object scope)
     });
   }
 
@@ -1969,8 +2007,13 @@
     return typeof root.nsoSupportInterfaceRule === 'function' && root.nsoSupportInterfaceRule() === 'column' ? 'column' : null;
   }
 
-  /** The settings as the card's rows hold them, clamped. */
+  /** The plate's settings: the rows as they stand, or - while the card shows a part's own (the Object scope) - the plate's as they stood. */
   function readSettings() {
+    if (S.scope === 'object' && S.plateSt) return cleanSettings(JSON.parse(JSON.stringify(S.plateSt)));
+    return readRows();
+  }
+  /** The settings as the card's rows hold them, clamped. */
+  function readRows() {
     var v = function (id) { var el = $(id); return el ? (el.type === 'checkbox' ? !!el.checked : el.value) : undefined; };
     var sup = {}; SUP_ROWS.concat(WALL_ROWS).forEach(function (r) { sup[r[1]] = v(r[0]); });
     EXTRA_ROWS.forEach(function (R) { if ($(R.id)) sup[R.key] = v(R.id); });
@@ -2033,6 +2076,7 @@
   /** The rows back to the profile's values: the template's when the card has it, else the profile's usual ones (the same, for both
    *  profiles) until the open card has fetched it (seedFromTemplate). */
   function seedSettings(profile, reset) {
+    if (S.scope === 'object') setScope('plate');          /* the rows go back to the profile's: the plate's rows */
     S.seededFor = profile ? profile.id : null;
     S.touched = false;
     /* Profile values lets the plate's project go (its Project settings button brings it back) */
@@ -2061,6 +2105,27 @@
     if (!moved) return;
     S.seedForce = true;
     try { showSettings(st); } finally { S.seedForce = false; }
+  }
+  /**
+   * A STUDIO PROJECT'S OBJECTS' OWN SETTINGS (its Objects tab: model_settings.config) become those parts' own on the card - the rows a part
+   * can have (PART_KEYS); a part that already has its own keeps them. What NSO's project 3MF wrote comes back the same way.
+   */
+  function takeProjectObjects(config) {
+    var pj = S.projectInfo, reg = root && root.nsoProjects, ent = pj && reg && reg[pj.file];
+    if (!ent || !ent.objects || !ent.objects.length || typeof state === 'undefined' || !state) return;
+    var plain = settingsFromConfig(config);
+    ent.objects.forEach(function (o) {
+      var keys = {};
+      Object.keys(o.keys || {}).forEach(function (k) { keys[k] = Array.isArray(o.keys[k]) ? String(o.keys[k][0]) : String(o.keys[k]); });
+      var mine = settingsFromConfig(withOverlay(config, keys)), over = {};
+      PART_KEYS.forEach(function (k) { if (JSON.stringify(mine[k]) !== JSON.stringify(plain[k])) over[k] = mine[k]; });
+      if (!Object.keys(over).length) return;
+      (state.models || []).forEach(function (m) {
+        if (!m || m.nsoSupport || m.nsoPrintOver || m.sourceFile !== pj.file) return;
+        var nm = String(m.name || '').replace(/\.(stl|step|stp|obj|3mf)$/i, ''), on = String(o.name || '').replace(/\.(stl|step|stp|obj|3mf)$/i, '');
+        if (nm && nm === on) m.nsoPrintOver = over;
+      });
+    });
   }
   /** The project's keys that differ from this template (what its rows start at). */
   function projectOverlay(config) {
@@ -2099,6 +2164,7 @@
       try { showSettings(settingsFromConfig(S.project ? withOverlay(a.config, projectOverlay(a.config)) : a.config)); } finally { S.seedForce = false; }
       seeded(false);                       /* the saved setting shown lays its rows over the project's... */
       relayProject(a);                     /* ...and what the project changed is the project's again */
+      takeProjectObjects(a.config);        /* ...and its objects' own settings are those parts' own (the card's Object scope) */
       S.touched = true;
       projectLine(); filamentNote(); bridgeNote(); refresh();
     }, function () { if (S.projectPending === done) S.projectPending = null; /* not served: Slice says which file is missing */ });
@@ -2121,7 +2187,7 @@
     if (pj.preset && tplPreset && pj.preset !== tplPreset) parts.push('Its process is ' + pj.preset + ', the printer profile\'s ' + tplPreset + ': only what it changed is taken.');
     if (pj.printer && tplPrinter && pj.printer !== tplPrinter) parts.push('It was sliced for the ' + pj.printer + ', the plate is the ' + tplPrinter + '.');
     if (pj.filament) parts.push('Its filament: ' + pj.filament + ' (the Filament row is the card\'s).');
-    if (pj.objects && pj.objects.length) parts.push(pj.objects.map(function (o) { return (o.name || 'an object') + ' has its own ' + o.keys.join(', '); }).join('; ') + ' in the project: not taken (one set of settings a plate).');
+    if (pj.objects && pj.objects.length) parts.push(pj.objects.map(function (o) { return (o.name || 'an object') + ' has its own ' + o.keys.join(', '); }).join('; ') + ' in the project: the rows a part can have are taken as its own (Settings for: Object); the rest not taken (one set of settings a plate).');
     txt.textContent = parts.join(' ');
   }
   /* the rows have been put to the profile's values: the Supports card's saved settings (app-supports-card.js) lay their own back over them - a
@@ -2156,7 +2222,7 @@
     if (b) b.setAttribute('aria-expanded', String(!!on));
   }
 
-  function settingsSignature() { return JSON.stringify(readSettings()); }
+  function settingsSignature() { return JSON.stringify([readSettings(), allPartOvers()]); }   /* a part's own settings changed: the slice is stale too */
 
   /** What the plate is now, in a line: a slice made from another plate is not this one's. */
   function plateSignature() {
@@ -2371,6 +2437,171 @@
     return true;
   }
 
+  /*
+   * PLATE AND OBJECT (docs/PRINT-CARD.md "Plate and Object"; the owner, 2026-12-07: "a toggle for plate/object", as Studio's Global /
+   * Objects). Plate: the rows are the plate's. Object: pick a part (the list, or the plate's selection) and the rows show its settings - the
+   * plate's with its own over them; a row changed now is that part's alone (the model's nsoPrintOver), marked, and its x takes it back to
+   * the plate's. Rows the whole plate shares (PART_KEYS says which a part can have) are greyed while a part is shown. The plate's settings
+   * wait in S.plateSt meanwhile: a slice reads them (readSettings), each part's own ride on its piece (readPieces -> printOver).
+   */
+  var PART_IDS = (function () {
+    var m = { walls: 'slice-set-walls', density: 'slice-set-density', pattern: 'slice-set-pattern' };
+    EXTRA_ROWS.forEach(function (R) { m[R.key] = R.id; });
+    WALL_ROWS.forEach(function (r) { m[r[1]] = r[0]; });
+    var out = {};
+    PART_KEYS.forEach(function (k) { if (m[k]) out[k] = m[k]; });
+    return out;
+  })();
+  function plateParts() {
+    var seen = {}, out = [];
+    ((typeof state !== 'undefined' && state && state.placed) || []).forEach(function (pl) {
+      var m = pl && modelOf(pl.sourceId);
+      if (!m || m.nsoSupport || seen[m.id]) return;
+      seen[m.id] = 1;
+      out.push({ id: m.id, name: pl.name || m.name || 'part' });
+    });
+    return out;
+  }
+  function modelOf(id) { return (typeof state !== 'undefined' && state && state.models || []).find(function (m) { return m && m.id === id; }) || null; }
+  function allPartOvers() {
+    var out = {};
+    (typeof state !== 'undefined' && state && state.models || []).forEach(function (m) { if (m && m.nsoPrintOver && Object.keys(m.nsoPrintOver).length) out[m.id] = m.nsoPrintOver; });
+    return out;
+  }
+  /** The plate's selected piece's model id, or null. */
+  function selectedPartId() {
+    if (typeof state === 'undefined' || !state || state.selectedIndex == null || state.selectedIndex < 0) return null;
+    var pl = state.placed && state.placed[state.selectedIndex];
+    return pl ? pl.sourceId : null;
+  }
+  function rowBox(el) { return el && (el.closest('.vp-bend-field') || el.closest('label') || el); }
+  function setScope(scope) {
+    if (scope === S.scope || (scope !== 'plate' && scope !== 'object')) return;
+    if (scope === 'object') {
+      var parts = plateParts();
+      if (!parts.length) { readout('Put a part on the plate to give it its own settings.', true); return; }
+      S.plateSt = readRows();
+      S.scope = 'object';
+      var sel = selectedPartId();
+      S.scopeObj = parts.some(function (p) { return p.id === sel; }) ? sel : parts.some(function (p) { return p.id === S.scopeObj; }) ? S.scopeObj : parts[0].id;
+      S.scopeSel = sel;
+    } else {
+      var st = S.plateSt;
+      S.scope = 'plate';
+      S.plateSt = null;
+      scopeLocks(false);
+      if (st) { S.seedForce = true; try { showSettings(st); } finally { S.seedForce = false; } }
+    }
+    scopeView();
+    refresh();
+  }
+  /** The rows the whole plate shares, greyed (and back). */
+  function scopeLocks(on) {
+    var own = {};
+    Object.keys(PART_IDS).forEach(function (k) { own[PART_IDS[k]] = 1; });
+    SET_IDS.concat(['sup-angle', 'sup-on']).forEach(function (id) {
+      var el = $(id);
+      if (!el || own[id]) return;
+      if (on) { if (!el.disabled) { el.disabled = true; el.dataset.scopeLock = '1'; } }
+      else if (el.dataset.scopeLock) { el.disabled = false; delete el.dataset.scopeLock; }
+      var box = rowBox(el); if (box) box.classList.toggle('is-scope-off', !!on);
+    });
+  }
+  /** The toggle, the parts' list and - with a part picked - the rows at its settings, its own marked. */
+  function scopeView() {
+    var bP = $('print-scope-plate'), bO = $('print-scope-object'), box = $('print-scope-objects'), list = $('print-scope-list'), note = $('print-scope-note');
+    var obj = S.scope === 'object';
+    if (bP) { bP.classList.toggle('is-on', !obj); bP.setAttribute('aria-pressed', String(!obj)); }
+    if (bO) { bO.classList.toggle('is-on', obj); bO.setAttribute('aria-pressed', String(obj)); }
+    var card = $('print-scope'); if (card) card.classList.toggle('is-object', obj);
+    var parts = plateParts();
+    if (list) {
+      list.textContent = '';
+      parts.forEach(function (p) {
+        var m = modelOf(p.id), own = m && m.nsoPrintOver ? Object.keys(partOverKeys(m.nsoPrintOver)) : [];
+        if (!obj && !own.length) return;                         /* the plate's view lists the parts with settings of their own */
+        var li = document.createElement('li');
+        li.className = 'print-scope-item' + (obj && p.id === S.scopeObj ? ' is-on' : '');
+        var nm = document.createElement('button'); nm.type = 'button'; nm.className = 'print-scope-name'; nm.textContent = p.name;
+        nm.title = obj ? 'Show ' + p.name + '\'s settings in the rows below.' : 'Give ' + p.name + ' settings of its own: the Object view, with it picked.';
+        nm.addEventListener('click', function () { if (S.scope !== 'object') setScope('object'); S.scopeObj = p.id; S.scopeSel = selectedPartId(); scopeView(); });
+        var ct = document.createElement('span'); ct.className = 'print-scope-count';
+        ct.textContent = own.length ? own.length + ' own' : 'plate\'s';
+        ct.title = own.length ? 'Its own: ' + own.map(rowName).join(', ') : 'Every row as the plate\'s.';
+        li.appendChild(nm); li.appendChild(ct);
+        if (own.length) {
+          var x = document.createElement('button'); x.type = 'button'; x.className = 'print-scope-clear'; x.textContent = '\u00d7';
+          x.title = 'Take ' + p.name + '\'s own settings away: every row the plate\'s again.';
+          x.addEventListener('click', function () { if (m) delete m.nsoPrintOver; scopeView(); refresh(); });
+          li.appendChild(x);
+        }
+        list.appendChild(li);
+      });
+    }
+    if (box) box.hidden = !obj && !(list && list.children.length);
+    if (!obj) { if (note) note.hidden = true; markOwn(null); return; }
+    scopeLocks(true);
+    var mo = modelOf(S.scopeObj), mine = mo && mo.nsoPrintOver ? partOverKeys(mo.nsoPrintOver) : {};
+    S.seedForce = true;
+    try { showSettings(Object.assign({}, S.plateSt, mine)); } finally { S.seedForce = false; }
+    markOwn(mine);
+    var nmP = (parts.find(function (p) { return p.id === S.scopeObj; }) || {}).name || 'this part';
+    if (note) { note.hidden = false; note.textContent = 'A row changed now is ' + nmP + '\'s alone (marked; its \u21ba takes it back to the plate\'s). Greyed rows are the whole plate\'s - Plate to change them.'; }
+  }
+  function rowName(k) {
+    var id = PART_IDS[k], el = id && $(id), box = rowBox(el);
+    var t = box && box.firstChild && box.firstChild.nodeType === 3 ? box.firstChild.textContent.trim() : '';
+    return t || k;
+  }
+  /** The rows a part has its own value in: marked, each with its own way back to the plate's. */
+  function markOwn(mine) {
+    Object.keys(PART_IDS).forEach(function (k) {
+      var el = $(PART_IDS[k]), box = rowBox(el);
+      if (!box) return;
+      var own = !!(mine && Object.prototype.hasOwnProperty.call(mine, k));
+      box.classList.toggle('is-own', own);
+      var b = box.querySelector(':scope > .print-own-reset');
+      if (own && !b) {
+        b = document.createElement('button'); b.type = 'button'; b.className = 'print-own-reset'; b.textContent = '\u21ba';
+        b.title = 'Back to the plate\'s value for this part.';
+        b.addEventListener('click', function (ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          var m = modelOf(S.scopeObj);
+          if (m && m.nsoPrintOver) { delete m.nsoPrintOver[k]; if (!Object.keys(m.nsoPrintOver).length) delete m.nsoPrintOver; }
+          scopeView(); refresh();
+        });
+        box.appendChild(b);
+      } else if (!own && b) b.remove();
+    });
+  }
+  /** A row changed while a part is shown: the part's own is every part row that now differs from the plate's. */
+  function objectRowChanged() {
+    var m = modelOf(S.scopeObj);
+    if (!m || !S.plateSt) return;
+    var rows = readRows(), plate = cleanSettings(JSON.parse(JSON.stringify(S.plateSt))), over = {};
+    Object.keys(PART_IDS).forEach(function (k) { if (JSON.stringify(rows[k]) !== JSON.stringify(plate[k])) over[k] = rows[k]; });
+    if (Object.keys(over).length) m.nsoPrintOver = over; else delete m.nsoPrintOver;
+    markOwn(over);
+    scopeView();
+  }
+  /** The plate's selection picks the part shown, as it changes. */
+  function followSelection() {
+    var sel = selectedPartId();
+    if (sel === S.scopeSel) return;
+    S.scopeSel = sel;
+    if (sel != null && plateParts().some(function (p) { return p.id === sel; }) && sel !== S.scopeObj) { S.scopeObj = sel; scopeView(); }
+  }
+  /** A part's own settings as Studio keys - for a project 3MF's model_settings.config (the other slicers' per-object settings). */
+  function objectConfigKeys(model) {
+    var cfg = knownConfig(), mine = model && model.nsoPrintOver ? partOverKeys(model.nsoPrintOver) : {};
+    if (!cfg || !Object.keys(mine).length) return null;
+    var plate = readSettings(), a = configOverlay(cfg, plate), b = configOverlay(cfg, cleanSettings(Object.assign({}, plate, mine))), out = {};
+    Object.keys(b).forEach(function (k) { if (b[k] !== a[k]) out[k] = b[k]; });
+    Object.keys(a).forEach(function (k) { if (!(k in b)) out[k] = cfgRaw(cfg, k); });
+    return Object.keys(out).length ? out : null;
+  }
+  root.nsoObjectConfigKeys = objectConfigKeys;
+
   function refresh() {
     var p = profileFor(plateId());
     S.shownPlate = plateId();
@@ -2383,6 +2614,7 @@
     // a printer picked since the rows were set starts them again at its profile's values
     if (!S.busy && (p ? p.id : null) !== S.seededFor) seedSettings(p);
     checkProject();
+    if (S.scope === 'plate') scopeView();              /* the parts with settings of their own, listed under Plate */
     var menu = $('menu-supports'), iface = $('slice-set-iface');
     if (menu && menu.open) seedFromTemplate(p);
     if (iface && !S.busy) iface.value = interfaceRule() || '';           // G-scope may have changed the shared choice
@@ -2490,6 +2722,7 @@
               (r.stats.objectFlow ? ' - flow squares ' + r.stats.objectFlow.filter(function (m) { return m !== 1; }).length : '') +
               (r.stats.speedPct ? ' - speed ' + r.stats.speedPct + ' %' : '') +
               (r.stats.nonplanar ? ' - ' + r.stats.nonplanar.layers + ' curved layer' + (r.stats.nonplanar.layers === 1 ? '' : 's') + ' on the top' : '') +
+              (r.report && r.report.objects ? (function () { var own = r.report.objects.filter(function (o) { return o.ownOptions; }); return own.length ? ' - own settings: ' + own.map(function (o) { return o.name; }).join(', ') : ''; })() : '') +
               (r.stats.waveTemp ? ' - waves at ' + r.stats.waveTemp.temp + ' \u00b0C (' + r.stats.waveTemp.layers + ' layer' + (r.stats.waveTemp.layers === 1 ? '' : 's') + ', changed while printing)' : '') +
               (r.stats.speedRamp ? ' - speed ramp ' + r.stats.speedRamp.pct + ' %/layer' + (r.stats.speedRamp.layers ? ' (' + r.stats.speedRamp.layers + ' layers eased)' : '') : '') +
               (r.stats.pauses ? ' - pauses at ' + r.stats.pauses.join(', ') + ' mm' : '') +
@@ -2875,6 +3108,7 @@
       var el = $(id);
       if (!el) return;
       el.addEventListener('change', function () {
+        if (S.scope === 'object') { if (id === 'slice-set-wall-gen') wallRows(); objectRowChanged(); refresh(); return; }   /* a part's own row */
         if (id !== 'slice-set-iface') S.touched = true;           // the interface is a preference, not a profile value
         if (id === 'slice-set-iface' && typeof root.nsoSetSupportInterfaceRule === 'function') root.nsoSetSupportInterfaceRule(el.value);
         if (id === 'slice-set-filament' || id === 'slice-set-plate') showFilamentRows();      // another filament (or plate): its own temperatures, max flow, flow ratio and retraction in its rows
@@ -2897,6 +3131,9 @@
        said "A1 mini" under a Printer row that said P1S. The open card looks twice a second and follows. */
     setInterval(function () { if (menu && menu.open && !S.busy && plateId() !== S.shownPlate) refresh(); }, 500);
     setInterval(checkProject, 500);       /* a Studio project put on the plate (or taken off it), card open or shut */
+    bind('print-scope-plate', function () { setScope('plate'); });
+    bind('print-scope-object', function () { setScope('object'); });
+    setInterval(function () { if (menu && menu.open && S.scope === 'object' && !S.busy) followSelection(); }, 500);
     refresh();
   }
 

@@ -2877,6 +2877,7 @@
          (the owner's anti-vibration feet, bambu_arachne.gcode.3mf: every line of every layer Sparse infill) */
       var T = o.topShellLayers > 0 ? Math.max(o.topShellLayers, Math.ceil((o.topShellThicknessMm || 0) / o.layerMm - 1e-9)) : 0;
       var B = o.bottomShellLayers > 0 ? Math.max(o.bottomShellLayers, Math.ceil((o.bottomShellThicknessMm || 0) / o.layerMm - 1e-9)) : 0;
+      var Tplate = T, Bplate = B;
       var closeR = o.sliceClosingRadiusMm > 0 ? o.sliceClosingRadiusMm : 0;
       var th = o.supportThresholdDeg * Math.PI / 180;
       var minOver = o.overhangMinAreaMm2 != null ? o.overhangMinAreaMm2 : o.outerWallWidthMm * o.outerWallWidthMm;
@@ -2948,6 +2949,9 @@
                    return Object.keys(out).length ? out : null; })(ob.supportOptions) : null,
                  thin: ob.detectThinWall != null ? !!ob.detectThinWall
                    : (ob.role === 'support' ? CONSTANTS.thinWall.supportsOn : !!o.detectThinWall),
+                 /* A PART'S OWN SETTINGS (ob.sliceOver: the Print card's Object scope, over the plate's - app-print.js objectOptions): the
+                    slicer's options this part alone differs in, its layers built with them (buildLayers) */
+                 partOver: ob.role !== 'support' && ob.role !== 'brim' && ob.sliceOver && typeof ob.sliceOver === 'object' && Object.keys(ob.sliceOver).length ? ob.sliceOver : null,
                  layers: [], planes: pl === planes ? null : pl };
       }
       var perObject = objs.map(function (ob, oi) { return makeP(ob, oi, planes); });
@@ -2974,7 +2978,12 @@
       }
 
       // Layers, object by object.
+      var oPlate = o;
       var buildLayers = function (P) {
+        /* a part's own settings (P.partOver) over the plate's: everything below reads this part's o, its shells counted with them */
+        var o = P.partOver ? Object.assign({}, oPlate, P.partOver) : oPlate;
+        var T = o === oPlate ? Tplate : o.topShellLayers > 0 ? Math.max(o.topShellLayers, Math.ceil((o.topShellThicknessMm || 0) / o.layerMm - 1e-9)) : 0;
+        var B = o === oPlate ? Bplate : o.bottomShellLayers > 0 ? Math.max(o.bottomShellLayers, Math.ceil((o.bottomShellThicknessMm || 0) / o.layerMm - 1e-9)) : 0;
         var PL = P.planes || planes;
         var S = P.S, n = PL.length;
         var sparsePrev = g.empty();
@@ -3882,6 +3891,7 @@
             planes: P.npLayers && P.npLayers.length ? planes.concat(P.npLayers.map(function (L) { return { printZ: L.printZ, h: L.h, nonplanar: true }; })) : P.planes || null,
             nonplanar: P.np ? { layers: P.npLayers.length, zones: P.np.zones, mm2: +g.area(P.np.F).toFixed(1) } : undefined,
             key: P.key, hostKey: P.hostKey,       /* the caller's own: G-scope groups a support with the head it holds */
+            partOver: P.partOver || undefined,    /* its own settings (the card's Object scope): the slicer options it was built with over the plate's */
             support: P.sheet || null,
             triangles: P.mesh.triangles, degenerate: P.mesh.degenerate,
             sectionStats: st,
@@ -4405,6 +4415,7 @@
           var pa = { feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
                      waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null };
           if (lift > 0) pa.waveLift = lift;
+          if (o.waveAccel > 0) pa.waveAccel = o.waveAccel;          /* the part's own wave acceleration, for the planner's M204 */
           out.push(pa);
         };
         /* SLOW AT THE TURNS (o.waveTurnMm at o.waveTurnSpeedMm; NSO's wave_overhang_turn_length / _turn_speed): a strand's first and last

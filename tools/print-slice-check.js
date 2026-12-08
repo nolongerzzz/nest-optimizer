@@ -1038,6 +1038,25 @@ async function main() {
           glD.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zD = +m[1]; if (Math.abs(zD - 5.4) < 1e-6 && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs54.push(+m[1]); });
           check('...Tie each wave above: ' + highX.length + ' ties at Z 5.4 over ' + lowX.length + ' fronts at 5.2, ' + between + ' of them halfway between two fronts; on a two-layer band the layer over it is the post\'s top alone (out to X ' + Math.max(...xs54) + ')',
             tieB.r.ok && highX.length > 100 && between >= highX.length - 2 && d30.r.ok && Math.max(...xs54) < 96 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
+          /* ...A PART'S OWN SETTINGS (the card's Object scope): the join and the span on one plate, the span alone from one side - its fronts
+             start at its big column and cross; the join's still meet in the middle; the plate's settings the same */
+          const twoOf = async (over) => {
+            const soupAt = (nm, dx) => { const b = fs.readFileSync(path.join(ROOT, 'models', 'wave-reach', nm + '.stl')), n = b.readUInt32LE(80), a = new Float32Array(n * 9);
+              for (let i = 0; i < n; i++) for (let k = 0; k < 9; k++) a[i * 9 + k] = b.readFloatLE(84 + i * 50 + 12 + k * 4) + (k % 3 === 0 ? dx : 0); return a; };
+            const pcs = PRINT.pieceObjects([{ name: 'join', file: 'join.stl', soup: soupAt('band_join_16', -35), sourceId: 71 }, { name: 'span', file: 'span.stl', soup: soupAt('band_span_16', 5), sourceId: 72, printOver: over }], a1.bed);
+            const r = await PRINT.build(pcs, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveBridges: true, waveCap: true, waveOutline: false }) });
+            const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ob = '', ft = ''; const xs = {};
+            gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) ob = m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+              if (Math.abs(z - 5.2) < 1e-6 && ft === 'Overhang wall' && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) (xs[ob] = xs[ob] || []).push(+m[1]); });
+            return { r, pcs, xs: Object.keys(xs).sort().map(k => xs[k]) };
+          };
+          const own = await twoOf({ waveOneSide: true }), none = await twoOf(null);
+          const sameJoin = JSON.stringify(own.xs[0]) === JSON.stringify(none.xs[0]);
+          const climb = a => { let up = 0; for (let k = 1; k < a.length; k++) if (a[k] >= a[k - 1] - 0.01) up++; return up / (a.length - 1); };
+          check('...a part\'s own settings: the span alone grows from one side (its fronts ' + Math.round(climb(own.xs[1]) * 100) + ' % one way, ' + Math.round(climb(none.xs[1]) * 100) +
+                ' % without), the join beside it as the plate\'s (' + (sameJoin ? 'the same strands' : 'changed') + '), the report naming it',
+            own.r.ok && none.r.ok && sameJoin && climb(own.xs[1]) > 0.9 && climb(none.xs[1]) < 0.8 && own.pcs[1].sliceOver && own.pcs[1].sliceOver.waveOneSide === true && !own.pcs[0].sliceOver &&
+              own.r.report.objects.filter(o => o.ownOptions).length === 1, JSON.stringify([climb(own.xs[1]), climb(none.xs[1]), own.pcs.map(p => p.sliceOver)]));
           /* ...WAVE ACCELERATION 500: the strands laid under M204 S500, the walls under their own */
           const ta = await band('band_reach_40', { waveSpeed: 8, waveTurnLen: 3, waveTurnSpeed: 2, waveAccel: 500 });
           const glA = L.text(await L.R.openZip(ta.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zA = 0, aNow = 0; const accW = new Set(), accO = new Set(); let featA = '';
