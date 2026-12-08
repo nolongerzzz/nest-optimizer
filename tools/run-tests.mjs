@@ -161,9 +161,8 @@ function ciShards() {
    runner sharing its cores and for drift between re-measures). `--shard-plan`
    flags any shard over it. The same budget holds for either list. In testSteps
    the heaviest step is tube:neck (~191 s), so the floor is far under it; in
-   driveSteps it is gscope:speed-drag-file (~579 s; it opens the 203k-move file
-   and drags two copies of it under software GL - what render-on-demand would
-   cut). What holds the budget is the shard count (SHARDS in test.yml): the
+   driveSteps it is outline:cost (~290 s; gscope:speed-drag-file, ~579 s, was
+   heavier until it left CI to be run by hand, 2026-12-08). What holds the budget is the shard count (SHARDS in test.yml): the
    list's seconds divided by it (ci-drives-out: testSteps 2,949 s, 369 s a
    shard at 8; before it, one list of 13,840 s, 692 s a shard at 20). */
 const SHARD_BUDGET_S = 700;

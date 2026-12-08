@@ -309,8 +309,8 @@ answers within a frame. Nothing is drawn differently for it.
   read straight off its triangles, and is kept too.
 - **The prisms are built in typed arrays.** `buildLineGeometry` (nso-gcode-lines.js)
   writes straight into a Float32Array, value for value what it wrote before
-  (`gcode:lines-build` holds the two equal on every move of both committed
-  slices). Plate 2's normals, bounding box and sphere are made in flat passes,
+  (`gcode:lines-build` held the two equal on every move of both committed
+  slices; it retired on 2026-12-08, the old build long gone). Plate 2's normals, bounding box and sphere are made in flat passes,
   to the same values three.js would compute, and its line-type colours are
   bytes.
 - **A pull's copy is grabbed where the ray enters its box** while it has no
@@ -351,9 +351,9 @@ finding (ticket ci-timing-gates).
 the items above. It uses `tools/fixtures-local/baseline.gcode.3mf` when that
 file is there (the user's, git-ignored), else `NSO_GSCOPE_SPEED_FILE`, else
 tabletop; `NSO_GSCOPE_SPEED_ROOT` points it at another checkout for a before /
-after. `gcode:lines-build`
-(`tools/nso_gcode_lines_build_test.js`) checks the typed-array prisms against
-the old build, bit for bit.
+after. It is run by hand, not in CI (2026-12-08): frame-rate gates on a shared
+runner measured the runner. `gscope:speed-orbit`, `-drag-small` and `-drag-file`
+run one part each.
 
 ## 11. The drag: a ghost, both ways (round 2b)
 
@@ -656,8 +656,7 @@ row's speed (a piece-long Play button) is the next small step.
 | `gscope:select` | items 7, 8, 10, 12: the hover's clock on a fake clock; every hover waited for (up to 2 s, the failure says how long); REGION - click places a box, nothing isolated; a dot dragged resizes it, nothing isolated; a click inside / Isolate isolates exactly what it holds; Escape removes it; a dot behind the piece still takes the mousedown, in either mode; Region's hover where no move midpoint falls in the box; a big piece's hover answering while its tree builds; Piece in the view, a move's readout on hover, a layer by the slider + Take band; item 4's checkbox contract (two rows checked - exactly those two types drawn; none - nothing; hover changes nothing; the text toggles; Check all; Export and a drag take only what is shown) |
 | `gscope:measure` (`tools/nso_gscope_measure_test.js`) | item 13: a made zigzag reads back as one run at its pitch and angle; a row per (Z, feature); a feature only one side has is named; every move of a real slice counted once; with `NSO_MEASURE_REF=<supp_ref.gcode.3mf>` the reference's flat head reads 2 runs a layer, about 259 mm, pitch 0.46. The row's own gate is in `gscope:shell` (shut by default, a real click opens it) |
 | the #205 set | the older G-scope drive checks (camera, zoom, slice, solid, watch, legend, ...) still hold, driven through the card; `gcode:gscope`'s Crop sections are its Take band section now; `gcode:gscope-support` and `support:ui` are retired (item 5) |
-| `gscope:speed` | items 10 and 11: a 60-move drag follows on plate 1, across and on plate 2; the ghost drawn on every frame of a pull; orbit (the main thread's share of a frame: <= 33 ms on the file, <= 2 ms on the small slice; the small slice's frame rate over the file's >= 5.2; each frame rate a logged finding); the pick <= 16 ms; nothing renders under G-scope; no press or held move past a frame; a pull's first move per thousand moves copied |
-| `gcode:lines-build` | item 10: `buildLineGeometry`'s typed-array prisms are the old build's, bit for bit |
+| `gscope:speed` | items 10 and 11: a 60-move drag follows on plate 1, across and on plate 2; the ghost drawn on every frame of a pull; orbit (the main thread's share of a frame: <= 33 ms on the file, <= 2 ms on the small slice; the small slice's frame rate over the file's >= 5.2; each frame rate a logged finding); the pick <= 16 ms; nothing renders under G-scope; no press or held move past a frame; a pull's first move per thousand moves copied Run by hand, not in CI. |
 | `page:manifest` | the page loads each script once |
 
 ## Not done here

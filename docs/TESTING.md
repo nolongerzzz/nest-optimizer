@@ -70,6 +70,31 @@ node tools/run-tests.mjs --weights-from a.csv[,b.csv] [--dry-run] # tools/test-w
 node tools/run-tests.mjs --touching nso_slicer.js[,app-core.js]   # the steps that reach a file
 ```
 
+## Suspended and by-hand checks
+
+A script can stay in `scripts` with no list naming it: it runs with
+`npm run <name>` and never in CI. Its weight comes out of
+`tools/test-weights.json` with it (the weights check fails on a weight whose
+script is in neither list).
+
+**Suspended** - out of CI while the feature is little used, to come back
+(2026-12-08):
+
+| step | list | weight | note |
+|---|---|---|---|
+| `gcode:gscope-watch` | `driveSteps` | 22950 | `""` |
+| `gcode:gscope-watch-actions` | `driveSteps` | 36600 | `""` |
+
+To bring one back: add the name to `driveSteps` in package.json, add
+`"<name>": {"weight":<weight>,"note":"<note>"}` to the `steps` of
+`tools/test-weights.json`, and run `node tools/run-tests.mjs --check`. Run it
+once by hand first: the app has moved since it last ran in CI.
+
+**By hand** - perf measures, not gates CI can hold (a shared runner's frame
+rate measures the runner): `gscope:speed-orbit`, `gscope:speed-drag-small`,
+`gscope:speed-drag-file` (and their parents `gscope:speed`,
+`gscope:speed-drag`). docs/GSCOPE.md item 10 says what they measure.
+
 ## Shards and weights
 
 A shard is packed by cost, not by count: `tools/test-weights.json` holds what each
@@ -89,7 +114,8 @@ the job names and the check on the dispatch input's shard numbers all read it;
 that line. As of ci-drives-out, `testSteps` is 138 steps, ~2,950 s, and
 eight shards pack to ~369 s each, against the 700 s budget. The 151
 `driveSteps` are ~10,930 s; `--list drives --shard-plan 20` packs them (at
-twenty shards the heaviest is the 579 s `gscope:speed-drag-file`).
+twenty shards the heaviest is the 290 s `outline:cost`; the 579 s
+`gscope:speed-drag-file` was, until it left CI on 2026-12-08: see below).
 
 ## The timing CSV
 

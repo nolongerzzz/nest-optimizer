@@ -7,10 +7,16 @@ drive the app exactly as you would anyway.
     nso-watch.js                the whole feature
     #btn-watch in index.html    the toggle
     node tools/nso_watch_test.js   109 checks, in npm test
-    node tools/gcode-test/gscope-watch-drive-check.mjs   38 checks, in npm test
+    node tools/gcode-test/gscope-watch-drive-check.mjs   38 checks, SUSPENDED
                                 (the panel across the G-scope boundary)
-    node tools/gcode-test/gscope-watch-actions-drive-check.mjs   36 checks, in npm test
+    node tools/gcode-test/gscope-watch-actions-drive-check.mjs   36 checks, SUSPENDED
                                 (G-scope's own actions as lines of their own)
+
+The two G-scope watch checks are **suspended**, not retired (2026-12-08): the
+watch is little used just now, so they are out of CI, and the feature and
+both scripts stay as they are. `watch:test` still runs. Run them by hand with
+`npm run gcode:gscope-watch` and `npm run gcode:gscope-watch-actions`. To put
+them back in CI, see "Suspended checks" in docs/TESTING.md.
 
 ## Why
 

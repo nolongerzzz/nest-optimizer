@@ -585,8 +585,8 @@
     // Written straight into a Float32Array sized for every move, then trimmed:
     // the same corners, faces and float32 values extrudeFlatLine pushes, without
     // a 12-triangles-a-move JS array to grow and copy (G-scope's pull of a
-    // 200,000-move piece spent 0.7 s here; tools/nso_gcode_lines_build_test.js
-    // holds the two equal, value for value).
+    // 200,000-move piece spent 0.7 s here; the check that held the two equal,
+    // value for value, retired with the old build - see git log).
     var out = new Float32Array(moves.length * FLOATS_PER_MOVE);
     var ids = new Int32Array(moves.length);
     var w = 0, n = 0;

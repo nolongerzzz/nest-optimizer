@@ -6,8 +6,8 @@ Node, and **2,149 s** in the browser (`driveSteps`). The times are the weights i
 on purpose and the check had not (commit be5aa82 has the list); the 13th handed a
 200,000-move document back to Node. None had found a bug.
 
-Nothing has been removed yet. This page is a proposal for the owner to decide check by
-check. The aim is to keep what protects **preview**: the plate's slice in G-scope, the
+Step 1 below is done (2026-12-08), and the watch checks are suspended. The rest is a
+proposal for the owner to decide check by check. The aim is to keep what protects **preview**: the plate's slice in G-scope, the
 parser behind it, and the files it reads and writes.
 
 ## The three calls
@@ -28,9 +28,9 @@ parser behind it, and the files it reads and writes.
 | `gcode:scope` | 2 | Keep | Box and layer selection, the export triangles, the axis map. |
 | `gcode3mf:test` | 3 | Keep | The `.gcode.3mf` NSO writes, held to a Bambu reference byte for byte. |
 | `gcode:solid` | 32 | Keep | Export as solid: every shell through the mesh checker. |
-| `compare:diff` | 1 | Keep, move to `testSteps` | Node only (Compare's numbers); listed as a browser step. |
-| `gscope:measure` | 2 | Keep, move to `testSteps` | Node only (Measure's numbers); listed as a browser step. |
-| `gcode:lines-build` | 2 | Retire | Proved a one-time rewrite matched the old code. The old code is gone. |
+| `compare:diff` | 1 | Kept, **moved** to `testSteps` | Node only (Compare's numbers); was listed as a browser step. |
+| `gscope:measure` | 2 | Kept, **moved** to `testSteps` | Node only (Measure's numbers); was listed as a browser step. |
+| `gcode:lines-build` | 2 | **Retired** | Proved a one-time rewrite matched the old code. The old code is gone. |
 | `gcode:gscope-slice` | 13 | **Keep** | Slice on the plate shows the Print card's slice, made with the card's settings; a Print card change reaches the next Slice. The core of preview. |
 | `gcode:gscope-slice-view` | 27 | **Keep** | The Normal / Slice round trip on the plate's slice. |
 | `gscope:bed-plates` | 9 | **Keep** | Each bed's Preview lands on its own G-scope plate. |
@@ -52,11 +52,11 @@ parser behind it, and the files it reads and writes.
 | `gcode:gscope-cornercam` | 27 | Retire | The box corner handle's drag feel. |
 | `gcode:gscope-zoom-levels` | 140 | Retire | Wheel zoom toward the cursor uses `dollyAbout`, which `zoom:drive-near` and `zoom:drive-far` already check on the main viewport. |
 | `gcode:gscope-zoom-rest` | 140 | Retire | As above. |
-| `gscope:speed-orbit` | 208 | Out of CI, by hand | Frame-rate gates on a shared runner are noise. Keep the script for a perf question. |
-| `gscope:speed-drag-small` | 50 | Out of CI, by hand | As above. |
-| `gscope:speed-drag-file` | 579 | Out of CI, by hand | As above: the single heaviest G-scope step. |
-| `gcode:gscope-watch` | 23 | **Owner's call** | The live watch following into G-scope. Retire if the watch is no longer used. |
-| `gcode:gscope-watch-actions` | 37 | **Owner's call** | As above. |
+| `gscope:speed-orbit` | 208 | **Out of CI**, by hand | Frame-rate gates on a shared runner are noise. Keep the script for a perf question. |
+| `gscope:speed-drag-small` | 50 | **Out of CI**, by hand | As above. |
+| `gscope:speed-drag-file` | 579 | **Out of CI**, by hand | As above: the single heaviest G-scope step. |
+| `gcode:gscope-watch` | 23 | **Suspended** | The live watch following into G-scope. Out of CI while the watch is little used; the feature and script stay. docs/TESTING.md says how to bring it back. |
+| `gcode:gscope-watch-actions` | 37 | **Suspended** | As above. |
 
 `gcode:fixture` (makes the ground-truth fixture) and the parent scripts `gscope:speed`,
 `gscope:speed-drag` and `gcode:gscope-zoom` are tools, not steps.
@@ -68,8 +68,8 @@ parser behind it, and the files it reads and writes.
 | Keep | 12 | 109 | 12 | 109 |
 | Guard (11 steps become 8) | 11 | 714 | 8 | about 170 (estimate) |
 | Retire, or by hand | 9 | 1,307 | 0 | 0 |
-| Owner's call (the watch) | 2 | 60 | 0 or 2 | 0 or 60 |
-| **Total** | **34** | **2,190** | **20 to 22** | **about 280 to 340** |
+| Suspended (the watch) | 2 | 60 | 0 | 0 |
+| **Total** | **34** | **2,190** | **20** | **about 280** |
 
 Most of the saving is the speed steps (837 s), the two zoom steps (280 s) and Compare's
 island and heads checks (343 s, before they become Node guards).
@@ -86,11 +86,12 @@ island and heads checks (343 s, before they become Node guards).
 
 ## Order to do it in
 
-1. Move `compare:diff` and `gscope:measure` to `testSteps`. Take the speed steps out of
-   `driveSteps`. Retire `gcode:lines-build`. No judgement needed for these.
+1. **Done (2026-12-08).** `compare:diff` and `gscope:measure` moved to `testSteps`; the
+   speed steps out of `driveSteps` (scripts kept, run by hand); `gcode:lines-build`
+   retired; the two watch checks suspended. CI's browser list is about 900 s lighter (3 s of it now in Node).
 2. Add the Play and printer/filament guards: the preview work is happening now.
 3. The **routes** and **layout** guards: each replaces three checks.
 4. Compare's island and heads checks as Node guards.
-5. The owner's call on the watch checks; retire the camera and zoom checks.
+5. Retire the camera and zoom checks. (The watch checks: suspended, step 1.)
 
 Each step is one commit, and `tools/test-weights.json` drops the steps that go.
