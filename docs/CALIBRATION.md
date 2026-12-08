@@ -465,3 +465,11 @@ wall loop's (`placeSeam`, the ring taken as its own outline): an inward bend fir
 side so the middle of a smooth bend wins. The horseshoe's only inward bend is the slot's round end - its seam at the apex, where the fin was
 and MakerWorld's seam is (within 3 mm, both printers); the racetrack's at the tip of a round end. Held by `print:calibrate` (every layer's
 lap starts within 4 mm of the slot's apex).
+
+**The top on the diagonal** (the owner's A1 mini, PETG Basic, 2026-12-08: the horseshoe 20 - 46 "topped out half to two thirds of the
+way" and welded solid; the racetrack ran on and broke at layer 103 - "This turned out to be a good test on the mini!"). The A1 mini is
+Cartesian (`printer_structure` i3): its 500 mm/s is each axis's, so the horseshoe's straights (along X and Y) topped out at 35.8 mm3/s
+while the racetrack's, on the diagonal, can go to 707 mm/s - 50.7 mm3/s at 0.2 mm. The card's top (`maxflowTop(ctx, diagonal)`) and the
+planner's "past the printer's" flag (`S.perAxis`: a run's speed along X or Y on its longest stretch) now count that, on an i3 only; a
+CoreXY (the P1S) keeps the plain top - its diagonal is one motor's, and its track topped out near 36 on 2026-12-07. Held by
+`print:calibrate` (30 to 50 by 4 on the A1 mini: the racetrack never past the top, the horseshoe from 38).

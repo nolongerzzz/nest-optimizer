@@ -248,6 +248,9 @@
       scarf: scarfOf(config),
       /* the fastest the printer moves (machine_max_speed_x / _y, the first - normal - mode): a flow test band past it is not a test */
       maxXY: Math.min(num(config, 'machine_max_speed_x', 500), num(config, 'machine_max_speed_y', 500)),
+      /* ...each axis's on a Cartesian printer (printer_structure i3: the A1 mini's X on the gantry, Y the bed), so a move on the diagonal goes
+         up to sqrt 2 faster; a CoreXY's (the P1S) diagonal is held by one motor - taken as the plain top (its track topped out near 36 mm3/s) */
+      perAxis: String(raw(config, 'printer_structure') || '') === 'i3',
       ironFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100,
       /* a curved layer's lines (nonplanar): no faster than nonplanar_print_speed (NSO's), and never asking Z for more than zFrac of its top speed */
       np: { speed: num(config, 'nonplanar_print_speed', 60), zMax: num(config, 'machine_max_speed_z', 20), zFrac: NP_Z_FRAC, maxTan: Math.tan(Math.min(60, Math.max(0, num(config, 'nonplanar_max_angle', 12))) * Math.PI / 180) },
@@ -3113,7 +3116,17 @@
         if (flowNow > 0) {
           /* the filament that really goes through the hotend: the line's bead times the flow ratio, at that speed, is flowNow */
           var needs = 0;
-          items.forEach(function (it) { it.v = flowNow / (it.bead.area * (F.flow || 1)); it.keep = true; if (it.v > needs && pathLength(it.pts) > 5) needs = it.v; });   /* the runs that reach speed, not a gap fill's crumb */
+          items.forEach(function (it) {
+            it.v = flowNow / (it.bead.area * (F.flow || 1)); it.keep = true;
+            if (pathLength(it.pts) <= 5) return;                                      /* the runs that reach speed, not a gap fill's crumb */
+            /* on a Cartesian printer (S.perAxis) the top speed is each axis's (machine_max_speed_x / _y): what a run asks of the printer is its speed along X or Y on its longest
+               stretch - a straight on the diagonal asks each axis for 71 % of it (the owner's A1 mini racetrack, 2026-12-08: past 500 mm/s on the
+               diagonal it ran on, and broke at about 40 mm3/s) */
+            var lng = 0, ax = 1;
+            if (!S.perAxis) { if (it.v > needs) needs = it.v; return; }
+            for (var q = 1; q < it.pts.length; q++) { var ddx = it.pts[q][0] - it.pts[q - 1][0], ddy = it.pts[q][1] - it.pts[q - 1][1], ll = Math.hypot(ddx, ddy); if (ll > lng) { lng = ll; ax = Math.max(Math.abs(ddx), Math.abs(ddy)) / ll; } }
+            if (it.v * ax > needs) needs = it.v * ax;
+          });
           var lastB = flowBands[flowBands.length - 1];
           /* the speed the band asks of its thinnest line - past the printer's top speed the printer runs at its top speed and the band's flow is
              less than its number (the owner's P1S track, 2026-12-07: 18-42 mm3/s at 0.2 mm asked 580 mm/s; past 36 every band printed alike) */

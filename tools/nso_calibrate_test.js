@@ -628,6 +628,23 @@ async function main() {
         ly.split('\n').some(l => { const m = /^G1 (.*)/.exec(l); if (!m) return false; const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, kk, v) => { d[kk] = +v; });
           if (d.E > 0 && (d.X != null || d.Y != null)) { at = [x, y]; return true; } if (d.X != null) x = d.X; if (d.Y != null) y = d.Y; return false; });
         const off = at && at[0] != null ? Math.hypot(at[0] - ax, at[1] - ay) : 1e9; if (off > 4) seamOff.push((k + 2) + ':' + Math.round(off)); });
+      /* THE TOP ON THE DIAGONAL (the owner's A1 mini, 2026-12-08: the horseshoe "topped out" past 35.8, the racetrack ran on to break near 40):
+         the printer's top speed is each axis's - the card's top and the slice's "past the printer's" flags count the straights' direction */
+      {
+        const c0 = { layerMm: 0.2, wallMm: 0.42, maxXY: 500, perAxis: true }, cx = Object.assign({}, c0, { perAxis: false }), hi = Object.assign({}, hc, { perAxis: true });
+        check('the card\'s top on a Cartesian printer (the A1 mini, i3): 35.8 mm3/s along an axis (the horseshoe\'s straights), 50.7 on the diagonal (the racetrack\'s); a CoreXY (the P1S) 35.8 either way',
+          CAL.maxflowTop(c0, false) === 35.8 && CAL.maxflowTop(c0, true) === 50.7 && CAL.maxflowTop(cx, true) === 35.8 &&
+          /about 50.7 mm³\/s on the diagonal/.test(mf.plan(hi, Object.assign(mf.params(hi), { shape: 'track' })).words) && mf.params(hi).top === 50.7);
+        const tp = mf.plan(hc, Object.assign({}, mf.params(hc), { start: 30, step: 4, bands: 6, shape: 'track' }));      /* 30 34 38 ... 50 */
+        const ts = await Promise.all(tp.pieces.map(async pc => { let so = new Float32Array((await CAL.solidify(pc.soup, csg)).soup); if (pc.turn) so = new Float32Array(CAL.turnSoup(so, pc.turn)); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }));
+        const over = z => body(z).split('\n').filter(l => /^; NSO flow test/.test(l)).map(l => (/needs/.test(l) ? 'x' : 'o'));
+        const tOver = over((await slice(ts, Object.assign({}, tp.rows, { brim: 'none' }))).g).join('');
+        const sp = mf.plan(hc, Object.assign({}, mf.params(hc), { start: 30, step: 4, bands: 6, shape: 'horseshoe' }));
+        const ss = await Promise.all(sp.pieces.map(async pc => { const so = new Float32Array((await CAL.solidify(pc.soup, csg)).soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }));
+        const sOver = over((await slice(ss, Object.assign({}, sp.rows, { brim: 'none' }))).g).join('');
+        check('...the slice agrees: 30 to 50 mm3/s by 4 - the racetrack\'s diagonal straights never past the top (' + tOver + '), the horseshoe\'s past it from 38 (' + sOver + ')',
+          tOver === 'oooooo' && sOver === 'ooxxxx');
+      }
       check('...its seam at the slot\'s round end every layer (within 4 mm of its apex), never on a straight', seamOff.length === 0, seamOff.slice(0, 8).join(' '));
     }
     /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every

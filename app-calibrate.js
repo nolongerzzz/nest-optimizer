@@ -497,6 +497,15 @@
      at 26 on the first try - two thin lines side by side prop each other up past the hotend, one has nothing to lean on). The wall is the
      card's outer wall line width (MAXFLOW_WALL where it has none). No fin since 2026-12-08: read by layer (the owner: "the layer reading will
      be sufficient, and accurate" - a number every five bands was too coarse to place the break), the loop one clean wall all round */
+  /* THE TOP A BAND CAN REACH (mm3/s, 5 % kept back): the flow a wall line carries at the printer's top speed. That speed is each axis's
+     on a Cartesian printer (printer_structure i3, ctx.perAxis - the A1 mini): a line along one axis tops out at it, a line on the diagonal -
+     the racetrack's straights - at its sqrt 2, the two axes sharing the move. A CoreXY (the P1S) is held to the plain top: its diagonal is
+     one motor's (its track topped out near 36 mm3/s, 2026-12-07) (the owner's A1 mini, 2026-12-08: the horseshoe's straights, along X and Y,
+     "topped out" past 35.8 mm3/s, and the racetrack in the same PETG ran on to break at layer 103, about 40 mm3/s) */
+  function maxflowTop(ctx, diagonal) {
+    var h = num(ctx.layerMm, 0.2), w = num(ctx.wallMm, 0.42);
+    return round(num(ctx.maxXY, 500) * (diagonal && ctx.perAxis ? Math.SQRT2 : 1) * ((w - h) * h + Math.PI * h * h / 4) * 0.95, 1);
+  }
   var MAXFLOW_WALL = 0.42;
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
@@ -543,7 +552,7 @@
         var b = ctx.base || {}, m = num(b.maxFlow, 12), start = Math.max(1, round(m * 0.6, 0)), step = m < 6 ? 0.5 : 1;
         /* no band past the printer's top speed (the owner's P1S track, 2026-12-07: 18-42 at 0.2 mm asked 580 mm/s of a 500 mm/s printer, and
            every band past 36 printed alike): the top band at most the flow a wall line carries at that speed (a stadium bead, 5 % kept back) */
-        var h = num(ctx.layerMm, 0.2), w = num(ctx.wallMm, 0.42), top = num(ctx.maxXY, 500) * ((w - h) * h + Math.PI * h * h / 4) * 0.95;
+        var top = maxflowTop(ctx, true);
         return { start: start, step: step, bands: clamp(Math.floor((top - start) / step) + 1, 5, 25), bandMm: 1, top: round(top, 1) };
       },
       /*
@@ -573,7 +582,7 @@
           pieces: [shoe ? { name: 'Max flow horseshoe ' + flows[0] + '-' + flows[n - 1], soup: pathRing(line, W, H), at: [0, 0] } : { name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: stadiumRing(Lx, Wy, W, H), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
           rows: Object.assign({}, TEST_ROWS, { flowTest: [p.start, p.step, B].join(', ') }),
           bands: flows.map(function (f, k) { return { label: (k + 1) + ' \u00b7 ' + f + ' mm³/s', value: f, fromZ: k * B, toZ: (k + 1) * B }; }), byLayer: true,
-          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, ' + (shoe ? 'on a horseshoe, one wall (straights of ' + Math.round(54 * sc) + ' to ' + Math.round(95 * sc) + ' mm, no bend tighter than ' + Math.round(25 * sc) + ' mm)' : 'on a racetrack along the diagonal, one wall (straights of ' + (Lx - Wy) + ' mm)') + '. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.' + (p.top ? ' At this layer height the printer\'s top speed carries about ' + p.top + ' mm³/s - a band past that prints slower than its number (G-scope says so); for more, thicker layers.' : '')
+          words: n + ' bands of ' + B + ' mm, ' + flows[0] + ' to ' + flows[n - 1] + ' mm³/s, ' + (shoe ? 'on a horseshoe, one wall (straights of ' + Math.round(54 * sc) + ' to ' + Math.round(95 * sc) + ' mm, no bend tighter than ' + Math.round(25 * sc) + ' mm)' : 'on a racetrack along the diagonal, one wall (straights of ' + (Lx - Wy) + ' mm)') + '. Every line of a band is printed at exactly that flow, whatever the speeds and the filament\'s max flow say.' + (p.top ? ' At this layer height the printer\'s top speed carries about ' + maxflowTop(ctx, !shoe) + ' mm³/s' + (shoe || !ctx.perAxis ? '' : ' on the diagonal') + ' - a band past that prints slower than its number (G-scope says so); for more, thicker layers.' : '')
         };
       },
       read: 'Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Note the layer it breaks at - the printer\'s screen counts them as it prints, and Studio\'s slider - and find it in the layers listed above. Pick the last clean band; 10 % under it is saved.',
@@ -1110,7 +1119,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1187,7 +1196,7 @@
       printer: printer, printerLabel: prof ? prof.short : printer || 'no printer', bedMm: printer === 'p1s' ? 256 : 180,
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       layerMm: num(settings && settings.layer, num(raw('layer_height'), 0.2)), wallMm: num(raw('outer_wall_line_width'), 0.42),
-      maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)),
+      maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)), perAxis: String(raw('printer_structure') || '') === 'i3',
       nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       filamentType: pr && pr.filamentType ? safe(function () { return pr.filamentType(fil); }) : null,
