@@ -233,6 +233,10 @@
     { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 300 },
     { key: 'waveTie', id: 'slice-set-wave-tie', cfg: 'wave_overhang_tie', kind: 'bool', def: false },
     { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: false },
+    /* FAN, FIXED (Cooling; the owner, 2026-12-08: "fan speed should be adjustable per part as well as layer"): every layer's part fan at
+       this %, from the layer the filament first runs it - overhangs, bridges and waves too. A part can have its own (PART_KEYS); -1: the
+       filament's own fan. NSO's key - Studio has no fan per part */
+    { key: 'partFan', id: 'slice-set-part-fan', cfg: 'nso_fixed_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
@@ -1234,6 +1238,21 @@
     });
     return any ? out : null;
   }
+  /**
+   * EACH PART'S FAN (the Fan row, settings.partFan, and a part's own in the Object scope): the fixed part fan of every object of a slice's
+   * result, % (null: the filament's own) - a part's own over the plate's; supports and the brim print at the plate's. Null when none is set.
+   */
+  function objectFanOf(resObjects, settings, pieces) {
+    var plate = settings && settings.partFan != null && settings.partFan >= 0 ? +settings.partFan : null, any = plate != null;
+    var out = (resObjects || []).map(function (ob, i) {
+      var src = pieces && pieces[i] && (!ob || pieces[i].name === ob.name) ? pieces[i] : ob;      /* the result's objects are the pieces', in order */
+      var own = ob && ob.role !== 'support' && ob.role !== 'brim' && src ? partOverKeys(src.printOver).partFan : null;
+      if (own != null && +own >= 0) { any = true; return Math.min(100, +own); }
+      if (own != null && +own < 0) return null;                         /* the part's own -1: the filament's fan, whatever the plate's */
+      return plate;
+    });
+    return any ? out : null;
+  }
   function objectFlowOf(resObjects) {
     var any = false;
     var out = (resObjects || []).map(function (ob) {
@@ -1253,7 +1272,7 @@
    * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
    * slicer builds its layers with it (nso_slicer.js P.partOver).
    */
-  var PART_KEYS = ['walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+  var PART_KEYS = ['partFan', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveOutline', 'waveOneSide', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
@@ -1719,7 +1738,7 @@
          nso_layer_hook_blocks = 0, not among the changes from the profile */
       var hookConfig = settings && !settings.timelapse ? withOverlay(config, { nso_layer_hook_blocks: '0' }) : config;
       return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: hookConfig, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
-                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined }).then(function (out) {
+                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */
         out.plan.layers.forEach(function (l) { l.features.forEach(function (f) { seen[f] = 1; }); });
@@ -1878,7 +1897,7 @@
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
     FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, updateCustomFilament: updateCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
-    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
+    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectFanOf: objectFanOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
     slicerOptions: slicerOptions, objectSliceOver: objectSliceOver, PART_KEYS: PART_KEYS, partOverKeys: partOverKeys, flushVolume: flushVolume, expandFilaments: expandFilaments
   };
 

@@ -446,6 +446,26 @@
     }
     return out;
   }
+  /**
+   * COOLING TILES (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles, so I can judge how good the adherence is with different
+   * fan speeds"): one 25 mm square a fan speed, 6 mm tall, each tagged with its fan and printed at it - the part's own fan (printOver.partFan,
+   * the Print card's Object scope), fixed from the layer the filament first runs the fan, overhangs and bridges too. The first layer(s) go
+   * down alike, at the filament's own; then each tile's corners hold to the plate, or lift, at its fan. Lowest fan at the front left.
+   */
+  function coolingTiles(ctx, fans) {
+    var S = 25, H = 6, G = 6, n = fans.length, perRow = n > 5 ? Math.ceil(n / 2) : n, rows = Math.ceil(n / perRow), D = S + TAG.depth;
+    return {
+      pieces: fans.map(function (f, k) {
+        var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
+        return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { partFan: f },
+                 at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
+      }),
+      rows: Object.assign({}, TEST_ROWS, { fanMax: '' }),
+      bands: fans.map(function (v) { return { label: v + ' % fan', value: v }; }),
+      words: n + ' tiles, 25 mm square and ' + H + ' mm tall, each at its own part fan from the layer the filament first runs it: ' + fans.join(', ') +
+        ' %. Each tab says its fan; the Print card\'s Object settings show it as the tile\'s own Fan.'
+    };
+  }
   function tagged(w, d, h, text, tabH, digitH, style) {
     if (style === 'dots') return dotTab(-w / 2, w / 2, -TAG.depth, 0, h, text, box(-w / 2, 0, 0, w / 2, d, h));
     var out = box(-w / 2, 0, 0, w / 2, d, h);
@@ -633,6 +653,7 @@
       plan: function (ctx, p) {
         var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
         for (var k = 0; k < n; k++) fans.push(clamp(Math.round(p.start + k * p.step), 0, 100));
+        if (p.shape === 'tiles') return coolingTiles(ctx, fans);
         var bed = ctx.bedMm || 180, W = Math.min(24, Math.floor((bed - 30) / n)), D = 30, x0 = -n * W / 2, px = tagPx(B);
         return {
           pieces: [{ name: 'Cooling steps ' + fans[0] + '-' + fans[n - 1] + ' %', soup: (function () {
@@ -758,7 +779,7 @@
       title: 'Cooling', minutes: 20,
       fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
       params: function (ctx) { return /petg|tpu/i.test(kindOf(ctx)) ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
-      read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.'
+      read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed. Tiles: look at each tile\'s corners and edges against the plate - lifted or curled up is too much fan for the plate to hold; pick the most fan whose corners stay down and whose top is closed.'
     }),
     /*
      * TOP SURFACE (the owner, 2026-12-02, having found Bambu Studio's dev-mode Top surface flow ratio: "a good final tuning if/when needed ...
@@ -1093,7 +1114,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    MAXFLOW_WALL: MAXFLOW_WALL, MAXFLOW_FIN: MAXFLOW_FIN, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, MAXFLOW_WALL: MAXFLOW_WALL, MAXFLOW_FIN: MAXFLOW_FIN, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1121,7 +1142,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Retraction pins)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins)\b/;
 
   function prefs(key) {
     var o;
@@ -1246,7 +1267,9 @@
     var ctx = context(), s = st();
     if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return Promise.resolve({ ok: false }); }
     if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return Promise.resolve({ ok: false }); }   // eslint-disable-line no-undef
-    var p = params || paramsOf(test, ctx), plan = test.plan(ctx, p);
+    var p = params || paramsOf(test, ctx), shapeEl = $('cal-' + test.id + '-shape');
+    if (shapeEl && shapeEl.value && !p.shape) p = Object.assign({}, p, { shape: shapeEl.value });   /* a narrowed or widened round keeps the shape */
+    var plan = test.plan(ctx, p);
     if (plan.refused) { say(plan.refused, true); return Promise.resolve({ ok: false, reason: plan.refused }); }
     if (C.placing) return Promise.resolve({ ok: false, reason: 'busy' });
     /* each model merged into one solid first (solidify: the app's boolean kernel), so the plate, the mesh checker and the supports card see a
@@ -1271,6 +1294,7 @@
       var id = addModelFromZUpGeometry(pc.name, g, { keepSelection: true, silent: true });   // eslint-disable-line no-undef
       if (id == null) return;
       var made = s.models.find(function (x) { return x && x.id === id; });
+      if (made && pc.printOver) made.nsoPrintOver = Object.assign({}, pc.printOver);      /* the piece's own settings (a cooling tile's fan) */
       /* the plate's display frame is Y up: a piece's plate Y is the display's -Z */
       if (made && typeof placeModelMovable === 'function') placeModelMovable(made, pc.at[0], -pc.at[1]);   // eslint-disable-line no-undef
       ids.push(id);

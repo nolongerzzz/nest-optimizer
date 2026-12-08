@@ -2411,6 +2411,10 @@
     topK = Math.abs(topK - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, topK)) : 1;
     /* the Calibrate squares whose top surface alone is their test (objectTopFlow: a multiplier per object) */
     var objTop = Array.isArray(opts.objectTopFlow) ? opts.objectTopFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
+    /* objectFan [% per object, null: none]: an object's part fan fixed at its own %, from the layer the filament first runs the fan - over the
+       layer's, an overhang's, a bridge's and a wave's (the owner, 2026-12-08: fan per part, PETG Matte's adhesion tiles); a fan test over all */
+    var objFan = Array.isArray(opts.objectFan) ? opts.objectFan.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(100, +v); }) : null;
+    if (objFan && !objFan.some(function (v) { return v != null; })) objFan = null;
     var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
@@ -3207,7 +3211,9 @@
         }
       }
       if (fanTestNow != null && notePush(fanBands, fanTestNow, pl, layerNo)) put('; NSO fan test: ' + fanTestNow + ' % from z ' + fc(pl.printZ - pl.h, 4));
-      if (fan !== st.fan) { put(fanLine(fan)); st.fan = fan; }
+      /* ...not when the layer's first part has its own fan (objectFan): it sets that itself, before its first line */
+      var ownFirst = fanTestNow == null && objFan && items[0] && objFan[items[0].obj] != null && pj >= S.fan.closeFirst;
+      if (fan !== st.fan && !ownFirst) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
       if (flowNow != null && flowBands.length && flowBands[flowBands.length - 1].layerFrom === layerNo) put('; NSO flow test: ' + flowNow + ' mm3/s from z ' + fc(pl.printZ - pl.h, 4) +
@@ -3354,6 +3360,8 @@
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
         if (fanTestNow == null && it.wave && it.waveFan != null && pj >= S.fan.closeFirst) fanNow = Math.round(it.waveFan * 255) / 100;   /* a wave under its own fan */
+        var ownFan = fanTestNow == null && objFan && objFan[it.obj] != null && pj >= S.fan.closeFirst ? Math.round(objFan[it.obj] * 255) / 100 : null;
+        if (ownFan != null) fanNow = ownFan;                                                                             /* the part's own fan, fixed */
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
         /* a smoothed speed change (smoothSpeeds): each move at its own cap, never over the line's speed */
         var vAt = function (m0) { return it.vCap && it.vCap[m0] < it.v ? it.vCap[m0] : it.v; };
@@ -3410,8 +3418,8 @@
           npStat.lines++;
         }
         var nextIt = k + 1 < items.length ? items[k + 1] : null;
-        if ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
-            (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan))) {
+        if (ownFan == null && ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
+            (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan)))) {
           put(fanLine(layerFan)); st.fan = layerFan;
         }
       });
@@ -3539,6 +3547,7 @@
         retractTest: retractTest ? retractBands : null,       // [{ value (mm), fromZ, toZ, layerFrom }]                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,
+        objectFan: objFan,
         firstLayerFlow: firstK !== 1 ? firstK : null,
         topSurfaceFlow: topK !== 1 ? topK : null,
         objectTopFlow: objTop,

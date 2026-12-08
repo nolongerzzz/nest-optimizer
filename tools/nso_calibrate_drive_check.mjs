@@ -364,6 +364,19 @@ async function main() {
   check('Shape Horseshoe: the horseshoe on the plate (the earlier test off, the two cubes left), with a brim, and it slices',
     [shoeNames.filter((n) => /^Max flow horseshoe \d/.test(n)).length, shoeNames.filter((n) => !/^(cube|Max flow horseshoe)/.test(n)), await val('slice-set-brim'), /layers/i.test(shoeRead)], [1, [], 'outer', true]);
   await set('cal-maxflow-shape', 'track');
+  console.log('-- the cooling tiles (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds")');
+  await set('cal-qfan-shape', 'tiles');
+  await page.evaluate(() => { clearPlaced && clearPlaced(); window.NSO_Calibrate.card.putOnPlate('qfan'); }); await settle();
+  const tiles = await page.evaluate(() => state.models.filter((m) => /^Cooling tile/.test(m.name)).map((m) => [m.name, m.nsoPrintOver && m.nsoPrintOver.partFan]));
+  const tileRead = await sliceNow();
+  const tileFans = await page.evaluate(() => { const z = window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes());
+    return z.read('Metadata/plate_1.gcode').then((d) => { const g = new TextDecoder().decode(d), seen = {}; let obj = '';
+      g.split('\n').forEach((l) => { let m; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) obj = m[1]; if ((m = /^M106 S([\d.]+)/.exec(l)) && obj && +m[1] > 0) seen[Math.round(+m[1] / 2.55)] = 1; });
+      return Object.keys(seen).map(Number).sort((a, b) => a - b); }); });
+  const tileOwn = tiles.map((t) => t[1]).sort((a, b) => a - b);
+  check('Shape Tiles: three tiles alone on the plate (PLA: 40, 70, 100 % fan), each its own part Fan, sliced each at its own and no other',
+    [tiles.length, tileOwn, /layers/i.test(tileRead), tileFans], [3, [40, 70, 100], true, tileOwn]);
+  await set('cal-qfan-shape', 'steps');
   console.log('-- a test for Studio: the plate\'s 3MF carries its bands as Studio\'s per-layer custom G-code');
   /* the owner's MakerWorld PETG temperature tower (2026-12-03) slices in Studio with its steps: Metadata/custom_gcode_per_layer.xml */
   await page.evaluate(() => { const e = document.getElementById('slice-set-filament'); e.value = 'bambu-petg-basic'; e.dispatchEvent(new Event('change', { bubbles: true })); });

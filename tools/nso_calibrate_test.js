@@ -540,6 +540,31 @@ async function main() {
       check('the tallied PA tower slices: one object, 24 mm, an M900 at each of its 12 bands', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 24) < 1e-6 && (pat.r.stats.paTest || []).length === 12,
         pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
     }
+    /* COOLING TILES (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds"): one tile a fan,
+       each at its own part fan (printOver.partFan) from the layer the filament first runs it; the plate's Fan row the same for every part */
+    {
+      const pg = ctxFor('bambu-petg-basic'), qf = CAL.test('qfan'), tp = qf.plan(pg, Object.assign(qf.params(pg), { shape: 'tiles' }));
+      const fans = tp.pieces.map(pc => pc.printOver && pc.printOver.partFan);
+      check('Cooling, Tiles: three 25 mm tiles at 20, 50, 80 % fan, each its own Fan (printOver), named and tagged, the fan test off',
+        tp.pieces.length === 3 && fans.join() === '20,50,80' && tp.pieces.every((pc, k) => pc.name === 'Cooling tile ' + fans[k] + ' % fan') && tp.rows.fanTest === '' && tp.bands.map(b => b.value).join() === '20,50,80',
+        JSON.stringify(tp.pieces.map(pc => [pc.name, pc.printOver, pc.at])));
+      const placed = tp.pieces.map(pc => { const so = new Float32Array(pc.soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name, printOver: pc.printOver }; });
+      const tl = await slice(placed, Object.assign({ filament: 'bambu-petg-basic' }, tp.rows));
+      const fanSeq = g => { const out = []; let obj = '', lay = 0; body(g).split('\n').forEach(l => { let m; if (l === '; CHANGE_LAYER') { lay++; out[lay] = []; } if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) obj = m[1];
+        if ((m = /^M106 S([\d.]+)/.exec(l)) && out[lay]) out[lay].push(obj + ':' + Math.round(+m[1] / 2.55)); }); return out; };
+      const seq = fanSeq(tl.g), closeFirst = +(/^; close_fan_the_first_x_layers = (\d+)/m.exec(tl.g) || [])[1];
+      const fanLayers = seq.slice(closeFirst + 1, -1).filter(Boolean); /* the last layer carries the end G-code's fan off */
+      check('...sliced: the first ' + closeFirst + ' layers at the filament\'s own (off), then every layer each tile at its own fan, and no other fan between (' + (seq[closeFirst + 1] || []).join(' ') + ')',
+        seq.slice(1, closeFirst + 1).every(a => a.every(x => /:0$/.test(x))) && fanLayers.length > 20 && fanLayers.length === seq.length - closeFirst - 2 &&
+          fanLayers.every(a => a.map(x => x.split(':')[1]).join() === '20,50,80'), fanLayers.length + ' ' + JSON.stringify(fanLayers.filter(a => a.map(x => x.split(':')[1]).join() !== '20,50,80').slice(0, 3)));
+      const ofo = PRINT.objectFanOf([{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 's', role: 'support' }], { partFan: 40 },
+        [{ name: 'a' }, { name: 'b', printOver: { partFan: 70 } }, { name: 'c', printOver: { partFan: -1 } }, { name: 's' }]);
+      check('a part\'s own Fan wins over the plate\'s, its -1 hands it back to the layer fan; support takes the plate\'s', JSON.stringify(ofo) === '[40,70,null,40]', JSON.stringify(ofo));
+      check('no Fan anywhere: no part fan', PRINT.objectFanOf([{ name: 'a' }], { partFan: -1 }, [{ name: 'a' }]) === null);
+      const pf = await slice(one, { filament: 'bambu-petg-basic', partFan: 35 });
+      const pfs = fanSeq(pf.g).slice(closeFirst + 1, -1).filter(Boolean), pfAll = [].concat(...pfs).map(x => +x.split(':')[1]);
+      check('the plate\'s Fan row (35 %): 35 from the fan\'s first layer to the end, nothing else', pfAll.length > 0 && pfAll.every(v => v === 35), JSON.stringify(fanSeq(pf.g).map((a, i) => a && a.length ? i + ' ' + a.join(' ') : '').filter(Boolean)));
+    }
     /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every
        band printed alike): every band's outer walls at one speed, 90 % of the filament's max flow, the layer's time not slowing them */
     {

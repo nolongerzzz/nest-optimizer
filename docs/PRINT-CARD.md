@@ -267,4 +267,9 @@ each object's `ownOptions`.
 Out and in: a project 3MF writes a part's own as Studio keys in model_settings.config (its Objects tab in Studio / Orca:
 `nsoObjectConfigKeys`); a Studio project opened with objects' own settings gives those parts the rows they can have as their own.
 
+**Fan** (2026-12-08, `partFan`, Print card above Fan test): a fixed fan % for the whole plate (-1: the filament's own, as before),
+and a part's own in Object - "fan speed adjustable per part as well as layer" (the owner). A part with its own runs at it on every layer
+from the filament's first fan layer, overhangs and bridges included; -1 as a part's own hands it back to the layer fan. The planner
+sends an M106 at each part change (`objectFan`, nso-print-planner.js). Per layer stays with the Fan test row / Cooling bands.
+
 Not yet: a filament (AMS slot) per object - next, with the plate's filament list on the card.

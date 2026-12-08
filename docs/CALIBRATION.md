@@ -219,6 +219,17 @@ infill lines too little. Steps 24 mm wide (narrower to fit eight on the A1 mini)
 by `print:calibrate` 2 (a top at the end of every band; the PETG full test fits the bed) and by slicing: the quick PETG test's tops print
 at 20, 50 and 80 %.
 
+### Cooling tiles (2026-12-08)
+
+The owner, PETG Matte ("very touchy ... riding fine lines"): taller tiles, one fan a tile, to judge how well the layers hold. Cooling's
+**Shape: Steps | Tiles** (quick and full). Tiles: one 25 mm square a fan speed, 6 mm tall, its fan % stamped on top, each its own part
+with its own Fan (`printOver.partFan`, the Print card's Fan row as that part's own). Every layer prints each tile at its own fan from the
+layer the filament first runs it (PETG: the 4th); the layer fan is not sent between. Read by snapping / bending: the tile whose layers
+hold best and whose walls are still clean wins. The fan changes at every tile change, so each tile's first second of a layer runs at
+the one before's (the fan's spin-up). Bed temperature is the plate's. Our slicer only: Studio has no fan per object, so the tiles'
+3MF for Studio prints them all at the plate's fan. Held by `print:calibrate` 6 (the tiles' plan, their slice tile by tile, a part's own
+over the plate's) and `print:calibrate-drive` (Shape Tiles on the plate, sliced each at its own).
+
 ## A test for Studio (2026-12-03)
 
 The owner's MakerWorld PETG temperature tower slices in Bambu Studio with its steps: `Metadata/custom_gcode_per_layer.xml`, one `<layer

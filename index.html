@@ -291,12 +291,17 @@
                       <div class="cal-test" id="cal-test-qfan">
                         <p class="cal-test-head"><span class="cal-n">4</span> Cooling <span class="cal-min">about 20 min</span></p>
                         <p class="hint cal-fixes">Three steps, each step's flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.</p>
+                        <label class="vp-bend-field" for="cal-qfan-shape">Shape
+                          <select id="cal-qfan-shape" class="vp-select" autocomplete="off" title="Steps: a staircase, each step's flat top finished at its fan - for tops that curl or peel. Tiles: one 25 mm square, 6 mm tall, a fan speed each, every layer after the first at it - for corners and edges that lift off the plate.">
+                            <option value="steps" selected>Steps</option>
+                            <option value="tiles">Tiles</option>
+                          </select></label>
                         <div class="cal-put-row">
                           <button id="cal-qfan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-qfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-qfan-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look at each step's flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed.</p>
+                        <p class="hint cal-read">Look at each step's flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed. Tiles: look at each tile's corners and edges against the plate - lifted or curled up is too much fan for the plate to hold; pick the most fan whose corners stay down and whose top is closed.</p>
                         <p id="cal-qfan-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-qfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-qfan-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -459,6 +464,11 @@
                           <input type="number" id="cal-fan-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-fan-bands">Bands
                           <input type="number" id="cal-fan-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-fan-shape">Shape
+                          <select id="cal-fan-shape" class="vp-select" autocomplete="off" title="Steps: a staircase, each step's flat top finished at its fan - for tops that curl or peel. Tiles: one 25 mm square, 6 mm tall, a fan speed each, every layer after the first at it - for corners and edges that lift off the plate.">
+                            <option value="steps" selected>Steps</option>
+                            <option value="tiles">Tiles</option>
+                          </select></label>
                         <div class="cal-put-row">
                           <button id="cal-fan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-fan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -696,6 +706,9 @@
                   <label class="vp-bend-field" for="slice-set-fan-max">Max fan
                     <input type="number" id="slice-set-fan-max" min="0" max="100" step="5" placeholder="auto" inputmode="numeric"
                            title="The most part fan any layer gets, %, overhangs and bridges included. A filament's fan rises on quick layers and over overhangs; on PETG that can be enough to stop layers bonding at some heights. Find it with Calibrate, Cooling. Empty: the filament's own fan." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-part-fan">Fan
+                    <input type="number" id="slice-set-part-fan" value="-1" min="-1" max="100" step="5" inputmode="numeric"
+                           title="Every layer's part fan fixed at this %, from the layer the filament first runs it - overhangs, bridges and waves too. Set it in Object for one part alone: each part can have its own (the cooling tiles do). -1: the filament's own fan." autocomplete="off"><span>%</span></label>
                   <label class="vp-bend-field" for="slice-set-fan-test">Fan test
                     <input type="text" id="slice-set-fan-test" placeholder="off" inputmode="decimal"
                            title="A cooling tower from any model: start, step, every - e.g. 0, 10, 5 fixes the part fan at 0 % from the layer the filament first runs it, then 10 % from 5 mm up, 20 % from 10 mm ... overhangs and bridges included. Snap the walls band by band to see where layers stop bonding. Empty: off." autocomplete="off"><span>%</span></label>
@@ -4568,15 +4581,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=28fee5c8"></script>
+  <script src="nso-print-planner.js?v=04406a7b"></script>
   <script src="nso-gcode3mf-write.js?v=57243a7c"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=e0b8958e"></script>
+  <script src="app-print.js?v=d9f52c16"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=2a7ef57c"></script>
+  <script src="app-calibrate.js?v=8f19cf4b"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
