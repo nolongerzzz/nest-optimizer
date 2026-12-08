@@ -346,7 +346,7 @@
       minFeatureSize: pct('min_feature_size', 0.25),
       supportThresholdDeg: num(config, 'support_threshold_angle', 30),
       // the project's own brim: auto_brim (a tall thin part gets one), outer_only / outer_and_inner (every part), no_brim
-      brimType: ({ auto_brim: 'auto', outer_only: 'outer', outer_and_inner: 'outer', no_brim: 'none' })[raw(config, 'brim_type')] || 'none',
+      brimType: ({ auto_brim: 'auto', outer_only: 'outer', outer_and_inner: 'both', no_brim: 'none' })[raw(config, 'brim_type')] || 'none',
       brimWidthMm: num(config, 'brim_width', 5),
       brimObjectGapMm: num(config, 'brim_object_gap', 0.1),
       // the raft (nso_slicer.js raftPlan): Bambu's raft_layers, its contact gap and expansion, and the line spacings it lays them at

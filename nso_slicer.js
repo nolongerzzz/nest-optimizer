@@ -4021,10 +4021,10 @@
     return outer.concat(inner.reverse());
   }
 
-  /** Does this part want a brim? 'outer' every part; 'auto' one tall for its foot. */
+  /** Does this part want a brim? 'outer' every part, 'both' every part inside its holes too (Bambu's outer_and_inner); 'auto' one tall for its foot. */
   function brimWanted(o, heightMm, footMm2) {
     if (!o.brimType || o.brimType === 'none') return false;
-    return o.brimType === 'outer' || heightMm / Math.sqrt(Math.max(footMm2, 1e-6)) >= o.brimAutoRatio;
+    return o.brimType === 'outer' || o.brimType === 'both' || heightMm / Math.sqrt(Math.max(footMm2, 1e-6)) >= o.brimAutoRatio;
   }
 
   /**
@@ -4192,8 +4192,18 @@
       perObject.forEach(function (Q) { if (Q !== P && Q.S[0] && !g.isEmpty(Q.S[0])) others.push(Q.S[0]); });
       var forb = others.length ? g.polys(g.offset(g.unionAll(others), w / 2 + (o.brimSupportGapMm || 0))) : [];
       var out = [];
+      /* 'both' (Bambu's outer_and_inner): the holes too, each brimmed inward from its edge - a one-line wall held on both sides (the owner's
+         max flow horseshoe on the A1 mini, 2026-12-08: "Your brim broke ... it's one-sided") */
+      var holes = o.brimType === 'both' ? g.polys(S0).filter(function (p) { return signedArea(p) < 0; }).map(function (p) { return p.slice().reverse(); }) : [];
+      var rings = [];
       for (var k = N - 1; k >= 0; k--) {                          // the outermost first
-        g.polys(g.offset(region, gap + w / 2 + k * sp, 'Round')).forEach(function (loop) {
+        rings.push(g.polys(g.offset(region, gap + w / 2 + k * sp, 'Round')));
+        holes.forEach(function (hp) {                          // in a hole: the furthest from the wall first, as outside
+          rings[rings.length - 1] = rings[rings.length - 1].concat(g.polys(g.offset(g.of([hp], 'Positive'), -(gap + w / 2 + k * sp), 'Round')));
+        });
+      }
+      rings.forEach(function (ringLoops) {
+        ringLoops.forEach(function (loop) {
           if (signedArea(loop) <= 0) return;                  // a pinched-off pocket is not brimmed
           var pts = [], flags = [], STEP = 0.2, m = loop.length;
           for (var i = 0; i < m; i++) {
@@ -4214,7 +4224,7 @@
             if (r.length * STEP >= 1) out.push({ feature: 'Brim', width: w, closed: false, pts: r });
           });
         });
-      }
+      });
       var L0 = P.layers[0];
       L0.paths = out.concat(L0.paths);
       L0.brimLoops = N;

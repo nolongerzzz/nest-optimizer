@@ -301,7 +301,7 @@
   function extraWrite(R, v) { return R.kind === 'surface' ? SURFACE_TO_CONFIG[v] : R.kind === 'pct' ? v + '%' : R.kind === 'bool' ? (v ? '1' : '0') : String(v); }
   var SURFACE_KEYS = ['top_surface_pattern', 'bottom_surface_pattern', 'internal_solid_infill_pattern'];
   var PATTERN_LABEL = { zigzag: 'rectilinear', archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral', '3dhoneycomb': '3D honeycomb', adaptivecubic: 'adaptive cubic' };
-  var BRIM_TO_CONFIG = { auto: 'auto_brim', outer: 'outer_only', none: 'no_brim' };
+  var BRIM_TO_CONFIG = { auto: 'auto_brim', outer: 'outer_only', both: 'outer_and_inner', none: 'no_brim' };
 
   // ---- filaments ---------------------------------------------------------------
   //

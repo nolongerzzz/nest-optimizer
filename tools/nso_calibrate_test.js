@@ -602,6 +602,13 @@ async function main() {
           x = nx; y = ny; });
         if (cur > 0) { runs++; longest = Math.max(longest, cur); }
         if (longest < 600) split.push(k + 5); });
+      /* ...held on both sides (the owner's A1 mini, 2026-12-08: "Your brim broke ... it's one-sided"): the test's brim is inside and out */
+      const brimLen = g => { let x = null, y = null, f = '', t = 0; body(g).split('; CHANGE_LAYER')[1].split('\n').forEach(l => { if (l.startsWith('; FEATURE:')) f = l.slice(10).trim();
+        const m = /^G1 (.*)/.exec(l); if (!m) return; const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, kk, v) => { d[kk] = +v; }); const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+        if (f === 'Brim' && d.E > 0 && x != null) t += Math.hypot(nx - x, ny - y); x = nx; y = ny; }); return t; };
+      const bOut = brimLen((await slice(hs, Object.assign({}, hp.rows, { brim: 'outer' }))).g), bBoth = brimLen((await slice(hs, Object.assign({}, hp.rows, { brim: mf.brim }))).g);
+      check('the max flow test\'s brim is inside and out (' + mf.brim + '): about twice the outside one\'s length (' + Math.round(bOut) + ' -> ' + Math.round(bBoth) + ' mm)',
+        mf.brim === 'both' && bOut > 1000 && bBoth > 1.7 * bOut);
       check('...and every layer\'s loop in one piece (over 600 mm unbroken on the A1 mini), none cut and joined by travels', split.length === 0, 'layers ' + split.slice(0, 10).join(','));
     }
     /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every

@@ -536,7 +536,7 @@
       resultWords: function (r) { return 'nozzle ' + r.nozzleTemp + ' °C' + (r.firstTemp != null ? ', first layer ' + r.firstTemp + ' °C' : ''); }
     },
     {
-      id: 'maxflow', title: 'Max flow', brim: 'outer',      /* a 0.84 mm wall 25 mm tall on a 250 mm track: it lifts without one (the owner's P1S, twice) */
+      id: 'maxflow', title: 'Max flow', brim: 'both',      /* a 0.84 mm wall 25 mm tall on a 250 mm track: it lifts without one (the owner's P1S, twice) */
       fixes: 'How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.',
       params: function (ctx) {
         var b = ctx.base || {}, m = num(b.maxFlow, 12), start = Math.max(1, round(m * 0.6, 0)), step = m < 6 ? 0.5 : 1;
@@ -1316,7 +1316,8 @@
     setRow('sup-on', false);
     /* THE BRIM (the owner, 2026-12-07: the max flow track popped off the P1S plate twice): Calibrate's Brim - On puts one round every test
        piece, Off none, Auto the test's own (the max flow track's thin wall always, every other the Print card's brim as it is) */
-    var bp = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto', want = bp === 'on' ? 'outer' : bp === 'off' ? 'none' : test.brim || null;
+    /* ...and the max flow track's both sides: one line has nothing else to hold it (the owner's A1 mini, 2026-12-08: "it's one-sided") */
+    var bp = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto', want = bp === 'on' ? (test.brim === 'both' ? 'both' : 'outer') : bp === 'off' ? 'none' : test.brim || null;
     if (want) setRow('slice-set-brim', want);
     var r = round || 1;
     keepProgress(ctx, test, { round: r, params: p, at: new Date().toISOString() });

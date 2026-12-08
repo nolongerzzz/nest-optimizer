@@ -410,6 +410,14 @@ ten split layers in the first ninety at + 0.02).
 in the air past its end). `faceTag` takes the face's width: a number too wide is drawn smaller about its centre, and the point is one
 column, not three. Held by `print:calibrate` (16 by 1.1, horseshoe and racetrack: nothing past the fin's end; 2.2 mm before).
 
+**A brim on both sides** (the owner's A1 mini horseshoe, 2026-12-08: "Your brim broke :( ... it's one-sided"). The brim was round the
+part's outside only (Bambu's outer_only), and a one-line wall had nothing holding its inside edge. The Print card's Brim has **every part,
+inside too** (`both`, Bambu's `outer_and_inner`: each hole brimmed inward from its edge, the same loops, gap and width as outside - a
+project's outer_and_inner, read as outer before, is now that), and the max flow test's own brim is it (Calibrate's Brim Auto or On).
+The horseshoe's brim on the A1 mini: 7.1 m of line outside only, 13.8 m both sides, the nearest 0.56 mm from the wall line either side.
+Held by `print:calibrate` 6 (the test's brim both sides, about twice the outside one) and `print:calibrate-drive` (Brim Auto and Shape
+Horseshoe put it on the row).
+
 **Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
 every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by

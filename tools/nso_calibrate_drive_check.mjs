@@ -353,8 +353,8 @@ async function main() {
   const brimOff = await val('slice-set-brim');
   await set('cal-brim', 'on');
   await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qflow')); await settle();
-  check('Brim Auto: the max flow track gets one, another test leaves the row as it is; Off: none even on the track; On: every test',
-    [brimAuto, brimOther, brimOff, await val('slice-set-brim')], ['outer', 'outer', 'none', 'outer']);
+  check('Brim Auto: the max flow track gets one inside and out (one line, held on both sides), another test leaves the row as it is; Off: none even on the track; On: every test',
+    [brimAuto, brimOther, brimOff, await val('slice-set-brim')], ['both', 'both', 'none', 'outer']);
   await set('cal-brim', 'auto');
   console.log('-- the max flow horseshoe (the owner\'s MakerWorld track, 2026-12-07: "I can hear every single ramp up")');
   await set('cal-maxflow-shape', 'horseshoe');
@@ -362,7 +362,7 @@ async function main() {
   const shoeNames = await page.evaluate(() => state.models.map((m) => m.name));
   const shoeRead = await sliceNow();
   check('Shape Horseshoe: the horseshoe on the plate (the earlier test off, the two cubes left), with a brim, and it slices',
-    [shoeNames.filter((n) => /^Max flow horseshoe \d/.test(n)).length, shoeNames.filter((n) => !/^(cube|Max flow horseshoe)/.test(n)), await val('slice-set-brim'), /layers/i.test(shoeRead)], [1, [], 'outer', true]);
+    [shoeNames.filter((n) => /^Max flow horseshoe \d/.test(n)).length, shoeNames.filter((n) => !/^(cube|Max flow horseshoe)/.test(n)), await val('slice-set-brim'), /layers/i.test(shoeRead)], [1, [], 'both', true]);
   await set('cal-maxflow-shape', 'track');
   console.log('-- the cooling tiles (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds")');
   await set('cal-qfan-shape', 'tiles');
