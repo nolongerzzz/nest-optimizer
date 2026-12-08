@@ -120,6 +120,15 @@ async function main() {
     /* ...ONE line now (the owner, 2026-12-07: the two-line track held 7 - 38 on the P1S four times; MakerWorld's one-wall track tore at 26) */
     check('the max flow wall is one line (the outer wall width, 0.42 mm, + 0.005: over the checker\'s 0.42, clear of the slicer\'s 0.441 one-line limit); the fin four lines',
       T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.42 && CAL.MAXFLOW_FIN === 1.68);
+    /* THE FIN'S NUMBERS ON IT (the owner, 2026-12-08, max flow from 16 by 1.1: "32.5" wider than the 9 mm fin, its last digit in the air past
+       the fin's end): a number too wide for the face is drawn smaller; the point is one column */
+    for (const shape of ['horseshoe', 'track']) {
+      const fp = T('maxflow').plan(pla, Object.assign(T('maxflow').params(pla), { start: 16, step: 1.1, bands: 20, shape })), so = fp.pieces[0].soup;
+      let finEnd = Infinity, least = Infinity;
+      for (let i = 0; i < so.length; i += 3) { if (Math.abs(so[i + 1] - CAL.MAXFLOW_FIN / 2) < 1e-4) finEnd = Math.min(finEnd, so[i]); least = Math.min(least, so[i]); }
+      check('max flow ' + shape + ' from 16 by 1.1 (21.5, 27, 32.5 on the fin): every number on the fin, none past its end (fin from ' + finEnd.toFixed(2) + ', the piece from ' + least.toFixed(2) + ')',
+        least >= finEnd - 1e-6);
+    }
     /* THE HORSESHOE (the owner's MakerWorld track, 2026-12-07: "I can hear every single ramp up"): a closed loop, no bend under 25 mm */
     {
       const hs = Object.assign({}, pla, { bedMm: 180 }), hp = Object.assign(T('maxflow').params(hs), { shape: 'horseshoe' }), hq = T('maxflow').plan(hs, hp);

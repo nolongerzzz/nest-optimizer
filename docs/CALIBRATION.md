@@ -406,6 +406,10 @@ width + 0.005 (0.425 mm): still over the mesh checker's 0.42, 0.016 clear of the
 (the horseshoe and the racetrack, A1 mini and P1S). Held by `print:calibrate` 6 (every layer's loop over 600 mm unbroken on the A1 mini;
 ten split layers in the first ninety at + 0.02).
 
+**The fin's numbers fit it** (the owner, 2026-12-08: max flow from 16 by 1.1 - "21.5", "32.5" wider than the 9 mm fin, the last digit
+in the air past its end). `faceTag` takes the face's width: a number too wide is drawn smaller about its centre, and the point is one
+column, not three. Held by `print:calibrate` (16 by 1.1, horseshoe and racetrack: nothing past the fin's end; 2.2 mm before).
+
 **Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
 every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by

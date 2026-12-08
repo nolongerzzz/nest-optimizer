@@ -325,22 +325,27 @@
    */
   var TAG_RELIEF = 0.6;
   function tagPx(bandMm) { return Math.min(1.2, Math.max(0.6, (bandMm - 0.6) / 5)); }
-  function faceTag(text, cx, zc, yFace, px, out) {
+  /* maxW: the face's width - a tag wider is drawn smaller to fit, about its centre (the owner, 2026-12-08: max flow at a 1.1 step, "32.5"
+     on the 9 mm fin, its last digit past the edge in the air). The point is one column, not three */
+  function faceTag(text, cx, zc, yFace, px, out, maxW) {
     var chars = String(text).split('').filter(function (c) { return FONT[c]; });
-    var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = zc + 2.5 * px;
+    var cols = function (c) { return c === '.' ? [1] : [0, 1, 2]; };
+    var unitsW = chars.reduce(function (a, c) { return a + cols(c).length; }, 0) + Math.max(0, chars.length - 1);
+    if (maxW > 0 && unitsW * px > maxW) px = maxW / unitsW;
+    var w = unitsW * px, x = cx - w / 2, top = zc + 2.5 * px;
     /* a block for each COLUMN's run of pixels (not each row's): nothing in a column stands on a block of its own, so a run's sloped
        underside never meets the top of the run below it along a line - the merged mesh stays clean */
     chars.forEach(function (c) {
-      var G = FONT[c];
-      for (var k = 0; k < 3; k++) {
+      var G = FONT[c], cs = cols(c);
+      cs.forEach(function (k, j) {
         for (var r = 0; r < 5; r++) {
           if (G[r][k] !== '1') continue;
           var e = r; while (e + 1 < 5 && G[e + 1][k] === '1') e++;
-          wallBlock(x + k * px, x + (k + 1) * px, top - (e + 1) * px, top - r * px, yFace, -1, TAG_RELIEF, out);
+          wallBlock(x + j * px, x + (j + 1) * px, top - (e + 1) * px, top - r * px, yFace, -1, TAG_RELIEF, out);
           r = e;
         }
-      }
-      x += 4 * px;
+      });
+      x += (cs.length + 1) * px;
     });
     return out;
   }
@@ -565,7 +570,7 @@
            inner face (no sliver), its front at y fy - FT/2; the flow written on its front every five bands */
         var finned = function (out, fx0, fx1, fy, xo) {                       /* xo: the wall's outer face */
           box(fx0, fy - FT / 2, 0, fx1, fy + FT / 2, H, out);
-          for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 + xo) / 2, k * B + 2.5 * px + 0.3, fy - FT / 2, px, out);
+          for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 + xo) / 2, k * B + 2.5 * px + 0.3, fy - FT / 2, px, out, Math.abs(xo - fx0) - 0.8);
           return out;
         };
         /* the horseshoe at its full size on the P1S, smaller on the A1 mini (its fin and brim inside the bed), centred with its fin */
