@@ -619,6 +619,16 @@ async function main() {
       check('the max flow test\'s brim is inside and out (' + mf.brim + '): about twice the outside one\'s length (' + Math.round(bOut) + ' -> ' + Math.round(bBoth) + ' mm)',
         mf.brim === 'both' && bOut > 1000 && bBoth > 1.7 * bOut);
       check('...and every layer\'s loop in one piece (over 600 mm unbroken on the A1 mini), none cut and joined by travels', split.length === 0, 'layers ' + split.slice(0, 10).join(','));
+      /* ...its seam on the slot's round end, where the fin was (the owner, 2026-12-08: "The seam, is yet again in one of the longer walls.
+         Slowing down the whole print ... That's the only place it can be for this test to work properly"): every layer's lap starts within
+         4 mm of the slot's apex - the one inward bend, the middle of it */
+      const sc = Math.min(1, (hc.bedMm - 32) / 170), c0 = hc.bedMm / 2, ax = c0 + (76.315 - 113.52) * sc, ay = c0;
+      const seamOff = [];
+      lays.slice(2, -2).forEach((ly, k) => { let x = null, y = null, at = null;
+        ly.split('\n').some(l => { const m = /^G1 (.*)/.exec(l); if (!m) return false; const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, kk, v) => { d[kk] = +v; });
+          if (d.E > 0 && (d.X != null || d.Y != null)) { at = [x, y]; return true; } if (d.X != null) x = d.X; if (d.Y != null) y = d.Y; return false; });
+        const off = at && at[0] != null ? Math.hypot(at[0] - ax, at[1] - ay) : 1e9; if (off > 4) seamOff.push((k + 2) + ':' + Math.round(off)); });
+      check('...its seam at the slot\'s round end every layer (within 4 mm of its apex), never on a straight', seamOff.length === 0, seamOff.slice(0, 8).join(' '));
     }
     /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every
        band printed alike): every band's outer walls at one speed, 90 % of the filament's max flow, the layer's time not slowing them */

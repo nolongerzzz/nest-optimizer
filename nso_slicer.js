@@ -1037,7 +1037,7 @@
     for (i = 0; i < n; i++) { var l0 = cum[i + 1] - cum[i]; if (l0 > ll) { ll = l0; le = i; } }
     var a0 = pts[le], b0 = pts[(le + 1) % n], ex = (b0[0] - a0[0]) / ll, ey = (b0[1] - a0[1]) / ll;
     var probe = Math.min(w / 2, ll / 2), side = inside(polys, (a0[0] + b0[0]) / 2 - ey * probe, (a0[1] + b0[1]) / 2 + ex * probe) ? 1 : -1;
-    var r = Math.min(Math.max(0.5, 2 * w), total / 6);
+    var r = Math.min(opts.reach > 0 ? opts.reach : Math.max(0.5, 2 * w), total / 6);      /* opts.reach: the turn taken over more (a smooth bend's middle) */
     var at = function (d) {                                     /* the point d along the loop from pts[0] (d may wrap) */
       d = ((d % total) + total) % total;
       var lo = 0, hi = n;
@@ -3212,9 +3212,17 @@
             gp.forEach(function (pa) { L.paths.push(pa); }); L.gapPaths = gp.length;
           }
           if (thin) {
+            /* A THIN RING BEGINS AT ITS MOST HIDDEN BEND (the owner, 2026-12-08, the max flow horseshoe: "The seam, is yet again in one of the
+               longer walls. Slowing down the whole print" - its one-line wall began wherever the centreline did, on the long back straight,
+               and every lap stopped there). Placed as the walls' seams are, the ring taken as its own outline: an inward bend first (the
+               horseshoe's slot end, where MakerWorld's seam is), else the tightest round, in line with the layer below's. Its turn taken 45 mm either side (capped at a sixth of the ring), past half the bend, so a smooth bend's middle wins - its apex. */
+            var thinPrev = P._thinSeams || [], thinNow = [];
             thin.paths.forEach(function (pa) {
-              L.paths.push({ feature: 'Outer wall', width: oW.outerWallWidthMm, closed: pa.closed, pts: pa.pts, thinWall: true });
+              var q = pa.pts;
+              if (seamOn && pa.closed && q.length >= 4) { q = placeSeam(q, [q], thinPrev.concat(thinNow), oW.outerWallWidthMm, { mode: seamMode, reach: 45 }); thinNow.push(q[0]); }
+              L.paths.push({ feature: 'Outer wall', width: oW.outerWallWidthMm, closed: pa.closed, pts: q, thinWall: true });
             });
+            if (seamOn) P._thinSeams = thinNow;
             L.thinWalls = thin.paths.length;
             if (!L.wallCount) L.wallCount = 1;
           }
@@ -3751,7 +3759,7 @@
         if (!P.np) return;
         var NP = P.np, hh = o.layerMm, stack = [], fake = [];
         for (var s = 0; s <= NP.K; s++) { stack.push(NP.F); fake.push({ index: s, printZ: (s + 1) * hh, h: hh, sliceZ: 0 }); }
-        var P2 = Object.assign({}, P, { S: stack, Snp: null, np: null, planes: fake, layers: [], _seamsPrev: undefined, _wallBands: undefined });
+        var P2 = Object.assign({}, P, { S: stack, Snp: null, np: null, planes: fake, layers: [], _seamsPrev: undefined, _thinSeams: undefined, _wallBands: undefined });
         buildLayers(P2);
         P.npLayers = [];
         /* the flat layers' top under the curved region, point by point (the highest flat layer whose region holds it): the curved layer laid on

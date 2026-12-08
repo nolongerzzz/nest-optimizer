@@ -457,3 +457,11 @@ a tag. The card lists the bands by layer as the printer counts them (1 the first
 each 1 mm band five layers (`layersOf`; a 0.28 mm profile gives 1-3, 4-7, ...). Note the layer the line breaks at on the printer's screen
 or Studio's slider, find it in the list, take the last clean band; 10 % under it is saved. Held by `print:calibrate`: the shapes' soup is
 the ring's alone, and in the real slice every band's flow change lands on the first layer the card lists for it.
+
+**The seam back on the slot's round end** (the owner, 2026-12-08, the finless horseshoe on the P1S: "The seam, is yet again in one of the
+longer walls. Slowing down the whole print ... That's the only place it can be"). With the fin gone the one-line wall began wherever its
+centreline did - the long back straight - and every lap stopped there. The slicer now places a closed thin-wall ring's seam as it places a
+wall loop's (`placeSeam`, the ring taken as its own outline): an inward bend first, else the tightest round, its turn measured 45 mm either
+side so the middle of a smooth bend wins. The horseshoe's only inward bend is the slot's round end - its seam at the apex, where the fin was
+and MakerWorld's seam is (within 3 mm, both printers); the racetrack's at the tip of a round end. Held by `print:calibrate` (every layer's
+lap starts within 4 mm of the slot's apex).
