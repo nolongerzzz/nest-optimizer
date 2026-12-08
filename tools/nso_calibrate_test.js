@@ -565,6 +565,25 @@ async function main() {
       const pfs = fanSeq(pf.g).slice(closeFirst + 1, -1).filter(Boolean), pfAll = [].concat(...pfs).map(x => +x.split(':')[1]);
       check('the plate\'s Fan row (35 %): 35 from the fan\'s first layer to the end, nothing else', pfAll.length > 0 && pfAll.every(v => v === 35), JSON.stringify(fanSeq(pf.g).map((a, i) => a && a.length ? i + ' ' + a.join(' ') : '').filter(Boolean)));
     }
+    /* THE HORSESHOE'S BENDS FLOW (the owner, 2026-12-08, PETG Matte on the P1S: "lots of little bends making it slower than the other track around
+       bends ... it doesn't flow smoothly around"): its one-line wall is a thin wall, traced on a raster that a 170 mm island makes coarse - the
+       bends came out in 3 - 8 mm chords turning 8 deg each. Now put back on the wall's true centre: turns of 2 - 3 deg, as the MakerWorld track's */
+    {
+      const mf = CAL.test('maxflow'), hc = ctxFor('bambu-pla-basic'), hp = mf.plan(hc, Object.assign(mf.params(hc), { shape: 'horseshoe' }));
+      const csg = require('./nso_csg_node.js').csgContext().NSO_CSG;
+      const hs = await Promise.all(hp.pieces.map(async pc => { const so = new Float32Array((await CAL.solidify(pc.soup, csg)).soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }));
+      const hg = (await slice(hs, Object.assign({}, hp.rows, { brim: 'none' }))).g, lays = body(hg).split('; CHANGE_LAYER');
+      const turns = [];
+      lays.slice(20, 23).forEach(ly => { let x = null, y = null, prev = null;
+        ly.split('\n').forEach(l => { const m = /^G1 (.*)/.exec(l); if (!m) return; const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, k, v) => { d[k] = +v; });
+          const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+          if (d.E > 0 && x != null && Math.hypot(nx - x, ny - y) > 0.05) { const a = Math.atan2(ny - y, nx - x); if (prev != null) { const t = Math.abs(((a - prev + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * 180 / Math.PI; if (t > 0.05 && t < 20) turns.push(t); } prev = a; } else prev = null;
+          x = nx; y = ny; }); });
+      turns.sort((a, b) => a - b);
+      const med = turns[turns.length >> 1], p90 = turns[Math.floor(turns.length * 0.9)];
+      check('the horseshoe on the A1 mini, sliced: its bends in small even turns (median ' + (med || 0).toFixed(1) + ' deg, 90 % under ' + (p90 || 0).toFixed(1) + '), not 8 deg chords',
+        turns.length > 200 && med < 3.5 && p90 < 4.5, turns.length + ' turns');
+    }
     /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every
        band printed alike): every band's outer walls at one speed, 90 % of the filament's max flow, the layer's time not slowing them */
     {

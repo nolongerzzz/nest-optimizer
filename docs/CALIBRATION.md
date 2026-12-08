@@ -390,6 +390,14 @@ without turning; its wall `pathRing`, the centre line offset half the wall each 
 again (`TEST_PIECE`, which had also missed the retraction pins). Held by `print:calibrate` (the horseshoe's size, its tightest bend, one
 solid through the checker) and `print:calibrate-drive` (Shape Horseshoe on the plate, with a brim, sliced).
 
+**The horseshoe's bends flow** (the owner, 2026-12-08, PETG Matte on the P1S: "lots of little bends making it slower than the other track
+around bends ... it doesn't flow smoothly around"). A one-line wall is a thin wall: its line is traced on a raster (nso_slicer.js
+`medialPaths`), and a 170 mm island makes that raster coarse (0.08 mm, not a bead / 20) and its simplification 0.16 mm - the bends came out
+in 3 - 8 mm chords turning 8 deg each, and the printer slowed at every one. A coarse raster's line is now put back on the wall's true
+centre (`recentre`: every 0.5 mm, the middle of the outline's two sides) and simplified to 0.01 mm as a wall loop is: turns of about 2 deg
+every 1.4 mm (MakerWorld's track: 2.8 deg every 0.7 mm). A fine raster (a part under about 63 x 63 mm) is as it was; the Bambu
+comparisons (`slicer:bambu`) are unchanged. Held by `print:calibrate` 6 (the horseshoe sliced: median turn under 3.5 deg; 8.1 before).
+
 **Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;
 every other test leaves the Print card's Brim as it is), On (every test piece), Off (none). Set as a test is put on the plate. Held by

@@ -2175,12 +2175,67 @@
     G.edges.forEach(function (ed) { ed.pts = straighten(ed, G, w, 2 * p); });
     var paths = eulerPaths(G);
     var total = 0;
+    /* A big island is rastered coarser (p over a bead / 20) and its line simplified to 2 p: on the owner's max flow horseshoe (170 x 154 mm,
+       p 0.08) a 50 mm bend came out in 3 - 8 mm chords, 6 deg corners the printer slowed at, one after another (2026-12-08: "lots of little
+       bends ... it doesn't flow smoothly around"). There the line is put back on the true centre, between the outline's two sides, every
+       0.5 mm, and simplified to 0.01 mm as a wall loop is: chords under 1 deg on that bend. A fine raster is left as it was. */
+    if (p > 1.5 * w / THIN_PX) paths.forEach(function (pa) { pa.pts = recentre(pa.pts, pa.closed, bnd, w); });
     paths.forEach(function (pa) {
       trimEnds(pa, bnd, w, restPolys || []);
       total += pathLength(pa.pts, pa.closed);
     });
     if (!(total >= w)) return null;
     return paths.map(function (pa) { return { closed: pa.closed, pts: pa.pts }; });
+  }
+
+  /**
+   * A thin piece's centreline, from its raster trace (pts) back onto the outline's own geometry: the trace densified to 0.5 mm, each point
+   * moved to the middle of the nearest outline point and the nearest one on the other side of it (both within 1.5 beads; a point with no
+   * other side - an end - stays), then simplified to 0.01 mm. bnd: the outline's segments as point pairs.
+   */
+  function recentre(pts, closed, bnd, w) {
+    if (!pts || pts.length < 2) return pts;
+    var cell = w, R = 1.5 * w, grid = new Map();
+    var key = function (i, j) { return i * 1000003 + j; };
+    for (var e = 0; e < bnd.length; e += 2) {
+      var A = bnd[e], B = bnd[e + 1];
+      var i0 = Math.floor(Math.min(A[0], B[0]) / cell), i1 = Math.floor(Math.max(A[0], B[0]) / cell);
+      var j0 = Math.floor(Math.min(A[1], B[1]) / cell), j1 = Math.floor(Math.max(A[1], B[1]) / cell);
+      for (var ii = i0; ii <= i1; ii++) for (var jj = j0; jj <= j1; jj++) { var k = key(ii, jj); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(e); }
+    }
+    var near = function (q) {
+      var out = [], seen = {}, ci = Math.floor(q[0] / cell), cj = Math.floor(q[1] / cell), n = Math.ceil(R / cell);
+      for (var ii = ci - n; ii <= ci + n; ii++) for (var jj = cj - n; jj <= cj + n; jj++) {
+        var l = grid.get(key(ii, jj)); if (!l) continue;
+        for (var t = 0; t < l.length; t++) {
+          var e = l[t]; if (seen[e]) continue; seen[e] = 1;
+          var A = bnd[e], B = bnd[e + 1], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy;
+          var u = L2 > 1e-18 ? Math.max(0, Math.min(1, ((q[0] - A[0]) * dx + (q[1] - A[1]) * dy) / L2)) : 0;
+          var c = [A[0] + dx * u, A[1] + dy * u], d = Math.hypot(c[0] - q[0], c[1] - q[1]);
+          if (d <= R) out.push({ c: c, d: d });
+        }
+      }
+      return out;
+    };
+    var dense = [], m = pts.length, last = closed ? m : m - 1;
+    for (var i = 0; i < last; i++) {
+      var a = pts[i], b = pts[(i + 1) % m], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5));
+      for (var k = 0; k < n; k++) dense.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+    }
+    if (!closed) dense.push(pts[m - 1]);
+    var moved = dense.map(function (q, ix) {
+      if (!closed && (ix === 0 || ix === dense.length - 1)) return q;
+      var cs = near(q); if (!cs.length) return q;
+      var a = cs[0]; cs.forEach(function (c) { if (c.d < a.d) a = c; });
+      var vx = a.c[0] - q[0], vy = a.c[1] - q[1], b = null;
+      cs.forEach(function (c) { if ((c.c[0] - q[0]) * vx + (c.c[1] - q[1]) * vy < 0 && (!b || c.d < b.d)) b = c; });
+      if (!b || a.d < 1e-9) return q;
+      var mid = [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2];
+      return Math.hypot(mid[0] - q[0], mid[1] - q[1]) <= w / 2 ? mid : q;
+    });
+    var seq = closed ? moved.concat([moved[0]]) : moved, keep = simplifyIdx(seq, 0.01), res = [];
+    keep.forEach(function (ix) { if (ix < moved.length) res.push(moved[ix]); });
+    return res.length >= (closed ? 3 : 2) ? res : pts;
   }
 
   /** Zhang-Suen thinning, in place: one-pixel-wide, 8-connected skeleton. */
