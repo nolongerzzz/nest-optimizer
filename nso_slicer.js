@@ -4393,6 +4393,34 @@
 
   /** The wave paths of a zone: the fronts, nearest first and each from where the last ended, then the zone's outline. */
   function wavePaths(g, zone, regionFull, below, w, h, o, cap) {
+    /* ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): a layer's air in pieces apart
+       - two shelves off two columns, an overhang and a bridge - each grows from the biggest island holding it, and only into its own room;
+       pieces held by the same island grow together (one cap over it, laid once) */
+    if (o.waveOneSide && !o._waveGroup) {
+      var zps = g.parts(zone);
+      if (zps.length > 1) {
+        var isl = g.polys(below).filter(function (pl) { return signedArea(pl) > 0; });
+        var touchOf = function (zc) {
+          var best = -1, ba = 0;
+          isl.forEach(function (pl, k) { var a = signedArea(pl); if (a > ba && !g.isEmpty(g.inter(g.offset(g.of([pl], 'Positive'), w), zc))) { ba = a; best = k; } });
+          return best;
+        };
+        var groups = {}, order = [];
+        zps.forEach(function (zc) { var k = touchOf(zc); if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(zc); });
+        if (order.length > 1) {
+          var capLeft = cap ? g.parts(cap) : [], o1 = Object.assign({}, o, { _waveGroup: true }), res = { paths: [], fronts: 0, angle: null, tied: null };
+          order.forEach(function (k) {
+            var zg = g.unionAll(groups[k]), mine = [];
+            capLeft = capLeft.filter(function (pc) { if (!g.isEmpty(g.inter(g.offset(pc, w), zg))) { mine.push(pc); return false; } return true; });
+            var r = wavePaths(g, zg, regionFull, below, w, h, o1, mine.length ? g.unionAll(mine) : null);
+            res.paths = res.paths.concat(r.paths); res.fronts += r.fronts || 0;
+            if (res.angle == null && r.angle != null) res.angle = r.angle;
+            if (r.tied) res.tied = res.tied ? g.union(res.tied, r.tied) : r.tied;
+          });
+          return res;
+        }
+      }
+    }
     var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), room = g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, -w / 2));
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
@@ -4407,12 +4435,12 @@
           if (da < bd) { bd = da; bi = k; rev = false; }
           if (db < bd) { bd = db; bi = k; rev = true; }
         });
-        var pts = pieces.splice(bi, 1)[0].pts.slice();
+        var pick = pieces.splice(bi, 1)[0], pts = pick.pts.slice(), aPc = pick.area !== undefined ? pick.area : area;   /* (a piece's own fill: a front's held stretch) */
         if (rev) pts.reverse();
         /* the strand's own flow, speed and fan ride on the path for the planner (path.wave) */
         var v = speed > 0 ? speed : o.waveSpeedMm > 0 ? o.waveSpeedMm : null;
         var strand = function (p2, v2) {
-          var pa = { feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: area > 0 ? area : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
+          var pa = { feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: aPc > 0 ? aPc : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
                      waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null };
           if (lift > 0) pa.waveLift = lift;
           if (o.waveAccel > 0) pa.waveAccel = o.waveAccel;          /* the part's own wave acceleration, for the planner's M204 */
@@ -4436,10 +4464,38 @@
        weld cautiously, and the one-sided span too). The other islands' caps are laid after the fronts reach them, carried on across them.
        Always, since 2026-12-07 (the owner: "Waves from one side is the only valid option" - band_join_16 grown from both posts tore into
        strings where they met; band_span_16 from one side crossed flat): off only for a file that says wave_overhang_one_side = 0 */
-    var src = below, srcPoly = null;
+    var src = below, srcPoly = null, srcBehind = null;
     if (o.waveOneSide) {
-      g.polys(below).forEach(function (pl) { var a = signedArea(pl); if (a > 0 && (!srcPoly || a > signedArea(srcPoly))) srcPoly = pl; });
+      /* (the biggest island that touches this air: an island across the plate holds none of it) */
+      var touchZ = function (pl) { return !g.isEmpty(g.inter(g.offset(g.of([pl], 'Positive'), w), zone)); };
+      g.polys(below).forEach(function (pl) { var a = signedArea(pl); if (a > 0 && (!srcPoly || a > signedArea(srcPoly)) && touchZ(pl)) srcPoly = pl; });
+      if (!srcPoly) g.polys(below).forEach(function (pl) { var a = signedArea(pl); if (a > 0 && (!srcPoly || a > signedArea(srcPoly))) srcPoly = pl; });
       if (srcPoly) src = g.of([srcPoly], 'Positive');
+      /* ...and from ONE SIDE OF IT: air held by the same island on facing sides - a box's lid, a slot held on three sides - grown from all of
+         them meets itself mid-air (the 16 mm join's tear). Its longest held edge is the side it starts from: the island cut to what lies
+         behind that edge's line, the fronts sweep across from there and land on the far side (the owner, 2026-12-07: "cover the gaps") */
+      if (srcPoly) {
+        var held = [], belowPl = g.polys(below);      /* (every edge below: a lid's hole is its island's inner ring) */
+        g.polys(zone).forEach(function (pl) {
+          if (signedArea(pl) <= 0) return;
+          for (var e = 0; e < pl.length; e++) {
+            var ea = pl[e], eb = pl[(e + 1) % pl.length], el = Math.hypot(eb[0] - ea[0], eb[1] - ea[1]);
+            if (el < 2 * w) continue;
+            var mid = [(ea[0] + eb[0]) / 2, (ea[1] + eb[1]) / 2], dmin = Infinity;
+            belowPl.forEach(function (bp) { for (var f = 0; f < bp.length; f++) dmin = Math.min(dmin, ptSeg(mid, bp[f], bp[(f + 1) % bp.length])); });
+            if (dmin < w) held.push({ a: ea, b: eb, len: el, n: [-(eb[1] - ea[1]) / el, (eb[0] - ea[0]) / el] });
+          }
+        });
+        if (held.length > 1) {
+          var st = held.reduce(function (m, e) { return e.len > m.len ? e : m; });
+          if (held.some(function (e) { return e.n[0] * st.n[0] + e.n[1] * st.n[1] < -0.7; })) {
+            var B = 1e4, tx = (st.b[0] - st.a[0]) / st.len, ty = (st.b[1] - st.a[1]) / st.len, nx = st.n[0], ny = st.n[1], ax = st.a[0] + nx * 0.01, ay = st.a[1] + ny * 0.01;
+            var behind = g.of([[[ax - tx * B, ay - ty * B], [ax - tx * B - nx * B, ay - ty * B - ny * B], [ax + tx * B - nx * B, ay + ty * B - ny * B], [ax + tx * B, ay + ty * B]]], 'NonZero');
+            var cut = g.inter(src, behind);
+            if (!g.isEmpty(cut)) { src = cut; srcBehind = behind; }
+          }
+        }
+      }
     }
     var frontPieces = [], frontD = [];
     for (var k = 0; k < WAVE_MAX_FRONTS; k++) {
@@ -4530,6 +4586,8 @@
       islands.forEach(function (isl) {
         /* (one side: a far column's top is not capped first - the fronts carry on across it) */
         if (srcIn && !isl.some(function (q) { return srcIn(q[0], q[1]); }) && !srcPoly.some(function (q) { return insideIndex([isl])(q[0], q[1]); })) return;
+        /* (from one side of its island: its cap only what lies behind the start - the fronts carry on over the rest of it, a lid's far walls) */
+        if (srcBehind) { g.polys(g.inter(g.of([isl], 'Positive'), srcBehind)).forEach(function (pl) { if (signedArea(pl) > w * w) capIsland(pl, f0, false); }); return; }
         capIsland(isl, f0, false);
       });
     }
@@ -4566,8 +4624,10 @@
       var air = [], held = [];
       pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
       air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });
-      if (air.length) lay(air, null, speedAt(k));
-      if (held.length) lay(held, capArea, speedAt(k));
+      /* (one front, its stretches in the air and over held ground laid in one run - end to end from wherever the last front ended, a lid's
+         wall, its gap, its far wall - not the air first and then a trip back for the held ends) */
+      held.forEach(function (pc) { pc.area = capArea; });
+      if (air.length || held.length) lay(air.concat(held), null, speedAt(k));
       tieAfter(k - WAVE_TIE_LAG);
       fronts++;
     });

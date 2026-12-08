@@ -1038,6 +1038,59 @@ async function main() {
           glD.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zD = +m[1]; if (Math.abs(zD - 5.4) < 1e-6 && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs54.push(+m[1]); });
           check('...Tie each wave above: ' + highX.length + ' ties at Z 5.4 over ' + lowX.length + ' fronts at 5.2, ' + between + ' of them halfway between two fronts; on a two-layer band the layer over it is the post\'s top alone (out to X ' + Math.max(...xs54) + ')',
             tieB.r.ok && highX.length > 100 && between >= highX.length - 2 && d30.r.ok && Math.max(...xs54) < 96 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
+          /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
+             bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the
+             block holding none of them. Each grows from its own column outward, every option; before, all three grew from the block, sideways */
+          {
+            const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
+              [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return t; };
+            const soup = new Float32Array([].concat(bx(-60, -54, 0, 20, 0, 5), bx(-80, -54, 0, 20, 5, 5.2), bx(-30, -24, 0, 20, 0, 5), bx(-30, -4, 0, 20, 5, 5.2),
+              bx(10, 16, 0, 20, 0, 5), bx(32, 35, 0, 20, 0, 5), bx(10, 35, 0, 20, 5, 5.2), bx(-60, 40, 30, 60, 0, 5.2)));
+            const runsOf = async (extra) => {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'sides', soup, sourceId: 91 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveBridges: true, waveCap: true, waveOutline: false }, extra) });
+              if (!r.ok) return { ok: false, reason: r.reason };
+              const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, zh = 0, ft = ''; const xs = [];
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { z = +m[1]; zh = z; } if ((m = /^G1 Z([\d.]+)$/.exec(l))) zh = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                if (Math.abs(z - 5.2) < 1e-6 && Math.abs(zh - 5.2) < 1e-6 && ft === 'Overhang wall' && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs.push(+m[1]); });
+              const runs = []; let cur = [xs[0]];
+              for (let i = 1; i < xs.length; i++) { if (Math.abs(xs[i] - xs[i - 1]) > 3) { runs.push(cur); cur = []; } cur.push(xs[i]); }
+              runs.push(cur);
+              return { ok: true, runs: runs.map(a => { let up = 0, dn = 0; for (let i = 1; i < a.length; i++) { if (a[i] > a[i - 1] + 0.01) up++; else if (a[i] < a[i - 1] - 0.01) dn++; } return { n: a.length, up, dn }; }) };
+            };
+            const opts = [{}, { waveCap: false }, { waveTie: true }, { waveSpeedStep: 2, waveSpeedEvery: 5 }, { waveTurnLen: 2, waveTurnSpeed: 2, waveSpeed: 6 }];
+            const res = [];
+            for (const e of opts) res.push(await runsOf(e));
+            const good = q => q.ok && q.runs.length === 3 && q.runs.every(x => x.n > 40 && (x.up === 0 || x.dn === 0) && x.up + x.dn > 40) && q.runs[0].dn > 0 && q.runs[1].up > 0 && q.runs[2].up > 0;
+            check('...one side, zone by zone: two shelves and a span in one part, a bigger block holding none - each grows from its own column outward (left, right, across), with the cap, without it, tied, stepped, slow at the turns (' +
+                  res.map(q => q.ok ? q.runs.map(x => x.up ? '+' + x.up : '-' + x.dn).join('/') : q.reason).join('; ') + ')', res.every(good), JSON.stringify(res));
+          }
+          /* ...A GAP HELD ON FACING SIDES BY ONE ISLAND - a box's lid (four walls), a slot (three): grown from one side of it, the fronts sweeping
+             straight across from the longest held edge onto the far wall, each front laid end to end (wall, gap, wall) - not grown in from every
+             wall to meet itself mid-air (the owner, 2026-12-07: "cover the gaps") */
+          {
+            const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
+              [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return t; };
+            const shapes = { lid: [bx(0, 4, 0, 34, 0, 5), bx(30, 34, 0, 34, 0, 5), bx(4, 30, 0, 4, 0, 5), bx(4, 30, 30, 34, 0, 5), bx(0, 34, 0, 34, 5, 5.2)],
+                             slot: [bx(0, 4, 0, 34, 0, 5), bx(30, 34, 0, 34, 0, 5), bx(4, 30, 0, 4, 0, 5), bx(0, 34, 0, 34, 5, 5.2)] };
+            const got = {};
+            for (const nm of Object.keys(shapes)) {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: nm, soup: new Float32Array([].concat(...shapes[nm])), sourceId: 93 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveBridges: true, waveCap: true, waveOutline: false }) });
+              if (!r.ok) { got[nm] = r.reason; continue; }
+              const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ft = '', last = null; const seg = [];
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                if ((m = /^G1 X([\d.]+) Y([\d.]+)/.exec(l))) { const q = [+m[1], +m[2]]; if (Math.abs(z - 5.2) < 1e-6 && ft === 'Overhang wall' && /E[\d.]/.test(l) && last) seg.push([last, q]); last = q; } });
+              const xs = seg.filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) > 1).map(([a]) => a[0]);
+              let up = 0, dn = 0; for (let i = 1; i < xs.length; i++) { if (xs[i] > xs[i - 1] + 0.05) up++; else if (xs[i] < xs[i - 1] - 0.05) dn++; }
+              const across = seg.filter(([a, b]) => Math.abs(b[0] - a[0]) > 1).length;
+              got[nm] = { pieces: seg.length, up, dn, across };
+            }
+            const ok1 = q => q && typeof q === 'object' && q.pieces > 100 && (q.up === 0 || q.dn === 0) && q.up + q.dn > 60 && q.across === 0;
+            check('...a gap held on facing sides by one island - a lid on four walls, a slot on three: swept across from one side, every front straight and laid end to end (' +
+                  Object.keys(got).map(k => k + ' ' + (typeof got[k] === 'object' ? got[k].pieces + ' pieces, ' + (got[k].up || got[k].dn) + ' steps one way, ' + (got[k].up && got[k].dn ? 'some back' : 'none back') : got[k])).join('; ') + ')',
+              ok1(got.lid) && ok1(got.slot), JSON.stringify(got));
+          }
           /* ...A PART'S OWN SETTINGS (the card's Object scope): the join and the span on one plate, the span alone from one side - its fronts
              start at its big column and cross; the join's still meet in the middle; the plate's settings the same */
           const twoOf = async (over) => {

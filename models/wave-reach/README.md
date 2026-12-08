@@ -92,3 +92,9 @@ mid-air): tore into strings where the two fronts met. **Span** (`band_span_16`, 
 across, landed on the thin one): flat and clean across. The owner: "Waves from one side is the only valid option" - it is always on
 now (the row hidden; a file can still say `wave_overhang_one_side` = 0).
 
+**One side everywhere (2026-12-07, checked in print-slice-check.js):** a layer's air in pieces apart grows each piece from the biggest
+column touching it (two shelves and a span on one part, a bigger block holding none: each from its own column); a gap held on facing
+sides by one island - a box's lid on four walls, a slot on three - is swept straight across from its longest held edge onto the far
+wall, each front laid end to end (wall, gap, wall), no longer grown in from every wall to meet mid-air. Rounds and corners keep their
+one-way track. The 90-degree tie-in is the floor layers' job above.
+
