@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=e5ac7e3f" />
+  <link rel="stylesheet" href="styles.css?v=34848069" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -543,6 +543,16 @@
                     <option value="bambu-petg-basic">Bambu PETG Basic</option>
                     <option value="bambu-petg-matte">Bambu PETG Matte</option>
                   </select></label>
+              <!-- THE PLATE'S FILAMENTS (app-print.js fillRows; docs/MULTICOLOR.md "Filaments on the card"): the Filament row is slot 1; more slots for an AMS -->
+              <div id="slice-fils" class="print-printer print-fils">
+                <div class="print-fil-row">
+                  <span class="print-fil-n">1</span>
+                  <span class="print-fil-name" title="Filament 1 is the Filament row above.">the Filament row</span>
+                  <input type="color" id="slice-set-colour1" class="print-fil-colour" value="#FFFFFF" autocomplete="off" title="Filament 1's colour: the file names it, and Studio and the printer show it.">
+                </div>
+                <ul id="slice-fil-list" class="print-fil-list" aria-label="More filaments"></ul>
+                <button id="slice-fil-add" class="sup-seg print-fil-add" type="button" title="Another filament for the plate, in the next AMS slot. Then pick which parts print in it: Settings for > the parts' list. A plate that changes filament gets a prime tower and the purge between each pair of colours (Studio's).">+ Filament</button>
+              </div>
               <!-- ADD FILAMENT (app-print.js filamentAdder): opens under the list Add filament... was picked from -->
               <div id="filament-add" class="filament-add" hidden>
                 <label class="vp-bend-field" for="filament-add-name">Name
@@ -4564,7 +4574,7 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=42787b14"></script>
+  <script src="app-print.js?v=e0b8958e"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=2a7ef57c"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

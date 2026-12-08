@@ -239,7 +239,7 @@ async function main() {
         /* the wall generator: the template's classic, and Studio's Arachne defaults (docs/SLICER.md "Arachne") */
         wallGen: 'classic', wallAngle: 10, wallFilter: 25, wallTransLen: 100, wallDist: 1, minWall: 85, minFeature: 25,
         /* the shells: the template's 5 top (1 mm) and 3 bottom */
-        topLayers: 5, topThick: 1, botLayers: 3, botThick: 0, project: null,
+        topLayers: 5, topThick: 1, botLayers: 3, botThick: 0, colour1: null, extraFil: [], project: null,
         /* Studio's Strength and Line width rows (2026-11-24): the top in monotonic lines, the bottom monotonic, the solid infill rectilinear, both
            surfaces 100 %, paint 5 down and 3 up; the lines 0.42, the first layer 0.5, the inner wall and the sparse infill 0.45 */
         topSurf: 'monotonicline', topDens: 100, topPen: 5, botSurf: 'monotonic', botDens: 100, botPen: 3, solidSurf: 'zigzag',
@@ -1533,6 +1533,33 @@ async function main() {
     check('...the file is the P1S\'s (model id C12) and Studio-shaped (md5 of its G-code)',
       /key="printer_model_id" value="C12"/.test(L.text(await z2.read('Metadata/slice_info.config'))) &&
         crypto.createHash('md5').update(Buffer.from(L.text(await z2.read('Metadata/plate_1.gcode')))).digest('hex').toUpperCase() === L.text(await z2.read('Metadata/plate_1.gcode.md5')).trim());
+  }
+
+  {
+    // THE CARD'S FILAMENTS (docs/MULTICOLOR.md "Filaments on the card"): two parts, the second in filament 2 - the plate writes Studio's
+    // per-filament lists, the purge from the colours (Studio's numbers: its 3-colour pyramid's matrix, the A1 mini template's own), the
+    // changes and the prime tower; the A1 mini says what it lacks
+    const cubeAt = (x0, x1) => { const v = [[x0, -10, 0], [x1, -10, 0], [x1, 10, 0], [x0, 10, 0], [x0, -10, 3], [x1, -10, 3], [x1, 10, 3], [x0, 10, 3]], t = [];
+      [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return new Float32Array(t); };
+    const cols = ['#8E9089', '#FFFFFF', '#000000'], mx = [];
+    cols.forEach(a => cols.forEach(b => mx.push(a === b ? 0 : PRINT.flushVolume(a, b, 63))));
+    const want = [0, 381, 123, 123, 0, 143, 439, 623, 0];
+    check('the purge between two colours is Studio\'s: its pyramid\'s (' + mx.join(' ') + ' against ' + want.join(' ') + ') and the A1 mini template\'s white / yellow (' +
+          PRINT.flushVolume('#FFFFFF', '#FFFF00', 90) + ' / ' + PRINT.flushVolume('#FFFF00', '#FFFFFF', 90) + ' against 326 / 399), to 2 mm^3',
+      mx.every((v, i) => Math.abs(v - want[i]) <= 2) && Math.abs(PRINT.flushVolume('#FFFFFF', '#FFFF00', 90) - 326) <= 2 && Math.abs(PRINT.flushVolume('#FFFF00', '#FFFFFF', 90) - 399) <= 2);
+    const two = PRINT.pieceObjects([{ name: 'red', soup: cubeAt(-25, -5), sourceId: 81 }, { name: 'black', soup: cubeAt(5, 25), sourceId: 82, slot: 1 }], p1sPrinter.bed);
+    const st2 = Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { colour1: '#FF0000', extraFil: [{ filament: 'bambu-pla-basic', colour: '#000000' }] });
+    const mc = await PRINT.build(two, { config: p1sCfg, printer: p1sPrinter }, { settings: st2 });
+    let mcCfg = null, mcG = '';
+    if (mc.ok) { const zz = L.R.openZip(mc.bytes); mcCfg = JSON.parse(L.text(await zz.read('Metadata/project_settings.config'))); mcG = L.text(await zz.read('Metadata/plate_1.gcode')); }
+    check('a part in filament 2 on the P1S: ' + (mc.ok ? mc.stats.changes + ' changes, a prime tower, the file\'s filaments ' + JSON.stringify(mcCfg.filament_colour) + ' purging ' + JSON.stringify(mcCfg.flush_volumes_matrix) : mc.reason),
+      mc.ok && mc.stats.changes > 10 && !!mc.stats.tower && JSON.stringify(mcCfg.filament_colour) === '["#FF0000","#000000"]' && mcCfg.flush_volumes_matrix.length === 4 &&
+        +mcCfg.flush_volumes_matrix[2] === PRINT.flushVolume('#000000', '#FF0000', 63) && /^; filament: 1,2$/m.test(mcG) && mcCfg.nozzle_temperature.length === 4, mc.reason);
+    const none = await PRINT.build(PRINT.pieceObjects([{ name: 'red', soup: cubeAt(-25, -5), sourceId: 81 }, { name: 'black', soup: cubeAt(5, 25), sourceId: 82 }], p1sPrinter.bed), { config: p1sCfg, printer: p1sPrinter }, { settings: st2 });
+    check('...the same card with both parts in filament 1: no change, one filament in the file', none.ok && !none.stats.changes && !none.stats.tower, none.reason);
+    const a1mc = await PRINT.build(PRINT.pieceObjects([{ name: 'red', soup: cubeAt(-25, -5), sourceId: 81 }, { name: 'black', soup: cubeAt(5, 25), sourceId: 82, slot: 1 }], a1.bed), { config: tpl, printer: a1 },
+      { settings: Object.assign({}, PRINT.settingsFromConfig(tpl), { extraFil: [{ filament: 'profile', colour: '#000000' }] }) });
+    check('...on the A1 mini: refused, saying its AMS lite change is not matched to Studio\'s yet', !a1mc.ok && /A1 mini/.test(a1mc.reason), a1mc.reason);
   }
 
   {

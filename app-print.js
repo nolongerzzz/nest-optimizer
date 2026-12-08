@@ -169,6 +169,7 @@
                            /* (the surfaces, their densities and paint penetration, the line widths: EXTRA_ROWS, filled in below) */
                            /* THE PROJECT (plateProject): a Studio project's own process changes, { file, keys }, when the plate's parts are its - every
                               key goes into the slice as the project has it (the rows show the ones they have); null: the printer profile alone */
+                           colour1: null, extraFil: [],      /* the filament's colour (null: the template's) and the AMS slots after it (the card's Filaments) */
                            project: null };   /* the card's own defaults (the owner's view): Studio 2.9's 3.6 - the owner's mouse1 on the P1S released clean with it */
   var SUP_BASE_TO_CONFIG = { 'default': 'default', rectilinear: 'rectilinear', 'rectilinear-grid': 'rectilinear-grid', hollow: 'hollow' };
   var SUP_IFACE_TO_CONFIG = { 'default': 'auto', rectilinear: 'rectilinear', concentric: 'concentric', rectilinear_interlaced: 'rectilinear_interlaced', grid: 'grid' };
@@ -595,6 +596,78 @@
              supTopZ: numOf(cfgRaw(config, 'support_top_z_distance'), SETTINGS_DEFAULT.supTopZ) }, f.tune ? f.tune(config) : {});
   }
 
+  function colourOf(v) { return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toUpperCase() : null; }
+
+  /*
+   * THE PLATE'S FILAMENTS (the card's Filaments; docs/MULTICOLOR.md "Filaments on the card"): the Filament row is slot 1, the rows under it
+   * slots 2, 3 ... (an AMS's), each a filament and a colour; a part prints whole in its slot (the Object list's, model.nsoSlot). A slice with a
+   * part in another slot than the first writes the plate's filaments as Studio's project does: every per-filament key a list, one entry a
+   * filament (two: a filament's two extruder variants), slot 1 the card's rows, the others their own filament's values; the purge between
+   * each pair from their colours (flushVolume); the template's change block and prime tower.
+   */
+  /* Studio's per-filament keys (its project of the owner's 3-colour pyramid: every list one or two entries a filament) */
+  var FIL_KEYS = ["activate_air_filtration", "additional_cooling_fan_speed", "additional_fan_full_speed_layer", "chamber_temperatures", "circle_compensation_speed", "close_additional_fan_first_x_layers", "close_fan_the_first_x_layers", "close_optional_fan_first_x_layers", "complete_print_exhaust_fan_speed", "cool_plate_temp", "cool_plate_temp_initial_layer", "cooling_perimeter_transition_distance", "cooling_slowdown_logic", "counter_coef_1", "counter_coef_2", "counter_coef_3", "counter_limit_max", "counter_limit_min", "default_filament_colour", "diameter_limit", "during_print_exhaust_fan_speed", "enable_overhang_bridge_fan", "enable_pressure_advance", "eng_plate_temp", "eng_plate_temp_initial_layer", "fan_cooling_layer_time", "fan_max_speed", "fan_min_speed", "filament_adhesiveness_category", "filament_change_length", "filament_change_length_nc", "filament_colour_type", "filament_cost", "filament_density", "filament_dev_chamber_drying_bed_temperature", "filament_dev_chamber_drying_time", "filament_dev_drying_cooling_temperature", "filament_diameter", "filament_diameter_map", "filament_end_gcode", "filament_extruder_compatibility", "filament_idle_travel_cooling_enabled", "filament_ids", "filament_is_mixed", "filament_is_support", "filament_metal_stickiness", "filament_minimal_purge_on_wipe_tower", "filament_mixed_components", "filament_mixed_gradient", "filament_mixed_gradient_curve", "filament_mixed_gradient_per_part", "filament_mixed_gradient_range", "filament_mixed_sublayer_ratios", "filament_pre_heating_enabled", "filament_prime_tower_speed_factor_curve", "filament_prime_volume", "filament_prime_volume_nc", "filament_printable", "filament_scarf_gap", "filament_scarf_height", "filament_scarf_length", "filament_scarf_seam_type", "filament_settings_id", "filament_shrink", "filament_soluble", "filament_start_gcode", "filament_tower_interface_pre_extrusion_dist", "filament_tower_interface_pre_extrusion_length", "filament_tower_interface_print_temp", "filament_tower_interface_purge_volume", "filament_tower_ironing_area", "filament_type", "filament_velocity_adaptation_factor", "filament_vendor", "fins_extrude_safe_temp", "first_x_layer_fan_speed", "first_x_layer_optional_fan_speed", "first_x_layer_part_fan_speed", "full_fan_speed_layer", "hole_coef_1", "hole_coef_2", "hole_coef_3", "hole_limit_max", "hole_limit_min", "hot_plate_temp", "hot_plate_temp_initial_layer", "impact_strength_z", "ironing_fan_speed", "min_temperature_when_ec", "no_slow_down_for_cooling_on_outwalls", "nozzle_temperature_range_high", "nozzle_temperature_range_low", "optional_cooling_fan_speed", "optional_fan_full_speed_layer", "overhang_fan_speed", "overhang_fan_threshold", "overhang_threshold_participating_cooling", "pre_start_fan_time", "pressure_advance", "reduce_fan_stop_start_freq", "required_nozzle_HRC", "slow_down_for_layer_cooling", "slow_down_layer_time", "supertack_plate_temp", "supertack_plate_temp_initial_layer", "temperature_vitrification", "textured_plate_temp", "textured_plate_temp_initial_layer", "filament_adaptive_volumetric_speed", "filament_bridge_speed", "filament_cooling_before_tower", "filament_deretraction_speed", "filament_enable_overhang_speed", "filament_extruder_variant", "filament_flow_ratio", "filament_flush_temp", "filament_flush_temp_fast", "filament_flush_volumetric_speed", "filament_long_retractions_when_cut", "filament_max_volumetric_speed", "filament_overhang_1_4_speed", "filament_overhang_2_4_speed", "filament_overhang_3_4_speed", "filament_overhang_4_4_speed", "filament_overhang_totally_speed", "filament_pre_cooling_temperature", "filament_pre_cooling_temperature_nc", "filament_preheat_temperature_delta", "filament_ramming_travel_time", "filament_ramming_travel_time_nc", "filament_ramming_volumetric_speed", "filament_ramming_volumetric_speed_nc", "filament_retract_before_wipe", "filament_retract_length_nc", "filament_retract_length_toolchange", "filament_retract_restart_extra", "filament_retract_restart_extra_toolchange", "filament_retract_when_changing_layer", "filament_retraction_distances_when_cut", "filament_retraction_length", "filament_retraction_minimum_travel", "filament_retraction_speed", "filament_wipe", "filament_wipe_distance", "filament_z_hop", "filament_z_hop_types", "long_retractions_when_ec", "nozzle_temperature", "nozzle_temperature_initial_layer", "override_process_overhang_speed", "retraction_distances_when_ec", "slow_down_min_speed", "volumetric_speed_coefficients"];
+  /* the RGB of a colour; the luminance and the hue-saturation Studio's flush calculator compares */
+  function rgbOf(c) { c = colourOf(c) || '#FFFFFF'; return [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255]; }
+  function hsvOf(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx > 0 ? d / mx : 0, mx];
+  }
+  /**
+   * The purge from one colour to the next, mm^3 - Studio's FlushVolCalculator as its numbers show it: a lighter colour after a darker one
+   * purges by the luminance climb (^0.7 x 560), a darker one after a lighter by the drop (x 80), the hue-saturation distance (x 230) on the
+   * third side of a 120 deg triangle with it, at least 60, plus the printer's own (P1S 63, A1 mini 90 - Studio's pyramid and the A1 mini
+   * template's own matrix, matched to the mm^3).
+   */
+  function flushVolume(from, to, add) {
+    var a = rgbOf(from), b = rgbOf(to), ha = hsvOf(a[0], a[1], a[2]), hb = hsvOf(b[0], b[1], b[2]);
+    var lum = function (c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; };
+    var la = lum(a), lb = lum(b);
+    var rad = Math.PI / 180, dx = Math.cos(ha[0] * rad) * ha[1] * ha[2] - Math.cos(hb[0] * rad) * hb[1] * hb[2], dy = Math.sin(ha[0] * rad) * ha[1] * ha[2] - Math.sin(hb[0] * rad) * hb[1] * hb[2];
+    var hs = Math.min(1.2, Math.hypot(dx, dy)), lf;
+    if (lb >= la) lf = Math.pow(lb - la, 0.7) * 560;
+    else { lf = (la - lb) * 80; hs = Math.min(0.67 * hb[2] + 0.33 * ha[2], hs); }
+    var hf = 230 * hs, v = Math.sqrt(hf * hf + lf * lf - 2 * hf * lf * Math.cos(120 * rad));
+    return Math.round(Math.max(v, 60) + (add || 0));
+  }
+  /** The plate's filaments: [{ filament, colour }], slot 1 first (the Filament row and its colour). */
+  function cardFilaments(settings, config) {
+    var s = settings || {};
+    return [{ filament: s.filament, colour: s.colour1 || colourOf(cfgRaw(config, 'filament_colour')) || '#FFFFFF' }].concat(s.extraFil || []);
+  }
+  /**
+   * The plate's filaments written over a one-filament config `cfg1` (the card's rows already in it: slot 1): { config, over } - over, the
+   * per-filament keys for the G-code's CONFIG_BLOCK (a key kept per extruder variant gives its first, as Studio writes it).
+   */
+  function expandFilaments(cfg1, settings) {
+    var fil = cardFilaments(settings, cfg1), n = fil.length, cfg = Object.assign({}, cfg1), over = {};
+    var add = /A1 mini/i.test(cfgRaw(cfg1, 'printer_model') || '') ? 90 : 63;
+    var own = fil.map(function (f, j) { return j === 0 ? cfg1 : withOverlay(cfg1, filamentKeys(cfg1, f.filament)); });
+    FIL_KEYS.forEach(function (k) {
+      if (!Array.isArray(cfg1[k]) || !cfg1[k].length) return;
+      var per = cfg1[k].length, out = [];
+      own.forEach(function (c) { var v = Array.isArray(c[k]) ? c[k] : [c[k]]; for (var i = 0; i < per; i++) out.push(String(v[Math.min(i, v.length - 1)])); });
+      cfg[k] = out;
+      over[k] = per > 1 ? out.filter(function (x, i) { return i % per === 0; }) : out;
+    });
+    var cols = fil.map(function (f) { return f.colour; });
+    cfg.filament_colour = cols.slice(); over.filament_colour = cols.slice();
+    if (Array.isArray(cfg1.filament_multi_colour)) cfg.filament_multi_colour = cols.slice();
+    if (Array.isArray(cfg1.filament_self_index)) { var per2 = cfg1.filament_self_index.length, si = []; fil.forEach(function (f, j) { for (var i = 0; i < per2; i++) si.push(String(j + 1)); }); cfg.filament_self_index = si; }
+    if (Array.isArray(cfg1.filament_map)) cfg.filament_map = fil.map(function () { return '1'; });
+    if (Array.isArray(cfg1.flush_volumes_vector)) { var fv = cfg1.flush_volumes_vector.slice(0, 2); cfg.flush_volumes_vector = []; fil.forEach(function () { cfg.flush_volumes_vector = cfg.flush_volumes_vector.concat(fv); }); }
+    var mx = [];
+    fil.forEach(function (a, i) { fil.forEach(function (b, j) { mx.push(String(i === j ? 0 : flushVolume(a.colour, b.colour, add))); }); });
+    cfg.flush_volumes_matrix = mx; over.flush_volumes_matrix = mx;
+    /* the prime tower NSO writes: Studio's plain rectangle (its rib wall not yet - the planner refuses one) */
+    if (cfgRaw(cfg1, 'prime_tower_rib_wall') === '1') { cfg.prime_tower_rib_wall = '0'; over.prime_tower_rib_wall = '0'; }
+    var d = cfg1.different_settings_to_system;
+    if (Array.isArray(d) && d.length >= 3) { var mid = []; for (var q = 0; q < n; q++) mid.push(q === 0 ? d[1] : ''); cfg.different_settings_to_system = [d[0]].concat(mid, [d[d.length - 1]]); }
+    return { config: cfg, over: over };
+  }
+
   function cfgRaw(config, key) {
     var v = config ? config[key] : null;
     if (Array.isArray(v)) v = v[0];
@@ -635,6 +708,7 @@
       wallTransLen: pctOf(cfgRaw(config, 'wall_transition_length'), D0.wallTransLen), wallDist: numOf(cfgRaw(config, 'wall_distribution_count'), D0.wallDist),
       minWall: pctOf(cfgRaw(config, 'min_bead_width'), D0.minWall), minFeature: pctOf(cfgRaw(config, 'min_feature_size'), D0.minFeature),
       topLayers: o.topShellLayers, topThick: o.topShellThicknessMm, botLayers: o.bottomShellLayers, botThick: o.bottomShellThicknessMm,
+      colour1: null, extraFil: [],
       project: null
     }, EXTRA_ROWS.reduce(function (m, R) { m[R.key] = extraFromConfig(config, R); return m; }, {}));
   }
@@ -809,6 +883,8 @@
       minFeature: Math.round(n(s.minFeature, D.minFeature, 0, 100)),
       topLayers: Math.round(n(s.topLayers, D.topLayers, 0, 100)), topThick: r2(n(s.topThick, D.topThick, 0, 20)),
       botLayers: Math.round(n(s.botLayers, D.botLayers, 0, 100)), botThick: r2(n(s.botThick, D.botThick, 0, 20)),
+      colour1: colourOf(s.colour1),
+      extraFil: (Array.isArray(s.extraFil) ? s.extraFil : []).slice(0, 15).map(function (f) { return { filament: filamentOf(f && f.filament).id, colour: colourOf(f && f.colour) || '#FFFFFF' }; }),
       project: projectOf(s.project)
     }, EXTRA_ROWS.reduce(function (m, R) {
       /* (a setting saved before the three surface rows had one, surface, for all three) */
@@ -904,6 +980,8 @@
     /* the filament: its own keys, then the rows that differ from its own values */
     var fk = filamentKeys(config, s.filament);
     Object.keys(fk).forEach(function (k) { if (cfgRaw(config, k) !== fk[k]) out[k] = fk[k]; });
+    /* ...and its colour (the card's swatch): the file names it, Studio and the printer show it */
+    if (s.colour1 && config.filament_colour !== undefined && cfgRaw(config, 'filament_colour') !== s.colour1) out.filament_colour = s.colour1;
     var fb = filamentBase(config, s.filament);
     if (fb) {
       var bk = bedKeyOf(config);
@@ -1266,7 +1344,8 @@
                supportOptions: p.support && p.supportOptions ? p.supportOptions : undefined,      /* ...and its own interface */
                sheetLayerMm: p.support ? p.sheetLayerMm : undefined,
                paint: p.support ? null : (p.paint || null),             /* its painted colours (nso_paint.js): the layers' filament slots */
-               printOver: !p.support && p.printOver && Object.keys(p.printOver).length ? p.printOver : undefined };   /* its own settings (the card's Object scope) */
+               printOver: !p.support && p.printOver && Object.keys(p.printOver).length ? p.printOver : undefined,   /* its own settings (the card's Object scope) */
+               slot: !p.support && p.slot > 0 ? Math.round(p.slot) : undefined };      /* the plate's filament it prints in, 0-based (the card's Filaments) */
     });
   }
 
@@ -1503,6 +1582,8 @@
         }
         ro.bbox = b;
       }
+      /* a part in one of the card's filaments (ob.slot): every layer of it in that one */
+      if (ob.slot > 0 && !(ob.paint && P && P.fits(ob.paint, soup.length))) { ro.layers.forEach(function (L) { if (L) L.slot = ob.slot; }); continue; }
       if (!ob.paint || !P || !P.fits(ob.paint, soup.length)) continue;
       if (ro.segmented) continue;                      /* the slicer split it by colour: each path carries its slot */
       /* the leaves, by height: each its z range, filament and the triangle to cut */
@@ -1602,6 +1683,15 @@
       so = slicerOptions(SL, PL, objects, assets, settings);
       over = so.over; config = so.config;
       objectSliceOver(SL, PL, objects, assets, settings, so.o);
+      /* THE CARD'S FILAMENTS: a part in another slot than the first - the plate's filaments written as Studio's project lists them */
+      if (!assets.filamentOver && objects.some(function (ob) { return ob.slot > 0; })) {
+        var nf = settings ? 1 + (settings.extraFil || []).length : 1, hi = 0;
+        objects.forEach(function (ob) { if (ob.slot > hi) hi = ob.slot; });
+        if (hi >= nf) throw new Error('A part prints in filament ' + (hi + 1) + ', but the card has ' + nf + ' filament' + (nf === 1 ? '' : 's') + ' (Printer and filament > Filaments).');
+        if (/A1 mini/i.test(cfgRaw(config, 'printer_model') || '')) throw new Error('Filament changes on the A1 mini (its AMS lite) are not written yet - its change block is not matched to Studio\'s. The P1S is. A Studio slice of a two-colour plate on the A1 mini is what it needs.');
+        var mf = expandFilaments(config, settings);
+        config = mf.config; over = Object.assign({}, over, mf.over);
+      }
       if (opts.stacks) so.o.columnStacks = true;       /* the supports card's Generate: the supports as they print come back with the file */
       stage('slicing', { objects: objects.length });
       return SL.run(objects, so.o);
@@ -1789,7 +1879,7 @@
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
     FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, updateCustomFilament: updateCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
     plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
-    slicerOptions: slicerOptions, objectSliceOver: objectSliceOver, PART_KEYS: PART_KEYS, partOverKeys: partOverKeys
+    slicerOptions: slicerOptions, objectSliceOver: objectSliceOver, PART_KEYS: PART_KEYS, partOverKeys: partOverKeys, flushVolume: flushVolume, expandFilaments: expandFilaments
   };
 
   // ===========================================================================
@@ -1834,7 +1924,8 @@
                /* its painted colours, while its triangles are the ones they were read with (the soup keeps the piece's order) */
                paint: !sup && m && m.paint && root.NSO_Paint && root.NSO_Paint.fits(m.paint, (o.positions || []).length) ? m.paint : null,
                settings: m && m.slicerSettings ? Object.assign({}, m.slicerSettings) : null,      // a support's own slicer overrides ride into a 3MF
-               printOver: !sup && m && m.nsoPrintOver ? partOverKeys(m.nsoPrintOver) : null };   // the part's own settings (the card's Object scope)
+               printOver: !sup && m && m.nsoPrintOver ? partOverKeys(m.nsoPrintOver) : null,   // the part's own settings (the card's Object scope)
+               slot: !sup && m && m.nsoSlot > 0 ? m.nsoSlot : 0 };                              // ...and the plate's filament it prints in (0-based)
     });
   }
 
@@ -2012,6 +2103,44 @@
     if (S.scope === 'object' && S.plateSt) return cleanSettings(JSON.parse(JSON.stringify(S.plateSt)));
     return readRows();
   }
+  /** The card's filaments after the first: [{ filament, colour }], as the rows hold them. */
+  function readFilRows() {
+    var out = [], list = $('slice-fil-list');
+    if (list) [].forEach.call(list.querySelectorAll('.print-fil-row'), function (li) {
+      var sel = li.querySelector('select'), col = li.querySelector('input[type=color]');
+      if (sel) out.push({ filament: sel.value, colour: col ? col.value : '#FFFFFF' });
+    });
+    return out;
+  }
+  /** The filament rows after the first, to these (each a filament - the Filament row's choices - and a colour, with its x). */
+  function fillRows(list) {
+    var ul = $('slice-fil-list'), src = $('slice-set-filament');
+    if (!ul) return;
+    ul.textContent = '';
+    (list || []).forEach(function (f, i) {
+      var li = document.createElement('li'); li.className = 'print-fil-row';
+      var n = document.createElement('span'); n.className = 'print-fil-n'; n.textContent = String(i + 2);
+      var sel = document.createElement('select'); sel.className = 'vp-select'; sel.title = 'Filament ' + (i + 2) + ': AMS slot ' + (i + 2) + '.';
+      if (src) [].forEach.call(src.options, function (o) { var c = document.createElement('option'); c.value = o.value; c.textContent = o.textContent; sel.appendChild(c); });
+      sel.value = f.filament;
+      if (sel.value !== f.filament && src) sel.value = src.value;
+      var col = document.createElement('input'); col.type = 'color'; col.className = 'print-fil-colour'; col.value = colourOf(f.colour) || '#FFFFFF';
+      col.title = 'Filament ' + (i + 2) + '\'s colour: the purge between colours is worked out from it (Studio\'s), and the printer shows it.';
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'print-scope-clear'; x.textContent = '\u00d7';
+      x.title = 'Take filament ' + (i + 2) + ' away (its parts go back to filament 1).';
+      x.addEventListener('click', function () {
+        var cur = readFilRows(); cur.splice(i, 1); fillRows(cur);
+        ((typeof state !== 'undefined' && state && state.models) || []).forEach(function (m) { if (m && m.nsoSlot > 0) { if (m.nsoSlot === i + 1) delete m.nsoSlot; else if (m.nsoSlot > i + 1) m.nsoSlot--; } });
+        filsChanged();
+      });
+      li.appendChild(n); li.appendChild(sel); li.appendChild(col); li.appendChild(x);
+      ul.appendChild(li);
+    });
+  }
+  function filsChanged() { if (S.scope !== 'object') S.touched = true; scopeView(); refresh(); }
+  /** The plate's filaments, 1 + the rows after it. */
+  function filCount() { return 1 + readFilRows().length; }
+
   /** The settings as the card's rows hold them, clamped. */
   function readRows() {
     var v = function (id) { var el = $(id); return el ? (el.type === 'checkbox' ? !!el.checked : el.value) : undefined; };
@@ -2027,6 +2156,7 @@
       bridgeSpeed: v('slice-set-bridge-speed'), bridgeFlow: v('slice-set-bridge-flow'), hangSpeed: v('slice-set-hang-speed'), bridgeTemp: v('slice-set-bridge-temp'), bridgeTempFrom: v('slice-set-bridge-temp-from'), coolWait: v('slice-set-cool-wait'), coolPillar: v('slice-set-cool-pillar'), pauseAt: v('slice-set-pause-at'), braceEvery: v('slice-set-brace'), flowTest: v('slice-set-flow-test'), supExactGap: v('slice-set-sup-exact'), ifaceWait: v('slice-set-sup-iface-wait'), speedPct: v('slice-set-speed-pct'), speedRamp: v('slice-set-speed-ramp'),
       nozzleMat: v('cal-nozzle-material'), plateType: v('slice-set-plate') || null,
       pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'),
+      colour1: v('slice-set-colour1'), extraFil: readFilRows(),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
       project: S.project
     }));
@@ -2070,6 +2200,8 @@
     set('slice-set-speed-pct', st.speedPct > 0 ? st.speedPct : 100);
     showFilamentRows();
     FILAMENT_ROWS.forEach(function (r) { if (st[r[1]] != null) set(r[0], st[r[1]]); });
+    set('slice-set-colour1', full.colour1 || (tc && colourOf(cfgRaw(tc, 'filament_colour'))) || '#FFFFFF');
+    fillRows(full.extraFil);
     filamentNote(); bridgeNote();
   }
 
@@ -2468,7 +2600,10 @@
   function modelOf(id) { return (typeof state !== 'undefined' && state && state.models || []).find(function (m) { return m && m.id === id; }) || null; }
   function allPartOvers() {
     var out = {};
-    (typeof state !== 'undefined' && state && state.models || []).forEach(function (m) { if (m && m.nsoPrintOver && Object.keys(m.nsoPrintOver).length) out[m.id] = m.nsoPrintOver; });
+    (typeof state !== 'undefined' && state && state.models || []).forEach(function (m) {
+      if (m && m.nsoPrintOver && Object.keys(m.nsoPrintOver).length) out[m.id] = m.nsoPrintOver;
+      if (m && m.nsoSlot > 0) out[m.id + ':slot'] = m.nsoSlot;          /* the filament a part prints in: a slice is stale when it moves */
+    });
     return out;
   }
   /** The plate's selected piece's model id, or null. */
@@ -2502,6 +2637,8 @@
   function scopeLocks(on) {
     var own = {};
     Object.keys(PART_IDS).forEach(function (k) { own[PART_IDS[k]] = 1; });
+    var fils = $('slice-fils');
+    if (fils) { fils.classList.toggle('is-scope-off', !!on); [].forEach.call(fils.querySelectorAll('input, select, button'), function (el) { el.disabled = !!on; }); }
     SET_IDS.concat(['sup-angle', 'sup-on']).forEach(function (id) {
       var el = $(id);
       if (!el || own[id]) return;
@@ -2518,11 +2655,14 @@
     if (bO) { bO.classList.toggle('is-on', obj); bO.setAttribute('aria-pressed', String(obj)); }
     var card = $('print-scope'); if (card) card.classList.toggle('is-object', obj);
     var parts = plateParts();
+    var f1 = $('slice-set-filament'), f1n = document.querySelector('#slice-fils > .print-fil-row .print-fil-name');
+    if (f1 && f1n) f1n.textContent = f1.options[f1.selectedIndex] ? f1.options[f1.selectedIndex].textContent : 'the Filament row';
     if (list) {
       list.textContent = '';
       parts.forEach(function (p) {
         var m = modelOf(p.id), own = m && m.nsoPrintOver ? Object.keys(partOverKeys(m.nsoPrintOver)) : [];
-        if (!obj && !own.length) return;                         /* the plate's view lists the parts with settings of their own */
+        var nf = filCount();
+        if (!obj && !own.length && nf < 2) return;               /* the plate's view lists the parts with settings of their own (and every part, with filaments to pick) */
         var li = document.createElement('li');
         li.className = 'print-scope-item' + (obj && p.id === S.scopeObj ? ' is-on' : '');
         var nm = document.createElement('button'); nm.type = 'button'; nm.className = 'print-scope-name'; nm.textContent = p.name;
@@ -2531,7 +2671,21 @@
         var ct = document.createElement('span'); ct.className = 'print-scope-count';
         ct.textContent = own.length ? own.length + ' own' : 'plate\'s';
         ct.title = own.length ? 'Its own: ' + own.map(rowName).join(', ') : 'Every row as the plate\'s.';
-        li.appendChild(nm); li.appendChild(ct);
+        li.appendChild(nm);
+        if (nf > 1 && m) {
+          /* THE FILAMENT IT PRINTS IN: one of the plate's (the card's Filaments) */
+          li.classList.add('has-slot');
+          var cols = [($('slice-set-colour1') || {}).value || '#FFFFFF'].concat(readFilRows().map(function (f) { return f.colour; }));
+          var ss = document.createElement('select'); ss.className = 'vp-select print-scope-slot';
+          ss.title = 'The filament ' + p.name + ' prints in (the plate\'s Filaments, under Printer and filament).';
+          for (var fi = 0; fi < nf; fi++) { var op = document.createElement('option'); op.value = String(fi); op.textContent = String(fi + 1); ss.appendChild(op); }
+          ss.value = String(Math.min(nf - 1, m.nsoSlot > 0 ? m.nsoSlot : 0));
+          var sw = document.createElement('span'); sw.className = 'print-scope-swatch'; sw.style.background = cols[+ss.value];
+          var wrap = document.createElement('span'); wrap.className = 'print-scope-slotwrap'; wrap.appendChild(sw); wrap.appendChild(ss);
+          ss.addEventListener('change', function (ev) { ev.stopPropagation(); var v = +ss.value; if (v > 0) m.nsoSlot = v; else delete m.nsoSlot; scopeView(); refresh(); });
+          li.appendChild(wrap);
+        }
+        li.appendChild(ct);
         if (own.length) {
           var x = document.createElement('button'); x.type = 'button'; x.className = 'print-scope-clear'; x.textContent = '\u00d7';
           x.title = 'Take ' + p.name + '\'s own settings away: every row the plate\'s again.';
@@ -2597,10 +2751,13 @@
   /** A part's own settings as Studio keys - for a project 3MF's model_settings.config (the other slicers' per-object settings). */
   function objectConfigKeys(model) {
     var cfg = knownConfig(), mine = model && model.nsoPrintOver ? partOverKeys(model.nsoPrintOver) : {};
+    var slot = model && model.nsoSlot > 0 && model.nsoSlot < filCount() ? model.nsoSlot : 0;
+    if (cfg && !Object.keys(mine).length && slot) return { extruder: String(slot + 1) };   /* Studio's object filament */
     if (!cfg || !Object.keys(mine).length) return null;
     var plate = readSettings(), a = configOverlay(cfg, plate), b = configOverlay(cfg, cleanSettings(Object.assign({}, plate, mine))), out = {};
     Object.keys(b).forEach(function (k) { if (b[k] !== a[k]) out[k] = b[k]; });
     Object.keys(a).forEach(function (k) { if (!(k in b)) out[k] = cfgRaw(cfg, k); });
+    if (slot) out.extruder = String(slot + 1);
     return Object.keys(out).length ? out : null;
   }
   root.nsoObjectConfigKeys = objectConfigKeys;
@@ -3134,6 +3291,17 @@
        said "A1 mini" under a Printer row that said P1S. The open card looks twice a second and follows. */
     setInterval(function () { if (menu && menu.open && !S.busy && plateId() !== S.shownPlate) refresh(); }, 500);
     setInterval(checkProject, 500);       /* a Studio project put on the plate (or taken off it), card open or shut */
+    bind('slice-fil-add', function () {
+      var cur = readFilRows();
+      if (cur.length >= 15) return;
+      var pal = ['#000000', '#FF0000', '#0057B8', '#FFD200', '#00A651', '#FF7A00', '#8E44AD', '#8E9089'];
+      cur.push({ filament: ($('slice-set-filament') || {}).value || 'profile', colour: pal[cur.length % pal.length] });
+      fillRows(cur); filsChanged();
+    });
+    var filList = $('slice-fil-list');
+    if (filList) filList.addEventListener('change', function () { filsChanged(); });
+    var col1 = $('slice-set-colour1');
+    if (col1) col1.addEventListener('change', function () { filsChanged(); });
     bind('print-scope-plate', function () { setScope('plate'); });
     bind('print-scope-object', function () { setScope('object'); });
     setInterval(function () { if (menu && menu.open && S.scope === 'object' && !S.busy) followSelection(); }, 500);
@@ -3155,6 +3323,7 @@
     if (assets.error) return null;
     var config = assets.filamentOver ? assets.config : oneFilament(assets.config);
     config = withOverlay(config, configOverlay(config, st));
+    if (!assets.filamentOver && (st.extraFil || []).length) config = expandFilaments(config, st).config;   /* the card's Filaments: the project lists them */
     return { config: config, cooling: plannerExtras(config, st).cooling, template: profile.id };
   }
   root.nsoProjectSettingsNow = function (pieces) { try { return projectSettingsNow(null, pieces); } catch (e) { console.error('[project settings]', e); return null; } };

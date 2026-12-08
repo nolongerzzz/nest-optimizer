@@ -5822,3 +5822,19 @@ body.sup-card-open #adjust-status { display: none; }
 .print-scope-note { margin: 6px 0 0; }
 .is-own { box-shadow: inset 3px 0 0 #f59e0b; padding-left: 6px !important; }
 .is-scope-off { opacity: 0.4; }
+
+/* THE PLATE'S FILAMENTS (app-print.js fillRows): slot 1 (the Filament row's colour), the slots after it, and each part's slot in the parts' list */
+.print-fils { display: grid; gap: 3px; margin: 2px 0 6px; }
+.print-fil-row { display: grid; grid-template-columns: 18px 1fr 34px 22px; align-items: center; gap: 6px; }
+.print-fils > .print-fil-row { grid-template-columns: 18px 1fr 34px; }
+.print-fil-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.print-fil-n { font-size: 11px; font-weight: 700; text-align: center; border-radius: 4px; background: rgba(255,255,255,0.1); padding: 1px 0; }
+.print-fil-name { font-size: 11.5px; opacity: 0.7; }
+.print-fil-colour { width: 34px; height: 22px; padding: 0; border: 1px solid rgba(255,255,255,0.25); border-radius: 4px; background: none; cursor: pointer; }
+.print-fil-add { justify-self: start; padding: 4px 10px; font-size: 11.5px; }
+.print-fil-row .vp-select { min-width: 0; }
+.print-scope-slot { font-size: 11px; padding: 1px 2px; border-radius: 4px; max-width: 58px; }
+.print-scope-item.has-slot { grid-template-columns: 1fr auto auto auto; }
+.print-scope-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.4); margin-right: 4px; vertical-align: -1px; }
+.print-scope-slotwrap { display: inline-flex; align-items: center; gap: 2px; }
+.print-scope-slotwrap .vp-select { width: auto; }

@@ -243,3 +243,24 @@ Checks: `npm run paint:test` (the code, the pyramid's bands, filament per part),
 `npm run paint:drive` (the real app: the pyramid opened, drawn in its three colours,
 never picked, kept by a clone, dropped when the triangles change; a screenshot in
 `tools/paint-out/`).
+
+## Filaments on the card (2026-12-07)
+
+The owner: "we've already tested multi color, so just need to tie it in through the print card". Under the Filament row:
+
+- **1** is the Filament row, with its colour swatch (the file's `filament_colour`).
+- **+ Filament** adds slot 2, 3 ... - each a filament (the Filament row's choices) and a colour, with its x.
+- With more than one, the parts' list under **Settings for** shows every part with the filament it prints in (`model.nsoSlot`,
+  0-based; the plate's list - Object greys the filament rows, they are the plate's).
+
+A slice with a part in a slot past the first (`expandFilaments`, app-print.js): the card's rows go into a one-filament config as ever
+(slot 1), then every Studio per-filament key (`FIL_KEYS`: the owner's pyramid project's lists, one or two entries a filament) becomes
+a list - slot 1 the card's, each other slot its own filament's values; `filament_colour` the swatches; the purge matrix from the
+colours (`flushVolume`: Studio's FlushVolCalculator as its numbers show it - the pyramid's matrix and the A1 mini template's own, to
+2 mm^3 - plus the printer's own: P1S 63, A1 mini 90); `different_settings_to_system` one entry a filament. Each layer of a part prints
+in its slot (`layerSlots`: `L.slot`); the planner's change block, purge and prime tower are the ones the painted pyramid was matched
+with (the tower plain: `prime_tower_rib_wall` 0).
+
+Limits: the **P1S** only - the A1 mini's AMS lite change block asks for values NSO does not give it yet (its own Studio slice of a
+two-colour plate is what matching it needs), so the A1 mini refuses, saying so. One material on a tower (PLA with PLA): two
+materials are refused by the planner, as before. A project 3MF writes the filaments and each part's as Studio's object `extruder`.
