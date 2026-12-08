@@ -728,6 +728,11 @@ Crop only gates that it adds none.
 
 ### 7. Validation
 
+> **Retired 2026-12-08.** `gcode:scope-drive`, `gcode:scope-overlay` and `gcode:gscope` (the three files below) are
+> folded into one guard, `gscope:routes` (`tools/gcode-test/gscope-routes-drive-check.mjs`): each file kind lands in
+> the right place, looking changes nothing on the plate, and Export as STL and Export to plate are the same triangles.
+> What follows is the record of what they checked; `git log` keeps the files.
+
 `npm run gcode:gscope` (`tools/gcode-test/gscope-drive-check.mjs`, **91
 checks**, in `npm test`), headless Chromium, real clicks / drags / keys:
 
@@ -1138,6 +1143,11 @@ triangle-for-triangle identical.
 ---
 
 ## 5. The checks, and what they were run against
+
+> **Retired 2026-12-08.** `gcode:scope-drive`, `gcode:scope-overlay` and `gcode:gscope` (the three files below) are
+> folded into one guard, `gscope:routes` (`tools/gcode-test/gscope-routes-drive-check.mjs`): each file kind lands in
+> the right place, looking changes nothing on the plate, and Export as STL and Export to plate are the same triangles.
+> What follows is the record of what they checked; `git log` keeps the files.
 
 Both are in `npm test`.
 

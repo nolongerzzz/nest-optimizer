@@ -5,7 +5,7 @@
  * The microscope's two selection predicates and its export geometry, under
  * Node, against the real files.
  *
- * microscope-drive-check.mjs drives the view itself in a browser. This one
+ * gscope:routes (gscope-routes-drive-check.mjs) drives the view in a browser. This one
  * proves the arithmetic the view sits on, where a failure names a number
  * instead of a pixel:
  *

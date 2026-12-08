@@ -6,7 +6,7 @@ Node, and **2,149 s** in the browser (`driveSteps`). The times are the weights i
 on purpose and the check had not (commit be5aa82 has the list); the 13th handed a
 200,000-move document back to Node. None had found a bug.
 
-Steps 1 and 2 below are done (2026-12-08), and the watch checks are suspended. The rest is a
+Steps 1, 2 and the routes half of 3 below are done (2026-12-08), and the watch checks are suspended. The rest is a
 proposal for the owner to decide check by check. The aim is to keep what protects **preview**: the plate's slice in G-scope, the
 parser behind it, and the files it reads and writes.
 
@@ -36,9 +36,9 @@ parser behind it, and the files it reads and writes.
 | `gscope:bed-plates` | 9 | **Keep** | Each bed's Preview lands on its own G-scope plate. |
 | `gscope:close-keep` | 12 | Keep | Close keeps the plates (an owner request). |
 | `gscope:native-menu` | 6 | Keep | Already guard-sized. |
-| `gcode:scope-drive` | 38 | Guard: **routes** | These three each import every file kind, isolate and export, and check the triangles. One guard does it once: each kind lands in the right place, the plate is untouched, Export to plate and Export as STL give the same triangles. About 40 s for all three. |
-| `gcode:scope-overlay` | 29 | Guard: **routes** | |
-| `gcode:gscope` | 47 | Guard: **routes** | |
+| `gcode:scope-drive` | 38 | **Folded** into `gscope:routes` | These three each import every file kind, isolate and export, and check the triangles. One guard does it once: each kind lands in the right place, the plate is untouched, Export to plate and Export as STL give the same triangles. About 40 s for all three. |
+| `gcode:scope-overlay` | 29 | **Folded** into `gscope:routes` | |
+| `gcode:gscope` | 47 | **Folded** into `gscope:routes` | |
 | `gscope:shell` | 16 | Guard: **layout** | 171 checks, mostly ids, labels and row lists: all four of its failures were redesigns. Keep only: nothing overlaps, nothing spills, every control on each side can be clicked, at 1280 x 800 and 1024 x 720. |
 | `gcode:scope-legend` | 15 | Guard: **layout** | The same layout rules at six window sizes. Folds into the one layout guard. |
 | `gscope:select` | 94 | Guard | Section 10 (an NSO slice's support rows in the Features list) is slicer-facing: keep it as a guard. The hover clock (1b) is a real race, worth a small guard. Retire the rest (card ids, modes). |
@@ -93,7 +93,10 @@ island and heads checks (343 s, before they become Node guards).
    moved into nso-gcode-lines.js to make that possible). The printer/filament guard is
    `gcode:gscope-slice` section 9. Writing it found a bug: a plate sliced in G-scope before
    the Print card was first opened left Nozzle at 0.4 alone. Fixed in app-print.js.
-3. The **routes** and **layout** guards: each replaces three checks.
+3. **Routes: done (2026-12-08).** `gscope:routes` (23 checks, ~11 s here) replaces
+   `gcode:scope-drive`, `gcode:scope-overlay` and `gcode:gscope` (114 s in CI). **Layout:
+   waiting** for the owner's drive through G-scope and the adjustments after it; the guard
+   is written once those settle.
 4. Compare's island and heads checks as Node guards.
 5. Retire the camera and zoom checks. (The watch checks: suspended, step 1.)
 
