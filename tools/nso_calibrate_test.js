@@ -118,7 +118,7 @@ async function main() {
     /* THE MAX FLOW BAR (the owner's, 2026-12-06): its wall two lines, so no gap infill - a third of the old bar was, and at 32 mm3/s it asked
        891 mm/s of a 500 mm/s printer */
     /* ...ONE line now (the owner, 2026-12-07: the two-line track held 7 - 38 on the P1S four times; MakerWorld's one-wall track tore at 26) */
-    check('the max flow wall is one line (the outer wall width, 0.42 mm, + 0.02 to clear the checker\'s thin-wall rule); the fin four lines',
+    check('the max flow wall is one line (the outer wall width, 0.42 mm, + 0.005: over the checker\'s 0.42, clear of the slicer\'s 0.441 one-line limit); the fin four lines',
       T('maxflow').plan(pla, T('maxflow').params(pla)).pieces[0].soup.length > 0 && CAL.MAXFLOW_WALL === 0.42 && CAL.MAXFLOW_FIN === 1.68);
     /* THE HORSESHOE (the owner's MakerWorld track, 2026-12-07: "I can hear every single ramp up"): a closed loop, no bend under 25 mm */
     {
@@ -583,6 +583,17 @@ async function main() {
       const med = turns[turns.length >> 1], p90 = turns[Math.floor(turns.length * 0.9)];
       check('the horseshoe on the A1 mini, sliced: its bends in small even turns (median ' + (med || 0).toFixed(1) + ' deg, 90 % under ' + (p90 || 0).toFixed(1) + '), not 8 deg chords',
         turns.length > 200 && med < 3.5 && p90 < 4.5, turns.length + ' turns');
+      /* ...and in ONE piece every layer (2026-12-08: "jumping back and forth to different places on the track"): at + 0.02 (0.440 mm, 0.001
+         under the one-line limit) stretches read as two-line wall on a third of the layers - the line cut in three, 140 mm travels between */
+      const split = [];
+      lays.slice(5, -2).forEach((ly, k) => { let x = null, y = null, runs = 0, longest = 0, cur = 0;
+        ly.split('\n').forEach(l => { const m = /^G1 (.*)/.exec(l); if (!m) return; const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, kk, v) => { d[kk] = +v; });
+          const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+          if (x != null && (nx !== x || ny !== y)) { if (d.E > 0) cur += Math.hypot(nx - x, ny - y); else { if (cur > 0) { runs++; longest = Math.max(longest, cur); } cur = 0; } }
+          x = nx; y = ny; });
+        if (cur > 0) { runs++; longest = Math.max(longest, cur); }
+        if (longest < 600) split.push(k + 5); });
+      check('...and every layer\'s loop in one piece (over 600 mm unbroken on the A1 mini), none cut and joined by travels', split.length === 0, 'layers ' + split.slice(0, 10).join(','));
     }
     /* THE PA TOWER AT SPEED (the owner's PETG on the A1 mini, 2026-12-07: Bambu's 12 s minimum layer time held its walls near 40 mm/s and every
        band printed alike): every band's outer walls at one speed, 90 % of the filament's max flow, the layer's time not slowing them */

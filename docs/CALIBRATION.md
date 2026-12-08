@@ -381,8 +381,8 @@ kept back (about 35.8 mm3/s at 0.2 mm), and its words say so. For more, thicker 
 **One wall, and a horseshoe** (the owner, 2026-12-07: four P1S runs of the two-line track held from 7 to 38 mm3/s; MakerWorld's one-wall
 "Max Flow Rate PLA" track tore at layer 33 on the first try - 352 mm/s of a 0.42 mm line, about 26 mm3/s - and "I can hear every single ramp
 up"). Past the hotend each line comes out thin; two thin lines side by side prop each other up, one has nothing to lean on and tears. The
-wall is now one line: the card's outer wall width + 0.02 mm (`MAXFLOW_WALL` 0.42 where it has none; the 0.02 clears the mesh checker's
-0.42 mm thin-wall rule, and still slices as one 0.42 line), the fin four lines (`MAXFLOW_FIN` 1.68) to carry its numbers. Calibrate >
+wall is now one line: the card's outer wall width + 0.005 mm (`MAXFLOW_WALL` 0.42 where it has none; see below - first + 0.02, which
+clears the mesh checker's 0.42 mm thin-wall rule but sat on the slicer's one-line limit), the fin four lines (`MAXFLOW_FIN` 1.68) to carry its numbers. Calibrate >
 Max flow > **Shape**: Racetrack (the diagonal, 15 mm round ends, where alone it slows - at 5000 mm/s2 about 270 mm/s) or **Horseshoe**
 (`horseshoeLine`, after MakerWorld's: one closed loop 170 x 154 mm with a slot from the right, straights of 54 - 95 mm and no bend under
 25 mm, so it holds its speed all the way round; full size on the P1S, scaled to the A1 mini's bed, clear of the P1S's no-print corner
@@ -397,6 +397,14 @@ in 3 - 8 mm chords turning 8 deg each, and the printer slowed at every one. A co
 centre (`recentre`: every 0.5 mm, the middle of the outline's two sides) and simplified to 0.01 mm as a wall loop is: turns of about 2 deg
 every 1.4 mm (MakerWorld's track: 2.8 deg every 0.7 mm). A fine raster (a part under about 63 x 63 mm) is as it was; the Bambu
 comparisons (`slicer:bambu`) are unchanged. Held by `print:calibrate` 6 (the horseshoe sliced: median turn under 3.5 deg; 8.1 before).
+
+**...and in one piece** (the same day: "I also see ours jumping back and forth to different places on the track"). The wall was the line
+width + 0.02 (0.440 mm), 0.001 under the slicer's one-line limit (1.05 lines, 0.441). The section's outline is simplified to 0.012 mm,
+and on a curve's inside that widens the band by up to as much: stretches of up to 60 mm read as two-line wall on a third of the layers,
+were printed as loops of their own, and the line came out in three overlapping pieces joined by 140 mm travels. The wall is now the line
+width + 0.005 (0.425 mm): still over the mesh checker's 0.42, 0.016 clear of the limit. Every layer: the fin, then one unbroken loop
+(the horseshoe and the racetrack, A1 mini and P1S). Held by `print:calibrate` 6 (every layer's loop over 600 mm unbroken on the A1 mini;
+ten split layers in the first ninety at + 0.02).
 
 **Brim for the tests** (the owner, 2026-12-07: the max flow track popped off the P1S plate twice). Calibrate > **Brim**, kept per printer:
 Auto (the default: a test that needs one gets it - the max flow track's 0.84 mm wall, 25 mm tall on a 250 mm track, has `brim: 'outer'`;

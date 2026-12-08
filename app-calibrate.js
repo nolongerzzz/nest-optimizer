@@ -556,7 +556,11 @@
            thin, laid along the bed's diagonal: straights as long as the bed allows (180 mm on the A1 mini), tight ends where alone it slows.
            At 450 mm/s it is up to speed in about 20 mm - the straights hold the band's flow, so the band past the hotend breaks */
         var bed = ctx.bedMm || 180, Wy = 30, Lx = Math.min(320, Math.floor((bed - 12) * Math.SQRT2 - Wy)), H = n * B;
-        var W = num(ctx.wallMm, MAXFLOW_WALL) + 0.02, FT = MAXFLOW_FIN, px = tagPx(5), shoe = p.shape === 'horseshoe';
+        /* + 0.005: over the mesh checker's 0.42 (a float 0.42 reads 0.419998), and clear of the slicer's thin-wall limit (1.05 lines, 0.441):
+           its outline is simplified to 0.012 mm, which on a curve's inside widens the band by up to that - at + 0.02 (0.440) stretches of the
+           horseshoe read as two-line wall, printed as loops of their own and the line cut in three, 140 mm travels between (the owner,
+           2026-12-08: "jumping back and forth to different places on the track") */
+        var W = num(ctx.wallMm, MAXFLOW_WALL) + 0.005, FT = MAXFLOW_FIN, px = tagPx(5), shoe = p.shape === 'horseshoe';
         /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), from fx0 into the wall to its
            inner face (no sliver), its front at y fy - FT/2; the flow written on its front every five bands */
         var finned = function (out, fx0, fx1, fy, xo) {                       /* xo: the wall's outer face */
