@@ -568,19 +568,20 @@
         var W = num(ctx.wallMm, MAXFLOW_WALL) + 0.005, FT = MAXFLOW_FIN, px = tagPx(5), shoe = p.shape === 'horseshoe';
         /* the fin: four lines thick (two walls a side, nothing between - no infill to outrun the printer), from fx0 into the wall to its
            inner face (no sliver), its front at y fy - FT/2; the flow written on its front every five bands */
-        var finned = function (out, fx0, fx1, fy, xo) {                       /* xo: the wall's outer face */
+        var finned = function (out, fx0, fx1, fy, xo, xt) {                   /* xo: the wall's face the fin stands off; xt: the fin's free end */
+          if (xt == null) xt = fx0;
           box(fx0, fy - FT / 2, 0, fx1, fy + FT / 2, H, out);
-          for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (fx0 + xo) / 2, k * B + 2.5 * px + 0.3, fy - FT / 2, px, out, Math.abs(xo - fx0) - 0.8);
+          for (var k = 0; k + 4 < n || k === 0; k += 5) faceTag(String(flows[k]), (xt + xo) / 2, k * B + 2.5 * px + 0.3, fy - FT / 2, px, out, Math.abs(xo - xt) - 0.8);
           return out;
         };
-        /* the horseshoe at its full size on the P1S, smaller on the A1 mini (its fin and brim inside the bed), centred with its fin */
-        var sc = Math.min(1, (bed - 32) / 170), line = shoe ? horseshoeLine(sc) : null, xl = shoe ? Math.min.apply(null, line.map(function (q) { return q[0]; })) : 0;
+        /* the horseshoe at its full size on the P1S, smaller on the A1 mini (its brim inside the bed), centred. Its fin stands into the slot
+           from the slot's round end - the inner bend, where MakerWorld's track has its seam and nothing is a long run (the owner, 2026-12-08:
+           "that's where our tag should fit in, so the back wall is left uninterrupted while racing"); the loop begins and ends there */
+        var sc = Math.min(1, (bed - 32) / 170), line = shoe ? horseshoeLine(sc) : null;
         return {
           pieces: [shoe ? { name: 'Max flow horseshoe ' + flows[0] + '-' + flows[n - 1], soup: (function () {
-            var out = pathRing(line, W, H);
-            out = finned(out, xl - 9, xl + W / 2 + 0.05, 0, xl - W / 2);                  /* off the left side, facing front */
-            for (var i = 0; i < out.length; i += 3) out[i] += 4.5;
-            return out;
+            var out = pathRing(line, W, H), xa = (103.52 - 27.205 - (28.72 + 198.32) / 2) * sc, ya = (126.005 - (49.2 + 202.79) / 2) * sc;
+            return finned(out, xa - W / 2 - 0.05, xa + W / 2 + 9, ya, xa + W / 2, xa + W / 2 + 9);   /* into the slot, its numbers facing front */
           })(), at: [0, 0] } : { name: 'Max flow track ' + flows[0] + '-' + flows[n - 1], soup: (function () {
             return finned(stadiumRing(Lx, Wy, W, H), -Lx / 2 - 9, -Lx / 2 + W + 0.05, 0, -Lx / 2);
           })(), at: [0, 0], turn: -45 }],                /* front-right to back-left: clear of the P1S's no-print front-left corner (the owner, 2026-12-07) */                 /* turned onto the diagonal once merged (turnSoup: merged turned, the seams met in slivers) */
@@ -1123,7 +1124,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, MAXFLOW_WALL: MAXFLOW_WALL, MAXFLOW_FIN: MAXFLOW_FIN, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, MAXFLOW_FIN: MAXFLOW_FIN, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1238,9 +1239,20 @@
   function paramsOf(test, ctx) {
     var d = test.params(ctx);
     if (test.group === 'quick') return d;
-    var g = function (k) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : d[k]; };
+    var g = function (k, dv) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : dv; };
     var sh = $('cal-' + test.id + '-shape');
-    return Object.assign({}, d, { start: g('start'), step: g('step'), bands: g('bands') }, sh && sh.value ? { shape: sh.value } : {});
+    return Object.assign({}, d, rangeOf(g('start', d.start), g('step', d.step), g('stop', stopOf(d))), sh && sh.value ? { shape: sh.value } : {});
+  }
+
+  /* START / STOP / STEP (the owner, 2026-12-08: "only thing I'd change, is a stop point. Start/Stop/Step should suffice. Not really sure what
+     bands does"): the card asks where a test ends, not how many bands; the bands are as many as fit from Start to Stop a Step apart (Stop
+     below Start steps down; the Step's sign is Stop's side of Start, whatever was typed), 2 to 30 */
+  function decimalsOf(x) { var m = /\.(\d+)/.exec(String(x)); return m ? Math.min(4, m[1].length) : 0; }
+  function stopOf(p) { return round(p.start + (p.bands - 1) * p.step, Math.max(decimalsOf(p.start), decimalsOf(p.step))); }
+  function rangeOf(start, step, stop) {
+    var mag = Math.abs(step) || 1, dir = stop < start ? -1 : 1;
+    var n = Math.floor(Math.abs(stop - start) / mag + 1e-6) + 1;
+    return { start: start, step: round(dir * mag, decimalsOf(mag) + 1), bands: Math.max(2, Math.min(30, n)) };
   }
 
   /** The earlier test pieces off the plate (each its own Undo), so a test prints alone. How many went. */
@@ -1659,7 +1671,8 @@
       sec.classList.toggle('is-next', !!(next && next.test === t.id));
       if (t.group !== 'quick') {
         var d = t.params(ctx);
-        ['start', 'step', 'bands'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(d[k]); });
+        var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
+        ['start', 'step', 'stop'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
       }
       fillPick(t, ctx);
       var rd = $('cal-' + t.id + '-round');
@@ -1713,7 +1726,7 @@
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
-      ['start', 'step', 'bands'].forEach(function (k) {
+      ['start', 'step', 'stop'].forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });

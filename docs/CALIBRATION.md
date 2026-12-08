@@ -433,3 +433,17 @@ layer's time does not slow them (`keep`, as the flow test). PETG Basic on the mi
 sits on the `M900` line, and the reader only looked for it at a line's start (fixed). Calibrate's words say to lock Max flow first. Held
 by `print:calibrate` (the PETG tower on the mini: one outer wall speed, 90 % of the max flow, every band marked) and `gcode:lines`.
 
+
+## Start / Stop / Step, and the horseshoe's fin on the inner bend (2026-12-08)
+
+The owner: "only thing I'd change, is a stop point. Start/Stop/Step should suffice. Not really sure what bands does". Every full test's
+row is **Start, Stop, Step** (was Start, Step, Bands): the bands are as many as fit from Start to Stop a Step apart (`rangeOf`), 2 to 30.
+Stop under Start steps down, whatever the Step's sign (the temperature tower: 230 to 210 by 5); the Step shows as a size. A test's
+default shows as its own Stop (`stopOf`). Held by `print:calibrate-drive` (20 to 30 by 2: the horseshoe 20-30, six bands; the full flow
+squares -10 to 0 by 5, three).
+
+"On the original horseshoe, the seam is on the inside bend of the horseshoe, where there is no long stretch. I think that's where our tag
+should fit in, so the back wall is left uninterrupted while racing." The horseshoe's fin now stands into the slot from the slot's round
+end (its apex), numbers facing front; the left wall is one straight run again, and the loop begins and ends at the fin - its seam on the
+inner bend, as MakerWorld's. Nothing sticks off the outside, so the horseshoe sits centred (no shift for the fin). Held by
+`print:calibrate` (16 by 1.1: every number on the fin).

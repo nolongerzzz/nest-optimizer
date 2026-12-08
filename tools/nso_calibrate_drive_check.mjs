@@ -206,7 +206,7 @@ async function main() {
 
   console.log('-- a full test, and Done testing');
   await page.evaluate(() => { document.getElementById('cal-group-fine').open = true; });
-  await set('cal-flow-bands', 3);
+  await set('cal-flow-stop', 0);          /* Start -10, Step 5, Stop 0: three squares */
   await page.click('#cal-flow-put');
   await settle();
   check('the full flow squares, tagged with their ratios, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10.2 % (0.88)', 'Flow ratio test -5.1 % (0.93)', 'Flow ratio test 0 % (0.98)']);
@@ -363,6 +363,13 @@ async function main() {
   const shoeRead = await sliceNow();
   check('Shape Horseshoe: the horseshoe on the plate (the earlier test off, the two cubes left), with a brim, and it slices',
     [shoeNames.filter((n) => /^Max flow horseshoe \d/.test(n)).length, shoeNames.filter((n) => !/^(cube|Max flow horseshoe)/.test(n)), await val('slice-set-brim'), /layers/i.test(shoeRead)], [1, [], 'both', true]);
+  /* START / STOP / STEP (the owner, 2026-12-08: "Start/Stop/Step should suffice"): 20 to 30 by 2 is six bands, 20 ... 30; Stop under Start
+     steps down whatever the Step's sign */
+  await set('cal-maxflow-start', 20); await set('cal-maxflow-step', 2); await set('cal-maxflow-stop', 30);
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
+  const ssNames = await page.evaluate(() => state.models.map((m) => m.name).filter((n) => /^Max flow/.test(n)));
+  const ssList = await text('cal-maxflow-bands-list');
+  check('Start 20, Stop 30, Step 2: the horseshoe from 20 to 30, six bands', [ssNames, (ssList.match(/mm³\/s/g) || []).length, /20 mm³\/s/.test(ssList) && /30 mm³\/s/.test(ssList)], [['Max flow horseshoe 20-30'], 6, true]);
   await set('cal-maxflow-shape', 'track');
   console.log('-- the cooling tiles (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds")');
   await set('cal-qfan-shape', 'tiles');

@@ -124,10 +124,14 @@ async function main() {
        the fin's end): a number too wide for the face is drawn smaller; the point is one column */
     for (const shape of ['horseshoe', 'track']) {
       const fp = T('maxflow').plan(pla, Object.assign(T('maxflow').params(pla), { start: 16, step: 1.1, bands: 20, shape })), so = fp.pieces[0].soup;
-      let finEnd = Infinity, least = Infinity;
-      for (let i = 0; i < so.length; i += 3) { if (Math.abs(so[i + 1] - CAL.MAXFLOW_FIN / 2) < 1e-4) finEnd = Math.min(finEnd, so[i]); least = Math.min(least, so[i]); }
-      check('max flow ' + shape + ' from 16 by 1.1 (21.5, 27, 32.5 on the fin): every number on the fin, none past its end (fin from ' + finEnd.toFixed(2) + ', the piece from ' + least.toFixed(2) + ')',
-        least >= finEnd - 1e-6);
+      /* the fin: its back face (y = fin centre + FIN/2, the vertices there); its numbers: what stands proud of its front face near it */
+      const yc = shape === 'horseshoe' ? (126.005 - (49.2 + 202.79) / 2) * Math.min(1, ((pla.bedMm || 180) - 32) / 170) : 0;
+      let f0 = Infinity, f1 = -Infinity;
+      for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 1] - (yc + CAL.MAXFLOW_FIN / 2)) < 1e-4 && so[i + 2] > 0.5) { f0 = Math.min(f0, so[i]); f1 = Math.max(f1, so[i]); }
+      let t0 = Infinity, t1 = -Infinity;
+      for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 1] - (yc - CAL.MAXFLOW_FIN / 2 - 0.6)) < 1e-4 && so[i] > f0 - 6 && so[i] < f1 + 6) { t0 = Math.min(t0, so[i]); t1 = Math.max(t1, so[i]); }   /* their fronts, 0.6 proud */
+      check('max flow ' + shape + ' from 16 by 1.1 (21.5, 27, 32.5 on the fin): every number on the fin, none past its ends (fin ' + f0.toFixed(2) + ' to ' + f1.toFixed(2) + ', numbers ' + t0.toFixed(2) + ' to ' + t1.toFixed(2) + ')',
+        isFinite(t0) && t0 >= f0 - 1e-6 && t1 <= f1 + 1e-6);
     }
     /* THE HORSESHOE (the owner's MakerWorld track, 2026-12-07: "I can hear every single ramp up"): a closed loop, no bend under 25 mm */
     {
@@ -729,7 +733,7 @@ async function main() {
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-fine', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
     CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'round', 'pick', 'next', 'narrow', 'lock', 'widen', 'done', 'unlock'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
-    CAL.TESTS.forEach(t => ['start', 'step', 'bands'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    CAL.TESTS.forEach(t => ['start', 'step', 'stop'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
     const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
     check('every id the section reads is on the page, once', !missing.length, missing.join(', '));

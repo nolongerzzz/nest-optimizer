@@ -353,8 +353,8 @@
                           <input type="number" id="cal-temp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>&deg;C</span></label>
                         <label class="vp-bend-field" for="cal-temp-step">Step
                           <input type="number" id="cal-temp-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>&deg;C</span></label>
-                        <label class="vp-bend-field" for="cal-temp-bands">Bands
-                          <input type="number" id="cal-temp-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-temp-stop">Stop
+                          <input type="number" id="cal-temp-stop" step="1" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>&deg;C</span></label>
                         <div class="cal-put-row">
                           <button id="cal-temp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-temp-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -379,8 +379,8 @@
                           <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
                         <label class="vp-bend-field" for="cal-maxflow-step">Step
                           <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
-                        <label class="vp-bend-field" for="cal-maxflow-bands">Bands
-                          <input type="number" id="cal-maxflow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-maxflow-stop">Stop
+                          <input type="number" id="cal-maxflow-stop" step="0.1" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm&sup3;/s</span></label>
                         <label class="vp-bend-field" for="cal-maxflow-shape">Shape
                           <select id="cal-maxflow-shape" class="vp-select" autocomplete="off" title="Racetrack: long and thin, along the bed's diagonal, tight round ends. Horseshoe: a closed loop with a slot from the right and wide bends (no tighter than 25 mm), so it holds its speed all the way round. Both one wall thick.">
                             <option value="track" selected>Racetrack</option>
@@ -410,8 +410,8 @@
                           <input type="number" id="cal-pa-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first band's value."><span>K</span></label>
                         <label class="vp-bend-field" for="cal-pa-step">Step
                           <input type="number" id="cal-pa-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>K</span></label>
-                        <label class="vp-bend-field" for="cal-pa-bands">Bands
-                          <input type="number" id="cal-pa-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-pa-stop">Stop
+                          <input type="number" id="cal-pa-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>K</span></label>
                         <div class="cal-put-row">
                           <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-pa-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -436,8 +436,8 @@
                           <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-flow-step">Step
                           <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
-                        <label class="vp-bend-field" for="cal-flow-bands">Squares
-                          <input type="number" id="cal-flow-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many squares."></label>
+                        <label class="vp-bend-field" for="cal-flow-stop">Stop
+                          <input type="number" id="cal-flow-stop" step="0.5" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
                         <div class="cal-put-row">
                           <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -462,8 +462,8 @@
                           <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-fan-step">Step
                           <input type="number" id="cal-fan-step" step="1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
-                        <label class="vp-bend-field" for="cal-fan-bands">Bands
-                          <input type="number" id="cal-fan-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-fan-stop">Stop
+                          <input type="number" id="cal-fan-stop" step="1" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-fan-shape">Shape
                           <select id="cal-fan-shape" class="vp-select" autocomplete="off" title="Steps: a staircase, each step's flat top finished at its fan - for tops that curl or peel. Tiles: one 25 mm square, 6 mm tall, a fan speed each, every layer after the first at it - for corners and edges that lift off the plate.">
                             <option value="steps" selected>Steps</option>
@@ -493,8 +493,8 @@
                           <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-retract-step">Step
                           <input type="number" id="cal-retract-step" step="0.05" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-retract-bands">Bands
-                          <input type="number" id="cal-retract-bands" min="2" max="20" step="1" inputmode="numeric" autocomplete="off" title="How many bands."></label>
+                        <label class="vp-bend-field" for="cal-retract-stop">Stop
+                          <input type="number" id="cal-retract-stop" step="0.05" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm</span></label>
                         <div class="cal-put-row">
                           <button id="cal-retract-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-retract-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -4590,7 +4590,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=0d04b452"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=b5c243a3"></script>
+  <script src="app-calibrate.js?v=505b60f5"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
