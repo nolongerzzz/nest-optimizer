@@ -5838,3 +5838,8 @@ body.sup-card-open #adjust-status { display: none; }
 .print-scope-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,0.4); margin-right: 4px; vertical-align: -1px; }
 .print-scope-slotwrap { display: inline-flex; align-items: center; gap: 2px; }
 .print-scope-slotwrap .vp-select { width: auto; }
+/* DIAL IN's sections (app-calibrate.js): Temp, Flow, Pressure advance, Retraction, Special - each a fold of the tests it holds */
+.cal-sec { border-top: 1px solid rgba(255,255,255,0.08); padding: 2px 0; }
+.cal-sec > .cal-sec-head { cursor: pointer; font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; padding: 8px 2px; list-style-position: inside; }
+.cal-sec[open] > .cal-sec-head { color: var(--accent, #3b82f6); }
+.cal-test.cal-soon { opacity: 0.55; }

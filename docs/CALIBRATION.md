@@ -41,9 +41,8 @@ Slice, Preview, Export, Save as, Send to printer, the readout (`.cal-keep`). Eve
 | Spool | free text (PLA Glow, ELEGOO PETG black ...), remembered per filament; each name keeps its own numbers |
 | Nozzle is | Stainless (stock) / Hardened steel, kept per printer |
 | For ... / Dialed in | the combination, and what is saved for it; **Use these**, **Forget** |
-| **Quick start** (open) | four short prints, below |
-| **What's wrong?** | a symptom marks its tests (quick ones first) and opens their group |
-| **Full tests** | the five tests, with their own Start / Step / Bands |
+| **Dial in** (open) | every test, in five sections (below); the next to lock is marked Next and its section opens |
+| **What's wrong?** | a symptom marks its tests and opens their sections |
 | About this filament and nozzle | the fan's swing in words, hardened steel, filled spools, the order |
 | Done testing | every test row off |
 
@@ -52,7 +51,22 @@ look for, and its result as a **list to pick from** - the bands or squares it pr
 **Save**. A test that has been saved is marked done with what was picked. Putting a test on the plate takes the earlier test pieces off
 (each its own Undo); other pieces stay, and the panel says they print too.
 
-## Quick start
+## Dial in (2026-12-08)
+
+The owner's layout: one **Dial in** fold, its sections in this order, each test where what it settles lives.
+
+| Section | Tests |
+|---|---|
+| **Temp** | Nozzle temperature: quick, then the full tower - Bed temperature (not built yet) - Cooling fan: quick, then the full staircase |
+| **Flow** | Flow ratio: quick, then full - Max flow - First layer flow - Top surface flow |
+| **Pressure advance** | Tower - Lines |
+| **Retraction** | Pillars - Cones (not built yet) |
+| **Special tests** | Waves, Wave stair, Torture tests (not built yet) |
+
+The four verified-default tests are unchanged (nozzle temperature, flow ratio, first layer flow, cooling fan - the quick ones); the
+tests numbered as the page shows them (tools/nso_calibrate_markup.js).
+
+## Quick start (the quick tests)
 
 | # | Print | About (A1 mini, with the warm-up) | Read by picking | Saves |
 |---|---|---|---|---|

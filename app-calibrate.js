@@ -539,7 +539,7 @@
 
   var TESTS = [
     {
-      id: 'temp', title: 'Temperature',
+      id: 'temp', title: 'Nozzle temperature: full tower',
       fixes: 'Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.',
       params: function (ctx) {
         var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260), mid = num(b.nozzleTemp, 220);
@@ -615,7 +615,7 @@
       resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
     },
     {
-      id: 'pa', title: 'Pressure advance',
+      id: 'pa', title: 'Pressure advance: tower',
       fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
       params: function (ctx) {
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
@@ -648,7 +648,7 @@
      * breaks. Shares the tower's rounds and its lock (base 'pa').
      */
     {
-      id: 'paline', base: 'pa', title: 'Pressure advance lines', brim: 'none',
+      id: 'paline', base: 'pa', title: 'Pressure advance: lines', brim: 'none',
       fixes: 'A follow-up to the tower, for when its corners are hard to call: one line for each K, slow then fast then slow. Read where each line speeds up and slows down.',
       params: function (ctx) {
         var cur = curr(ctx, 'pa', NaN), f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
@@ -681,7 +681,7 @@
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
     },
     {
-      id: 'flow', title: 'Flow ratio',
+      id: 'flow', title: 'Flow ratio: full',
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
       params: function () { return { start: -10, step: 5, bands: 5 }; },
       plan: function (ctx, p) {
@@ -710,7 +710,7 @@
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
     },
     {
-      id: 'fan', title: 'Cooling',
+      id: 'fan', title: 'Cooling fan: full staircase',
       fixes: 'Flat tops that curl, peel or scar, and layers that split. A staircase: each step\'s flat top finishes in its own fan band, over the same sparse infill a big part has.',
       params: function (ctx) {
         var f = kindOf(ctx), soft = /petg|tpu/i.test(f);
@@ -748,7 +748,7 @@
       resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
     },
     {
-      id: 'retract', title: 'Retraction',
+      id: 'retract', title: 'Retraction: pillars',
       fixes: 'Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.',
       /* the owner, 2026-12-04: the P1S's rough spots were all where it lifts and moves - a nonplanar dome's rim, the wave's starts */
       params: function (ctx) {
@@ -799,7 +799,7 @@
   var signed = function (m) { return m > 0 ? '+' + m : String(m); };
   var QUICK = [
     quick('qtemp', 'temp', {
-      title: 'Temperature', minutes: 20,
+      title: 'Nozzle temperature: quick', minutes: 20,
       fixes: 'A short tower of three bands, 5 °C apart around the filament\'s own temperature: bonding, bridges and strings.',
       params: function (ctx) {
         var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
@@ -809,7 +809,7 @@
       read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
     }),
     quick('qflow', 'flow', {
-      title: 'Flow ratio', minutes: 14,
+      title: 'Flow ratio: quick', minutes: 14,
       fixes: 'Five 20 mm squares in a row at flow ratio 0.90, 0.95, 1.00, 1.05 and 1.10, each tagged with its ratio. The tops show too much or too little.',
       /* the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1" - the same five on any filament, one row */
       params: function () { return { start: -5, step: 5, bands: 5, h: 2, values: [0.9, 0.95, 1, 1.05, 1.1] }; },
@@ -849,7 +849,7 @@
       resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %'; }
     },
     quick('qfan', 'fan', {
-      title: 'Cooling', minutes: 20,
+      title: 'Cooling fan: quick', minutes: 20,
       fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
       params: function (ctx) { return /petg|tpu/i.test(kindOf(ctx)) ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
       read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed. Tiles: look at each tile\'s corners and edges against the plate - lifted or curled up is too much fan for the plate to hold; pick the most fan whose corners stay down and whose top is closed.'
@@ -862,7 +862,7 @@
      * (top_solid_infill_flow_ratio in the file).
      */
     {
-      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface (optional)', minutes: 14,
+      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface flow', minutes: 14,
       fixes: 'Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.',
       params: function () { return { start: -5, step: 5, bands: 4 }; },
       plan: function (ctx, p) {
@@ -1724,7 +1724,7 @@
       advice(ctx).forEach(function (a) { var p = document.createElement('p'); p.className = 'slice-settings-note cal-advice-' + a.kind; p.textContent = a.text; adv.appendChild(p); });
     }
     var sy = SYMPTOMS.filter(function (x) { return x.id === C.symptom; })[0], why = $('cal-symptom-why');
-    if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return (t.group === 'quick' ? 'Quick start, ' : 'Full tests, ') + t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
+    if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
     /* THE DIAL-IN: which settings are locked, the next one, and the verified default once all four are */
     var locked = rec && rec.locked ? rec.locked : {}, progress = rec && rec.progress ? rec.progress : {};
     var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0], nLocked = DIAL.filter(function (d) { return locked[d.cat]; }).length;
@@ -1759,7 +1759,10 @@
       if (ub) ub.hidden = !lk;
     });
     /* a symptom opens the groups holding its tests */
-    if (sy) ['quick', 'fine'].forEach(function (g) { var det = $('cal-group-' + g); if (det && sy.tests.some(function (id) { return TEST_BY_ID[id].group === g; })) det.open = true; });
+    /* (Dial in: its sections - Temp, Flow, Pressure advance, Retraction, Special - open where a symptom's tests are, and where the next one is) */
+    var openAt = function (id) { var sec = $('cal-test-' + id), det = sec && sec.closest('details.cal-sec'), grp = sec && sec.closest('details.cal-group'); if (det) det.open = true; if (grp) grp.open = true; };
+    if (sy) sy.tests.forEach(openAt);
+    if (next && C.openedNext !== next.test) { C.openedNext = next.test; openAt(next.test); }
   }
 
   function mount() {

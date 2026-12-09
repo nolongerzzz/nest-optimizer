@@ -796,7 +796,7 @@ async function main() {
     check('Print / Calibrate is the first thing in the Print card, the panel under it, before the Printer row', cardAt > 0 && modeAt > cardAt && panelAt > modeAt && printerAt > panelAt);
     check('no Calibrate section left among the print rows', html.indexOf('id="print-sec-calibrate"') < 0);
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
-      'cal-group-quick', 'cal-group-wrong', 'cal-group-fine', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
+      'cal-group-quick', 'cal-group-wrong', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
     CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'round', 'pick', 'next', 'narrow', 'lock', 'widen', 'done', 'unlock'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
     CAL.TESTS.forEach(t => ['start', 'step', 'stop'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
@@ -805,8 +805,13 @@ async function main() {
     Object.values(CAL.RECORD_ROWS).forEach(id => check('the record\'s row ' + id + ' is on the page', html.includes('id="' + id + '"')));
     const sA = html.indexOf('<script src="app-print.js'), sC = html.indexOf('<script src="app-calibrate.js');
     check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
-    const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"'), fineAt = html.indexOf('id="cal-group-fine"');
-    check('Quick start first and open, then What\'s wrong?, then the full tests', quickAt > 0 && wrongAt > quickAt && fineAt > wrongAt && /id="cal-group-quick" open/.test(html));
+    const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"');
+    const secAt = ['temp', 'flow', 'pa', 'retract', 'special'].map(k => html.indexOf('id="cal-sec-' + k + '"'));
+    const within = (id, k) => { const a = html.indexOf('id="cal-test-' + id + '"'), i = ['temp', 'flow', 'pa', 'retract', 'special'].indexOf(k); return a > secAt[i] && (i === 4 || a < secAt[i + 1]); };
+    check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
+      quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
+        within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
+        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract'));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
     const keep = (html.match(/class="cal-keep /g) || []).length;

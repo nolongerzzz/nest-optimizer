@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=34848069" />
+  <link rel="stylesheet" href="styles.css?v=de17bc5c" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -225,11 +225,13 @@
                   </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-quick" open>
-                  <summary class="vp-sec-head" title="Four short prints in order: temperature, flow ratio, first layer flow, cooling (and the top surface, optional). Each locked winner carries into the next; all four locked is a verified default.">Dial in</summary>
+                  <summary class="vp-sec-head" title="Every test, by what it settles: Temp, Flow, Pressure advance, Retraction, Special. The four marked Next in turn (nozzle temperature, flow ratio, first layer flow, cooling fan) locked is a verified default.">Dial in</summary>
                   <div class="vp-sec-body cal-body">
                     <p class="hint">Start here with a new filament, spool or nozzle, in order. Put the test on the plate, Slice, print. Tick every square or band that looked good: Narrow down prints a finer round between them; when one stands out, Lock it. Each locked winner goes into the next print, and four locked is a verified default.</p>
+                    <details class="cal-sec" id="cal-sec-temp">
+                      <summary class="cal-sec-head" title="The nozzle, the bed and the part fan.">Temp</summary>
                       <div class="cal-test" id="cal-test-qtemp">
-                        <p class="cal-test-head"><span class="cal-n">1</span> Temperature <span class="cal-min">about 20 min</span></p>
+                        <p class="cal-test-head"><span class="cal-n">1</span> Nozzle temperature: quick <span class="cal-min">about 20 min</span></p>
                         <p class="hint cal-fixes">A short tower of three bands, 5 °C apart around the filament's own temperature: bonding, bridges and strings.</p>
                         <div class="cal-put-row">
                           <button id="cal-qtemp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
@@ -248,106 +250,8 @@
                         <p class="cal-done-row"><span id="cal-qtemp-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-qtemp-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
-                      <div class="cal-test" id="cal-test-qflow">
-                        <p class="cal-test-head"><span class="cal-n">2</span> Flow ratio <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">Five 20 mm squares in a row at flow ratio 0.90, 0.95, 1.00, 1.05 and 1.10, each tagged with its ratio. The tops show too much or too little.</p>
-                        <div class="cal-put-row">
-                          <button id="cal-qflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-qflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-qflow-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Pick the square whose top is smooth and closed: no ridges, no gaps between lines.</p>
-                        <p id="cal-qflow-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-qflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-qflow-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-qflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-qflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-qflow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-qflow-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-qflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-first">
-                        <p class="cal-test-head"><span class="cal-n">3</span> First layer flow <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.</p>
-                        <div class="cal-put-row">
-                          <button id="cal-first-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-first-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-first-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.</p>
-                        <p id="cal-first-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-first-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-first-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-first-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-first-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-first-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-first-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-first-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-qfan">
-                        <p class="cal-test-head"><span class="cal-n">4</span> Cooling <span class="cal-min">about 20 min</span></p>
-                        <p class="hint cal-fixes">Three steps, each step's flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.</p>
-                        <label class="vp-bend-field" for="cal-qfan-shape">Shape
-                          <select id="cal-qfan-shape" class="vp-select" autocomplete="off" title="Steps: a staircase, each step's flat top finished at its fan - for tops that curl or peel. Tiles: one 25 mm square, 6 mm tall, a fan speed each, every layer after the first at it - for corners and edges that lift off the plate.">
-                            <option value="steps" selected>Steps</option>
-                            <option value="tiles">Tiles</option>
-                          </select></label>
-                        <div class="cal-put-row">
-                          <button id="cal-qfan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-qfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-qfan-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look at each step's flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed. Tiles: look at each tile's corners and edges against the plate - lifted or curled up is too much fan for the plate to hold; pick the most fan whose corners stay down and whose top is closed.</p>
-                        <p id="cal-qfan-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-qfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-qfan-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-qfan-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-qfan-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-qfan-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-qfan-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-qfan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-qtop" data-optional="1">
-                        <p class="cal-test-head"><span class="cal-n">5</span> Top surface (optional) <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.</p>
-                        <div class="cal-put-row">
-                          <button id="cal-qtop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-qtop-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-qtop-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">In raking light: pick the top that is sealed and smooth, the lines blended, no ridges or a raised edge. Its tag is the top surface flow saved.</p>
-                        <p id="cal-qtop-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-qtop-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-qtop-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-qtop-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-qtop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-qtop-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-qtop-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-qtop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                  </div>
-                </details>
-                <details class="vp-sec cal-group" id="cal-group-wrong">
-                  <summary class="vp-sec-head" title="Pick what your prints are doing: the tests that settle it are marked.">What&rsquo;s wrong?</summary>
-                  <div class="vp-sec-body cal-body">
-                    <select id="cal-symptom" class="vp-select" autocomplete="off" aria-label="What is going wrong" title="Pick what the prints are doing: the tests that settle it are marked, with why."></select>
-                    <p id="cal-symptom-why" class="slice-settings-note cal-symptom-why" hidden></p>
-                  </div>
-                </details>
-                <details class="vp-sec cal-group" id="cal-group-fine">
-                  <summary class="vp-sec-head" title="The full tests: more bands, your own numbers, and max flow and pressure advance.">Full tests</summary>
-                  <div class="vp-sec-body cal-body">
-                    <p class="hint">Taller prints with more bands, for narrowing a setting down or for what Quick start does not cover. Run them in order.</p>
                       <div class="cal-test" id="cal-test-temp">
-                        <p class="cal-test-head"><span class="cal-n">1</span> Temperature</p>
+                        <p class="cal-test-head"><span class="cal-n">2</span> Nozzle temperature: full tower</p>
                         <p class="hint cal-fixes">Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.</p>
                         <label class="vp-bend-field" for="cal-temp-start">Start
                           <input type="number" id="cal-temp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>&deg;C</span></label>
@@ -372,117 +276,37 @@
                         <p class="cal-done-row"><span id="cal-temp-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-temp-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
-                      <div class="cal-test" id="cal-test-maxflow">
-                        <p class="cal-test-head"><span class="cal-n">2</span> Max flow</p>
-                        <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
-                        <label class="vp-bend-field" for="cal-maxflow-start">Start
-                          <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
-                        <label class="vp-bend-field" for="cal-maxflow-step">Step
-                          <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
-                        <label class="vp-bend-field" for="cal-maxflow-stop">Stop
-                          <input type="number" id="cal-maxflow-stop" step="0.1" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm&sup3;/s</span></label>
-                        <label class="vp-bend-field" for="cal-maxflow-shape">Shape
-                          <select id="cal-maxflow-shape" class="vp-select" autocomplete="off" title="Racetrack: long and thin, along the bed's diagonal, tight round ends. Horseshoe: a closed loop with a slot from the right and wide bends (no tighter than 25 mm), so it holds its speed all the way round. Both one wall thick.">
-                            <option value="track" selected>Racetrack</option>
-                            <option value="horseshoe">Horseshoe</option>
+                      <div class="cal-test cal-soon">
+                        <p class="cal-test-head"><span class="cal-n">3</span> Bed temperature <span class="cal-min">not built yet</span></p>
+                        <p class="hint cal-fixes">How hot the plate holds the first layer: grip without elephant foot. To be designed.</p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qfan">
+                        <p class="cal-test-head"><span class="cal-n">4</span> Cooling fan: quick <span class="cal-min">about 20 min</span></p>
+                        <p class="hint cal-fixes">Three steps, each step's flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.</p>
+                        <label class="vp-bend-field" for="cal-qfan-shape">Shape
+                          <select id="cal-qfan-shape" class="vp-select" autocomplete="off" title="Steps: a staircase, each step's flat top finished at its fan - for tops that curl or peel. Tiles: one 25 mm square, 6 mm tall, a fan speed each, every layer after the first at it - for corners and edges that lift off the plate.">
+                            <option value="steps" selected>Steps</option>
+                            <option value="tiles">Tiles</option>
                           </select></label>
                         <div class="cal-put-row">
-                          <button id="cal-maxflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                          <button id="cal-qfan-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
-                        <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Note the layer it breaks at - the printer's screen counts them as it prints, and Studio's slider - and find it in the layers listed above. Pick the last clean band; 10 % under it is saved.</p>
-                        <p id="cal-maxflow-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-maxflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-maxflow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <p id="cal-qfan-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at each step's flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed. Tiles: look at each tile's corners and edges against the plate - lifted or curled up is too much fan for the plate to hold; pick the most fan whose corners stay down and whose top is closed.</p>
+                        <p id="cal-qfan-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qfan-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
-                          <button id="cal-maxflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-maxflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-maxflow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                          <button id="cal-qfan-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qfan-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qfan-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
                         </div>
-                        <p class="cal-done-row"><span id="cal-maxflow-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-maxflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-pa">
-                        <p class="cal-test-head"><span class="cal-n">3</span> Pressure advance</p>
-                        <p class="hint cal-fixes">Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.</p>
-                        <label class="vp-bend-field" for="cal-pa-start">Start
-                          <input type="number" id="cal-pa-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first band's value."><span>K</span></label>
-                        <label class="vp-bend-field" for="cal-pa-step">Step
-                          <input type="number" id="cal-pa-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>K</span></label>
-                        <label class="vp-bend-field" for="cal-pa-stop">Stop
-                          <input type="number" id="cal-pa-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>K</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-pa-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-pa-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.</p>
-                        <p id="cal-pa-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-pa-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-pa-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-pa-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-pa-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-pa-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-pa-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-pa-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-paline">
-                        <p class="cal-test-head"><span class="cal-n">4</span> Pressure advance lines</p>
-                        <p class="hint cal-fixes">A follow-up to the tower, for when its corners are hard to call: one line for each K, slow then fast then slow. Read where each line speeds up and slows down.</p>
-                        <label class="vp-bend-field" for="cal-paline-start">Start
-                          <input type="number" id="cal-paline-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first line's K."><span>K</span></label>
-                        <label class="vp-bend-field" for="cal-paline-step">Step
-                          <input type="number" id="cal-paline-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each line's K changes from the one before."><span>K</span></label>
-                        <label class="vp-bend-field" for="cal-paline-stop">Stop
-                          <input type="number" id="cal-paline-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last line's K: the test runs from Start to Stop, a line every Step (below Start steps down)."><span>K</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-paline-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-paline-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-paline-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look along each line where it speeds up and where it slows down, a quarter of the way in from each end. Too little K: the line swells there. Too much: it thins or breaks just before the slow-down. Pick the line that keeps one even width all the way across - run a fingernail over the two changes if the light will not tell. The pad numbers every other line; the ones between are halfway.</p>
-                        <p id="cal-paline-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-paline-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-paline-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-paline-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-paline-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-paline-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-paline-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-paline-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-flow">
-                        <p class="cal-test-head"><span class="cal-n">5</span> Flow ratio</p>
-                        <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
-                        <label class="vp-bend-field" for="cal-flow-start">Start
-                          <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
-                        <label class="vp-bend-field" for="cal-flow-step">Step
-                          <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
-                        <label class="vp-bend-field" for="cal-flow-stop">Stop
-                          <input type="number" id="cal-flow-stop" step="0.5" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-flow-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.</p>
-                        <p id="cal-flow-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-flow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
-                        <p id="cal-flow-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-flow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
-                          <button id="cal-flow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                          <button id="cal-flow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-flow-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-flow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                        <p class="cal-done-row"><span id="cal-qfan-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qfan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-fan">
-                        <p class="cal-test-head"><span class="cal-n">6</span> Cooling</p>
+                        <p class="cal-test-head"><span class="cal-n">5</span> Cooling fan: full staircase</p>
                         <p class="hint cal-fixes">Flat tops that curl, peel or scar, and layers that split. A staircase: each step's flat top finishes in its own fan band, over the same sparse infill a big part has.</p>
                         <label class="vp-bend-field" for="cal-fan-start">Start
                           <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -512,8 +336,186 @@
                         <p class="cal-done-row"><span id="cal-fan-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-fan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                    </details>
+                    <details class="cal-sec" id="cal-sec-flow">
+                      <summary class="cal-sec-head" title="How much plastic: the ratio, the most the hotend melts, the first layer and the top.">Flow</summary>
+                      <div class="cal-test" id="cal-test-qflow">
+                        <p class="cal-test-head"><span class="cal-n">6</span> Flow ratio: quick <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Five 20 mm squares in a row at flow ratio 0.90, 0.95, 1.00, 1.05 and 1.10, each tagged with its ratio. The tops show too much or too little.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qflow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pick the square whose top is smooth and closed: no ridges, no gaps between lines.</p>
+                        <p id="cal-qflow-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qflow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qflow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qflow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-flow">
+                        <p class="cal-test-head"><span class="cal-n">7</span> Flow ratio: full</p>
+                        <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
+                        <label class="vp-bend-field" for="cal-flow-start">Start
+                          <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-flow-step">Step
+                          <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-flow-stop">Stop
+                          <input type="number" id="cal-flow-stop" step="0.5" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-flow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.</p>
+                        <p id="cal-flow-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-flow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-flow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-flow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-flow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-flow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-flow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-flow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-maxflow">
+                        <p class="cal-test-head"><span class="cal-n">8</span> Max flow</p>
+                        <p class="hint cal-fixes">How much the hotend can melt. Past it, lines come out thin and lose their grip on the layer below, whatever the flow ratio says, so fast parts look under-extruded and slow parts look fine.</p>
+                        <label class="vp-bend-field" for="cal-maxflow-start">Start
+                          <input type="number" id="cal-maxflow-start" step="0.1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-step">Step
+                          <input type="number" id="cal-maxflow-step" step="0.1" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-stop">Stop
+                          <input type="number" id="cal-maxflow-stop" step="0.1" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm&sup3;/s</span></label>
+                        <label class="vp-bend-field" for="cal-maxflow-shape">Shape
+                          <select id="cal-maxflow-shape" class="vp-select" autocomplete="off" title="Racetrack: long and thin, along the bed's diagonal, tight round ends. Horseshoe: a closed loop with a slot from the right and wide bends (no tighter than 25 mm), so it holds its speed all the way round. Both one wall thick.">
+                            <option value="track" selected>Racetrack</option>
+                            <option value="horseshoe">Horseshoe</option>
+                          </select></label>
+                        <div class="cal-put-row">
+                          <button id="cal-maxflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-maxflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-maxflow-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look along the long straights: the first band that tears, goes thin or gappy, or loses its grip on the layer below is past the hotend - squeeze the straights and it splits there. Note the layer it breaks at - the printer's screen counts them as it prints, and Studio's slider - and find it in the layers listed above. Pick the last clean band; 10 % under it is saved.</p>
+                        <p id="cal-maxflow-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-maxflow-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-maxflow-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-maxflow-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-maxflow-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-maxflow-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-maxflow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-maxflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-first">
+                        <p class="cal-test-head"><span class="cal-n">9</span> First layer flow <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-first-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-first-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-first-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.</p>
+                        <p id="cal-first-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-first-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-first-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-first-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-first-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-first-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-first-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-first-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-qtop" data-optional="1">
+                        <p class="cal-test-head"><span class="cal-n">10</span> Top surface flow <span class="cal-min">about 14 min</span></p>
+                        <p class="hint cal-fixes">Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.</p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-qtop-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-qtop-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light: pick the top that is sealed and smooth, the lines blended, no ridges or a raised edge. Its tag is the top surface flow saved.</p>
+                        <p id="cal-qtop-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-qtop-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-qtop-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-qtop-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-qtop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-qtop-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-qtop-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qtop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                    </details>
+                    <details class="cal-sec" id="cal-sec-pa">
+                      <summary class="cal-sec-head" title="Corners and seams the same at every speed.">Pressure advance</summary>
+                      <div class="cal-test" id="cal-test-pa">
+                        <p class="cal-test-head"><span class="cal-n">11</span> Pressure advance: tower</p>
+                        <p class="hint cal-fixes">Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.</p>
+                        <label class="vp-bend-field" for="cal-pa-start">Start
+                          <input type="number" id="cal-pa-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first band's value."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-pa-step">Step
+                          <input type="number" id="cal-pa-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-pa-stop">Stop
+                          <input type="number" id="cal-pa-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>K</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-pa-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-pa-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.</p>
+                        <p id="cal-pa-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-pa-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-pa-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-pa-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-pa-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-pa-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-pa-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-pa-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-paline">
+                        <p class="cal-test-head"><span class="cal-n">12</span> Pressure advance: lines</p>
+                        <p class="hint cal-fixes">A follow-up to the tower, for when its corners are hard to call: one line for each K, slow then fast then slow. Read where each line speeds up and slows down.</p>
+                        <label class="vp-bend-field" for="cal-paline-start">Start
+                          <input type="number" id="cal-paline-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first line's K."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-paline-step">Step
+                          <input type="number" id="cal-paline-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each line's K changes from the one before."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-paline-stop">Stop
+                          <input type="number" id="cal-paline-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last line's K: the test runs from Start to Stop, a line every Step (below Start steps down)."><span>K</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-paline-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-paline-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-paline-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look along each line where it speeds up and where it slows down, a quarter of the way in from each end. Too little K: the line swells there. Too much: it thins or breaks just before the slow-down. Pick the line that keeps one even width all the way across - run a fingernail over the two changes if the light will not tell. The pad numbers every other line; the ones between are halfway.</p>
+                        <p id="cal-paline-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-paline-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-paline-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-paline-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-paline-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-paline-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-paline-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-paline-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                    </details>
+                    <details class="cal-sec" id="cal-sec-retract">
+                      <summary class="cal-sec-head" title="Starts and stops: strings, blobs and gaps after a travel.">Retraction</summary>
                       <div class="cal-test" id="cal-test-retract">
-                        <p class="cal-test-head"><span class="cal-n">7</span> Retraction</p>
+                        <p class="cal-test-head"><span class="cal-n">13</span> Retraction: pillars</p>
                         <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.</p>
                         <label class="vp-bend-field" for="cal-retract-start">Start
                           <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
@@ -538,6 +540,33 @@
                         <p class="cal-done-row"><span id="cal-retract-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test cal-soon">
+                        <p class="cal-test-head"><span class="cal-n">14</span> Retraction: cones <span class="cal-min">not built yet</span></p>
+                        <p class="hint cal-fixes">Cones a travel apart: strings between their tips. To be designed.</p>
+                      </div>
+                    </details>
+                    <details class="cal-sec" id="cal-sec-special">
+                      <summary class="cal-sec-head" title="The NSO-only tests and the classic torture tests.">Special tests</summary>
+                      <div class="cal-test cal-soon">
+                        <p class="cal-test-head"><span class="cal-n">15</span> Waves <span class="cal-min">not built yet</span></p>
+                        <p class="hint cal-fixes">The wide wave band at one value of each wave lever - speed, acceleration, fan, spacing, flow, nozzle temperature, slow at the turns - its best saved with the filament.</p>
+                      </div>
+                      <div class="cal-test cal-soon">
+                        <p class="cal-test-head"><span class="cal-n">16</span> Wave stair <span class="cal-min">not built yet</span></p>
+                        <p class="hint cal-fixes">To be designed.</p>
+                      </div>
+                      <div class="cal-test cal-soon">
+                        <p class="cal-test-head"><span class="cal-n">17</span> Torture tests <span class="cal-min">not built yet</span></p>
+                        <p class="hint cal-fixes">The classic torture tests: to come.</p>
+                      </div>
+                    </details>
+                  </div>
+                </details>
+                <details class="vp-sec cal-group" id="cal-group-wrong">
+                  <summary class="vp-sec-head" title="Pick what your prints are doing: the tests that settle it are marked.">What&rsquo;s wrong?</summary>
+                  <div class="vp-sec-body cal-body">
+                    <select id="cal-symptom" class="vp-select" autocomplete="off" aria-label="What is going wrong" title="Pick what the prints are doing: the tests that settle it are marked, with why."></select>
+                    <p id="cal-symptom-why" class="slice-settings-note cal-symptom-why" hidden></p>
                   </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-notes">
@@ -4616,7 +4645,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=ecd88f23"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=4e12f457"></script>
+  <script src="app-calibrate.js?v=5a5aa507"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

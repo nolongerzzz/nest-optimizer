@@ -17,7 +17,10 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 function sync(html) {
   const changed = [];
-  [CAL.QUICK, CAL.TESTS].forEach((list) => list.forEach((t, i) => {
+  /* (numbered as Dial in shows them: every test block in the page's order, the ones not built yet too) */
+  const order = [...html.matchAll(/<div class="cal-test[^"]*"(?: id="cal-test-([a-z]+)")?/g)].map(m => m[1] || null);
+  [CAL.QUICK, CAL.TESTS].forEach((list) => list.forEach((t) => {
+    const i = order.indexOf(t.id);
     const at = html.indexOf('id="cal-test-' + t.id + '"');
     if (at < 0) throw new Error('no block for ' + t.id);
     const end = html.indexOf('id="cal-' + t.id + '-done"', at);
