@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction, then first layers fan, elephant foot, bed, waves and the wave stair',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,firstfan,efoot,bed,waves,stair', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction, then first layers fan, elephant foot, bed, waves, the wave stair and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,firstfan,efoot,bed,waves,stair,torture', CAL.TESTS.map(t => t.id).join(','));
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -354,6 +354,21 @@ async function main() {
     const wp = Object.assign(CAL.test('waves').params(ctx), { floors: 3, reach: 40 }), wplan = CAL.test('waves').plan(ctx, wp), wb = bbox(wplan.pieces[0].soup);
     check('the Waves band 40 mm out with 3 floor layers: 46 mm long, 0.8 mm thick over the 5 mm post, the floor rows set with it', Math.round(wb[3] - wb[0]) === 46 && Math.abs(wb[5] - 5.8) < 1e-6 &&
       wplan.rows.waveFloorLayers === 3 && wplan.rows.waveFloorFillFirst === false && /\+ 3 floors/.test(wplan.pieces[0].name), JSON.stringify([wb, wplan.pieces[0].name]));
+  }
+
+  section('2h. The torture test: NSO\'s own modules, one closed solid each, and the symptoms that pick them');
+  {
+    const CSG = require('./nso_csg_node.js').csgContext().NSO_CSG, vmx = require('vm'), sbx = { window: {} }; vmx.createContext(sbx);
+    for (const f of ['NSO_Repair.js', 'nso-defects.js']) vmx.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sbx, { filename: f });
+    const DEF = sbx.window.NSO_Defects, ctx = ctxFor('bambu-pla-basic');
+    for (const f of ['all', 'overhangs', 'bridges', 'strings', 'details', 'gaps', 'corners']) {
+      const pc = CAL.test('torture').plan(ctx, { shape: f }).pieces[0], r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
+      check(f + ': ' + pc.name + ' - ' + (pc.soup.shells || []).length + ' shells -> one closed solid', r.merged && r.parts === 1 && d.openEdges === 0 && d.nonManifoldEdges === 0 && d.components === 1,
+        JSON.stringify({ merged: r.merged, parts: r.parts, open: d.openEdges, nm: d.nonManifoldEdges, comp: d.components, reason: r.reason }));
+    }
+    const sy = CAL.SYMPTOMS.filter(x => x.focus);
+    check('the symptoms the torture test shows name it first, each with a module of its own (' + sy.map(x => x.id + ' -> ' + x.focus).join(', ') + ')',
+      sy.length === 6 && sy.every(x => x.tests[0] === 'torture' && CAL.TORTURE[x.focus]) && new Set(sy.map(x => x.focus)).size === 6);
   }
 
   section('2c. Rounds: finalists, a finer round, one winner');
@@ -831,7 +846,7 @@ async function main() {
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') &&
-        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special'));
+        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special'));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
     const keep = (html.match(/class="cal-keep /g) || []).length;

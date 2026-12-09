@@ -605,6 +605,78 @@
     }
     return out;
   }
+  /* A CONE (a frustum): radius r0 at z0 to r1 at z1, about (cx, cy) - one closed shell, facing out (r1 0: a point) */
+  function coneZ(cx, cy, r0, r1, z0, z1, segs, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 0; k < segs; k++) {
+      var a0 = 2 * Math.PI * k / segs, a1 = 2 * Math.PI * (k + 1) / segs, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      var b0 = [cx + r0 * c0, cy + r0 * s0, z0], b1 = [cx + r0 * c1, cy + r0 * s1, z0], t0 = [cx + r1 * c0, cy + r1 * s0, z1], t1 = [cx + r1 * c1, cy + r1 * s1, z1];
+      tri(b0, b1, t1); if (r1 > 0) tri(b0, t1, t0);
+      tri([cx, cy, z0], b1, b0); if (r1 > 0) tri([cx, cy, z1], t0, t1);
+    }
+    return out;
+  }
+
+  /*
+   * NSO'S TORTURE TEST (the owner, 2026-12-08: "Come up with something based on what you see in these tests. Thought maybe the torture style test
+   * could pair with some of the 'what's wrong?' questions"). NSO's own, built here, not anyone's file: the features the classic all-in-ones share,
+   * each a MODULE that answers one What's wrong? symptom, on one base - or one module alone, on its own base, when a symptom asks for it. Every
+   * module stands on z = B (the base's top), its own corner at (x0, y0).
+   */
+  var TORTURE_B = 1.6;
+  var TORTURE = {
+    /* OVERHANGS: four wedges off a wall, their undersides 30, 45, 60 and 70 degrees from upright, each tagged on its top */
+    overhangs: { label: 'Overhangs', w: 32, d: 22, build: function (x0, y0, out) {
+      var B = TORTURE_B, H = 10, angs = [30, 45, 60, 70];
+      box(x0, y0, B - EMBED, x0 + 4, y0 + 22, B + H, out);
+      angs.forEach(function (a, i) {
+        var L = H * Math.tan(a * Math.PI / 180), ya = y0 + 0.5 + i * 5.4;
+        prismY([[x0 + 3, B - EMBED], [x0 + 4, B - EMBED], [x0 + 4 + L, B + H], [x0 + 3, B + H]], ya, ya + 5, out);   /* the wedge, its underside at a from upright (from inside the base: no edge on the wall's foot) */
+        faceTagFlat(String(a), x0 + 4 + Math.max(3, L / 2), ya + 2.5, B + H - EMBED, B + H + 0.4, 0.6, Math.max(3, L - 1), out);
+      });
+    } },
+    /* BRIDGES: 10, 20 and 30 mm spans between 3 mm pillars, 6 tall, each tagged on its top */
+    bridges: { label: 'Bridges', w: 37, d: 22, build: function (x0, y0, out) {
+      var B = TORTURE_B, P = 6;
+      [10, 20, 30].forEach(function (sp, i) {
+        var ya = y0 + i * 7.5;
+        box(x0, ya, B - EMBED, x0 + 3, ya + 6, B + P + 1, out); box(x0 + 3 + sp, ya, B - EMBED, x0 + 6 + sp, ya + 6, B + P + 1, out);
+        box(x0, ya, B + P, x0 + 6 + sp, ya + 6, B + P + 1, out);
+        faceTagFlat(String(sp), x0 + 3 + sp / 2, ya + 3, B + P + 1 - EMBED, B + P + 1.4, 0.7, sp - 1, out);
+      });
+    } },
+    /* STRINGS: five spikes 15 mm tall, 8 mm apart - every layer a travel across the gaps */
+    strings: { label: 'Spikes (strings)', w: 36, d: 6, build: function (x0, y0, out) {
+      for (var k = 0; k < 5; k++) coneZ(x0 + 3 + k * 7.5, y0 + 3, 2.2, 0.25, TORTURE_B - EMBED, TORTURE_B + 15, 32, out);
+    } },
+    /* SMALL DETAILS: a stepped dome (discs 20, 16, 12, 8, 4 mm across, 1.2 tall each - the small layers last) and pins 1, 1.5, 2 and 3 mm across, 8 tall */
+    details: { label: 'Small details', w: 36, d: 20, build: function (x0, y0, out) {
+      var B = TORTURE_B;
+      [10, 8, 6, 4, 2].forEach(function (r, i) { pin(x0 + 10, y0 + 10, r, B - EMBED + i * 1.2, B + (i + 1) * 1.2, 64, out); });
+      [1, 1.5, 2, 3].forEach(function (d, i) { pin(x0 + 24 + i * 3.8, y0 + 10, d / 2, B - EMBED, B + 8, 24, out); });
+    } },
+    /* GAPS: six fingers 3 mm wide, 14 long, 5 tall, 0.2 to 0.6 mm apart - the slots that stay open */
+    gaps: { label: 'Gaps', w: 23, d: 14, build: function (x0, y0, out) {
+      var x = x0;
+      [0, 0.2, 0.3, 0.4, 0.5, 0.6].forEach(function (g) { x += g; box(x, y0, TORTURE_B - EMBED, x + 3, y0 + 14, TORTURE_B + 5, out); x += 3; });
+    } },
+    /* CORNERS: a 12 x 20 mm block 20 tall, sharp corners - ripples after them (ringing) and seams */
+    corners: { label: 'Corners (ringing)', w: 12, d: 20, build: function (x0, y0, out) { box(x0, y0, TORTURE_B - EMBED, x0 + 12, y0 + 20, TORTURE_B + 20, out); } }
+  };
+  /* the all-in-one: the modules in two rows on one base */
+  var TORTURE_LAYOUT = [['overhangs', 0, 30], ['bridges', 40, 30], ['strings', 0, 22], ['details', 0, 0], ['gaps', 40, 0], ['corners', 66, 0]];
+  function tortureSoup(focus) {
+    var out = [], B = TORTURE_B, M = 3, items = focus && TORTURE[focus] ? [[focus, 0, 0]] : TORTURE_LAYOUT;
+    var x1 = 0, y1 = 0;
+    items.forEach(function (it) { var m = TORTURE[it[0]]; x1 = Math.max(x1, it[1] + m.w); y1 = Math.max(y1, it[2] + m.d); });
+    var ox = -x1 / 2, oy = -y1 / 2;
+    box(ox - M, oy - M, 0, ox + x1 + M, oy + y1 + M, B, out);                                  /* the base: its outside is the size to measure */
+    items.forEach(function (it) { TORTURE[it[0]].build(ox + it[1], oy + it[2], out); });
+    return { soup: out, w: round(x1 + 2 * M, 1), d: round(y1 + 2 * M, 1) };
+  }
+
   /* the shape a test's Shape box holds (none in a page-less run: the test's own first) */
   function shapeIn(id, d) { var el = typeof document !== 'undefined' ? document.getElementById('cal-' + id + '-shape') : null; return el && el.value ? el.value : d; }
 
@@ -1082,6 +1154,22 @@
         };
       },
       read: 'Every step flat and level with what it grew from, every wave welded to its post, pillar or column, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at. The spiral asks the most: each tread is held along the column alone, its fronts fanning out as arcs.'
+    },
+    {
+      id: 'torture', title: 'Torture test', noPick: true,
+      fixes: 'NSO\'s own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What\'s wrong? picks for a symptom. At everything Dial in has locked.',
+      fields: [],
+      params: function () { return { shape: shapeIn('torture', 'all') }; },
+      plan: function (ctx, p) {
+        var f = p.shape && TORTURE[p.shape] ? p.shape : null, t = tortureSoup(f);
+        return {
+          pieces: [{ name: 'Torture test ' + (f ? TORTURE[f].label.toLowerCase() : 'all in one'), soup: t.soup, at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS),
+          bands: [],
+          words: (f ? 'The ' + TORTURE[f].label.toLowerCase() + ' module alone' : 'Every module') + ' on a ' + t.w + ' x ' + t.d + ' mm base, at the card\'s settings - everything Dial in has locked.'
+        };
+      },
+      read: 'Module by module. Base: calipers across it against the size the panel gave (dimensions). Overhangs: the steepest wedge still smooth underneath, tagged 30 to 70° from upright - droop or curl past it is Cooling, or waves. Bridges: the longest span still straight - sag is Cooling and bridge speed. Spikes: sharp tips, nothing between them - strings are Retraction, then Temperature. Small details: the dome\'s top steps crisp, the thinnest pin standing - melted tops want more fan or a cool wait. Gaps: the narrowest slot you can see light through - closed ones are flow or Elephant foot. Corners: ripples just after each corner on the long faces, and bulges or gaps at the corners themselves - Pressure advance, or less speed and acceleration.'
     }
   ];
   TESTS.forEach(function (t) { t.group = 'fine'; });
@@ -1389,8 +1477,19 @@
       text: 'Every speed is held under the max flow, so the right max flow is what lets a print go fast cleanly. Pressure advance keeps corners and seams the same at every speed.' },
     { id: 'corners', label: 'Bulging corners or gaps after them', tests: ['pa'], text: 'That is pressure advance.' },
     { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['qflow', 'flow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
-    { id: 'strings', label: 'Strings and blobs', tests: ['qtemp', 'temp'],
-      text: 'Cooler strings less; find the coolest band that still bonds. Then retraction length and Z hop, under Printer and filament (Print).' }
+    { id: 'strings', label: 'Strings and blobs', tests: ['torture', 'retract', 'qtemp', 'temp'], focus: 'strings',
+      text: 'The torture test\'s spikes show how bad it is (Torture test is set to them). Retraction settles most of it; then cooler strings less - the coolest band that still bonds.' },
+    /* ...and the ones the torture test's modules show (the owner, 2026-12-08: "the torture style test could pair with some of the 'what's wrong?' questions") */
+    { id: 'overhangs', label: 'Overhangs droop or curl', tests: ['torture', 'qfan', 'fan', 'waves'], focus: 'overhangs',
+      text: 'The torture test\'s overhang wedges (set to them) show the steepest angle that holds. Past it: more fan for a droop, less for a curl - or the waves, which lay an overhang flat with no supports.' },
+    { id: 'bridges', label: 'Bridges sag or break', tests: ['torture', 'qfan', 'qtemp'], focus: 'bridges',
+      text: 'The torture test\'s bridges (set to them) show the longest span that stays straight. A sagging bridge wants more fan and a cooler nozzle; the bridge speed and flow are under Printer and filament.' },
+    { id: 'details', label: 'Small details melt or lose shape', tests: ['torture', 'qfan', 'qtemp'], focus: 'details',
+      text: 'The torture test\'s dome and pins (set to them): tiny layers print too fast to cool. More fan, a cooler nozzle, or a Cool wait under Printer and filament.' },
+    { id: 'fit', label: 'Holes too tight, gaps close up, parts too big', tests: ['torture', 'efoot', 'qflow', 'first'], focus: 'gaps',
+      text: 'The torture test\'s gaps (set to them) show the narrowest slot that stays open. Closed at the bottom only: Elephant foot. Closed all the way up: too much flow.' },
+    { id: 'ringing', label: 'Ripples after corners', tests: ['torture', 'pa'], focus: 'corners',
+      text: 'The torture test\'s block (set to it): ripples just after each corner come from the speed and acceleration the corner is taken at; bulges or gaps at the corner itself are Pressure advance.' }
   ];
 
   /** One record store over a storage object (localStorage on the page; a plain object in a test). */
@@ -1506,7 +1605,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1534,7 +1633,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
 
   function prefs(key) {
     var o;
@@ -2140,7 +2239,13 @@
     var sym = $('cal-symptom');
     if (sym) {
       sym.innerHTML = '<option value="">Pick one…</option>' + SYMPTOMS.map(function (x) { return '<option value="' + x.id + '">' + x.label + '</option>'; }).join('');
-      sym.addEventListener('change', function () { C.symptom = sym.value; render(); });
+      sym.addEventListener('change', function () {
+        C.symptom = sym.value;
+        /* a symptom the torture test shows: its module picked, so Put on plate prints that alone */
+        var sy = SYMPTOMS.filter(function (x) { return x.id === sym.value; })[0], ts = $('cal-torture-shape');
+        if (sy && sy.focus && ts) ts.value = sy.focus;
+        render();
+      });
     }
     ALL.forEach(function (t) {
       var put = $('cal-' + t.id + '-put'), nb = $('cal-' + t.id + '-narrow'), lb = $('cal-' + t.id + '-lock'), ub = $('cal-' + t.id + '-unlock');

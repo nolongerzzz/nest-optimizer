@@ -614,7 +614,7 @@
                       </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-special">
-                      <summary class="cal-sec-head" title="The NSO-only tests and the classic torture tests.">Special tests</summary>
+                      <summary class="cal-sec-head" title="The NSO-only tests: waves, the wave stair and the torture test.">Special tests</summary>
                       <div class="cal-test" id="cal-test-waves">
                         <p class="cal-test-head"><span class="cal-n">17</span> Waves</p>
                         <p class="hint cal-fixes">The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
@@ -695,9 +695,27 @@
                         <p class="cal-done-row"><span id="cal-stair-done" class="slice-settings-note cal-done" hidden></span>
                         </p>
                       </div>
-                      <div class="cal-test cal-soon">
-                        <p class="cal-test-head"><span class="cal-n">19</span> Torture tests <span class="cal-min">not built yet</span></p>
-                        <p class="hint cal-fixes">The classic torture tests: to come.</p>
+                      <div class="cal-test" id="cal-test-torture">
+                        <p class="cal-test-head"><span class="cal-n">19</span> Torture test</p>
+                        <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
+                        <label class="vp-bend-field" for="cal-torture-shape">Print
+                          <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
+                            <option value="all" selected>All in one</option>
+                            <option value="overhangs">Overhangs (30 - 70&deg;)</option>
+                            <option value="bridges">Bridges (10 - 30 mm)</option>
+                            <option value="strings">Spikes (strings)</option>
+                            <option value="details">Small details (dome, pins)</option>
+                            <option value="gaps">Gaps (0.2 - 0.6 mm)</option>
+                            <option value="corners">Corners (ringing)</option>
+                          </select></label>
+                        <div class="cal-put-row">
+                          <button id="cal-torture-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back).">Put on plate</button>
+                          <button id="cal-torture-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-torture-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Module by module. Base: calipers across it against the size the panel gave (dimensions). Overhangs: the steepest wedge still smooth underneath, tagged 30 to 70° from upright - droop or curl past it is Cooling, or waves. Bridges: the longest span still straight - sag is Cooling and bridge speed. Spikes: sharp tips, nothing between them - strings are Retraction, then Temperature. Small details: the dome's top steps crisp, the thinnest pin standing - melted tops want more fan or a cool wait. Gaps: the narrowest slot you can see light through - closed ones are flow or Elephant foot. Corners: ripples just after each corner on the long faces, and bulges or gaps at the corners themselves - Pressure advance, or less speed and acceleration.</p>
+                        <p class="cal-done-row"><span id="cal-torture-done" class="slice-settings-note cal-done" hidden></span>
+                        </p>
                       </div>
                     </details>
                   </div>
@@ -4794,7 +4812,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=2a9fa1c0"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=cfec37bc"></script>
+  <script src="app-calibrate.js?v=90545353"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

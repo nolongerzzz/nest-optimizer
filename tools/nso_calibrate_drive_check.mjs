@@ -467,6 +467,24 @@ async function main() {
     check('the ' + shape + ' stair: ' + nm + ' on the plate, sliced, its overhangs laid as waves', [got, /layers/i.test(rd), /; FEATURE: Overhang wall/.test(g)], [[nm], true, true]);
   }
 
+  console.log('-- the torture test (NSO\'s own, the owner, 2026-12-08), and What\'s wrong? picking its module');
+  await set('cal-torture-shape', 'all'); await put('torture');
+  const tt = await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.soup.length; i += 3) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p.soup[i + k]); b[k + 3] = Math.max(b[k + 3], p.soup[i + k]); }
+    return [p.name, Math.round(b[3] - b[0]), Math.round(b[4] - b[1]), Math.round(b[5] - b[2])]; });
+  check('all in one: every module on an 84 x 58 mm base, 21.6 mm tall', tt, ['Torture test all in one', 84, 58, 22]);
+  const ttRead = await sliceNow();
+  check('...and it slices at the card\'s settings', /layers/i.test(ttRead), true);
+  await page.evaluate(() => { document.getElementById('cal-group-wrong').open = true; });
+  await page.selectOption('#cal-symptom', 'overhangs');
+  check('"Overhangs droop or curl": the torture test marked and set to its wedges', [await val('cal-torture-shape'),
+    await page.evaluate(() => document.getElementById('cal-test-torture').classList.contains('is-suggested'))], ['overhangs', true]);
+  await put('torture');
+  check('...Put on plate prints the wedges alone', await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name)), ['Torture test overhangs']);
+  await page.selectOption('#cal-symptom', 'strings');
+  check('"Strings and blobs": the spikes, then Retraction', [await val('cal-torture-shape'), await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id).sort())],
+    ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-temp', 'cal-test-torture']]);
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);
