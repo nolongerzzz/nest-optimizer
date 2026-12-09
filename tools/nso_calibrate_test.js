@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('six tests, in the order they are run: temperature, max flow, pressure advance, flow ratio, cooling, retraction',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,flow,fan,retract');
+    check('seven tests, in the order they are run: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract');
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -173,7 +173,7 @@ async function main() {
         /straights of 177 mm/.test(mf.words) && x1 - x0 < 172 && y1 - y0 < 172, JSON.stringify([off, x1 - x0, y1 - y0]));
     }
     const pa = T('pa').plan(pla, T('pa').params(pla));
-    check('pressure advance: the PA test row, 2 mm bands, and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.005, 2' && pa.rows.pa === '', JSON.stringify(pa.rows));
+    check('pressure advance: the PA test row, 5 mm bands (2026-12-09: "more space between steps"), and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.006, 5' && pa.rows.pa === '', JSON.stringify(pa.rows));
     const fp = T('flow').plan(pla, { start: -10, step: 5, bands: 5 });
     check('flow ratio: five squares at a two-decimal ratio each (PLA 0.98: 0.88 ... 1.08), the list picks those ratios',
       JSON.stringify(fp.bands.map(b => b.value)) === '[0.88,0.93,0.98,1.03,1.08]' && fp.pieces[0].name === 'Flow ratio test -10.2 % (0.88)', fp.pieces.map(p => p.name).join('|'));
@@ -549,8 +549,41 @@ async function main() {
     {
       const pt = CAL.test('pa'), pp = pt.plan(ctxFor('profile'), pt.params(ctxFor('profile')));
       const pat = await slice([{ name: 'PA tower', soup: new Float32Array(pp.pieces[0].soup), sourceId: 'pt' }], pp.rows);
-      check('the tallied PA tower slices: one object, 24 mm, an M900 at each of its 12 bands', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 24) < 1e-6 && (pat.r.stats.paTest || []).length === 12,
+      check('the tallied PA tower slices: one object, 50 mm, an M900 at each of its 10 bands of 5 mm', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 50) < 1e-6 && (pat.r.stats.paTest || []).length === 10,
         pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
+    }
+    /* PA LINES (the owner, 2026-12-09: "I'd like to add one of these line tests as a follow-up to our tower"): Bambu Studio's line test - a line
+       a K, 3.5 mm apart, 20 mm slow, 40 fast, 20 slow, an M900 before each - sliced on the A1 mini in PETG Basic */
+    {
+      const lt = CAL.test('paline'), lc = ctxFor('bambu-petg-basic'), lp = lt.params(lc), pl = lt.plan(lc, lp);
+      const lines = pl.pieces.filter(pc => /^PA line K/.test(pc.name));
+      check('PA lines: a line a K, one piece each, named for it (' + lines.length + ', K ' + pl.bands[0].value + ' to ' + pl.bands[pl.bands.length - 1].value + '), the pad of numbers beside; shares the tower\'s lock',
+        lines.length === pl.bands.length && lines.length >= 20 && pl.pieces.length === lines.length + 1 && lt.base === 'pa' && lt.brim === 'none' && lt.result(lc, 0.04).pa === 0.04);
+      const near = lt.params(Object.assign({}, lc, { rows: Object.assign({}, lc.rows, { pa: 0.04 }) }));
+      check('...as the tower\'s follow-up: K 0.02 either side of the K it has, a line every 0.002', near.start === 0.02 && near.step === 0.002 && near.bands === 21, JSON.stringify(near));
+      check('...the K of each line object to the planner, by its name; nothing for any other', JSON.stringify(PRINT.objectPAOf([{ name: 'PA line K0.032' }, { name: 'PA line numbers' }])) === '[0.032,null]' && PRINT.objectPAOf([{ name: 'a' }]) === null);
+      const lg = body((await slice(pl.pieces.map(pc => ({ name: pc.name, soup: new Float32Array(pc.soup), sourceId: pc.name })), Object.assign({ filament: 'bambu-petg-basic', brim: 'none' }, pl.rows))).g);
+      const L1 = lg.split('; CHANGE_LAYER')[1], runs = [], bad = [];
+      { let x = null, y = null, F = null, A = null, cur = null;
+        for (const l of L1.split('\n')) {
+          const mk = /NSO PA line: K ([\d.]+), (\d+) mm\/s/.exec(l); if (mk) { cur = { K: +mk[1], v: +mk[2], segs: [] }; runs.push(cur); continue; }
+          if (/^; WIPE_START|NSO PA lines done/.test(l)) cur = null;
+          const ma = /^M204 S(\d+)/.exec(l); if (ma) A = +ma[1];
+          const m = /^G1 (.*)/.exec(l); if (!m) continue; const d = {}; m[1].replace(/([XYEF])([-\d.]+)/g, (_, k, v) => { d[k] = +v; });
+          if (d.F) F = d.F / 60; const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+          if (cur && d.E > 0 && x != null && (nx !== x || ny !== y)) cur.segs.push([Math.hypot(nx - x, ny - y), F, A]); x = nx; y = ny;
+        } }
+      runs.forEach((r, i) => {
+        const segs = r.segs, K = r.K, tot = segs.reduce((a, q) => a + q[0], 0), fast = Math.max(...segs.map(q => q[1])), slow = Math.min(...segs.map(q => q[1]));
+        const fastLen = segs.filter(q => q[1] === fast).reduce((a, q) => a + q[0], 0);
+        if (K !== pl.bands[i].value || Math.abs(tot - 80) > 1.5 || Math.abs(fastLen / tot - 0.5) > 0.02 || Math.abs(slow / fast - 0.25) > 0.01 || segs.some(q => q[2] !== segs[0][2]))
+          bad.push(i + ':' + K + ' ' + tot.toFixed(1) + ' ' + (fastLen / tot).toFixed(2) + ' ' + slow.toFixed(0) + '/' + fast.toFixed(0) + ' a' + segs.map(q => q[2]).join('/'));
+      });
+      const f0 = runs[0] ? runs[0].v : 0;
+      check('...sliced: an M400 and M900 before each line, in order; each one line of ~80 mm, its middle half fast (' + f0 + ' mm/s, 90 % of PETG Basic\'s max flow), the quarters a quarter of that, one acceleration (the outer wall\'s)',
+        runs.length === pl.bands.length && bad.length === 0 && /M400\nM900 K0 L1000 M10 ; NSO PA line/.test(lg.replace(/K0\.0 /, 'K0 ')), bad.slice(0, 4).join(' | '));
+      check('...the K handed back once the lines are down (the pad prints at the filament\'s own), and the lines on the first layer alone',
+        /NSO PA lines done/.test(L1) && !/NSO PA line: /.test(lg.split('; CHANGE_LAYER').slice(2).join('')));
     }
     /* COOLING TILES (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds"): one tile a fan,
        each at its own part fan (printOver.partFan) from the layer the filament first runs it; the plate's Fan row the same for every part */

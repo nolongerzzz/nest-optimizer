@@ -473,3 +473,23 @@ while the racetrack's, on the diagonal, can go to 707 mm/s - 50.7 mm3/s at 0.2 m
 planner's "past the printer's" flag (`S.perAxis`: a run's speed along X or Y on its longest stretch) now count that, on an i3 only; a
 CoreXY (the P1S) keeps the plain top - its diagonal is one motor's, and its track topped out near 36 on 2026-12-07. Held by
 `print:calibrate` (30 to 50 by 4 on the A1 mini: the racetrack never past the top, the horseshoe from 38).
+
+## Pressure advance: 5 mm bands, and the line test (2026-12-09)
+
+The owner, two PETG towers of 2 mm bands side by side: "I think our PA tower needs to have more space between steps, so the changes are
+more clear ... I'd like to add one of these line tests as a follow-up to our tower. Fairly easy to read when it's not clear." (Bambu
+Studio's line test had read PETG Basic on the A1 mini at about 0.04, in agreement with its chevron.)
+
+**The tower's bands are 5 mm** (25 layers a K at 0.2 mm), ten bands 50 mm - MakerWorld's tower's height; PLA's default 0 to 0.054 by 0.006.
+
+**Pressure advance lines** (`paline`, after the tower on the card; base `pa` - it shares the tower's rounds and its lock). Bambu Studio's
+layout, read from the owner's sliced `Pressure_Advance-Line_Test.gcode.3mf`: one line a K, 3.5 mm apart, the lowest in front, each 80 mm -
+20 slow, 40 fast, 20 slow - one layer on the plate, an `M400` and `M900` before each, and a pad beside them with every other line's K raised
+a layer on it. Studio's fast half was the filament's max flow at its 0.6 x 0.2 line (134 mm/s at 15 mm3/s), its slow 33 mm/s. Here each
+line is a piece of its own, one wall line wide (the card's outer wall + 0.005, a single thin-wall line), named "PA line K0.032"; app-print
+`objectPAOf` hands the planner `objectPA` and the planner (`paLineSpeeds`) runs its middle half at 90 % of the max flow - as the tower - its
+quarters at a quarter of that (`PA_LINE_SLOW`), at the outer wall's acceleration, held (no layer-time slowing); once the lines are down the
+dialed-in K (or the filament's `pressure_advance`) goes back for the pad. Its default range is the tower's follow-up: K 0.02 either side
+of the K the card has, a line every 0.002 (21 lines); with none, PLA 0 - 0.058 by 0.002, PETG 0 - 0.1 by 0.004, TPU 0 - 0.2 by 0.01.
+Read: the line that keeps one width through both speed changes - too little K swells where it slows, too much thins or breaks before it.
+Held by `print:calibrate` (sliced on the A1 mini: each line's K, ~80 mm, half fast, quarters at a quarter, one acceleration, K handed back).

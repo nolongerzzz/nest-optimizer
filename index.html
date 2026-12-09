@@ -429,8 +429,34 @@
                         <p class="cal-done-row"><span id="cal-pa-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-pa-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test" id="cal-test-paline">
+                        <p class="cal-test-head"><span class="cal-n">4</span> Pressure advance lines</p>
+                        <p class="hint cal-fixes">A follow-up to the tower, for when its corners are hard to call: one line for each K, slow then fast then slow. Read where each line speeds up and slows down.</p>
+                        <label class="vp-bend-field" for="cal-paline-start">Start
+                          <input type="number" id="cal-paline-start" step="0.001" inputmode="decimal" autocomplete="off" title="The first line's K."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-paline-step">Step
+                          <input type="number" id="cal-paline-step" step="0.001" inputmode="decimal" autocomplete="off" title="How much each line's K changes from the one before."><span>K</span></label>
+                        <label class="vp-bend-field" for="cal-paline-stop">Stop
+                          <input type="number" id="cal-paline-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last line's K: the test runs from Start to Stop, a line every Step (below Start steps down)."><span>K</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-paline-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-paline-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-paline-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look along each line where it speeds up and where it slows down, a quarter of the way in from each end. Too little K: the line swells there. Too much: it thins or breaks just before the slow-down. Pick the line that keeps one even width all the way across - run a fingernail over the two changes if the light will not tell. The pad numbers every other line; the ones between are halfway.</p>
+                        <p id="cal-paline-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-paline-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-paline-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-paline-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-paline-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-paline-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-paline-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-paline-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                       <div class="cal-test" id="cal-test-flow">
-                        <p class="cal-test-head"><span class="cal-n">4</span> Flow ratio</p>
+                        <p class="cal-test-head"><span class="cal-n">5</span> Flow ratio</p>
                         <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
                         <label class="vp-bend-field" for="cal-flow-start">Start
                           <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
@@ -456,7 +482,7 @@
                           <button id="cal-flow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-fan">
-                        <p class="cal-test-head"><span class="cal-n">5</span> Cooling</p>
+                        <p class="cal-test-head"><span class="cal-n">6</span> Cooling</p>
                         <p class="hint cal-fixes">Flat tops that curl, peel or scar, and layers that split. A staircase: each step's flat top finishes in its own fan band, over the same sparse infill a big part has.</p>
                         <label class="vp-bend-field" for="cal-fan-start">Start
                           <input type="number" id="cal-fan-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -487,7 +513,7 @@
                           <button id="cal-fan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-retract">
-                        <p class="cal-test-head"><span class="cal-n">6</span> Retraction</p>
+                        <p class="cal-test-head"><span class="cal-n">7</span> Retraction</p>
                         <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.</p>
                         <label class="vp-bend-field" for="cal-retract-start">Start
                           <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
@@ -4582,15 +4608,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=8329e864"></script>
+  <script src="nso-print-planner.js?v=22b87599"></script>
   <script src="nso-gcode3mf-write.js?v=57243a7c"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=0d04b452"></script>
+  <script src="app-print.js?v=ecd88f23"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=9445e245"></script>
+  <script src="app-calibrate.js?v=4e12f457"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

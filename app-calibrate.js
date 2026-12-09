@@ -385,6 +385,30 @@
    * raised digitH over it. The tab is the square's own piece, so the value stays with it off the plate.
    */
   var TAG = { px: 1.2, depth: 9 };
+  /* the PA line test's layout (Bambu Studio's): each line len mm, gap mm apart, a pad padW mm wide beside them */
+  var PALINE = { len: 80, gap: 3.5, padW: 26 };
+  /** `text` raised from z0 to z1 on a flat top, centred at (cx, cy), its pixels px (shrunk to fit maxW). */
+  function faceTagFlat(text, cx, cy, z0, z1, px, maxW, out) {
+    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+    var cols = function (c) { return c === '.' ? 1 : 3; };             /* the point one column, as faceTag's */
+    var units = chars.reduce(function (a, c) { return a + cols(c); }, 0) + Math.max(0, chars.length - 1);
+    if (maxW > 0 && units * px > maxW) px = maxW / units;
+    var x = cx - units * px / 2, top = cy + 2.5 * px;
+    chars.forEach(function (c) {
+      var k0 = c === '.' ? 1 : 0;
+      FONT[c].forEach(function (row, r) {
+        for (var k = k0; k < k0 + cols(c); k++) {
+          if (row[k] !== '1') continue;
+          var e = k; while (e + 1 < k0 + cols(c) && row[e + 1] === '1') e++;
+          box(x + (k - k0) * px, top - (r + 1) * px, z0, x + (e + 1 - k0) * px, top - r * px, z1, out);
+          k = e;
+        }
+      });
+      x += (cols(c) + 1) * px;
+    });
+    return out;
+  }
+
   /*
    * STAMPED TAGS (the owner, 2026-12-04, on JAYO PETG - Clear: raised digits in clear plastic vanish, "the stringing, if any, blends right
    * into the edge"). The digits sunk into the tab instead of standing on it: a STAMP.floor slab under all of it, and over it a STAMP.depth
@@ -595,10 +619,12 @@
       fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
       params: function (ctx) {
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
-        return tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.005, bands: 12 };
+        return tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.006, bands: 10 };
       },
       plan: function (ctx, p) {
-        var B = 2, n = clamp(Math.round(p.bands), 2, 20), ks = [];
+        /* 5 mm a band (the owner, 2026-12-09, two PETG towers of 2 mm bands: "more space between steps, so the changes are more clear") - 25
+           layers a K, the corners settled before the next; ten bands 50 mm, MakerWorld's tower's height */
+        var B = 5, n = clamp(Math.round(p.bands), 2, 20), ks = [];
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
         return {
           pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: seamRib(tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), 0, 20, n * B), at: [0, 0] }],
@@ -609,6 +635,48 @@
       },
       read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
       unit: 'K', step: 0.005,
+      result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
+      resultWords: function (r) { return 'pressure advance K ' + r.pa; }
+    },
+    /*
+     * PA LINES (the owner, 2026-12-09: "I'd like to add one of these line tests as a follow-up to our tower. Fairly easy to read when it's not
+     * clear" - Bambu Studio's line test read PETG Basic on the A1 mini at about 0.04 where the tower gave mixed readings). Bambu Studio's
+     * layout: one line a K, 3.5 mm apart, the lowest K in front, each 80 mm - 20 slow, 40 fast, 20 slow - one layer on the plate, and a pad
+     * beside them with every other line's K raised on it. Each line is a piece of its own, one line wide ("PA line K0.032": the planner's
+     * objectPA gives it its K, an M900 before it, and its speeds - the fast half at 90 % of the max flow, as the tower; the quarters a quarter
+     * of that). Where K is right the line stays one width through both speed changes; too little bulges where it slows, too much thins or
+     * breaks. Shares the tower's rounds and its lock (base 'pa').
+     */
+    {
+      id: 'paline', base: 'pa', title: 'Pressure advance lines', brim: 'none',
+      fixes: 'A follow-up to the tower, for when its corners are hard to call: one line for each K, slow then fast then slow. Read where each line speeds up and slows down.',
+      params: function (ctx) {
+        var cur = curr(ctx, 'pa', NaN), f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
+        /* round what the tower (or the filament) has: K 0.02 either side of it, a line every 0.002 */
+        if (cur > 0) return { start: round(Math.max(0, cur - 0.02), 3), step: 0.002, bands: 21 };
+        return tpu ? { start: 0, step: 0.01, bands: 21 } : petg ? { start: 0, step: 0.004, bands: 26 } : { start: 0, step: 0.002, bands: 30 };
+      },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 40), ks = [], h = ctx.firstLayerMm || 0.2, W = num(ctx.wallMm, 0.42) + 0.005;
+        for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
+        if (p.values && p.values.length) ks = p.values.map(function (v) { return round(v, 4); }).slice(0, 40);
+        var L = PALINE.len, Y = PALINE.gap, y0 = -(ks.length - 1) * Y / 2, padW = PALINE.padW, x1 = L / 2, px = 1.2;
+        var pieces = ks.map(function (v, k) {
+          return { name: 'PA line K' + v, soup: box(-L / 2, y0 + k * Y - W / 2, 0, L / 2, y0 + k * Y + W / 2, h), at: [0, 0] };
+        });
+        /* the pad: every other line's K raised a layer on it, level with its line */
+        var pad = box(x1 + 1, y0 - Y, 0, x1 + 1 + padW, y0 + (ks.length - 1) * Y + Y, h);
+        ks.forEach(function (v, k) { if (k % 2 === 0) faceTagFlat(String(v), x1 + 1 + padW / 2, y0 + k * Y, h, 2 * h, px, padW - 2, pad); });
+        pieces.push({ name: 'PA line numbers', soup: pad, at: [0, 0] });
+        return {
+          pieces: pieces,
+          rows: Object.assign({}, TEST_ROWS),
+          bands: ks.map(function (v) { return { label: 'K ' + v, value: v }; }),
+          words: ks.length + ' lines, K ' + ks[0] + ' to ' + ks[ks.length - 1] + ' (every other one numbered on the pad), each ' + L + ' mm: a quarter slow, the middle half at 90 % of the filament\'s max flow, a quarter slow. One layer, ' + h + ' mm.'
+        };
+      },
+      read: 'Look along each line where it speeds up and where it slows down, a quarter of the way in from each end. Too little K: the line swells there. Too much: it thins or breaks just before the slow-down. Pick the line that keeps one even width all the way across - run a fingernail over the two changes if the light will not tell. The pad numbers every other line; the ones between are halfway.',
+      unit: 'K', step: 0.001,
       result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
     },
@@ -1119,7 +1187,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

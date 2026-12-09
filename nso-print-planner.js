@@ -86,7 +86,33 @@
   var NP_LIFT_MM = 0.6;                // off a curved line the head goes up at least this over the layer's highest point (nonplanar)
   var NP_STEP_MM = 1.0;                // a curved line this close to the last one's end is stepped to along the surface, not lifted to
   var NP_HOP_MM = 0.2;                 // ...and to a curved line close by, this much over the highest the surface between can be
+  var PA_LINE_SLOW = 0.25;              // a PA line's slow quarters at this share of its fast half (Bambu Studio's line test: 33 of 134 mm/s)
   var PA_TEST_FLOW = 0.9;               // a PA test's lines at this share of the filament's max flow (all at one speed, no layer-time slowing)
+
+  /* A PA line's speeds (the planner's objectPA): points put in at a quarter and three quarters of its length, and every move in the first
+     and last quarter capped at `slow` (it.vCap, the cap of the move ending at each point) - slow, fast, slow, Bambu Studio's 20 / 40 / 20 mm */
+  function paLineSpeeds(it, slow) {
+    var P = it.pts, L = 0, m;
+    for (m = 1; m < P.length; m++) L += Math.hypot(P[m][0] - P[m - 1][0], P[m][1] - P[m - 1][1]);
+    if (!(L > 0)) return;
+    var out = [P[0]], ef = it.ef ? [it.ef[0]] : null, dz = it.dz ? [it.dz[0]] : null, acc = 0;
+    for (m = 1; m < P.length; m++) {
+      var a = P[m - 1], b = P[m], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      [L / 4, 3 * L / 4].forEach(function (c) {
+        if (!(c > acc + 1e-6 && c < acc + l - 1e-6)) return;
+        var u = (c - acc) / l;
+        out.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+        if (ef) ef.push(it.ef[m]);
+        if (dz) dz.push(it.dz[m - 1] + (it.dz[m] - it.dz[m - 1]) * u);
+      });
+      acc += l;
+      out.push(b); if (ef) ef.push(it.ef[m]); if (dz) dz.push(it.dz[m]);
+    }
+    /* each move's cap by where its middle falls: slow in the quarters, the line's own speed in the middle half */
+    var caps = [slow], cum = 0;
+    for (m = 1; m < out.length; m++) { var lm = Math.hypot(out[m][0] - out[m - 1][0], out[m][1] - out[m - 1][1]), mid = cum + lm / 2; caps.push(mid < L / 4 || mid > 3 * L / 4 ? slow : Infinity); cum += lm; }
+    it.pts = out; it.vCap = caps; if (ef) it.ef = ef; if (dz) it.dz = dz;
+  }
   var NP_Z_FRAC = 0.6;                 // a curved line asks Z for no more than this share of machine_max_speed_z
   var BRIDGE_TEMP_LEAD = 1;            // layers before a cold stretch its M104 is written, so the hotend is cooling as it reaches the bridges
   /* COOL WAIT (opts.coolWait, s): a layer that, slowed to slow_down_min_speed, still prints faster than this is followed by a wait off the part -
@@ -251,6 +277,8 @@
       /* ...each axis's on a Cartesian printer (printer_structure i3: the A1 mini's X on the gantry, Y the bed), so a move on the diagonal goes
          up to sqrt 2 faster; a CoreXY's (the P1S) diagonal is held by one motor - taken as the plain top (its track topped out near 36 mm3/s) */
       perAxis: String(raw(config, 'printer_structure') || '') === 'i3',
+      /* the filament's own pressure advance (pressure_advance): what a PA line test hands back to once its lines are down */
+      paDefault: num(config, 'pressure_advance', 0.02),
       ironFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100,
       /* a curved layer's lines (nonplanar): no faster than nonplanar_print_speed (NSO's), and never asking Z for more than zFrac of its top speed */
       np: { speed: num(config, 'nonplanar_print_speed', 60), zMax: num(config, 'machine_max_speed_z', 20), zFrac: NP_Z_FRAC, maxTan: Math.tan(Math.min(60, Math.max(0, num(config, 'nonplanar_max_angle', 12))) * Math.PI / 180) },
@@ -2418,6 +2446,11 @@
        layer's, an overhang's, a bridge's and a wave's (the owner, 2026-12-08: fan per part, PETG Matte's adhesion tiles); a fan test over all */
     var objFan = Array.isArray(opts.objectFan) ? opts.objectFan.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(100, +v); }) : null;
     if (objFan && !objFan.some(function (v) { return v != null; })) objFan = null;
+    /* objectPA [K per object, null: none] - the PA line test (Calibrate's follow-up to the tower, after Bambu Studio's): each line its own
+       K, an M900 before it; its first and last quarter slow, its middle half fast (PA_TEST_FLOW of the max flow, as the tower), at the outer
+       wall's acceleration, on any layer - the K that keeps the line one width through both speed changes is the one */
+    var objPA = Array.isArray(opts.objectPA) ? opts.objectPA.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(2, +v); }) : null;
+    if (objPA && !objPA.some(function (v) { return v != null; })) objPA = null;
     var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
@@ -3095,6 +3128,16 @@
           if (it.feature === 'Outer wall' && (paSpeed == null || v > paSpeed)) paSpeed = v;     /* the speed the corners are read at */
         });
       }
+      /* PA LINES (objPA): a line object's paths fast in the middle half, slow in the quarters either side, held there (no layer-time slowing) */
+      if (objPA) {
+        items.forEach(function (it) {
+          var K = objPA[it.obj];
+          if (K == null || !it.bead || !(it.bead.area > 0) || it.pts.length < 2) return;
+          var v = Math.min(S.maxXY, PA_TEST_FLOW * (S.filament.maxVolumetric > 0 ? S.filament.maxVolumetric : 12) / (it.bead.area * (F.flow || 1)));
+          it.v = v; it.keep = true; it.a = S.accel.outer; it.paK = K;
+          paLineSpeeds(it, v * PA_LINE_SLOW);
+        });
+      }
       /* COOL WAIT: what this layer still lacks of opts.coolWait at the speeds it now prints at, waited out off the part before the next one */
       /* ...not after a layer of supports alone: a support's own layer (independent support layer height) falls between two of the part's, and
          the part's own layer has just been printed - the owner's supp_test in CR-TPU stopped 1 - 2 s off the plate on every support-only layer
@@ -3361,6 +3404,10 @@
         }
         /* ...and down again for the next front only once over it, past the ties */
         if (!(it.lift > 0) && st.zLift) { put('G1 Z' + fx(z)); st.zLift = 0; }
+        /* a PA line's own K before it, once the moves before it are done (M400, as Studio's line test); the filament's (or the dialed-in) K
+           back for whatever follows the lines */
+        if (it.paK != null && st.paLineK !== it.paK) { put('M400'); put(paLine(it.paK) + ' ; NSO PA line: K ' + it.paK + ', ' + Math.round(it.v) + ' mm/s'); st.paLineK = it.paK; }
+        else if (it.paK == null && st.paLineK != null) { put('M400'); put(paLine(paK != null ? paK : S.paDefault) + ' ; NSO PA lines done'); st.paLineK = null; }
         // ----- the path
         if (it.feature !== st.feature) {
           put('; FEATURE: ' + it.feature);
