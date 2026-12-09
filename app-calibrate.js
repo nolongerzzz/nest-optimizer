@@ -532,15 +532,82 @@
   }
   var MAXFLOW_WALL = 0.42;
   /* THE WAVES TEST'S VALUES: one of each wave lever, held to its row's range (app-print.js EXTRA_ROWS), and in words */
+  /* THE WAVES TEST'S VALUES: one of each wave lever and of each floor lever, held to its row's range (app-print.js EXTRA_ROWS), and in words.
+     The floor (the owner, 2026-12-08: "the wave test have a floor option that can be dialed in ... find a max clean wave+floor combo"): the
+     layers laid over the band as its floor - 0 the band alone - and how they go down; the reach, how far out the band goes */
+  var WAVE_KEYS = { speed: 'waveSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed',
+                    floors: 'waveFloorLayers', floorSpeed: 'waveFloorSpeed', floorWallSpeed: 'waveFloorWallSpeed', floorFan: 'waveFloorFan', fillFirst: 'waveFloorFillFirst',
+                    floorWalls: 'waveFloorWalls', along: 'waveFloorAlong', dash: 'waveFloorDash', gap: 'waveFloorGap', reach: 'waveReach' };
   function waveValues(p) {
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
+    var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
     return { speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
-             flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1) };
+             flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1),
+             floors: r(p.floors, 0, 0, 10, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
+             fillFirst: b(p.fillFirst), floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: b(p.along), dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
+             reach: r(p.reach, 30, 5, 80, 0) };
   }
   function waveLabel(v) {
-    return v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
+    var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '');
+    if (v.reach != null && v.reach !== 30) w += ', ' + v.reach + ' mm out';
+    if (v.floors > 0) {
+      var f = [];
+      if (v.floorFan >= 0) f.push('fan ' + v.floorFan + ' %');
+      if (v.floorSpeed > 0) f.push(v.floorSpeed + ' mm/s');
+      if (v.floorWallSpeed > 0) f.push('walls ' + v.floorWallSpeed + ' mm/s');
+      if (v.floorWalls >= 0) f.push(v.floorWalls + (v.floorWalls === 1 ? ' wall' : ' walls'));
+      if (v.fillFirst) f.push('fill first');
+      if (v.along) f.push('along');
+      if (v.dash > 0 && v.gap > 0) f.push('dash ' + v.dash + '/' + v.gap);
+      w += ' + ' + v.floors + (v.floors === 1 ? ' floor' : ' floors') + (f.length ? ' (' + f.join(', ') + ')' : '');
+    }
+    return w;
   }
+  /* A PRISM from a convex outline (counter-clockwise, x-y), z0 to z1 - one closed shell, facing out */
+  function prismZ(poly, z0, z1, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 1; k + 1 < poly.length; k++) {
+      tri([poly[0][0], poly[0][1], z1], [poly[k][0], poly[k][1], z1], [poly[k + 1][0], poly[k + 1][1], z1]);
+      tri([poly[0][0], poly[0][1], z0], [poly[k + 1][0], poly[k + 1][1], z0], [poly[k][0], poly[k][1], z0]);
+    }
+    for (var i = 0; i < poly.length; i++) {
+      var a = poly[i], b = poly[(i + 1) % poly.length];
+      tri([a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1]); tri([a[0], a[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]);
+    }
+    return out;
+  }
+  /* A PRISM from a convex side profile (counter-clockwise in x-z, seen from -y), y0 to y1 - one closed shell, facing out */
+  function prismY(prof, y0, y1, out) {
+    out = out || [];
+    var tmp = prismZ(prof, y0, y1, []);
+    markShell(out, out.length);
+    for (var i = 0; i < tmp.length; i += 9) {          /* (x, z, y) -> (x, y, z) mirrors: each triangle turned back */
+      out.push(tmp[i], tmp[i + 2], tmp[i + 1], tmp[i + 6], tmp[i + 8], tmp[i + 7], tmp[i + 3], tmp[i + 5], tmp[i + 4]);
+    }
+    return out;
+  }
+  /* A RING: rIn to rOut about (0, 0), z0 to z1 (rIn 0: a disc) - one closed shell, facing out */
+  function ringZ(rIn, rOut, z0, z1, segs, out) {
+    if (!(rIn > 0)) return pin(0, 0, rOut, z0, z1, segs, out);
+    out = out || [];
+    markShell(out, out.length);
+    var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
+    for (var k = 0; k < segs; k++) {
+      var a0 = 2 * Math.PI * k / segs, a1 = 2 * Math.PI * (k + 1) / segs, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+      var o0 = [rOut * c0, rOut * s0], o1 = [rOut * c1, rOut * s1], i0 = [rIn * c0, rIn * s0], i1 = [rIn * c1, rIn * s1];
+      tri([o0[0], o0[1], z0], [o1[0], o1[1], z0], [o1[0], o1[1], z1]); tri([o0[0], o0[1], z0], [o1[0], o1[1], z1], [o0[0], o0[1], z1]);   /* outside */
+      tri([i1[0], i1[1], z0], [i0[0], i0[1], z0], [i0[0], i0[1], z1]); tri([i1[0], i1[1], z0], [i0[0], i0[1], z1], [i1[0], i1[1], z1]);   /* inside */
+      tri([o0[0], o0[1], z1], [o1[0], o1[1], z1], [i1[0], i1[1], z1]); tri([o0[0], o0[1], z1], [i1[0], i1[1], z1], [i0[0], i0[1], z1]);   /* top */
+      tri([o0[0], o0[1], z0], [i1[0], i1[1], z0], [o1[0], o1[1], z0]); tri([o0[0], o0[1], z0], [i0[0], i0[1], z0], [i1[0], i1[1], z0]);   /* bottom */
+    }
+    return out;
+  }
+  /* the shape a test's Shape box holds (none in a page-less run: the test's own first) */
+  function shapeIn(id, d) { var el = typeof document !== 'undefined' ? document.getElementById('cal-' + id + '-shape') : null; return el && el.value ? el.value : d; }
+
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
@@ -890,73 +957,131 @@
      */
     {
       id: 'waves', title: 'Waves', history: true,
-      fixes: 'The wide wave band (30 mm out, 40 wide, one layer) at one value of each wave setting - no stepping. Change one value at a time and print again; every print is kept with its values to pick from, and the winner is saved with the filament.',
+      fixes: 'The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.',
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
-               { k: 'temp', unit: '°C' }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }],
+               { k: 'temp', unit: '°C' }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'reach', unit: 'mm' },
+               { k: 'floors', unit: 'layers' }, { k: 'floorFan', unit: '%' }, { k: 'floorSpeed', unit: 'mm/s' }, { k: 'floorWallSpeed', unit: 'mm/s' }, { k: 'floorWalls', unit: '' },
+               { k: 'fillFirst', bool: true }, { k: 'along', bool: true }, { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }],
       params: function (ctx) {
-        var rec = store.get(ctx) || {}, petg = /petg/i.test(kindOf(ctx));
-        /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S, 0.35 / 0.15; PLA 0.33 / 0.14, fan 60 */
-        var d = { speed: 4, accel: 300, fan: petg && ctx.printer !== 'p1s' ? 35 : 60, spacing: petg ? 0.35 : 0.33, flow: petg ? 0.15 : 0.14, temp: 0, turnLen: 0, turnSpeed: 2 };
-        var keep = { speed: 'waveSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed' };
-        Object.keys(keep).forEach(function (k) { if (rec[keep[k]] != null && isFinite(+rec[keep[k]])) d[k] = +rec[keep[k]]; });
+        var rec = (store && store.get(ctx)) || {}, petg = /petg/i.test(kindOf(ctx));
+        /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S, 0.35 / 0.15; PLA 0.33 / 0.14, fan 60.
+           The floor: two layers at the profile's speed and fan, as the card's rows start */
+        var d = { speed: 4, accel: 300, fan: petg && ctx.printer !== 'p1s' ? 35 : 60, spacing: petg ? 0.35 : 0.33, flow: petg ? 0.15 : 0.14, temp: 0, turnLen: 0, turnSpeed: 2,
+                  reach: 30, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0 };
+        Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (v != null && isFinite(+v)) d[k] = +v; });
         return d;
       },
       plan: function (ctx, p) {
-        var v = waveValues(p), h = ctx.layerMm || 0.2, x0 = -18, y0 = -20;
+        var v = waveValues(p), h = ctx.layerMm || 0.2, T = h * (1 + v.floors), L = v.reach, x0 = -(6 + L) / 2, y0 = -20;
         return {
           pieces: [{ name: 'Wave band ' + waveLabel(v), soup: (function () {
             var out = [];
-            box(x0, y0, 0, x0 + 6, y0 + 40, 5 + h, out);              /* the post: 6 mm thick, 40 wide, 5 tall */
-            box(x0 + 6, y0, 5, x0 + 36, y0 + 40, 5 + h, out);         /* the band: one layer, 30 mm out */
+            box(x0, y0, 0, x0 + 6, y0 + 40, 5 + T, out);              /* the post: 6 mm thick, 40 wide, 5 tall */
+            box(x0 + 6, y0, 5, x0 + 6 + L, y0 + 40, 5 + T, out);      /* the band and its floor: the reach out */
             return out;
           })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, waveCap: true, waveOutline: false, waveTie: false, timelapse: false, waveSpeedStep: 0,
-            waveSpeed: v.speed, waveAccel: v.accel, waveFan: v.fan, waveSpacing: v.spacing, waveFlow: v.flow, waveTemp: v.temp, waveTurnLen: v.turnLen, waveTurnSpeed: v.turnSpeed }),
+            waveSpeed: v.speed, waveAccel: v.accel, waveFan: v.fan, waveSpacing: v.spacing, waveFlow: v.flow, waveTemp: v.temp, waveTurnLen: v.turnLen, waveTurnSpeed: v.turnSpeed,
+            waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
+            waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap }),
           bands: [{ label: waveLabel(v), value: 0 }],
-          words: 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) 30 mm out and 40 wide, from one side, cap on, outline off, at ' + waveLabel(v) + '.'
+          words: 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) ' + L + ' mm out and 40 wide' + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
+            '; from one side, cap on, outline off, at ' + waveLabel(v) + '.'
         };
       },
       choiceOf: function (p) { var v = waveValues(p); return { label: waveLabel(v) }; },
-      read: 'Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners: less fan or less speed. Sagging or loose strands: more fan, or less flow. Change one value, print again, and tick the best print.',
+      read: 'Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners while the band goes down: less fan or less speed. Sagging or loose strands: more fan, or less flow. Lift as the floor goes on (the lip): Fill first on, a lower floor fan, one floor wall or none, or dashes. Once it is clean, go further out (Reach) until it is not: the last clean print is the one to lock.',
       unit: '', step: 1,
       result: function (ctx, v, p) {
-        var w = waveValues(p || {});
-        return { waveSpeed: w.speed, waveAccel: w.accel, waveFan: w.fan, waveSpacing: w.spacing, waveFlow: w.flow, waveTemp: w.temp, waveTurnLen: w.turnLen, waveTurnSpeed: w.turnSpeed };
+        var w = waveValues(p || {}), out = {};
+        Object.keys(WAVE_KEYS).forEach(function (k) { out[WAVE_KEYS[k]] = w[k]; });
+        return out;
       },
-      resultWords: function (r) { return 'waves ' + waveLabel({ speed: r.waveSpeed, accel: r.waveAccel, fan: r.waveFan, spacing: r.waveSpacing, flow: r.waveFlow, temp: r.waveTemp, turnLen: r.waveTurnLen, turnSpeed: r.waveTurnSpeed }); }
+      resultWords: function (r) { var v = {}; Object.keys(WAVE_KEYS).forEach(function (k) { v[k] = r[WAVE_KEYS[k]]; }); return 'waves ' + waveLabel(waveValues(v)); }
     },
     /*
      * THE WAVE STAIR (the owner, 2026-12-08: "start experimenting with building on top of the solid 20mm base with added pillars and wave
-     * overhangs to create a floating staircase ... This will be like the wave final boss. A 20mm pillar/wave/floor stacked staircase"). Side
-     * on: a 6 mm post, then steps 2 mm thick each 20 mm out - a wave with floors over it - each standing on a pillar on the outer 6 mm of the
-     * step below. Printed at the card's wave settings (the Waves test's winner): nothing to pick, it passes or it does not.
+     * overhangs to create a floating staircase ... the wave final boss"; then: "Once that number is found, they apply to the stair tests,
+     * where we can add some tricky floating stair types like rounds and spirals"). Printed at the card's wave settings - the Waves test's
+     * winner, its reach the steps' unless typed. Nothing to pick: it holds or it does not.
+     *   straight  side on: a 6 mm post, then 2 mm steps Reach out, each on a 6 mm pillar on the end of the step below, Rise apart
+     *   round     the same in the round: a 12 mm round post, then rings Reach wide, each on a 6 mm ring wall on the edge of the one below
+     *   spiral    a 10 mm column, treads Reach out from it a 45 degree slice each, each Rise over the one before, held by the column alone
      */
     {
       id: 'stair', title: 'Wave stair', noPick: true,
-      fixes: 'A floating staircase side on: a 6 mm post, then 2 mm steps each 20 mm out, every step a wave with floors over it, standing on a pillar on the end of the step below. At the card\'s wave settings - the Waves test\'s winner.',
+      fixes: 'A floating staircase at the card\'s wave settings - the Waves test\'s winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.',
       fields: [{ k: 'steps', unit: '' }, { k: 'reach', unit: 'mm' }, { k: 'rise', unit: 'mm' }],
-      params: function () { return { steps: 3, reach: 20, rise: 5 }; },
+      params: function (ctx) {
+        var shape = shapeIn('stair', 'straight'), rec = (store && store.get(ctx)) || {}, won = rec.waveReach != null && isFinite(+rec.waveReach) ? +rec.waveReach : null;
+        if (shape === 'round') return { shape: shape, steps: 3, reach: won != null ? Math.min(won, 15) : 10, rise: 5 };
+        if (shape === 'spiral') return { shape: shape, steps: 8, reach: won != null ? Math.min(won, 30) : 20, rise: 3 };
+        if (shape === 'open') return { shape: shape, steps: 8, reach: 10, rise: 6 };
+        return { shape: 'straight', steps: 3, reach: won != null ? won : 20, rise: 5 };
+      },
       plan: function (ctx, p) {
-        var n = clamp(Math.round(num(p.steps, 3)), 1, 4), L = clamp(num(p.reach, 20), 5, 40), R = clamp(num(p.rise, 5), 2, 20), T = 2, t = 6, W = 20;
-        var len = t + n * L, x0 = -len / 2, y0 = -W / 2;
+        var shape = p.shape || 'straight', T = 2, t = 6, out = [], name, words, H;
+        if (shape === 'open') {
+          /* OPEN TREADS (the owner, 2026-12-08, a model staircase: two saw-tooth stringers and open treads between them - "would probably
+             come out really clean once floors were dialed"): stood up as it is used, each tread a span from one stringer to the other, laid as
+             waves from one side (Wave instead of bridges); the stringers' undersides slope at the stair's own pitch */
+          var nO = clamp(Math.round(num(p.steps, 8)), 2, 24), G = clamp(num(p.reach, 10), 4, 30), RO = clamp(num(p.rise, 6), 2, 20), WO = 30, ts = 2, TT = 1.6;
+          var x0o = -nO * G / 2, y0o = -WO / 2;
+          for (var ko = 0; ko < nO; ko++) {
+            var xa = x0o + ko * G, xb = xa + G, za = ko * RO, zb2 = (ko + 1) * RO;
+            var prof = [[xa, Math.max(0, za - RO)], [xb, Math.max(0, zb2 - RO)], [xb, zb2], [xa, zb2]];
+            if (za - RO < 0 && zb2 - RO > 0) prof = [[xa, 0], [xa + G * (RO - za) / RO, 0], [xb, zb2 - RO], [xb, zb2], [xa, zb2]];   /* the foot: flat on the bed */
+            prismY(prof, y0o, y0o + ts, out); prismY(prof, y0o + WO - ts, y0o + WO, out);   /* the two stringers, this step's piece of each */
+            box(xa, y0o + ts - EMBED, zb2 - TT, xb, y0o + WO - ts + EMBED, zb2, out);         /* the tread, across from one to the other */
+          }
+          H = nO * RO;
+          name = 'Wave stair open ' + nO + ' x ' + G + ' mm';
+          words = nO + ' open treads, ' + G + ' mm deep and ' + (WO - 2 * ts) + ' mm across between two 2 mm stringers, ' + RO + ' mm apart (' + round(H, 1) + ' mm tall), each tread laid as waves from one stringer to the other.';
+        } else if (shape === 'spiral') {
+          var nS = clamp(Math.round(num(p.steps, 8)), 2, 24), RS = clamp(num(p.reach, 20), 5, 60), riseS = clamp(num(p.rise, 3), T + 0.4, 20), rc = 5, span = Math.PI / 4, base = 5;
+          H = base + (nS - 1) * riseS + T;
+          pin(0, 0, rc, 0, H, 48, out);                                              /* the column */
+          for (var k = 0; k < nS; k++) {
+            var a0 = k * span, poly = [[0, 0]], seg = 12, zb = base + k * riseS;
+            for (var q = 0; q <= seg; q++) { var a = a0 + span * q / seg; poly.push([(rc + RS) * Math.cos(a), (rc + RS) * Math.sin(a)]); }
+            prismZ(poly, zb, zb + T, out);                                           /* the tread: a 45 degree slice, from the column out */
+          }
+          name = 'Wave stair spiral ' + nS + ' x ' + RS + ' mm';
+          words = nS + ' treads, each a 45° slice ' + RS + ' mm out from a 10 mm column, 2 mm thick, ' + riseS + ' mm over the one before (' + round(H, 1) + ' mm tall), held by the column alone.';
+        } else if (shape === 'round') {
+          var nR = clamp(Math.round(num(p.steps, 3)), 1, 4), LR = clamp(num(p.reach, 10), 5, 30), RR = clamp(num(p.rise, 5), 2, 20), r = 6, zr = 5;
+          pin(0, 0, r, 0, zr + T, 64, out);                                          /* the post */
+          for (var kr = 0; kr < nR; kr++) {
+            var ri = r + kr * LR, ro = ri + LR;
+            ringZ(kr ? ri - t : 0, ro, zr, zr + T, 96, out);                         /* the ring: a wave and its floors, from the wall below out */
+            if (kr < nR - 1) ringZ(ro - t, ro, zr + T, zr + RR + T, 96, out);        /* the ring wall on its edge, up to the next ring's top */
+            zr += RR;
+          }
+          H = 5 + T + (nR - 1) * RR;
+          name = 'Wave stair round ' + nR + ' x ' + LR + ' mm';
+          words = nR + ' rings, each ' + LR + ' mm wide, round a 12 mm post, 2 mm thick, ' + RR + ' mm apart (' + round(H, 1) + ' mm tall, ' + round(2 * (r + nR * LR), 1) + ' mm across), each standing on a 6 mm ring wall on the edge of the one below.';
+        } else {
+          var n = clamp(Math.round(num(p.steps, 3)), 1, 4), L = clamp(num(p.reach, 20), 5, 60), R = clamp(num(p.rise, 5), 2, 20), W = 20;
+          var len = t + n * L, x0 = -len / 2, y0 = -W / 2, zb = 5;
+          box(x0, y0, 0, x0 + t, y0 + W, zb + T, out);                               /* the post */
+          for (var ks = 0; ks < n; ks++) {
+            var xs = x0 + t + ks * L;                                                /* the step's held edge: the post's, or the pillar's outer face */
+            box(xs, y0, zb, xs + L, y0 + W, zb + T, out);                            /* the step: a wave and its floors, L out */
+            if (ks < n - 1) box(xs + L - t, y0, zb + T, xs + L, y0 + W, zb + R + T, out);   /* the pillar on its end, up to the next step's top */
+            zb += R;
+          }
+          H = 5 + T + (n - 1) * R;
+          name = 'Wave stair ' + n + ' x ' + L + ' mm';
+          words = n + ' steps, each ' + L + ' mm out from a ' + t + ' mm post or pillar, 2 mm thick, ' + R + ' mm apart (' + round(H, 1) + ' mm tall in all).';
+        }
         return {
-          pieces: [{ name: 'Wave stair ' + n + ' x ' + L + ' mm', soup: (function () {
-            var out = [], zb = 5;                                          /* zb: the bottom of step k's plate */
-            box(x0, y0, 0, x0 + t, y0 + W, zb + T, out);                   /* the post */
-            for (var k = 0; k < n; k++) {
-              var xs = x0 + t + k * L;                                     /* the step's held edge: the post's, or the pillar's outer face */
-              box(xs, y0, zb, xs + L, y0 + W, zb + T, out);                /* the step: a wave and its floors, L out */
-              if (k < n - 1) box(xs + L - t, y0, zb + T, xs + L, y0 + W, zb + R + T, out);   /* the pillar on its end, up to the next step's top */
-              zb += R;
-            }
-            return out;
-          })(), at: [0, 0] }],
-          rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, timelapse: false, waveSpeedStep: 0 }),
+          pieces: [{ name: name, soup: out, at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, timelapse: false, waveSpeedStep: 0 }, shape === 'open' ? { waveBridges: true } : {}),
           bands: [],
-          words: n + ' steps, each ' + L + ' mm out from a ' + t + ' mm post or pillar, 2 mm thick, ' + R + ' mm apart (' + round(5 + T + (n - 1) * R, 1) + ' mm tall in all), at the card\'s wave settings.'
+          words: words + ' At the card\'s wave settings.'
         };
       },
-      read: 'Every step flat and level with the one it grew from, every wave welded to its pillar, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at.'
+      read: 'Every step flat and level with what it grew from, every wave welded to its post, pillar or column, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at. The spiral asks the most: each tread is held along the column alone, its fronts fanning out as arcs.'
     }
   ];
   TESTS.forEach(function (t) { t.group = 'fine'; });
@@ -1184,7 +1309,11 @@
                       firstFan: 'slice-set-first-fan', efComp: 'slice-set-ef-comp',
                       /* the Waves test's winner: this filament's wave settings */
                       waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan', waveSpacing: 'slice-set-wave-spacing',
-                      waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed' };
+                      waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed',
+                      /* ...and its floor (waveReach has no row: the Wave stair's steps take it) */
+                      waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
+                      waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
+                      waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
@@ -1206,7 +1335,7 @@
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
-    if (rec.waveSpeed != null) p.push('waves ' + waveLabel({ speed: rec.waveSpeed, accel: rec.waveAccel, fan: rec.waveFan, spacing: rec.waveSpacing, flow: rec.waveFlow, temp: rec.waveTemp || 0, turnLen: rec.waveTurnLen || 0, turnSpeed: rec.waveTurnSpeed }));
+    if (rec.waveSpeed != null) { var wv = {}; Object.keys(WAVE_KEYS).forEach(function (k) { wv[k] = rec[WAVE_KEYS[k]]; }); p.push('waves ' + waveLabel(waveValues(wv))); }
     return p.join(', ');
   }
 
@@ -1487,9 +1616,12 @@
   var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
                  /* the wave tests' rows */
-                 waveOverhangs: 'slice-set-wave', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
+                 waveOverhangs: 'slice-set-wave', waveBridges: 'slice-set-wave-bridges', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
                  waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',
-                 waveSpacing: 'slice-set-wave-spacing', waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed' };
+                 waveSpacing: 'slice-set-wave-spacing', waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed',
+                 waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
+                 waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
+                 waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap' };
   function applyRows(rows) { Object.keys(rows).forEach(function (id) { setRow(id, rows[id]); }); }
 
   /** The test's own numbers: a full test's boxes (else its defaults for this filament); a quick test has none to change. */
@@ -1498,7 +1630,13 @@
     if (test.group === 'quick') return d;
     if (test.fields) {
       var out = Object.assign({}, d);
-      test.fields.forEach(function (f) { var el = $('cal-' + test.id + '-' + f.k), v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) out[f.k] = v; });
+      test.fields.forEach(function (f) {
+        var el = $('cal-' + test.id + '-' + f.k);
+        if (el && f.bool) { out[f.k] = el.checked ? 1 : 0; return; }
+        var v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) out[f.k] = v;
+      });
+      var shf = $('cal-' + test.id + '-shape');
+      if (shf && shf.value) out.shape = shf.value;
       return out;
     }
     var g = function (k, dv) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : dv; };
@@ -1950,7 +2088,7 @@
       sec.classList.toggle('is-next', !!(next && next.test === t.id));
       if (t.fields) {
         var df = t.params(ctx);
-        t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el && el.dataset.touched !== '1') el.value = String(df[f.k]); });
+        t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (!el || el.dataset.touched === '1') return; if (f.bool) el.checked = !!+df[f.k]; else el.value = String(df[f.k]); });
       } else if (t.group !== 'quick') {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
@@ -2014,6 +2152,8 @@
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
+      var shp = t.fields ? $('cal-' + t.id + '-shape') : null;
+      if (shp) shp.addEventListener('change', function () { t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; })).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });

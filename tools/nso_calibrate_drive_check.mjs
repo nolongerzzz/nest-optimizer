@@ -431,21 +431,41 @@ async function main() {
   await put('waves');
   const wRows = await page.evaluate(() => [document.getElementById('slice-set-wave').checked, document.getElementById('slice-set-wave-cap').checked, document.getElementById('slice-set-wave-outline').checked,
     document.getElementById('slice-set-wave-fan').value, document.getElementById('slice-set-wave-speed').value, window.NSO_Print.card.readPieces().map((m) => m.name)]);
-  check('...on the plate: waves on, cap on, outline off, fan 35, speed 4, the band named for its values', wRows, [true, true, false, '35', '4', ['Wave band 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15']]);
+  check('...on the plate: waves on, cap on, outline off, fan 35, speed 4, the band named for its values', wRows, [true, true, false, '35', '4', ['Wave band 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15 + 2 floors']]);
   await sliceNow();
   const wG = await gcodeOf();
   check('...and sliced: the band\'s strands under M204 S300 and fan 35 % (M106 S89)', [/M204 S300/.test(wG), /M106 S89\b/.test(wG), /; FEATURE: Overhang wall/.test(wG)], [true, true, true]);
   await set('cal-waves-fan', 45); await put('waves');
-  check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15']);
+  check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15 + 2 floors', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15 + 2 floors']);
   await tick('waves', [0]); await page.click('#cal-waves-lock');
-  check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15']);
+  check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15 + 2 floors']);
   console.log('-- the wave stair');
   await put('stair');
   const stair = await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; let z0 = Infinity, z1 = -Infinity, x0 = Infinity, x1 = -Infinity; for (let i = 0; i < p.soup.length; i += 3) { z0 = Math.min(z0, p.soup[i + 2]); z1 = Math.max(z1, p.soup[i + 2]); x0 = Math.min(x0, p.soup[i]); x1 = Math.max(x1, p.soup[i]); }
     return [p.name, +(z1 - z0).toFixed(2), +(x1 - x0).toFixed(2), document.getElementById('slice-set-wave').checked]; });
-  check('three 20 mm steps on 5 mm pillars: 17 mm tall, 66 mm long, waves on', stair, ['Wave stair 3 x 20 mm', 17, 66, true]);
+  check('three steps on 5 mm pillars, each as far out as the locked band (30 mm): 17 mm tall, 96 mm long, waves on', stair, ['Wave stair 3 x 30 mm', 17, 96, true]);
   const stRead = await sliceNow();
   check('...and it slices', /layers/i.test(stRead), true);
+  /* the floor dialed in the Waves test (the owner, 2026-12-08: "a floor option that can be dialed in ... find a max clean wave+floor combo") */
+  await set('cal-waves-reach', 40); await set('cal-waves-floors', 3); await set('cal-waves-floorFan', 30); await set('cal-waves-floorWalls', 1);
+  await page.evaluate(() => { const b = document.getElementById('cal-waves-fillFirst'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  await put('waves');
+  check('Waves with its floor: 40 mm out, 3 floor layers at fan 30, one wall, fill first - the card\'s floor rows set to them',
+    await page.evaluate(() => [window.NSO_Print.card.readPieces()[0].name, document.getElementById('slice-set-wave-floor').value, document.getElementById('slice-set-wave-floor-fan').value,
+      document.getElementById('slice-set-wave-floor-walls').value, document.getElementById('slice-set-wave-floor-first').checked]),
+    ['Wave band 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, 40 mm out + 3 floors (fan 30 %, 1 wall, fill first)', '3', '30', '1', true]);
+  const wfRead = await sliceNow();
+  check('...and it slices', /layers/i.test(wfRead), true);
+  const cnt = await page.evaluate(() => document.querySelectorAll('#cal-waves-pick input').length);
+  await tick('waves', [cnt - 1]); await page.click('#cal-waves-lock');
+  check('Lock it: the floor saved with the waves, and the stair\'s steps take its 40 mm reach', [await text('cal-waves-done'), await val('cal-stair-reach')],
+    ['Locked: waves 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, 40 mm out + 3 floors (fan 30 %, 1 wall, fill first)', '40']);
+  for (const [shape, nm] of [['round', 'Wave stair round 3 x 15 mm'], ['spiral', 'Wave stair spiral 8 x 30 mm'], ['open', 'Wave stair open 8 x 10 mm']]) {
+    await set('cal-stair-shape', shape); await put('stair');
+    const got = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name));
+    const rd = await sliceNow(), g = await gcodeOf();
+    check('the ' + shape + ' stair: ' + nm + ' on the plate, sliced, its overhangs laid as waves', [got, /layers/i.test(rd), /; FEATURE: Overhang wall/.test(g)], [[nm], true, true]);
+  }
 
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();

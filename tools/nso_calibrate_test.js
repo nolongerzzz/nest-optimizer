@@ -339,6 +339,23 @@ async function main() {
     }
   }
 
+  section('2g. The wave stair\'s shapes and the Waves band with its floor: one closed solid each (the owner, 2026-12-08: "rounds and spirals")');
+  {
+    const CSG = require('./nso_csg_node.js').csgContext().NSO_CSG, vmx = require('vm'), sbx = { window: {} }; vmx.createContext(sbx);
+    for (const f of ['NSO_Repair.js', 'nso-defects.js']) vmx.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sbx, { filename: f });
+    const DEF = sbx.window.NSO_Defects, ctx = Object.assign({ layerMm: 0.2, firstLayerMm: 0.2 }, ctxFor('bambu-pla-basic'));
+    const bbox = so => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = 0; i < so.length; i += 3) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], so[i + k]); b[k + 3] = Math.max(b[k + 3], so[i + k]); } return b.map(v => +v.toFixed(2)); };
+    for (const [shape, p, size] of [['straight', { steps: 3, reach: 20, rise: 5 }, [66, 20, 17]], ['round', { steps: 3, reach: 10, rise: 5 }, [72, 72, 17]], ['spiral', { steps: 8, reach: 20, rise: 3 }, [50, 50, 28]], ['open', { steps: 8, reach: 10, rise: 6 }, [80, 30, 48]]]) {
+      const pc = CAL.test('stair').plan(ctx, Object.assign({ shape }, p)).pieces[0], r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {}), b = bbox(r.soup);
+      const dims = [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(v => Math.round(v));
+      check('the ' + shape + ' stair (' + pc.name + '): one closed solid, ' + dims.join(' x ') + ' mm', r.parts === 1 && d.openEdges === 0 && d.nonManifoldEdges === 0 && d.components === 1 && JSON.stringify(dims) === JSON.stringify(size),
+        JSON.stringify({ parts: r.parts, open: d.openEdges, nm: d.nonManifoldEdges, comp: d.components, dims }));
+    }
+    const wp = Object.assign(CAL.test('waves').params(ctx), { floors: 3, reach: 40 }), wplan = CAL.test('waves').plan(ctx, wp), wb = bbox(wplan.pieces[0].soup);
+    check('the Waves band 40 mm out with 3 floor layers: 46 mm long, 0.8 mm thick over the 5 mm post, the floor rows set with it', Math.round(wb[3] - wb[0]) === 46 && Math.abs(wb[5] - 5.8) < 1e-6 &&
+      wplan.rows.waveFloorLayers === 3 && wplan.rows.waveFloorFillFirst === false && /\+ 3 floors/.test(wplan.pieces[0].name), JSON.stringify([wb, wplan.pieces[0].name]));
+  }
+
   section('2c. Rounds: finalists, a finer round, one winner');
   {
     const glow = ctxFor('bambu-pla-glow'), T = id => CAL.test(id);

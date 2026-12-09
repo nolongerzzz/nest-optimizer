@@ -5843,3 +5843,5 @@ body.sup-card-open #adjust-status { display: none; }
 .cal-sec > .cal-sec-head { cursor: pointer; font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; padding: 8px 2px; list-style-position: inside; }
 .cal-sec[open] > .cal-sec-head { color: var(--accent, #3b82f6); }
 .cal-test.cal-soon { opacity: 0.55; }
+/* a sub-heading inside a test's boxes (the Waves test's Floor) */
+.cal-test .cal-sub { grid-column: 1 / -1; margin: 8px 0 2px; font-weight: 600; opacity: 0.85; }

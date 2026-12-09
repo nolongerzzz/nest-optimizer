@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=de17bc5c" />
+  <link rel="stylesheet" href="styles.css?v=47172044" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -617,7 +617,7 @@
                       <summary class="cal-sec-head" title="The NSO-only tests and the classic torture tests.">Special tests</summary>
                       <div class="cal-test" id="cal-test-waves">
                         <p class="cal-test-head"><span class="cal-n">17</span> Waves</p>
-                        <p class="hint cal-fixes">The wide wave band (30 mm out, 40 wide, one layer) at one value of each wave setting - no stepping. Change one value at a time and print again; every print is kept with its values to pick from, and the winner is saved with the filament.</p>
+                        <p class="hint cal-fixes">The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
                         <label class="vp-bend-field" for="cal-waves-speed">Speed
                           <input type="number" id="cal-waves-speed" step="0.5" inputmode="decimal" autocomplete="off" title="The fronts' speed (Wave speed)."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-accel">Acceleration
@@ -634,12 +634,33 @@
                           <input type="number" id="cal-waves-turnLen" step="0.5" inputmode="decimal" autocomplete="off" title="How far before and after each turn the front slows down. 0: off."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-turnSpeed">Turn speed
                           <input type="number" id="cal-waves-turnSpeed" step="0.5" inputmode="decimal" autocomplete="off" title="The speed at the turns, when Slow at turns is on."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-waves-reach">Reach
+                          <input type="number" id="cal-waves-reach" step="5" inputmode="decimal" autocomplete="off" title="How far out the band goes from the post, mm (30: the wide band). Once a print is clean, go further out until it is not: the last clean one is the combination to lock, and the Wave stair's steps take its reach."><span>mm</span></label>
+                        <p class="hint cal-sub">Floor: the layers laid on the band</p>
+                        <label class="vp-bend-field" for="cal-waves-floors">Floor layers
+                          <input type="number" id="cal-waves-floors" step="1" inputmode="decimal" autocomplete="off" title="The layers laid on the band as its floor (Wave floor layers): laid out from the held edge to the tip, the tip last. 0: the band alone."><span>layers</span></label>
+                        <label class="vp-bend-field" for="cal-waves-floorFan">Floor fan
+                          <input type="number" id="cal-waves-floorFan" step="5" inputmode="decimal" autocomplete="off" title="The part fan on the floor layers. Lower keeps them from shrinking hard against the band and lifting its lip. -1: the filament's own fan."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-waves-floorSpeed">Floor speed
+                          <input type="number" id="cal-waves-floorSpeed" step="1" inputmode="decimal" autocomplete="off" title="How fast the floor layers' fill goes down. 0: the profile's speed."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-waves-floorWallSpeed">Floor wall speed
+                          <input type="number" id="cal-waves-floorWallSpeed" step="1" inputmode="decimal" autocomplete="off" title="How fast the floor layers' walls go down. 0: the profile's speed."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-waves-floorWalls">Floor walls
+                          <input type="number" id="cal-waves-floorWalls" step="1" inputmode="decimal" autocomplete="off" title="Wall loops on the floor layers: each loop round the free edge shrinks along it and pulls the lip up. 0: none, the fill runs to the edge. -1: the profile's."><span></span></label>
+                        <label class="vp-check" for="cal-waves-fillFirst" title="The floor's fill goes down before its walls, so the walls land on a sheet already two layers thick.">
+                          <input type="checkbox" id="cal-waves-fillFirst" autocomplete="off"> Floor fill before walls</label>
+                        <label class="vp-check" for="cal-waves-along" title="The floor's fill laid parallel to the waves, like a second layer of waves.">
+                          <input type="checkbox" id="cal-waves-along" autocomplete="off"> Floor along the waves</label>
+                        <label class="vp-bend-field" for="cal-waves-dash">Floor wall dash
+                          <input type="number" id="cal-waves-dash" step="1" inputmode="decimal" autocomplete="off" title="The floor walls laid as dashes this long, staggered layer to layer like brickwork. 0: whole walls."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-waves-gap">Dash gap
+                          <input type="number" id="cal-waves-gap" step="0.5" inputmode="decimal" autocomplete="off" title="The gap between the floor walls' dashes. 0: whole walls."><span>mm</span></label>
                         <div class="cal-put-row">
                           <button id="cal-waves-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-waves-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-waves-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners: less fan or less speed. Sagging or loose strands: more fan, or less flow. Change one value, print again, and tick the best print.</p>
+                        <p class="hint cal-read">Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners while the band goes down: less fan or less speed. Sagging or loose strands: more fan, or less flow. Lift as the floor goes on (the lip): Fill first on, a lower floor fan, one floor wall or none, or dashes. Once it is clean, go further out (Reach) until it is not: the last clean print is the one to lock.</p>
                         <p id="cal-waves-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-waves-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-waves-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -651,11 +672,18 @@
                       </div>
                       <div class="cal-test" id="cal-test-stair">
                         <p class="cal-test-head"><span class="cal-n">18</span> Wave stair</p>
-                        <p class="hint cal-fixes">A floating staircase side on: a 6 mm post, then 2 mm steps each 20 mm out, every step a wave with floors over it, standing on a pillar on the end of the step below. At the card's wave settings - the Waves test's winner.</p>
+                        <p class="hint cal-fixes">A floating staircase at the card's wave settings - the Waves test's winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.</p>
+                        <label class="vp-bend-field" for="cal-stair-shape">Shape
+                          <select id="cal-stair-shape" class="vp-select" autocomplete="off" title="Straight: steps out from a post on pillars. Round: rings round a round post, each on a ring wall. Spiral: treads round a column, each held by the column alone. Open treads: two saw-tooth stringers stood up, the treads across between them, each laid as waves from one to the other.">
+                            <option value="straight" selected>Straight</option>
+                            <option value="round">Round</option>
+                            <option value="spiral">Spiral</option>
+                            <option value="open">Open treads</option>
+                          </select></label>
                         <label class="vp-bend-field" for="cal-stair-steps">Steps
-                          <input type="number" id="cal-stair-steps" step="1" inputmode="decimal" autocomplete="off" title="How many steps, 1 to 4."><span></span></label>
+                          <input type="number" id="cal-stair-steps" step="1" inputmode="decimal" autocomplete="off" title="How many steps or rings, 1 to 4; treads for the spiral, 2 to 24 (8 is a full turn)."><span></span></label>
                         <label class="vp-bend-field" for="cal-stair-reach">Reach
-                          <input type="number" id="cal-stair-reach" step="1" inputmode="decimal" autocomplete="off" title="How far each step goes out from its post or pillar."><span>mm</span></label>
+                          <input type="number" id="cal-stair-reach" step="1" inputmode="decimal" autocomplete="off" title="How far each step goes out from its post or pillar (a ring: how wide; a tread: how far from the column). Empty at first: the Waves test's locked reach."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-stair-rise">Rise
                           <input type="number" id="cal-stair-rise" step="1" inputmode="decimal" autocomplete="off" title="How far each step stands over the one below."><span>mm</span></label>
                         <div class="cal-put-row">
@@ -663,7 +691,7 @@
                           <button id="cal-stair-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-stair-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Every step flat and level with the one it grew from, every wave welded to its pillar, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at.</p>
+                        <p class="hint cal-read">Every step flat and level with what it grew from, every wave welded to its post, pillar or column, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at. The spiral asks the most: each tread is held along the column alone, its fronts fanning out as arcs.</p>
                         <p class="cal-done-row"><span id="cal-stair-done" class="slice-settings-note cal-done" hidden></span>
                         </p>
                       </div>
@@ -4764,9 +4792,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=9fc2999e"></script>
+  <script src="app-print.js?v=2a9fa1c0"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=a0b9d06d"></script>
+  <script src="app-calibrate.js?v=cfec37bc"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

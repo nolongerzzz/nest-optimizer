@@ -2119,7 +2119,7 @@
     /* WHAT WAS DIALED IN (app-calibrate.js, docs/CALIBRATION.md): the Calibrate section's saved values for this printer, nozzle, filament and
        spool stand where the filament's own did - a number typed (or a saved setting's) still wins after this */
     var cal = typeof root.nsoCalibrationRows === 'function' ? (function () { try { return root.nsoCalibrationRows(); } catch (err) { return null; } })() : null;
-    if (cal) Object.keys(cal).forEach(function (id) { var el = $(id); if (el) el.value = String(cal[id]); });
+    if (cal) Object.keys(cal).forEach(function (id) { var el = $(id); if (!el) return; if (el.type === 'checkbox') el.checked = !!+cal[id]; else el.value = String(cal[id]); });
   }
 
   /** The line under the filament rows: what the picked filament needs of the owner, and the temperature steps as they will be written. */
