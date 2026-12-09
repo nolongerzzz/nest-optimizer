@@ -94,7 +94,7 @@ Scratch outputs: `/tmp/claude-0/-home-claude/bda276fa-4d00-5d03-85d6-68a03f19b0f
 | `line_width` and the eight `*_line_width` keys | bead widths | yes (`engineOptions` l.292-300), one gap on the A1 mini's first-layer infill (section 4) | yes (nine rows) |
 | `wall_loops`, `top/bottom_shell_layers`, `top/bottom_shell_thickness`, `sparse_infill_density/pattern`, surface patterns and densities, `infill_direction` | shells and infill | yes | yes |
 | `infill_wall_overlap` (15 %), `minimum_sparse_infill_area` (15), `sparse_infill_anchor_max` (20), `resolution` (0.012), `slice_closing_radius` (0.049), `top_one_wall_type` | geometry constants | partly: the engine has them as fixed defaults equal to Bambu's (`BAMBU_PROFILE_06`, `defaultsFor`); `engineOptions` does not pass the config's value, so a project that changes one is ignored. `sparse_infill_anchor` (400 %) not found | no |
-| `elefant_foot_compensation` (0 / **0.15** on the P1S) | shrinks the first layer's outline | no (no occurrence in any source) | no |
+| `elefant_foot_compensation` (0 / **0.15** on the P1S) | shrinks the first layer's outline | yes (2026-12-08: nso_slicer.js buildLayers; the card's Elephant foot row) | yes |
 | `xy_hole_compensation`, `xy_contour_compensation` (0) | XY size trims | no | no |
 | `seam_position` (aligned), `seam_gap` (15 %), `seam_placement_away_from_overhangs` | seam | yes (2026-12-02): all four positions (`placeSeam`), the gap, away from overhangs | yes (Quality > Seam) |
 | `seam_slope_*`, scarf keys (`none`), `wipe_speed`, `role_base_wipe_speed` | scarf seam, wipe speed | yes (2026-12-02: `scarfLoop`, docs/PRINT-PLANNER.md "Scarf joints") | yes (Quality > Seam) |

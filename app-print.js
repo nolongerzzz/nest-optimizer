@@ -148,7 +148,7 @@
                            /* CALIBRATION (docs/CALIBRATION.md, the card's Calibrate section). pa: the pressure advance K written at the first layer (M900),
                               null the printer's own flow dynamics calibration; fanMax: the most part fan (%) any layer, overhang or bridge gets, null the
                               filament's own; fanTest / paTest: [start, step, every mm] - the fan or the K by band of height, null off */
-                           pa: null, fanMax: null, fanTest: null, paTest: null, retractTest: null,
+                           pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null,
                            /* FIRST LAYER FLOW (%): the first layer's extrusion only, on top of the flow ratio; null the filament's own (100) */
                            firstFlow: null,
                            /* TOP SURFACE FLOW (a ratio over the flow ratio, the top surface only; null 1): Studio's top_solid_infill_flow_ratio */
@@ -237,6 +237,8 @@
        this %, from the layer the filament first runs it - overhangs, bridges and waves too. A part can have its own (PART_KEYS); -1: the
        filament's own fan. NSO's key - Studio has no fan per part */
     { key: 'partFan', id: 'slice-set-part-fan', cfg: 'nso_fixed_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
+    /* ELEPHANT FOOT COMPENSATION (Studio's Quality > Elephant foot compensation; the owner, 2026-12-08): the first layer pulled in, mm */
+    { key: 'efComp', id: 'slice-set-ef-comp', cfg: 'elefant_foot_compensation', kind: 'num', lo: 0, hi: 1, def: 0 },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
@@ -595,7 +597,7 @@
              rangeLow: S.temp.rangeLow, rangeHigh: S.temp.rangeHigh,
              flowRatio: S.filament.flow, retractLen: S.retract.length, retractSpeed: S.retract.speed, retractBefore: Math.round(S.retract.beforeWipe * 100), zHop: S.retract.hop,
              /* the bridge's rows: the profile's speed and flow, no bridge temperature - unless the filament brings its own (tune) */
-             bridgeSpeed: S.speed.bridge, bridgeFlow: S.filament.bridgeFlow, hangSpeed: null, bridgeTemp: null, coolWait: null, coolPillar: null, speedRamp: null, pa: null, fanMax: null, firstFlow: null, topFlow: null,
+             bridgeSpeed: S.speed.bridge, bridgeFlow: S.filament.bridgeFlow, hangSpeed: null, bridgeTemp: null, coolWait: null, coolPillar: null, speedRamp: null, pa: null, fanMax: null, firstFan: S.fan.firstPct, fanOff: S.fan.closeFirst, firstFlow: null, topFlow: null,
              /* the support's top gap: the profile's, unless the filament brings its own (tune: PETG's 0.33) */
              supTopZ: numOf(cfgRaw(config, 'support_top_z_distance'), SETTINGS_DEFAULT.supTopZ) }, f.tune ? f.tune(config) : {});
   }
@@ -692,7 +694,7 @@
       angle: o.supportThresholdDeg, brim: o.brimType, raft: Math.round(o.raftLayers || 0), raftGap: o.raftContactMm != null ? o.raftContactMm : 0.1, ifaceAngle: 'studio36', interfaceRule: null,
       filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
       bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null,
-      pa: null, fanMax: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: cfgRaw(config, 'curr_bed_type') || null,
+      pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: cfgRaw(config, 'curr_bed_type') || null,
       /* the support rows start at the PROFILE's values (the owner's: the Print card's rows are the profile's until changed), read off Bambu's own
          keys; a key the profile does not hold is this slicer's own default */
       supDensity: pctOf(cfgRaw(config, 'raft_first_layer_density'), D0.supDensity), supExpand: numOf(cfgRaw(config, 'raft_first_layer_expansion'), D0.supExpand),
@@ -858,7 +860,7 @@
       coolWait: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(60, v) * 10) / 10; })(s.coolWait),   /* 0: none */
       speedPct: (function (v) { v = parseFloat(v); return !isFinite(v) || v <= 0 ? 100 : Math.round(Math.max(10, Math.min(300, v))); })(s.speedPct),
       speedRamp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(100, Math.max(1, v))); })(s.speedRamp),   /* 0: none */
-      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
+      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFan: opt(s.firstFan, 0, 100, 0), fanOff: opt(s.fanOff, 0, 20, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
       plateType: Object.prototype.hasOwnProperty.call(BED_KEYS, s.plateType) ? s.plateType : null,
       fanTest: bandTriple(s.fanTest, 0, 100, 0, -50, 50, 0),
       paTest: bandTriple(s.paTest, 0, 2, 4, -0.5, 0.5, 4),
@@ -1000,6 +1002,11 @@
       if (s.retractBefore != null && s.retractBefore !== fb.retractBefore) out.filament_retract_before_wipe = s.retractBefore + '%';
       if (s.retractSpeed != null && s.retractSpeed !== fb.retractSpeed) { out.filament_retraction_speed = String(s.retractSpeed); out.filament_deretraction_speed = String(s.retractSpeed); }
       if (s.zHop != null && Math.abs(s.zHop - fb.zHop) > 1e-6) out.filament_z_hop = String(s.zHop);
+      /* THE FIRST LAYERS' FAN (the owner, 2026-12-08: "the matte likes more cooling than the standard petg on the initial layers"): how many
+         layers the filament holds its own fan back (Studio's close_fan_the_first_x_layers) and the fan those layers get instead of none
+         (Studio's first_x_layer_fan_speed; Bambu's filaments ship 0). Find them with Calibrate, Cooling: first layers */
+      if (s.fanOff != null && s.fanOff !== fb.fanOff) out.close_fan_the_first_x_layers = String(s.fanOff);
+      if (s.firstFan != null && s.firstFan !== fb.firstFan) out.first_x_layer_fan_speed = String(s.firstFan);
       /* the bridge's speed and flow: the row's, else the filament's own; written where that is not the template's */
       var bSpeed = s.bridgeSpeed != null ? s.bridgeSpeed : fb.bridgeSpeed, bFlow = s.bridgeFlow != null ? s.bridgeFlow : fb.bridgeFlow;
       if (Math.abs(bSpeed - numOf(cfgRaw(config, 'bridge_speed'), bSpeed)) > 1e-6) out.bridge_speed = String(bSpeed);
@@ -1010,7 +1017,7 @@
 
   /** The keys of an overlay that are a filament's (they are listed under the filament in different_settings_to_system, not the process). */
   var PRINTER_KEY = /^nozzle_type$/;   /* the printer's own (the last slot of different_settings_to_system) */
-  var FILAMENT_KEY = /^(filament_|(enable_)?pressure_advance$|required_nozzle_HRC$|fan_(min|max)_speed$|slow_down_layer_time$|pre_start_fan_time$|impact_strength_z$|nozzle_temperature|temperature_vitrification|close_fan_|additional_cooling_|close_additional_|(cool|eng|hot|textured|supertack)_plate_temp)/;
+  var FILAMENT_KEY = /^(filament_|(enable_)?pressure_advance$|required_nozzle_HRC$|fan_(min|max)_speed$|slow_down_layer_time$|pre_start_fan_time$|impact_strength_z$|nozzle_temperature|temperature_vitrification|close_fan_|first_x_layer_|additional_cooling_|close_additional_|(cool|eng|hot|textured|supertack)_plate_temp)/;
 
   /** The bridge temperature a slice is made with: the row's (0: none), else the filament's own on this printer; null for none. */
   /** Whether a layer's open-air bridges go before its walls: the row's (bridgeFirst true / false), else the filament's own, else no. */
@@ -1254,6 +1261,20 @@
     });
     return any ? out : null;
   }
+  /**
+   * EACH PART'S FIRST LAYERS FAN (the First layers fan row in the Object scope; Calibrate's Cooling: first layers tiles): the fan, %, a part's
+   * own first layers get - the layers the filament holds its fan back - null: the plate's. Null when no part has its own.
+   */
+  function objectFirstFanOf(resObjects, pieces) {
+    var any = false;
+    var out = (resObjects || []).map(function (ob, i) {
+      var src = pieces && pieces[i] && (!ob || pieces[i].name === ob.name) ? pieces[i] : ob;
+      var own = ob && ob.role !== 'support' && ob.role !== 'brim' && src ? partOverKeys(src.printOver).firstFan : null;
+      if (own == null || !isFinite(+own) || +own < 0) return null;
+      any = true; return Math.min(100, +own);
+    });
+    return any ? out : null;
+  }
   /** Each PA line's K (Calibrate's PA line test, by its name "PA line K0.032"), null for any other object; null when there is none. */
   function objectPAOf(resObjects) {
     var any = false;
@@ -1284,7 +1305,7 @@
    * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
    * slicer builds its layers with it (nso_slicer.js P.partOver).
    */
-  var PART_KEYS = ['partFan', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+  var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
@@ -1750,7 +1771,7 @@
          nso_layer_hook_blocks = 0, not among the changes from the profile */
       var hookConfig = settings && !settings.timelapse ? withOverlay(config, { nso_layer_hook_blocks: '0' }) : config;
       return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: hookConfig, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
-                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined }).then(function (out) {
+                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */
         out.plan.layers.forEach(function (l) { l.features.forEach(function (f) { seen[f] = 1; }); });
@@ -1909,7 +1930,7 @@
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
     FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, updateCustomFilament: updateCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
-    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectPAOf: objectPAOf, objectFanOf: objectFanOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
+    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectPAOf: objectPAOf, objectFanOf: objectFanOf, objectFirstFanOf: objectFirstFanOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
     slicerOptions: slicerOptions, objectSliceOver: objectSliceOver, PART_KEYS: PART_KEYS, partOverKeys: partOverKeys, flushVolume: flushVolume, expandFilaments: expandFilaments
   };
 
@@ -1967,7 +1988,7 @@
                  'slice-set-filament', 'slice-set-plate', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow',
                  'slice-set-temp-step', 'slice-set-temp-band',
                  'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop',
-                 'slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-first-flow', 'slice-set-top-flow', 'cal-nozzle-material',
+                 'slice-set-pa', 'slice-set-fan-max', 'slice-set-first-fan', 'slice-set-fan-off', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-first-flow', 'slice-set-top-flow', 'cal-nozzle-material',
                  /* Bambu's Advanced support rows, on the Supports card (docs/SUPPORT-ADVANCED.md) */
                  'slice-set-sup-density', 'slice-set-sup-expand', 'slice-set-sup-walls', 'slice-set-sup-topz', 'slice-set-sup-bottomz', 'slice-set-sup-base',
                  'slice-set-sup-base-spacing', 'slice-set-sup-angle', 'slice-set-sup-iface-pattern', 'slice-set-sup-iface-spacing', 'slice-set-sup-expansion',
@@ -2010,7 +2031,7 @@
   var FILAMENT_ROWS = [['slice-set-nozzle-temp', 'nozzleTemp'], ['slice-set-first-temp', 'firstTemp'], ['slice-set-bed-temp', 'bedTemp'], ['slice-set-max-flow', 'maxFlow'],
                        ['slice-set-flow-ratio', 'flowRatio'], ['slice-set-retract-len', 'retractLen'], ['slice-set-retract-speed', 'retractSpeed'], ['slice-set-retract-before', 'retractBefore'], ['slice-set-zhop', 'zHop'],
                        ['slice-set-bridge-speed', 'bridgeSpeed'], ['slice-set-bridge-flow', 'bridgeFlow'], ['slice-set-hang-speed', 'hangSpeed'], ['slice-set-bridge-temp', 'bridgeTemp'], ['slice-set-cool-wait', 'coolWait'], ['slice-set-speed-ramp', 'speedRamp'],
-                       ['slice-set-pa', 'pa'], ['slice-set-fan-max', 'fanMax'], ['slice-set-first-flow', 'firstFlow'], ['slice-set-top-flow', 'topFlow']];
+                       ['slice-set-pa', 'pa'], ['slice-set-fan-max', 'fanMax'], ['slice-set-first-fan', 'firstFan'], ['slice-set-fan-off', 'fanOff'], ['slice-set-first-flow', 'firstFlow'], ['slice-set-top-flow', 'topFlow']];
 
   /** The line under the bridge rows: the speed a bridge will really print at (the row's, or what the filament's max flow allows). */
   function bridgeNote() {
@@ -2186,7 +2207,7 @@
       bedTemp: v('slice-set-bed-temp'), maxFlow: v('slice-set-max-flow'), tempStep: v('slice-set-temp-step'), tempBand: v('slice-set-temp-band'),
       bridgeSpeed: v('slice-set-bridge-speed'), bridgeFlow: v('slice-set-bridge-flow'), hangSpeed: v('slice-set-hang-speed'), bridgeTemp: v('slice-set-bridge-temp'), bridgeTempFrom: v('slice-set-bridge-temp-from'), coolWait: v('slice-set-cool-wait'), coolPillar: v('slice-set-cool-pillar'), pauseAt: v('slice-set-pause-at'), braceEvery: v('slice-set-brace'), flowTest: v('slice-set-flow-test'), supExactGap: v('slice-set-sup-exact'), ifaceWait: v('slice-set-sup-iface-wait'), speedPct: v('slice-set-speed-pct'), speedRamp: v('slice-set-speed-ramp'),
       nozzleMat: v('cal-nozzle-material'), plateType: v('slice-set-plate') || null,
-      pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'),
+      pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFan: v('slice-set-first-fan'), fanOff: v('slice-set-fan-off'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'),
       colour1: v('slice-set-colour1'), extraFil: readFilRows(),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
       project: S.project
@@ -2611,7 +2632,7 @@
    * wait in S.plateSt meanwhile: a slice reads them (readSettings), each part's own ride on its piece (readPieces -> printOver).
    */
   var PART_IDS = (function () {
-    var m = { walls: 'slice-set-walls', density: 'slice-set-density', pattern: 'slice-set-pattern' };
+    var m = { walls: 'slice-set-walls', density: 'slice-set-density', pattern: 'slice-set-pattern', firstFan: 'slice-set-first-fan' };
     EXTRA_ROWS.forEach(function (R) { m[R.key] = R.id; });
     WALL_ROWS.forEach(function (r) { m[r[1]] = r[0]; });
     var out = {};

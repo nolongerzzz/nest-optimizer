@@ -57,14 +57,27 @@ The owner's layout: one **Dial in** fold, its sections in this order, each test 
 
 | Section | Tests |
 |---|---|
-| **Temp** | Nozzle temperature: quick, then the full tower - Bed temperature (not built yet) - Cooling fan: quick, then the full staircase |
-| **Flow** | Flow ratio: quick, then full - Max flow - First layer flow - Top surface flow |
+| **Temp** | Nozzle temperature: quick, then the full tower - Bed temperature - Cooling fan: quick, then the full staircase - Cooling fan: first layers |
+| **Flow** | Flow ratio: quick, then full - Max flow - First layer flow - Elephant foot - Top surface flow |
 | **Pressure advance** | Tower - Lines |
 | **Retraction** | Pillars - Cones (not built yet) |
-| **Special tests** | Waves, Wave stair, Torture tests (not built yet) |
+| **Special tests** | Waves - Wave stair - Torture tests (not built yet) |
 
 The four verified-default tests are unchanged (nozzle temperature, flow ratio, first layer flow, cooling fan - the quick ones); the
 tests numbered as the page shows them (tools/nso_calibrate_markup.js).
+
+### The tests added 2026-12-08
+
+| Test | Prints | Picks | Saves (with the filament, on this printer) |
+|---|---|---|---|
+| **Cooling fan: first layers** | 25 mm tiles 2 mm tall, each its own fan on the layers the filament keeps its fan off (the **Fan-off layers** row; PLA 1, PETG 3), tagged; Start / Step / Stop | the most fan that keeps the corners down and the first layer one sheet | **First layers fan** (Studio's `first_x_layer_fan_speed`; `close_fan_the_first_x_layers` is Fan-off layers) |
+| **Elephant foot** | 20 mm blocks 5 mm tall, each with its first layer pulled in by its own amount (0 to 0.25 by 0.05), tagged (.05 = 0.05 mm) | the block whose bottom edge measures the same as 2 mm up, across the sides without the tab | **Elephant foot** (Studio's `elefant_foot_compensation`; the P1S template's 0.15, the A1 mini's 0) |
+| **Bed temperature** | ONE value a print: a 50 mm single-layer pad at the Bed box's temperature, tagged | every print made is kept; tick the best | **Bed temp** |
+| **Waves** | ONE value of each wave lever a print (the owner: "stepping clouds the reading"): the wide band, a 6 mm post 5 mm tall and the band one layer, 30 mm out and 40 wide; waves on, cap on, outline off, tie off. Starts: PETG 4 mm/s, 300, fan 35 (A1 mini) / 60 (P1S), 0.35 / 0.15; PLA 0.33 / 0.14, fan 60 | every print made is kept with its values; tick the best | every wave lever (speed, acceleration, fan, spacing, flow, nozzle, slow at turns), put in the rows whenever the filament is picked |
+| **Wave stair** | a floating staircase side on (the owner's "wave final boss"): a 6 mm post, then 2 mm steps each 20 mm out, each on a 6 mm pillar on the end of the step below, 5 mm apart; 1 - 4 steps | nothing: it holds or it does not, at the card's wave settings | - |
+
+Elephant foot compensation is now the slicer's (`nso_slicer.js` buildLayers: a part's first layer offset in, not on a raft); the plate
+info's footprint gives it back, as Studio's does.
 
 ## Quick start (the quick tests)
 

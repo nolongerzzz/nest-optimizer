@@ -232,7 +232,7 @@ async function main() {
     check('the settings start at the A1 mini template\'s values: 0.4 nozzle, 0.2 mm layers, 2 walls, 15 % grid, support below 30°, auto brim, no raft (0.1 contact)',
       JSON.stringify(base) === JSON.stringify({ nozzle: 0.4, quality: '0.20mm Standard @BBL A1M', layer: 0.2, walls: 2, density: 15, pattern: 'grid', surface: 'zigzag', angle: 30, brim: 'auto', raft: 0, raftGap: 0.1, ifaceAngle: 'studio36', interfaceRule: null,
         filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
-        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: 'Textured PEI Plate',   /* the filament's own; calibration off; the template's nozzle */
+        bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: 'Textured PEI Plate',   /* the filament's own; calibration off; the template's nozzle */
         /* Bambu's Advanced support rows start at the template's own values (docs/PRINT-CARD.md "Starting values"): first layer 90 %, top Z 0.2, every bridge held */
         supDensity: 90, supExpand: -1, supWalls: -1, supTopZ: 0.2, supBottomZ: 0.2, supBase: 'default', supBaseSpacing: 2.5, supAngle: 0, supIfacePattern: 'default', supIfaceSpacing: 0.5,
         supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true,
@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1638,7 +1638,7 @@ async function main() {
       { settings: Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { filament: 'cr-tpu', bridgeTemp: 212 }) });
     check('a bridge temperature on the P1S slices too: changed while printing, it needs no park', p1sBt.ok && p1sBt.stats.bridgeTemp && p1sBt.stats.bridgeTemp.temp === 212, p1sBt.reason);
     check('...the card\'s CR-TPU on the P1S is the owner\'s own P1S preset (fixtures/print-planner/p1s-0.4/studio-owner-cr-tpu-squishy): 220 C, first layer too, bed 30, 3 mm^3/s', JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')) === JSON.stringify({ nozzleTemp: 220, firstTemp: 220, bedTemp: 30, maxFlow: 3, rangeLow: 200, rangeHigh: 250,
-      flowRatio: 1, retractLen: 0.4, retractSpeed: 30, retractBefore: 0, zHop: 0, bridgeSpeed: 50, bridgeFlow: 1, hangSpeed: null, bridgeTemp: null, coolWait: null, coolPillar: null, speedRamp: 10, pa: null, fanMax: null, firstFlow: null, topFlow: null, supTopZ: 0.2 }), JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')));
+      flowRatio: 1, retractLen: 0.4, retractSpeed: 30, retractBefore: 0, zHop: 0, bridgeSpeed: 50, bridgeFlow: 1, hangSpeed: null, bridgeTemp: null, coolWait: null, coolPillar: null, speedRamp: 10, pa: null, fanMax: null, firstFan: 0, fanOff: 1, firstFlow: null, topFlow: null, supTopZ: 0.2 }), JSON.stringify(PRINT.filamentBase(p1sCfg, 'cr-tpu')));
     const p1sOwn = await PRINT.build(PRINT.pieceObjects(asViewportPieces(plate.objs.slice(0, 1), a1.bed), p1sPrinter.bed), { config: p1sCfg, printer: p1sPrinter },
       { settings: Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { filament: 'cr-tpu' }) });
     check('...and CR-TPU with every row empty slices for the P1S: the filament asks for no bridge temperature where the printer has no park (only a number typed in the row is refused)', p1sOwn.ok && p1sOwn.stats.bridgeTemp === null, p1sOwn.reason);
@@ -1833,7 +1833,7 @@ async function main() {
       const sj = JSON.parse(L.text(stT.parts['Metadata/plate_1.json'] || new Uint8Array(0)) || 'null');
       const wt = pj.bbox_objects.find(o => o.name === 'wipe_tower'), swt = sj && sj.bbox_objects.find(o => o.name === 'wipe_tower');
       check('the plate info lists the tower as Studio\'s does (wipe_tower, id 1000, its box with the brim: ' + (wt ? wt.bbox.map(v => v.toFixed(3)).join(', ') : '-') + '), the object\'s footprint in plate coordinates',
-        !!wt && wt.id === 1000 && (!swt || wt.bbox.every((v, k) => Math.abs(v - swt.bbox[k]) < 0.001)) && Math.abs(pj.bbox_objects[0].bbox[1] - 111.531) < 0.01, JSON.stringify([wt, swt && swt.bbox]));
+        !!wt && wt.id === 1000 && (!swt || wt.bbox.every((v, k) => Math.abs(v - swt.bbox[k]) < 0.001)) && Math.abs(pj.bbox_objects[0].bbox[1] - 111.531) < 0.01, JSON.stringify([wt, swt && swt.bbox, pj.bbox_objects[0].bbox, sj && sj.bbox_objects[0].bbox]));
       const siT = L.text(await zT.read('Metadata/slice_info.config'));
       const lflT = t => [...t.matchAll(/<layer_filament_list filament_list="([^"]*)" layer_ranges="([^"]*)"/g)].map(m => m[1] + ':' + m[2]).filter(x => !/^:/.test(x)).sort().join(' | ');
       check('...and each layer\'s filaments are the object\'s, as Studio\'s: the tower\'s wall in the old filament does not count', lflT(siT) === lflT(L.text(stT.parts['Metadata/slice_info.config'])), lflT(siT));
@@ -2014,6 +2014,53 @@ async function main() {
     check('a quality preset is Bambu\'s: Extra Draft on the P1S writes layer_height 0.28 and print_settings_id "0.28mm Extra Draft @BBL X1C"', xd.layer_height === '0.28' && xd.print_settings_id === '0.28mm Extra Draft @BBL X1C', JSON.stringify(xd).slice(0, 300));
     let threw = ''; try { PRINT.configOverlay(p1sCfg, Object.assign({}, PRINT.settingsFromConfig(p1sCfg), { nozzle: 0.8 })); } catch (e) { threw = e.message; }
     check('...and a nozzle the printer has no profile for is refused (the P1S 0.8)', /no 0\.8 mm nozzle profile/.test(threw), threw);
+  }
+
+  section('5g. The first layers\' fan and elephant foot compensation (the owner, 2026-12-08)');
+  {
+    const base = PRINT.settingsFromConfig(tpl);
+    const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
+      [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return new Float32Array(t); };
+    const run = async (pieces, over) => {
+      const r = await PRINT.build(PRINT.pieceObjects(pieces, a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign({}, base, over || {}) });
+      if (!r.ok) return { r, lines: [] };
+      return { r, lines: L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') };
+    };
+    /* the part fan on each layer (the last M106 before it ends), and on each object's lines */
+    const fans = (lines) => { const out = {}; let z = 0, f = 0, ob = '', inBody = false; lines.forEach(l => { let m;
+      if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { z = +m[1]; inBody = true; } if ((m = /^M106 S([\d.]+)$/.exec(l))) f = +m[1]; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) ob = m[1];
+      if (inBody && /^G1 X[\d.]+ Y[\d.]+ E[\d.]/.test(l)) { const k = z + '|' + ob; out[k] = out[k] || new Set(); out[k].add(Math.round(f / 2.55)); } }); return out; };
+    const one = [{ name: 'tile', soup: bx(0, 20, 0, 20, 0, 2), sourceId: 81 }];
+    const off = await run(one, { fanOff: 3 }), on = await run(one, { fanOff: 3, firstFan: 40 });
+    const fo = fans(off.lines), fn = fans(on.lines);
+    const at = (F, z) => Object.keys(F).filter(k => Math.abs(+k.split('|')[0] - z) < 1e-6).map(k => [...F[k]].join('/')).join(',');
+    check('First layers fan 40 % over 3 fan-off layers: the three first layers at 40 % (no fan without it), the fourth at the filament\'s own (' +
+          [0.2, 0.4, 0.6, 0.8].map(z => z + ': ' + at(fn, z) + ' vs ' + at(fo, z)).join('; ') + ')',
+      off.r.ok && on.r.ok && [0.2, 0.4, 0.6].every(z => at(fn, z) === '40' && at(fo, z) === '0') && at(fn, 0.8) === at(fo, 0.8) && at(fn, 0.8) !== '40');
+    const ov = PRINT.configOverlay(tpl, Object.assign({}, base, { fanOff: 3, firstFan: 40 }));
+    check('...written as Studio\'s filament keys: close_fan_the_first_x_layers 3, first_x_layer_fan_speed 40', ov.close_fan_the_first_x_layers === '3' && ov.first_x_layer_fan_speed === '40', JSON.stringify(ov));
+    /* EACH TILE ITS OWN (Calibrate's Cooling: first layers): two tiles, 0 and 60 % on the first layer */
+    const two = await run([{ name: 'First layers fan tile 0 %', soup: bx(-30, -10, 0, 20, 0, 2), sourceId: 82, printOver: { firstFan: 0 } },
+                           { name: 'First layers fan tile 60 %', soup: bx(10, 30, 0, 20, 0, 2), sourceId: 83, printOver: { firstFan: 60 } }]);
+    const ft = fans(two.lines), l1 = Object.keys(ft).filter(k => Math.abs(+k.split('|')[0] - 0.2) < 1e-6).map(k => [...ft[k]].join('/')).sort();
+    check('...each part its own first layers fan: two tiles on one plate, their first layer at 0 and 60 % (' + l1.join(', ') + ')', two.r.ok && JSON.stringify(l1) === '["0","60"]', JSON.stringify(l1));
+    /* ELEPHANT FOOT: the first layer's outer wall pulled in by the compensation, the second layer's where it was */
+    const ext = (lines, z0) => { let z = 0, ft2 = ''; const xs = []; lines.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft2 = m[1];
+      if (Math.abs(z - z0) < 1e-6 && ft2 === 'Outer wall' && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs.push(+m[1]); }); return xs.length ? Math.max(...xs) - Math.min(...xs) : NaN; };
+    const blk = [{ name: 'block', soup: bx(0, 20, 0, 20, 0, 3), sourceId: 84 }];
+    const e0 = await run(blk, { efComp: 0 }), e2 = await run(blk, { efComp: 0.2 });
+    const w0 = ext(e0.lines, 0.2), w2 = ext(e2.lines, 0.2), u0 = ext(e0.lines, 0.4), u2 = ext(e2.lines, 0.4);
+    check('Elephant foot 0.2: the first layer\'s outer wall 0.4 mm narrower across (' + w0.toFixed(3) + ' -> ' + w2.toFixed(3) + '), the second layer\'s the same (' + u0.toFixed(3) + ', ' + u2.toFixed(3) + ')',
+      e0.r.ok && e2.r.ok && Math.abs((w0 - w2) - 0.4) < 0.01 && Math.abs(u0 - u2) < 1e-6);
+    const eo = PRINT.configOverlay(tpl, Object.assign({}, base, { efComp: 0.2 }));
+    check('...written as Studio\'s elefant_foot_compensation = 0.2', eo.elefant_foot_compensation === '0.2', JSON.stringify(eo));
+    const eb = await run([{ name: 'Elephant foot block 0.00 mm', soup: bx(-30, -10, 0, 20, 0, 3), sourceId: 85, printOver: { efComp: 0 } },
+                          { name: 'Elephant foot block 0.25 mm', soup: bx(10, 30, 0, 20, 0, 3), sourceId: 86, printOver: { efComp: 0.25 } }]);
+    const perOb = {}; { let z = 0, ft3 = '', ob = ''; eb.lines.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft3 = m[1]; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) ob = m[1];
+      if (Math.abs(z - 0.2) < 1e-6 && ft3 === 'Outer wall' && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) (perOb[ob] = perOb[ob] || []).push(+m[1]); }); }
+    const spans = Object.keys(perOb).sort().map(k => Math.max(...perOb[k]) - Math.min(...perOb[k]));
+    check('...each block its own (Calibrate\'s Elephant foot): 0 and 0.25 on one plate, their first layers ' + spans.map(v => v.toFixed(3)).join(' and ') + ' across',
+      eb.r.ok && spans.length === 2 && Math.abs(Math.abs(spans[0] - spans[1]) - 0.5) < 0.01, JSON.stringify(spans));
   }
 
   section('5b. The slice worker\'s load: the files in a global with no DOM and no module');

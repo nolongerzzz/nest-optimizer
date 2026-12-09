@@ -340,6 +340,7 @@
       seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
+      elephantFootMm: 0,                                          // the first layer's outline pulled in this far (Studio's elefant_foot_compensation)
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
@@ -3063,6 +3064,10 @@
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
           if (P._waveTied) { if (!g.isEmpty(region)) region = g.diff(region, P._waveTied); P._waveTied = null; }
+          /* ELEPHANT FOOT COMPENSATION (Studio's elefant_foot_compensation; the owner, 2026-12-08: "the first layer slightly smaller than the
+             next"): a part's first layer pulled in all round - its outline in, its holes out - so the squash that spreads it lands on the wall
+             above. Each part its own (Calibrate's elephant foot tiles) */
+          if (i === 0 && P.role === 'part' && o.elephantFootMm > 0 && !(+o.raftLayers > 0) && !g.isEmpty(region)) region = g.offset(region, -o.elephantFootMm);
           var L = { index: i, printZ: PL[i].printZ, h: h, paths: [], areaMm2: g.area(region) };
           P.layers.push(L);
           if (g.isEmpty(region)) { L.wallCount = 0; sparsePrev = g.empty(); continue; }

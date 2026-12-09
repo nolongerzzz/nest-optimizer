@@ -449,12 +449,15 @@
     // P1S's 0x2) is added back, as Studio's footprints are the plate's (the owner's pyramid: 111.5306 where its G-code says 109.531).
     var offM = /^\s*(-?[\d.]+)\s*x\s*(-?[\d.]+)/.exec(String(cfg('extruder_offset') || '').split(/[;,]/)[0]);
     var ox = offM ? +offM[1] : 0, oy = offM ? +offM[2] : 0;
+    /* ...and the elephant foot compensation given back: Studio's footprint is the part's first layer before it is pulled in (the owner's P1S
+       pyramid, 0.15: 111.5306 with the first layer's walls 0.15 further in) */
+    var ef = parseFloat(cfg('elefant_foot_compensation')) > 0 && !(parseFloat(cfg('raft_layers')) > 0) ? parseFloat(cfg('elefant_foot_compensation')) : 0;
     var all = [Infinity, Infinity, -Infinity, -Infinity];
     var solo = !labels.length && d.objects.length === 1 ? body.layer1Unlabelled : null;
     d.bboxObjects = d.objects.map(function (o) {
       var b0 = body.layer1[o.identify_id] || solo || (body.layerFirst[o.identify_id] && body.layerFirst[o.identify_id].b);
       if (!b0) return null;
-      var b = [b0[0] + ox, b0[1] + oy, b0[2] + ox, b0[3] + oy];
+      var b = [b0[0] + ox - ef, b0[1] + oy - ef, b0[2] + ox + ef, b0[3] + oy + ef];
       all = [Math.min(all[0], b[0]), Math.min(all[1], b[1]), Math.max(all[2], b[2]), Math.max(all[3], b[3])];
       return { area: (b[2] - b[0]) * (b[3] - b[1]), bbox: b, id: Number(o.identify_id), name: o.name };
     }).filter(Boolean);

@@ -531,6 +531,16 @@
     return round(num(ctx.maxXY, 500) * (diagonal && ctx.perAxis ? Math.SQRT2 : 1) * ((w - h) * h + Math.PI * h * h / 4) * 0.95, 1);
   }
   var MAXFLOW_WALL = 0.42;
+  /* THE WAVES TEST'S VALUES: one of each wave lever, held to its row's range (app-print.js EXTRA_ROWS), and in words */
+  function waveValues(p) {
+    var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
+    return { speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
+             flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1) };
+  }
+  function waveLabel(v) {
+    return v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
+      (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '');
+  }
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
@@ -781,6 +791,172 @@
       unit: 'mm', step: 0.1,
       result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
       resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
+    },
+    /*
+     * FIRST LAYERS FAN (the owner, 2026-12-08: "a cooling by layer test, so I can find the sweet spot for each filament ... I think the matte
+     * likes more cooling than the standard petg on the initial layers"): tiles, each its own fan on the layers the filament holds its fan back
+     * (Fan-off layers, Studio's close_fan_the_first_x_layers) - one value a tile, the rest of each tile at the filament's own fan. The winner
+     * is the filament's First layers fan (first_x_layer_fan_speed).
+     */
+    {
+      id: 'firstfan', title: 'Cooling fan: first layers',
+      fixes: 'Tiles, each with its own fan on the first layers only (the layers the filament keeps its fan off), each tagged with its fan: grip, corners and the first layer\'s finish.',
+      params: function (ctx) { return /petg/i.test(kindOf(ctx)) ? { start: 0, step: 15, bands: 5 } : { start: 0, step: 20, bands: 5 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 10), fans = [];
+        for (var k = 0; k < n; k++) { var f = clamp(Math.round(p.start + k * p.step), 0, 100); if (fans.indexOf(f) < 0) fans.push(f); }
+        if (p.values && p.values.length) fans = p.values.map(function (v) { return clamp(Math.round(v), 0, 100); }).slice(0, 10);
+        var off = Math.max(1, Math.round(num(ctx.rows && ctx.rows.fanOff, ctx.closeFirst || 1)));
+        var S = 25, H = 2, G = 6, m = fans.length, perRow = m > 5 ? Math.ceil(m / 2) : m, rows = Math.ceil(m / perRow), D = S + TAG.depth;
+        return {
+          pieces: fans.map(function (f, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
+            return { name: 'First layers fan tile ' + f + ' %', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { firstFan: f },
+                     at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: fans.map(function (v) { return { label: v + ' %', value: v }; }),
+          words: m + ' tiles, 25 mm square and ' + H + ' mm tall, the first ' + (off === 1 ? 'layer' : off + ' layers') + ' of each at ' + fans.join(', ') +
+            ' % fan (the filament\'s Fan-off layers: ' + off + '; set that row first to test more of them). Each tab says its fan.'
+        };
+      },
+      read: 'On the plate, before you take them off: look at each tile\'s corners and edges - lifted or curled is too much fan for the plate to hold. Then the first layer itself, underside up in raking light: lines merged into one smooth sheet with crisp edges is right; soft, smeared lines with a bulged edge is too little; lines that stayed round and separate is too much. Pick the most fan that keeps the corners down.',
+      unit: '%', step: 5,
+      result: function (ctx, v) { return { firstFan: Math.round(clamp(v, 0, 100)) }; },
+      resultWords: function (r) { return 'first layers fan ' + r.firstFan + ' %'; }
+    },
+    /*
+     * ELEPHANT FOOT (the owner, 2026-12-08: "an elephant foot compensation test, where the first layer is slightly smaller than the next ...
+     * we can find that difference for filament/printer combo"): 20 mm blocks 5 mm tall, each its own compensation (the first layer pulled in
+     * all round by it), tagged. The lip at the foot of the block that has none is the foot; the block whose foot is flush with its wall is the
+     * value - Studio's elefant_foot_compensation, saved with the filament on this printer.
+     */
+    {
+      id: 'efoot', title: 'Elephant foot',
+      fixes: '20 mm blocks, each with its first layer pulled in a little more, each tagged with how much: the lip at the foot of a part, measured and taken out.',
+      params: function () { return { start: 0, step: 0.05, bands: 6 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 10), vals = [];
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, 0, 1), 2); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, 0, 1), 2); }).slice(0, 10);
+        var S = 20, H = 5, G = 6, m = vals.length, perRow = m > 5 ? Math.ceil(m / 2) : m, rows = Math.ceil(m / perRow), D = S + TAG.depth;
+        var tag = function (v) { return v.toFixed(2).replace(/^0\./, '.'); };
+        return {
+          pieces: vals.map(function (v, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
+            return { name: 'Elephant foot block ' + v.toFixed(2) + ' mm', soup: tagged(S, S, H, tag(v), 0.6, 0.4, ctx.tagStyle), printOver: { efComp: v },
+                     at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: vals.map(function (v) { return { label: v.toFixed(2) + ' mm', value: v }; }),
+          words: m + ' blocks, 20 mm square and ' + H + ' mm tall, the first layer of each pulled in by ' + vals.map(function (v) { return v.toFixed(2); }).join(', ') +
+            ' mm. Each tab says its value (.05 is 0.05 mm). Print them at the bed temperature and first layer flow you have locked.'
+        };
+      },
+      read: 'Measure each block across its left and right sides (not the tab side) with calipers: once on the very bottom edge, once 2 mm up. Bottom wider: still a foot - more is needed. Bottom narrower, or a step in you can feel with a nail: too much. Pick the block where the two measure the same and a nail runs down the side without catching.',
+      unit: 'mm', step: 0.01,
+      result: function (ctx, v) { return { efComp: round(clamp(v, 0, 1), 2) }; },
+      resultWords: function (r) { return 'elephant foot ' + r.efComp + ' mm'; }
+    },
+    /*
+     * BED TEMPERATURE (the owner, 2026-12-08: "Single layer print for now is good. Looking to see how it effects the first layer adherence as
+     * well as quality. Have some cold plates coming soon"): ONE VALUE A PRINT - the bed is the plate's, not a tile's. A single-layer pad at
+     * the Bed row's value; each print is kept, and the ones printed are the choices to tick.
+     */
+    {
+      id: 'bed', title: 'Bed temperature', history: true,
+      fixes: 'One single-layer pad at one bed temperature a print, tagged with it: how well the first layer grips, and how it looks. Change the value and print again; every print is kept to pick from.',
+      fields: [{ k: 'value', unit: '°C' }],
+      params: function (ctx) { return { value: round5(curr(ctx, 'bedTemp', 60)) }; },
+      plan: function (ctx, p) {
+        var t = Math.round(clamp(num(p.value, 60), 0, 110)), S = 50, h = ctx.firstLayerMm || 0.2;
+        return {
+          pieces: [{ name: 'Bed temperature pad ' + t + ' C', soup: tagged(S, S, h, String(t), h, 0.4, 'dots'), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { bedTemp: t }),
+          bands: [{ label: t + ' °C', value: t }],
+          words: 'One 50 mm pad, one layer (' + h + ' mm), at bed ' + t + ' °C (' + ctx.printerLabel + ', the plate the card is set to). The tab says its temperature.'
+        };
+      },
+      read: 'While it is still on the plate: try to lift a corner with a fingernail - it should not come up. After it cools, take it off: it should release without bending. Then look at it both sides in raking light - lines merged and flat, no gaps, no wrinkles, edges square. Too cool: corners lift or lines come loose. Too hot: it sticks hard, the underside glossy and the edges spread. Print again 5 °C either side, then tick the best of the prints.',
+      unit: '°C', step: 5,
+      result: function (ctx, v) { return { bedTemp: Math.round(clamp(v, 0, 110)) }; },
+      resultWords: function (r) { return 'bed ' + r.bedTemp + ' °C'; }
+    },
+    /*
+     * WAVES (the owner, 2026-12-08: "it has to be one value for the straightest path forward. We've already got good starting points for two
+     * filament types"): the wide band (models/wave-reach band_wide_30x40: a 6 mm post 5 mm tall, the band one layer, 30 mm out and 40 wide,
+     * the strands along the 40) at ONE value of every wave lever - no stepping. Each print is kept with its values; tick the best one and
+     * Lock: its values are this filament's wave settings, put in the rows whenever it is picked.
+     */
+    {
+      id: 'waves', title: 'Waves', history: true,
+      fixes: 'The wide wave band (30 mm out, 40 wide, one layer) at one value of each wave setting - no stepping. Change one value at a time and print again; every print is kept with its values to pick from, and the winner is saved with the filament.',
+      fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
+               { k: 'temp', unit: '°C' }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }],
+      params: function (ctx) {
+        var rec = store.get(ctx) || {}, petg = /petg/i.test(kindOf(ctx));
+        /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S, 0.35 / 0.15; PLA 0.33 / 0.14, fan 60 */
+        var d = { speed: 4, accel: 300, fan: petg && ctx.printer !== 'p1s' ? 35 : 60, spacing: petg ? 0.35 : 0.33, flow: petg ? 0.15 : 0.14, temp: 0, turnLen: 0, turnSpeed: 2 };
+        var keep = { speed: 'waveSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed' };
+        Object.keys(keep).forEach(function (k) { if (rec[keep[k]] != null && isFinite(+rec[keep[k]])) d[k] = +rec[keep[k]]; });
+        return d;
+      },
+      plan: function (ctx, p) {
+        var v = waveValues(p), h = ctx.layerMm || 0.2, x0 = -18, y0 = -20;
+        return {
+          pieces: [{ name: 'Wave band ' + waveLabel(v), soup: (function () {
+            var out = [];
+            box(x0, y0, 0, x0 + 6, y0 + 40, 5 + h, out);              /* the post: 6 mm thick, 40 wide, 5 tall */
+            box(x0 + 6, y0, 5, x0 + 36, y0 + 40, 5 + h, out);         /* the band: one layer, 30 mm out */
+            return out;
+          })(), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, waveCap: true, waveOutline: false, waveTie: false, timelapse: false, waveSpeedStep: 0,
+            waveSpeed: v.speed, waveAccel: v.accel, waveFan: v.fan, waveSpacing: v.spacing, waveFlow: v.flow, waveTemp: v.temp, waveTurnLen: v.turnLen, waveTurnSpeed: v.turnSpeed }),
+          bands: [{ label: waveLabel(v), value: 0 }],
+          words: 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) 30 mm out and 40 wide, from one side, cap on, outline off, at ' + waveLabel(v) + '.'
+        };
+      },
+      choiceOf: function (p) { var v = waveValues(p); return { label: waveLabel(v) }; },
+      read: 'Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners: less fan or less speed. Sagging or loose strands: more fan, or less flow. Change one value, print again, and tick the best print.',
+      unit: '', step: 1,
+      result: function (ctx, v, p) {
+        var w = waveValues(p || {});
+        return { waveSpeed: w.speed, waveAccel: w.accel, waveFan: w.fan, waveSpacing: w.spacing, waveFlow: w.flow, waveTemp: w.temp, waveTurnLen: w.turnLen, waveTurnSpeed: w.turnSpeed };
+      },
+      resultWords: function (r) { return 'waves ' + waveLabel({ speed: r.waveSpeed, accel: r.waveAccel, fan: r.waveFan, spacing: r.waveSpacing, flow: r.waveFlow, temp: r.waveTemp, turnLen: r.waveTurnLen, turnSpeed: r.waveTurnSpeed }); }
+    },
+    /*
+     * THE WAVE STAIR (the owner, 2026-12-08: "start experimenting with building on top of the solid 20mm base with added pillars and wave
+     * overhangs to create a floating staircase ... This will be like the wave final boss. A 20mm pillar/wave/floor stacked staircase"). Side
+     * on: a 6 mm post, then steps 2 mm thick each 20 mm out - a wave with floors over it - each standing on a pillar on the outer 6 mm of the
+     * step below. Printed at the card's wave settings (the Waves test's winner): nothing to pick, it passes or it does not.
+     */
+    {
+      id: 'stair', title: 'Wave stair', noPick: true,
+      fixes: 'A floating staircase side on: a 6 mm post, then 2 mm steps each 20 mm out, every step a wave with floors over it, standing on a pillar on the end of the step below. At the card\'s wave settings - the Waves test\'s winner.',
+      fields: [{ k: 'steps', unit: '' }, { k: 'reach', unit: 'mm' }, { k: 'rise', unit: 'mm' }],
+      params: function () { return { steps: 3, reach: 20, rise: 5 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(num(p.steps, 3)), 1, 4), L = clamp(num(p.reach, 20), 5, 40), R = clamp(num(p.rise, 5), 2, 20), T = 2, t = 6, W = 20;
+        var len = t + n * L, x0 = -len / 2, y0 = -W / 2;
+        return {
+          pieces: [{ name: 'Wave stair ' + n + ' x ' + L + ' mm', soup: (function () {
+            var out = [], zb = 5;                                          /* zb: the bottom of step k's plate */
+            box(x0, y0, 0, x0 + t, y0 + W, zb + T, out);                   /* the post */
+            for (var k = 0; k < n; k++) {
+              var xs = x0 + t + k * L;                                     /* the step's held edge: the post's, or the pillar's outer face */
+              box(xs, y0, zb, xs + L, y0 + W, zb + T, out);                /* the step: a wave and its floors, L out */
+              if (k < n - 1) box(xs + L - t, y0, zb + T, xs + L, y0 + W, zb + R + T, out);   /* the pillar on its end, up to the next step's top */
+              zb += R;
+            }
+            return out;
+          })(), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, timelapse: false, waveSpeedStep: 0 }),
+          bands: [],
+          words: n + ' steps, each ' + L + ' mm out from a ' + t + ' mm post or pillar, 2 mm thick, ' + R + ' mm apart (' + round(5 + T + (n - 1) * R, 1) + ' mm tall in all), at the card\'s wave settings.'
+        };
+      },
+      read: 'Every step flat and level with the one it grew from, every wave welded to its pillar, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at.'
     }
   ];
   TESTS.forEach(function (t) { t.group = 'fine'; });
@@ -907,7 +1083,9 @@
     fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
     maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
     pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
-    top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } }
+    top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } },
+    firstfan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
+    efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } }
   };
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
@@ -956,7 +1134,7 @@
     if (values.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
     if (R.down) values.reverse();
     var d = test.params(ctx), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top') params = Object.assign({}, d, { values: values });
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
   }
@@ -983,7 +1161,7 @@
     if (values.length < 2 || (values[0] >= pl[0] - 1e-9 && values[values.length - 1] <= pl[pl.length - 1] + 1e-9)) return { reason: 'This plate already spans as far as the setting goes.' };
     if (R.down) values.reverse();
     var d = test.params(ctx), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top') params = Object.assign({}, d, { values: values });
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params };
   }
@@ -991,13 +1169,22 @@
   /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
   function choicesOf(test, ctx, p) {
     if (test.choices) return test.choices(ctx);
+    /* ONE VALUE A PRINT (bed temperature, waves): the prints made so far are the choices, each its own value - or its index, for a set */
+    if (test.history) {
+      var pg = progressOf(ctx, test), hist = pg && pg.history && pg.history.length ? pg.history : [p || test.params(ctx)];
+      return hist.map(function (h, i) { var b = test.plan(ctx, h).bands[0]; return { value: test.choiceOf ? i : b.value, label: (hist.length > 1 ? (i + 1) + ': ' : '') + b.label }; });
+    }
     var plan = test.plan(ctx, p || test.params(ctx));
     return plan.bands.map(function (b) { return { value: b.value, label: b.label }; });
   }
 
   /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
-                      pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len' };
+                      pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len',
+                      firstFan: 'slice-set-first-fan', efComp: 'slice-set-ef-comp',
+                      /* the Waves test's winner: this filament's wave settings */
+                      waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan', waveSpacing: 'slice-set-wave-spacing',
+                      waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
@@ -1017,6 +1204,9 @@
     if (rec.flowRatio != null) p.push('flow ratio ' + rec.flowRatio);
     if (rec.topFlow != null) p.push('top surface flow ' + rec.topFlow);
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
+    if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
+    if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
+    if (rec.waveSpeed != null) p.push('waves ' + waveLabel({ speed: rec.waveSpeed, accel: rec.waveAccel, fan: rec.waveFan, spacing: rec.waveSpacing, flow: rec.waveFlow, temp: rec.waveTemp || 0, turnLen: rec.waveTurnLen || 0, turnSpeed: rec.waveTurnSpeed }));
     return p.join(', ');
   }
 
@@ -1215,7 +1405,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair)\b/;
 
   function prefs(key) {
     var o;
@@ -1295,13 +1485,22 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
   var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
-                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max' };
+                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
+                 /* the wave tests' rows */
+                 waveOverhangs: 'slice-set-wave', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
+                 waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',
+                 waveSpacing: 'slice-set-wave-spacing', waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed' };
   function applyRows(rows) { Object.keys(rows).forEach(function (id) { setRow(id, rows[id]); }); }
 
   /** The test's own numbers: a full test's boxes (else its defaults for this filament); a quick test has none to change. */
   function paramsOf(test, ctx) {
     var d = test.params(ctx);
     if (test.group === 'quick') return d;
+    if (test.fields) {
+      var out = Object.assign({}, d);
+      test.fields.forEach(function (f) { var el = $('cal-' + test.id + '-' + f.k), v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) out[f.k] = v; });
+      return out;
+    }
     var g = function (k, dv) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : dv; };
     var sh = $('cal-' + test.id + '-shape');
     return Object.assign({}, d, rangeOf(g('start', d.start), g('step', d.step), g('stop', stopOf(d))), sh && sh.value ? { shape: sh.value } : {});
@@ -1395,11 +1594,17 @@
     var bp = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto', want = bp === 'on' ? (test.brim === 'both' ? 'both' : 'outer') : bp === 'off' ? 'none' : test.brim || null;
     if (want) setRow('slice-set-brim', want);
     var r = round || 1;
-    keepProgress(ctx, test, { round: r, params: p, at: new Date().toISOString() });
+    var hist = null;
+    if (test.history) {
+      var was = progressOf(ctx, test), key = JSON.stringify(p);
+      hist = ((was && was.history) || []).filter(function (h) { return JSON.stringify(h) !== key; }).concat([p]).slice(-12);
+    }
+    keepProgress(ctx, test, hist ? { round: 1, params: p, history: hist, at: new Date().toISOString() } : { round: r, params: p, at: new Date().toISOString() });
     render();
     var said = (r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
-        ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.';
+        (test.noPick ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
+          : ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.');
     say(said, false);
     return { ok: true, ids: ids, plan: plan, round: r, said: said };
   }
@@ -1526,7 +1731,8 @@
       value = p[0];
     }
     var v = parseFloat(value), choice = choicesOf(test, ctx, plateParams(test, ctx)).filter(function (c) { return String(c.value) === String(value); })[0];
-    var patch = test.result(ctx, v), pg = progressOf(ctx, test), cat = catOf(test), prev = store.get(ctx) || {};
+    var pg0 = progressOf(ctx, test), hp = test.choiceOf && pg0 && pg0.history ? pg0.history[Math.round(v)] : null;
+    var patch = test.result(ctx, v, hp || (test.choiceOf ? paramsOf(test, ctx) : null)), pg = progressOf(ctx, test), cat = catOf(test), prev = store.get(ctx) || {};
     var locked = Object.assign({}, prev.locked || {});
     locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
     var pr = Object.assign({}, prev.progress || {}); delete pr[test.id];
@@ -1742,7 +1948,10 @@
       sec.classList.toggle('is-suggested', !!(sy && sy.tests.indexOf(t.id) >= 0));
       sec.classList.toggle('is-done', !!lk);
       sec.classList.toggle('is-next', !!(next && next.test === t.id));
-      if (t.group !== 'quick') {
+      if (t.fields) {
+        var df = t.params(ctx);
+        t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el && el.dataset.touched !== '1') el.value = String(df[f.k]); });
+      } else if (t.group !== 'quick') {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
         ['start', 'step', 'stop'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
@@ -1751,7 +1960,7 @@
       var rd = $('cal-' + t.id + '-round');
       if (rd) {
         var vals = choicesOf(t, ctx, plateParams(t, ctx));
-        rd.textContent = pg ? 'Round ' + pg.round + ' on the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the finalists.' : '';
+        rd.textContent = pg && t.history ? 'Printed so far: ' + vals.map(function (c) { return c.label; }).join(' · ') + '. Tick the best one.' : pg ? 'Round ' + pg.round + ' on the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the finalists.' : '';
         rd.hidden = !pg;
       }
       var dn = $('cal-' + t.id + '-done'), ub = $('cal-' + t.id + '-unlock');
@@ -1763,6 +1972,9 @@
     var openAt = function (id) { var sec = $('cal-test-' + id), det = sec && sec.closest('details.cal-sec'), grp = sec && sec.closest('details.cal-group'); if (det) det.open = true; if (grp) grp.open = true; };
     if (sy) sy.tests.forEach(openAt);
     if (next && C.openedNext !== next.test) { C.openedNext = next.test; openAt(next.test); }
+    /* ...and where a round is on the plate (once a page: a reload mid-print shows the plate being read, folded again by hand stays folded) */
+    C.openedRound = C.openedRound || {};
+    Object.keys(progress).forEach(function (id) { if (TEST_BY_ID[id] && !C.openedRound[id]) { C.openedRound[id] = 1; openAt(id); } });
   }
 
   function mount() {
@@ -1802,7 +2014,7 @@
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
-      ['start', 'step', 'stop'].forEach(function (k) {
+      ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; })).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });

@@ -307,6 +307,7 @@
       },
       fan: {
         closeFirst: num(config, 'close_fan_the_first_x_layers', 1),
+        firstPct: Math.max(0, Math.min(100, num(config, 'first_x_layer_fan_speed', 0))),   /* the fan those first layers get (Bambu's filaments: 0, off) */
         aux: num(config, 'auxiliary_fan', 0) === 1,
         auxPercent: num(config, 'additional_cooling_fan_speed', 0),
         closeAux: num(config, 'close_additional_fan_first_x_layers', 1)
@@ -397,6 +398,8 @@
       waveOverhangs: num(config, 'wave_overhangs', 0) === 1,
       waveInsteadOfBridges: num(config, 'wave_overhangs_instead_of_bridges', 0) === 1,
       waveSpacingMm: num(config, 'wave_overhang_line_spacing', 0.35),
+      /* elephant foot compensation (Studio's elefant_foot_compensation: the P1S template's 0.15, the A1 mini's 0): the first layer's outline pulled in */
+      elephantFootMm: Math.max(0, num(config, 'elefant_foot_compensation', 0)),
       waveFlowMm3: num(config, 'wave_overhang_flow_mm3_per_mm', 0.15),
       waveSpeedMm: num(config, 'wave_overhang_print_speed', 4),   /* (NSO's 4 since 2026-12-07 - the owner's clean setting; Unlayered's 2) */
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),
@@ -1139,7 +1142,7 @@
    *  fan_cooling_layer_time and fan_max_speed at slow_down_layer_time). */
   function fanFor(S, layerIndex, layerSeconds0) {
     var c = S.cooling;
-    if (layerIndex < S.fan.closeFirst) return 0;
+    if (layerIndex < S.fan.closeFirst) return Math.round((S.fan.firstPct || 0) * 255) / 100;
     var lo = c.fan_min_speed, hi = c.fan_max_speed;
     var t = layerSeconds0;
     var pct;
@@ -2446,6 +2449,10 @@
        layer's, an overhang's, a bridge's and a wave's (the owner, 2026-12-08: fan per part, PETG Matte's adhesion tiles); a fan test over all */
     var objFan = Array.isArray(opts.objectFan) ? opts.objectFan.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(100, +v); }) : null;
     if (objFan && !objFan.some(function (v) { return v != null; })) objFan = null;
+    /* objectFirstFan [% per object, null: the filament's]: the fan an object's first layers get, the layers the filament holds its own fan
+       back (close_fan_the_first_x_layers) - Calibrate's Cooling: first layers tiles, each its own (the owner, 2026-12-08) */
+    var objFirst = Array.isArray(opts.objectFirstFan) ? opts.objectFirstFan.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(100, +v); }) : null;
+    if (objFirst && !objFirst.some(function (v) { return v != null; })) objFirst = null;
     /* objectPA [K per object, null: none] - the PA line test (Calibrate's follow-up to the tower, after Bambu Studio's): each line its own
        K, an M900 before it; its first and last quarter slow, its middle half fast (PA_TEST_FLOW of the max flow, as the tower), at the outer
        wall's acceleration, on any layer - the K that keeps the line one width through both speed changes is the one */
@@ -3268,7 +3275,8 @@
       }
       if (fanTestNow != null && notePush(fanBands, fanTestNow, pl, layerNo)) put('; NSO fan test: ' + fanTestNow + ' % from z ' + fc(pl.printZ - pl.h, 4));
       /* ...not when the layer's first part has its own fan (objectFan): it sets that itself, before its first line */
-      var ownFirst = fanTestNow == null && objFan && items[0] && objFan[items[0].obj] != null && pj >= S.fan.closeFirst;
+      var ownFirst = (fanTestNow == null && objFan && items[0] && objFan[items[0].obj] != null && pj >= S.fan.closeFirst) ||
+        (objFirst && items[0] && objFirst[items[0].obj] != null && pj < S.fan.closeFirst);
       if (fan !== st.fan && !ownFirst) { put(fanLine(fan)); st.fan = fan; }
       if (S.fan.aux && aux !== st.aux) { put('M106 P2 S' + fc(aux, 2)); st.aux = aux; }
       if (pj === 1) { put('; open powerlost recovery'); put('M1003 S1'); }
@@ -3422,6 +3430,7 @@
         if (fanTestNow == null && it.wave && it.waveFan != null && pj >= S.fan.closeFirst) fanNow = Math.round(it.waveFan * 255) / 100;   /* a wave under its own fan */
         var ownFan = fanTestNow == null && objFan && objFan[it.obj] != null && pj >= S.fan.closeFirst ? Math.round(objFan[it.obj] * 255) / 100 : null;
         if (ownFan != null) fanNow = ownFan;                                                                             /* the part's own fan, fixed */
+        if (objFirst && objFirst[it.obj] != null && pj < S.fan.closeFirst) fanNow = Math.round(objFirst[it.obj] * 255) / 100;   /* its own first layers fan */
         if (fanNow !== st.fan) { put(fanLine(fanNow)); st.fan = fanNow; }
         /* a smoothed speed change (smoothSpeeds): each move at its own cap, never over the line's speed */
         var vAt = function (m0) { return it.vCap && it.vCap[m0] < it.v ? it.vCap[m0] : it.v; };
@@ -3608,6 +3617,7 @@
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,
         objectFan: objFan,
+        objectFirstFan: objFirst,
         firstLayerFlow: firstK !== 1 ? firstK : null,
         topSurfaceFlow: topK !== 1 ? topK : null,
         objectTopFlow: objTop,

@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('seven tests, in the order they are run: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract');
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction, then first layers fan, elephant foot, bed, waves and the wave stair',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,firstfan,efoot,bed,waves,stair', CAL.TESTS.map(t => t.id).join(','));
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -797,8 +797,10 @@ async function main() {
     check('no Calibrate section left among the print rows', html.indexOf('id="print-sec-calibrate"') < 0);
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
-    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'round', 'pick', 'next', 'narrow', 'lock', 'widen', 'done', 'unlock'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
-    CAL.TESTS.forEach(t => ['start', 'step', 'stop'].forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    /* (a test of one value a print has no rounds - no Narrow or Widen; one with nothing to pick, no picks; one with its own boxes, those) */
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock']).concat(t.history || t.noPick ? [] : ['narrow', 'widen'])
+      .forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    CAL.TESTS.forEach(t => (t.fields ? t.fields.map(f => f.k) : ['start', 'step', 'stop']).forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
     const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
     check('every id the section reads is on the page, once', !missing.length, missing.join(', '));
@@ -811,7 +813,8 @@ async function main() {
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
-        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract'));
+        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') &&
+        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special'));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
     const keep = (html.match(/class="cal-keep /g) || []).length;

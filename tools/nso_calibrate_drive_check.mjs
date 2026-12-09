@@ -59,8 +59,8 @@ async function main() {
     [await shown('cal-panel'), await shown('print-printer'), await shown('slice-set-nozzle'), await shown('btn-sup-all'), await shown('slice-readout'),
      await shown('slice-set-filament'), await shown('sup-on'), await shown('print-sec-printer'), await shown('sup-preset')], [true, true, true, true, true, false, false, false, false]);
   check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, Bambu PLA Basic (Profile (PLA) is off the list)', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Bambu PLA Basic.');
-  check('Quick start is open; What\'s wrong?, Full tests and the notes are shut',
-    await page.evaluate(() => ['quick', 'wrong', 'fine', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false, false]);
+  check('Dial in is open; What\'s wrong? and the notes are shut',
+    await page.evaluate(() => ['quick', 'wrong', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false]);
   check('the filament is picked here too, the same choice as Print\'s', await page.evaluate(() => [...document.getElementById('cal-filament').options].map((o) => o.value)), ['cr-tpu', 'elegoo-petg', 'bambu-pla-basic', 'bambu-pla-glow', 'bambu-pla-matte', 'bambu-pla-silk', 'bambu-petg-basic', 'bambu-petg-matte', '__add']);
   await set('cal-nozzle-material', 'hardened');
   await set('cal-spool', 'PLA Glow');
@@ -141,7 +141,7 @@ async function main() {
   await page.click('#cal-first-lock');
   check('Lock 116: the First layer flow row holds 116, the test locked (round 2), the round cleared', [await val('slice-set-first-flow'), await text('cal-first-done'), await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-round')],
     ['116', 'Locked: first layer flow 116 % (round 2)', true, '']);
-  check('...the dial-in moves on: 1 of 4, Temperature next', [await text('cal-verified'), await page.evaluate(() => document.getElementById('cal-test-qtemp').classList.contains('is-next'))], ['Dial-in: 1 of 4 locked. Next: Temperature.', true]);
+  check('...the dial-in moves on: 1 of 4, Temperature next', [await text('cal-verified'), await page.evaluate(() => document.getElementById('cal-test-qtemp').classList.contains('is-next'))], ['Dial-in: 1 of 4 locked. Next: Nozzle temperature: quick.', true]);
 
   console.log('-- the short temperature tower');
   await page.click('#cal-qtemp-put');
@@ -177,7 +177,7 @@ async function main() {
   check('Lock 225: in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
   check('the record', await text('cal-record'), 'Dialed in: 225 \u00b0C, first layer flow 116 %.');
   await page.click('#cal-qtemp-unlock');
-  check('Unlock: the value stays, the test is open again, 1 of 4', [await val('slice-set-nozzle-temp'), await text('cal-verified')], ['225', 'Dial-in: 1 of 4 locked. Next: Temperature.']);
+  check('Unlock: the value stays, the test is open again, 1 of 4', [await val('slice-set-nozzle-temp'), await text('cal-verified')], ['225', 'Dial-in: 1 of 4 locked. Next: Nozzle temperature: quick.']);
   await tick('qtemp', [225]);
   await page.click('#cal-qtemp-lock');
 
@@ -205,7 +205,7 @@ async function main() {
   await set('cal-spool', 'PLA Glow');
 
   console.log('-- a full test, and Done testing');
-  await page.evaluate(() => { document.getElementById('cal-group-fine').open = true; });
+  await page.evaluate(() => { document.getElementById('cal-sec-flow').open = true; });
   await set('cal-flow-stop', 0);          /* Start -10, Step 5, Stop 0: three squares */
   await page.click('#cal-flow-put');
   await settle();
@@ -213,7 +213,7 @@ async function main() {
   await tick('flow', [0.93]);
   await page.click('#cal-flow-lock');
   check('Lock 0.93 in the full test: the flow ratio row is 0.93, as the tag said - and it is the dial-in\'s flow ratio too', [await val('slice-set-flow-ratio'), await text('cal-verified')],
-    ['0.93', 'Dial-in: 3 of 4 locked. Next: Cooling.']);
+    ['0.93', 'Dial-in: 3 of 4 locked. Next: Cooling fan: quick.']);
   await page.click('#cal-qfan-put');
   await settle();
   /* the owner's white patches (2026-12-02): the box and its labels are one solid now - the app's own mesh checker passes it, and nothing
@@ -399,6 +399,53 @@ async function main() {
   }));
   check('...the plate\'s 3MF export carries them as Studio writes them (type 4, extra and gcode, SingleExtruder)',
     !!xml && /<plate_info id="1"\/>/.test(xml) && /<layer top_z="5\.2" type="4" extruder="1" color="" extra="M106 S128" gcode="M106 S128"\/>/.test(xml) && /<mode value="SingleExtruder"\/>/.test(xml), true);
+
+  /* THE NEW TESTS (the owner, 2026-12-08): first layers fan, elephant foot, bed temperature, waves, the wave stair */
+  const gcodeOf = () => page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/plate_1.gcode').then((d) => new TextDecoder().decode(d)));
+  const put = async (id) => { await page.evaluate((i) => { clearPlaced && clearPlaced(); return window.NSO_Calibrate.card.putOnPlate(i); }, id); await settle(); };
+  console.log('-- cooling fan: first layers (each tile its own fan on the fan-off layers)');
+  await put('firstfan');
+  const ffT = await page.evaluate(() => state.models.filter((m) => /^First layers fan tile/.test(m.name)).map((m) => m.nsoPrintOver && m.nsoPrintOver.firstFan));
+  await sliceNow();
+  const ffG = await gcodeOf();
+  const ffL1 = (() => { const seen = {}; let z = 0, f = 0; ffG.split('\n').forEach((l) => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^M106 S([\d.]+)$/.exec(l))) f = +m[1];
+    if (Math.abs(z - 0.2) < 1e-6 && /^G1 X[\d.]+ Y[\d.]+ E[\d.]/.test(l)) seen[Math.round(f / 2.55)] = 1; }); return Object.keys(seen).map(Number).sort((a, b) => a - b); })();
+  check('PETG: five tiles at 0, 15, 30, 45, 60 % on the first layers, each its own part setting, the first layer sliced at each of them', [ffT, ffL1], [[0, 15, 30, 45, 60], [0, 15, 30, 45, 60]]);
+  console.log('-- elephant foot (each block its own compensation)');
+  await put('efoot');
+  const efT = await page.evaluate(() => state.models.filter((m) => /^Elephant foot block/.test(m.name)).map((m) => m.nsoPrintOver && m.nsoPrintOver.efComp));
+  const efRead = await sliceNow();
+  check('six blocks, 0 to 0.25 mm by 0.05, each its own Elephant foot, and it slices', [efT, /layers/i.test(efRead)], [[0, 0.05, 0.1, 0.15, 0.2, 0.25], true]);
+  await tick('efoot', [0.15]); await page.click('#cal-efoot-lock');
+  check('Lock 0.15: the Elephant foot row holds it', [await val('slice-set-ef-comp'), await text('cal-efoot-done')], ['0.15', 'Locked: elephant foot 0.15 mm']);
+  console.log('-- bed temperature: one value a print, every print kept');
+  await set('cal-bed-value', 65); await put('bed');
+  check('a 65 °C pad: the Bed row at 65, one pad, one choice', [await val('slice-set-bed-temp'), await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name)), await chips('bed')], ['65', ['Bed temperature pad 65 C'], ['65 °C']]);
+  await set('cal-bed-value', 70); await put('bed');
+  check('...then 70: both prints to pick from, the newest on the plate', [await val('slice-set-bed-temp'), await chips('bed'), /^Printed so far/.test(await text('cal-bed-round'))], ['70', ['1: 65 °C', '2: 70 °C'], true]);
+  await tick('bed', [65]); await page.click('#cal-bed-lock');
+  check('Lock the 65 print: the Bed row back at 65, locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C']);
+  console.log('-- waves: the wide band at one value of each lever');
+  await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
+  check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);
+  await put('waves');
+  const wRows = await page.evaluate(() => [document.getElementById('slice-set-wave').checked, document.getElementById('slice-set-wave-cap').checked, document.getElementById('slice-set-wave-outline').checked,
+    document.getElementById('slice-set-wave-fan').value, document.getElementById('slice-set-wave-speed').value, window.NSO_Print.card.readPieces().map((m) => m.name)]);
+  check('...on the plate: waves on, cap on, outline off, fan 35, speed 4, the band named for its values', wRows, [true, true, false, '35', '4', ['Wave band 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15']]);
+  await sliceNow();
+  const wG = await gcodeOf();
+  check('...and sliced: the band\'s strands under M204 S300 and fan 35 % (M106 S89)', [/M204 S300/.test(wG), /M106 S89\b/.test(wG), /; FEATURE: Overhang wall/.test(wG)], [true, true, true]);
+  await set('cal-waves-fan', 45); await put('waves');
+  check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15']);
+  await tick('waves', [0]); await page.click('#cal-waves-lock');
+  check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15']);
+  console.log('-- the wave stair');
+  await put('stair');
+  const stair = await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; let z0 = Infinity, z1 = -Infinity, x0 = Infinity, x1 = -Infinity; for (let i = 0; i < p.soup.length; i += 3) { z0 = Math.min(z0, p.soup[i + 2]); z1 = Math.max(z1, p.soup[i + 2]); x0 = Math.min(x0, p.soup[i]); x1 = Math.max(x1, p.soup[i]); }
+    return [p.name, +(z1 - z0).toFixed(2), +(x1 - x0).toFixed(2), document.getElementById('slice-set-wave').checked]; });
+  check('three 20 mm steps on 5 mm pillars: 17 mm tall, 66 mm long, waves on', stair, ['Wave stair 3 x 20 mm', 17, 66, true]);
+  const stRead = await sliceNow();
+  check('...and it slices', /layers/i.test(stRead), true);
 
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
