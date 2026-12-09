@@ -306,6 +306,9 @@ async function main() {
       check('...on the ' + side + ' face, centred (its ends and corners clean)', m.every(k => (face < 0 ? k.y < face : k.y > face)) && Math.abs(Math.min(...m.map(k => k.x0)) + Math.max(...m.map(k => k.x1))) < 1e-6 &&
         Math.max(...m.map(k => k.x1)) < (id === 'pa' ? 20 : 50) - 5);
       check('...and the panel names each band by its number', plan.bands.every((b, i) => b.label.startsWith((i + 1) + ' \u00b7 ')), plan.bands[0].label);
+      /* the owner, 2026-12-09: "Up to the tally is one reading. above the tally is the next" - each mark's top on the band's top, where its K ends */
+      const tops = CAL.shellSoups(plan.pieces[0].soup).slice(1, -1).map(sh => { let z1 = -Infinity; for (let j = 2; j < sh.length; j += 3) z1 = Math.max(z1, sh[j]); return z1; });
+      check('...each band\'s marks at its top: their upper edge where the next band\'s value begins', tops.every(z1 => plan.bands.some(b => Math.abs(b.toZ - z1) < 1e-6)), tops.slice(0, 4).join(','));
       const rib = CAL.shellSoups(plan.pieces[0].soup).slice(-1)[0];
       let rx0 = Infinity, rx1 = -Infinity, ry1 = -Infinity; for (let j = 0; j < rib.length; j += 3) { rx0 = Math.min(rx0, rib[j]); rx1 = Math.max(rx1, rib[j]); ry1 = Math.max(ry1, rib[j + 1]); }
       check('...and the seam\'s rib up its back, clear of the marks', ry1 > Math.abs(face) && Math.abs(rx1 - rx0 - 1.6) < 1e-4 && (id === 'pa' || rx0 > 10), [rx0, rx1, ry1].join(' '));
@@ -594,7 +597,11 @@ async function main() {
       const near = lt.params(Object.assign({}, lc, { rows: Object.assign({}, lc.rows, { pa: 0.04 }) }));
       check('...as the tower\'s follow-up: K 0.02 either side of the K it has, a line every 0.002', near.start === 0.02 && near.step === 0.002 && near.bands === 21, JSON.stringify(near));
       check('...the K of each line object to the planner, by its name; nothing for any other', JSON.stringify(PRINT.objectPAOf([{ name: 'PA line K0.032' }, { name: 'PA line numbers' }])) === '[0.032,null]' && PRINT.objectPAOf([{ name: 'a' }]) === null);
-      const lg = body((await slice(pl.pieces.map(pc => ({ name: pc.name, soup: new Float32Array(pc.soup), sourceId: pc.name })), Object.assign({ filament: 'bambu-petg-basic', brim: 'none' }, pl.rows))).g);
+      /* placed as the plate places them: each centred on its own outline, then moved to its `at` */
+      const onPlate = pc => { const so = new Float32Array(pc.soup); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (let i = 0; i < so.length; i += 3) { x0 = Math.min(x0, so[i]); x1 = Math.max(x1, so[i]); y0 = Math.min(y0, so[i + 1]); y1 = Math.max(y1, so[i + 1]); }
+        for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0] - (x0 + x1) / 2; so[i + 1] += pc.at[1] - (y0 + y1) / 2; } return so; };
+      const lg = body((await slice(pl.pieces.map(pc => ({ name: pc.name, soup: onPlate(pc), sourceId: pc.name })), Object.assign({ filament: 'bambu-petg-basic', brim: 'none' }, pl.rows))).g);
       const L1 = lg.split('; CHANGE_LAYER')[1], runs = [], bad = [];
       { let x = null, y = null, F = null, A = null, cur = null;
         for (const l of L1.split('\n')) {
@@ -603,7 +610,7 @@ async function main() {
           const ma = /^M204 S(\d+)/.exec(l); if (ma) A = +ma[1];
           const m = /^G1 (.*)/.exec(l); if (!m) continue; const d = {}; m[1].replace(/([XYEF])([-\d.]+)/g, (_, k, v) => { d[k] = +v; });
           if (d.F) F = d.F / 60; const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
-          if (cur && d.E > 0 && x != null && (nx !== x || ny !== y)) cur.segs.push([Math.hypot(nx - x, ny - y), F, A]); x = nx; y = ny;
+          if (cur && d.E > 0 && x != null && (nx !== x || ny !== y)) { cur.segs.push([Math.hypot(nx - x, ny - y), F, A]); cur.y = ny; } x = nx; y = ny;
         } }
       runs.forEach((r, i) => {
         const segs = r.segs, K = r.K, tot = segs.reduce((a, q) => a + q[0], 0), fast = Math.max(...segs.map(q => q[1])), slow = Math.min(...segs.map(q => q[1]));
@@ -612,7 +619,9 @@ async function main() {
           bad.push(i + ':' + K + ' ' + tot.toFixed(1) + ' ' + (fastLen / tot).toFixed(2) + ' ' + slow.toFixed(0) + '/' + fast.toFixed(0) + ' a' + segs.map(q => q[2]).join('/'));
       });
       const f0 = runs[0] ? runs[0].v : 0;
-      check('...sliced: an M400 and M900 before each line, in order; each one line of ~80 mm, its middle half fast (' + f0 + ' mm/s, 90 % of PETG Basic\'s max flow), the quarters a quarter of that, one acceleration (the outer wall\'s)',
+      const gaps = runs.slice(1).map((r, i) => +(r.y - runs[i].y).toFixed(2));
+      check('...each line on its own, 3.5 mm behind the one before, the lowest K in front (the owner, 2026-12-09: all 21 printed as one)', gaps.length > 10 && gaps.every(g => Math.abs(g - 3.5) < 0.05), gaps.slice(0, 6).join(','));
+      check('...sliced: an M400 and M900 before each line, in order; each one line of ~80 mm, its middle half fast (' + f0 + ' mm/s: 90 % of the max flow, no faster than the outer wall), the quarters a quarter of that, one acceleration (the outer wall\'s)',
         runs.length === pl.bands.length && bad.length === 0 && /M400\nM900 K0 L1000 M10 ; NSO PA line/.test(lg.replace(/K0\.0 /, 'K0 ')), bad.slice(0, 4).join(' | '));
       check('...the K handed back once the lines are down (the pad prints at the filament\'s own), and the lines on the first layer alone',
         /NSO PA lines done/.test(L1) && !/NSO PA line: /.test(lg.split('; CHANGE_LAYER').slice(2).join('')));

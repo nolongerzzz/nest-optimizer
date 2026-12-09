@@ -521,3 +521,11 @@ dialed-in K (or the filament's `pressure_advance`) goes back for the pad. Its de
 of the K the card has, a line every 0.002 (21 lines); with none, PLA 0 - 0.058 by 0.002, PETG 0 - 0.1 by 0.004, TPU 0 - 0.2 by 0.01.
 Read: the line that keeps one width through both speed changes - too little K swells where it slows, too much thins or breaks before it.
 Held by `print:calibrate` (sliced on the A1 mini: each line's K, ~80 mm, half fast, quarters at a quarter, one acceleration, K handed back).
+
+**Fixes after the first plate** (the owner, 2026-12-09, G-scope: "the line test needs all of the other lines added in"; and "it would be
+clearer on the tower, if the tally sat in line with g-code modifier. Up to the tally is one reading. above the tally is the next").
+- The lines were built where they lie and each put at [0, 0] - the plate centres every piece on itself, so all 21 printed as one line
+  through the pad. Each line and the pad are now built about their own middles and placed by `at`; `print:calibrate` places them as the
+  plate does and holds the lines 3.5 mm apart.
+- A line's fast half is no faster than the outer wall's speed: the A1 mini's PETG max flow (35 mm3/s) asked 301 mm/s of a first-layer line.
+- Every tally (`tallied`: the PA tower, the retraction pins' fin) stands at its band's top, its upper edge on the layer the next value begins.

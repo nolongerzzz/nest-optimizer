@@ -3140,7 +3140,9 @@
         items.forEach(function (it) {
           var K = objPA[it.obj];
           if (K == null || !it.bead || !(it.bead.area > 0) || it.pts.length < 2) return;
-          var v = Math.min(S.maxXY, PA_TEST_FLOW * (S.filament.maxVolumetric > 0 ? S.filament.maxVolumetric : 12) / (it.bead.area * (F.flow || 1)));
+          /* ...no faster than the outer wall's own speed: the K walls print at, and a line laid on the plate at it holds (the owner's A1 mini,
+             2026-12-09: its PETG's max flow asked 301 mm/s of a first-layer line; Studio's ran 134) */
+          var v = Math.min(S.maxXY, S.speed.outer, PA_TEST_FLOW * (S.filament.maxVolumetric > 0 ? S.filament.maxVolumetric : 12) / (it.bead.area * (F.flow || 1)));
           it.v = v; it.keep = true; it.a = S.accel.outer; it.paK = K;
           paLineSpeeds(it, v * PA_LINE_SLOW);
         });

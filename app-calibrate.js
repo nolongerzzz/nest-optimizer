@@ -300,6 +300,8 @@
     for (var n = 1; n <= bands; n++) { var dashes = Math.floor(n / 5), dots = n % 5, k = dashes + dots; best = Math.max(best, (3 * dashes + dots + Math.max(0, k - 1)) * u); }
     return best;
   }
+  /* each band's tally at its TOP, its upper edge where the next band's value begins (the owner, 2026-12-09: "it would be clearer on the
+     tower, if the tally sat in line with g-code modifier. Up to the tally is one reading. above the tally is the next") */
   function tallied(out, bands, bandMm, yFace, dir, cx) {
     cx = cx || 0;
     var h = Math.min(1.2, bandMm - 0.8), u = TALLY.u;
@@ -307,7 +309,7 @@
       var n = k + 1, dashes = Math.floor(n / 5), dots = n % 5, marks = [];
       for (var d = 0; d < dashes; d++) marks.push(3 * u);
       for (var e = 0; e < dots; e++) marks.push(u);
-      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = cx - w / 2, z0 = k * bandMm + (bandMm - h) / 2;
+      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = cx - w / 2, z0 = (k + 1) * bandMm - h;
       /* read from the face's own side: the marks run left to right as seen from it */
       marks.forEach(function (m) {
         var xa = dir < 0 ? x : 2 * cx - x - m;
@@ -810,13 +812,15 @@
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
         if (p.values && p.values.length) ks = p.values.map(function (v) { return round(v, 4); }).slice(0, 40);
         var L = PALINE.len, Y = PALINE.gap, y0 = -(ks.length - 1) * Y / 2, padW = PALINE.padW, x1 = L / 2, px = 1.2;
+        /* each piece built about its own middle and put at its place (`at`): the plate centres every piece on itself (the owner, 2026-12-09:
+           all 21 lines built in place and put at [0, 0] printed as one) */
         var pieces = ks.map(function (v, k) {
-          return { name: 'PA line K' + v, soup: box(-L / 2, y0 + k * Y - W / 2, 0, L / 2, y0 + k * Y + W / 2, h), at: [0, 0] };
+          return { name: 'PA line K' + v, soup: box(-L / 2, -W / 2, 0, L / 2, W / 2, h), at: [0, y0 + k * Y] };
         });
         /* the pad: every other line's K raised a layer on it, level with its line */
-        var pad = box(x1 + 1, y0 - Y, 0, x1 + 1 + padW, y0 + (ks.length - 1) * Y + Y, h);
-        ks.forEach(function (v, k) { if (k % 2 === 0) faceTagFlat(String(v), x1 + 1 + padW / 2, y0 + k * Y, h, 2 * h, px, padW - 2, pad); });
-        pieces.push({ name: 'PA line numbers', soup: pad, at: [0, 0] });
+        var padH = (ks.length + 1) * Y, pad = box(-padW / 2, -padH / 2, 0, padW / 2, padH / 2, h);
+        ks.forEach(function (v, k) { if (k % 2 === 0) faceTagFlat(String(v), 0, y0 + k * Y, h, 2 * h, px, padW - 2, pad); });
+        pieces.push({ name: 'PA line numbers', soup: pad, at: [x1 + 1 + padW / 2, 0] });
         return {
           pieces: pieces,
           rows: Object.assign({}, TEST_ROWS),
