@@ -3262,7 +3262,10 @@
         }
       }
       /* CALIBRATION: the dialed-in pressure advance at the first layer; a PA test's or a fan test's band, marked where it starts */
+      /* ...a PA test's first layer too, at the locked K (or the filament's): it printed at whatever K the printer last had - the last tower's
+         top band - and its bottom came out starved (the owner, 2026-12-09) */
       if (first && paK != null && !paTest) put(paLine(paK) + ' ; NSO pressure advance');
+      else if (first && paTest) put(paLine(paK != null ? paK : S.paDefault) + ' ; NSO pressure advance, the first layer of a PA test');
       if (retractTest) {
         var rNow = bandValue(retractTest, pl);
         R.length = rNow;

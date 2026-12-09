@@ -434,6 +434,11 @@ async function main() {
   check('...then 70: both prints to pick from, the newest on the plate', [await val('slice-set-bed-temp'), await chips('bed'), /^Printed so far/.test(await text('cal-bed-round'))], ['70', ['1: 65 °C', '2: 70 °C'], true]);
   await tick('bed', [65]); await page.click('#cal-bed-lock');
   check('Lock the 65 print: the Bed row back at 65, locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C']);
+  /* a test's rows don't outlive it (the owner, 2026-12-09: "locked settings might not be holding through other tests") */
+  await set('cal-bed-value', 75); await put('bed');
+  const bed75 = await val('slice-set-bed-temp');
+  await put('efoot');
+  check('a 75 °C pad tried after the lock, then the elephant foot blocks: the Bed row back at the locked 65 for them', [bed75, await val('slice-set-bed-temp'), await val('slice-set-ef-comp')], ['75', '65', '0.15']);
   console.log('-- waves: the wide band at one value of each lever');
   await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
   check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);

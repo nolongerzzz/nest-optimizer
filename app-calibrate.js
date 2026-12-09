@@ -779,7 +779,7 @@
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
         return {
           pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: seamRib(tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), 0, 20, n * B), at: [0, 0] }],
-          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), pa: '' }),
+          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', ') }),
           bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
@@ -1826,8 +1826,22 @@
     if (!ids.length) { say('The test piece came out empty - nothing added.', true); return { ok: false, said: '' }; }
     if (typeof pushUndo === 'function') pushUndo({ type: 'addModels', ids: ids, editId: editBefore, cutT: cutBefore });   // eslint-disable-line no-undef
     ['renderModelList', 'updateOptimizeButton', 'updateEditSize', 'updateAdjustUI'].forEach(function (f) { if (typeof root[f] === 'function') safe(root[f]); });
+    /* WHAT AN EARLIER TEST LEFT (the owner, 2026-12-09: "locked settings might not be holding through other tests ... variance in top and
+       bottom layer thickness / bonding through different tests"): a test's rows stayed on the card after it - the temperature tower's
+       nozzle temperature, the bed pad's bed temperature, the PA tower's emptied K, the waves' rows - and the next test printed with them.
+       Before this test's rows: every row an earlier test set goes back as it was before the first one touched it, the combination's
+       locked values over them, then this test's own */
+    var held = C.testRowsWere || (C.testRowsWere = {});
+    Object.keys(held).forEach(function (id) { setRow(id, held[id]); });
+    var recNow = store.get(ctx);
+    if (recNow) applyRows(recordRows(recNow));
     /* one test at a time: the other tests' rows off, this one's on; no supports (the bridges are the test) */
-    Object.keys(plan.rows).forEach(function (k) { if (ROW_OF[k]) setRow(ROW_OF[k], plan.rows[k]); });
+    Object.keys(plan.rows).forEach(function (k) {
+      var id = ROW_OF[k];
+      if (!id) return;
+      if (!Object.prototype.hasOwnProperty.call(held, id)) { var el = $(id); held[id] = el ? (el.type === 'checkbox' ? el.checked : el.value) : ''; }
+      setRow(id, plan.rows[k]);
+    });
     setRow('sup-on', false);
     /* THE BRIM (the owner, 2026-12-07: the max flow track popped off the P1S plate twice): Calibrate's Brim - On puts one round every test
        piece, Off none, Auto the test's own (the max flow track's thin wall always, every other the Print card's brim as it is) */

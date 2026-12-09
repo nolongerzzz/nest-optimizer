@@ -173,7 +173,7 @@ async function main() {
         /straights of 177 mm/.test(mf.words) && x1 - x0 < 172 && y1 - y0 < 172, JSON.stringify([off, x1 - x0, y1 - y0]));
     }
     const pa = T('pa').plan(pla, T('pa').params(pla));
-    check('pressure advance: the PA test row, 5 mm bands (2026-12-09: "more space between steps"), and the dialed-in K emptied while it prints', pa.rows.paTest === '0, 0.006, 5' && pa.rows.pa === '', JSON.stringify(pa.rows));
+    check('pressure advance: the PA test row, 5 mm bands (2026-12-09: "more space between steps"); the dialed-in K left for the first layer', pa.rows.paTest === '0, 0.006, 5' && !('pa' in pa.rows), JSON.stringify(pa.rows));
     const fp = T('flow').plan(pla, { start: -10, step: 5, bands: 5 });
     check('flow ratio: five squares at a two-decimal ratio each (PLA 0.98: 0.88 ... 1.08), the list picks those ratios',
       JSON.stringify(fp.bands.map(b => b.value)) === '[0.88,0.93,0.98,1.03,1.08]' && fp.pieces[0].name === 'Flow ratio test -10.2 % (0.88)', fp.pieces.map(p => p.name).join('|'));
@@ -740,6 +740,11 @@ async function main() {
     }
     const pa = await slice(one, { paTest: '0.01, 0.01, 2' });
     const bpa = body(pa.g), paL = bpa.match(/^M900 .*/gm) || [];
+    const paK1 = await slice(one, { paTest: '0.01, 0.01, 2', pa: 0.035 }), paK1L = body(paK1.g).match(/^M900 .*/gm) || [];
+    check('a PA test\'s first layer at the locked K (2026-12-09: the tower\'s bottom starved at the last print\'s K), or the filament\'s without one',
+      paK1L[0] === 'M900 K0.035 L1000 M10 ; NSO pressure advance, the first layer of a PA test' && /^M900 K0\.01 L1000 M10 ; NSO PA test/.test(paK1L[1]) &&
+      /^M900 K[\d.]+ L1000 M10 ; NSO pressure advance, the first layer of a PA test$/.test(paL[0]), paK1L.slice(0, 2).join(' | ') + ' / ' + paL[0]);
+    paL.shift();
     check('a PA test: an M900 at each band, Bambu\'s form', paL.length === 3 && /^M900 K0\.01 L1000 M10 ; NSO PA test: K 0\.01 from z 0\.2, lines at \d+ mm\/s$/.test(paL[0]) && /^M900 K0\.02 L1000 M10/.test(paL[1]) && /^M900 K0\.03 L1000 M10/.test(paL[2]), paL.join(' | '));
 
     const k = await slice(one, { pa: 0.035 });

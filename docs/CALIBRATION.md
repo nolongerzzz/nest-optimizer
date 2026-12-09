@@ -529,3 +529,10 @@ clearer on the tower, if the tally sat in line with g-code modifier. Up to the t
   plate does and holds the lines 3.5 mm apart.
 - A line's fast half is no faster than the outer wall's speed: the A1 mini's PETG max flow (35 mm3/s) asked 301 mm/s of a first-layer line.
 - Every tally (`tallied`: the PA tower, the retraction pins' fin) stands at its band's top, its upper edge on the layer the next value begins.
+
+### A test's rows don't outlive it (2026-12-09)
+
+Reported: locked settings didn't seem to hold from test to test; the matte PLA's top and bottom layers bonded differently from print to print, and the PA tower's bottom layer came out starved.
+
+- Putting a test on the plate wrote its own rows (temperature tower's nozzle temperature, bed pad's bed temperature, PA tower's K, the fan, retraction and wave rows) and they stayed for whatever test came next. Locked values were only re-applied on Lock or when the printer or filament changed. Now each Put first puts back every row an earlier test changed (as it was before the first test touched it), then the combination's locked values, then the test's own rows.
+- The PA tower no longer empties the dialed-in K, and a PA test's first layer gets an M900 at the locked K (the filament's K without one). Before, layer 1 printed at whatever K the printer last had, often the top band of the previous tower.
