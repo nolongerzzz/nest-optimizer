@@ -388,7 +388,7 @@
    */
   var TAG = { px: 1.2, depth: 9 };
   /* the PA line test's layout (Bambu Studio's): each line len mm, gap mm apart, a pad padW mm wide beside them */
-  var PALINE = { len: 80, gap: 3.5, padW: 26 };
+  var PALINE = { len: 80, gap: 3.5, padW: 26, margin: 3 };
   /** `text` raised from z0 to z1 on a flat top, centred at (cx, cy), its pixels px (shrunk to fit maxW). */
   function faceTagFlat(text, cx, cy, z0, z1, px, maxW, out) {
     var chars = String(text).split('').filter(function (c) { return FONT[c]; });
@@ -808,24 +808,30 @@
         return tpu ? { start: 0, step: 0.01, bands: 21 } : petg ? { start: 0, step: 0.004, bands: 26 } : { start: 0, step: 0.002, bands: 30 };
       },
       plan: function (ctx, p) {
-        var n = clamp(Math.round(p.bands), 2, 40), ks = [], h = ctx.firstLayerMm || 0.2, W = num(ctx.wallMm, 0.42) + 0.005;
+        var n = clamp(Math.round(p.bands), 2, 40), ks = [], h0 = ctx.firstLayerMm || 0.2, h = ctx.layerMm || 0.2, W = num(ctx.wallMm, 0.42) + 0.005;
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
         if (p.values && p.values.length) ks = p.values.map(function (v) { return round(v, 4); }).slice(0, 40);
-        var L = PALINE.len, Y = PALINE.gap, y0 = -(ks.length - 1) * Y / 2, padW = PALINE.padW, x1 = L / 2, px = 1.2;
+        /* ON A PAD (the owner, 2026-12-09, the lines laid straight on the A1 mini's textured sheet: "hard to read, but I see it" - a first-layer
+           bead pressed into the texture hides its swell and thinning): three layers of flat plastic under the lines, each line on top of its own
+           strip of it - the strips butt into one pad, and the pad lifts off whole to tilt to the light. The line's K and speeds are on its top
+           layer only (nso-print-planner.js objPA); the pad prints at the locked K */
+        var L = PALINE.len, Y = PALINE.gap, M = PALINE.margin, T = round(h0 + 2 * h, 3), y0 = -(ks.length - 1) * Y / 2, padW = PALINE.padW, x1 = L / 2 + M, px = 1.2;
         /* each piece built about its own middle and put at its place (`at`): the plate centres every piece on itself (the owner, 2026-12-09:
            all 21 lines built in place and put at [0, 0] printed as one) */
         var pieces = ks.map(function (v, k) {
-          return { name: 'PA line K' + v, soup: box(-L / 2, -W / 2, 0, L / 2, W / 2, h), at: [0, y0 + k * Y] };
+          var so = box(-x1, -Y / 2, 0, x1, Y / 2, T);
+          box(-L / 2, -W / 2, T, L / 2, W / 2, T + h, so);
+          return { name: 'PA line K' + v, soup: so, at: [0, y0 + k * Y] };
         });
-        /* the pad: every other line's K raised a layer on it, level with its line */
-        var padH = (ks.length + 1) * Y, pad = box(-padW / 2, -padH / 2, 0, padW / 2, padH / 2, h);
-        ks.forEach(function (v, k) { if (k % 2 === 0) faceTagFlat(String(v), 0, y0 + k * Y, h, 2 * h, px, padW - 2, pad); });
+        /* the numbers' pad, as thick as the lines' pad: every other line's K raised a layer on it, level with its line */
+        var padH = ks.length * Y, pad = box(-padW / 2, -padH / 2, 0, padW / 2, padH / 2, T);
+        ks.forEach(function (v, k) { if (k % 2 === 0) faceTagFlat(String(v), 0, y0 + k * Y, T, T + h, px, padW - 2, pad); });
         pieces.push({ name: 'PA line numbers', soup: pad, at: [x1 + 1 + padW / 2, 0] });
         return {
           pieces: pieces,
           rows: Object.assign({}, TEST_ROWS),
           bands: ks.map(function (v) { return { label: 'K ' + v, value: v }; }),
-          words: ks.length + ' lines, K ' + ks[0] + ' to ' + ks[ks.length - 1] + ' (every other one numbered on the pad), each ' + L + ' mm: a quarter slow, the middle half at 90 % of the filament\'s max flow, a quarter slow. One layer, ' + h + ' mm.'
+          words: ks.length + ' lines, K ' + ks[0] + ' to ' + ks[ks.length - 1] + ' (every other one numbered beside it), each ' + L + ' mm: a quarter slow, the middle half fast, a quarter slow. On a ' + T + ' mm pad, so the lines lie on flat plastic, not the sheet\'s texture.'
         };
       },
       read: 'Look along each line where it speeds up and where it slows down, a quarter of the way in from each end. Too little K: the line swells there. Too much: it thins or breaks just before the slow-down. Pick the line that keeps one even width all the way across - run a fingernail over the two changes if the light will not tell. The pad numbers every other line; the ones between are halfway.',

@@ -602,7 +602,7 @@ async function main() {
         for (let i = 0; i < so.length; i += 3) { x0 = Math.min(x0, so[i]); x1 = Math.max(x1, so[i]); y0 = Math.min(y0, so[i + 1]); y1 = Math.max(y1, so[i + 1]); }
         for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0] - (x0 + x1) / 2; so[i + 1] += pc.at[1] - (y0 + y1) / 2; } return so; };
       const lg = body((await slice(pl.pieces.map(pc => ({ name: pc.name, soup: onPlate(pc), sourceId: pc.name })), Object.assign({ filament: 'bambu-petg-basic', brim: 'none' }, pl.rows))).g);
-      const L1 = lg.split('; CHANGE_LAYER')[1], runs = [], bad = [];
+      const LS = lg.split('; CHANGE_LAYER'), withLines = LS.map((t, i) => /NSO PA line: /.test(t) ? i : -1).filter(i => i >= 0), L1 = LS[withLines[0]] || '', runs = [], bad = [];
       { let x = null, y = null, F = null, A = null, cur = null;
         for (const l of L1.split('\n')) {
           const mk = /NSO PA line: K ([\d.]+), (\d+) mm\/s/.exec(l); if (mk) { cur = { K: +mk[1], v: +mk[2], segs: [] }; runs.push(cur); continue; }
@@ -623,8 +623,10 @@ async function main() {
       check('...each line on its own, 3.5 mm behind the one before, the lowest K in front (the owner, 2026-12-09: all 21 printed as one)', gaps.length > 10 && gaps.every(g => Math.abs(g - 3.5) < 0.05), gaps.slice(0, 6).join(','));
       check('...sliced: an M400 and M900 before each line, in order; each one line of ~80 mm, its middle half fast (' + f0 + ' mm/s: 90 % of the max flow, no faster than the outer wall), the quarters a quarter of that, one acceleration (the outer wall\'s)',
         runs.length === pl.bands.length && bad.length === 0 && /M400\nM900 K0 L1000 M10 ; NSO PA line/.test(lg.replace(/K0\.0 /, 'K0 ')), bad.slice(0, 4).join(' | '));
-      check('...the K handed back once the lines are down (the pad prints at the filament\'s own), and the lines on the first layer alone',
-        /NSO PA lines done/.test(L1) && !/NSO PA line: /.test(lg.split('; CHANGE_LAYER').slice(2).join('')));
+      check('...the K handed back once the lines are down, and the lines on one layer alone: the fourth, on top of a three-layer pad (2026-12-09: on the textured sheet "hard to read")',
+        /NSO PA lines done/.test(L1) && withLines.join() === '4' && LS.length === 5, withLines.join() + ' of ' + (LS.length - 1));
+      const padL = LS.slice(1, 4).join('');
+      check('...the pad\'s three layers printed as any part: no line\'s K or speeds in them', padL.length > 1000 && !/NSO PA line/.test(padL), padL.length);
     }
     /* COOLING TILES (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds"): one tile a fan,
        each at its own part fan (printOver.partFan) from the layer the filament first runs it; the plate's Fan row the same for every part */

@@ -536,3 +536,7 @@ Reported: locked settings didn't seem to hold from test to test; the matte PLA's
 
 - Putting a test on the plate wrote its own rows (temperature tower's nozzle temperature, bed pad's bed temperature, PA tower's K, the fan, retraction and wave rows) and they stayed for whatever test came next. Locked values were only re-applied on Lock or when the printer or filament changed. Now each Put first puts back every row an earlier test changed (as it was before the first test touched it), then the combination's locked values, then the test's own rows.
 - The PA tower no longer empties the dialed-in K, and a PA test's first layer gets an M900 at the locked K (the filament's K without one). Before, layer 1 printed at whatever K the printer last had, often the top band of the previous tower.
+
+### PA lines on a pad (2026-12-09)
+
+On the A1 mini's textured sheet the lines were hard to read: a first-layer bead pressed into the texture hides its swell and thinning. Each line now sits on a three-layer pad (first layer + two), one strip of it per line object, so the strips butt into one plate that lifts off whole. The planner gives a line object its K and slow/fast/slow speeds on its top layer only; the pad layers print like any part at the locked K. The numbers' pad is as thick, its tags one layer above it, level with the lines.

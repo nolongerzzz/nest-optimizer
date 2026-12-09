@@ -2458,6 +2458,9 @@
        wall's acceleration, on any layer - the K that keeps the line one width through both speed changes is the one */
     var objPA = Array.isArray(opts.objectPA) ? opts.objectPA.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(2, +v); }) : null;
     if (objPA && !objPA.some(function (v) { return v != null; })) objPA = null;
+    /* ...on the line object's top layer only: the line laid on a pad of its own (the owner, 2026-12-09: the lines on the textured sheet were
+       hard to read) - the pad under it prints as any part, at the locked K */
+    var objPATop = objPA ? res.objects.map(function (ob) { var t = -1; (ob.layers || []).forEach(function (L, j) { if (L && L.paths && L.paths.length) t = j; }); return t; }) : null;
     var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
@@ -3139,7 +3142,7 @@
       if (objPA) {
         items.forEach(function (it) {
           var K = objPA[it.obj];
-          if (K == null || !it.bead || !(it.bead.area > 0) || it.pts.length < 2) return;
+          if (K == null || li !== objPATop[it.obj] || !it.bead || !(it.bead.area > 0) || it.pts.length < 2) return;
           /* ...no faster than the outer wall's own speed: the K walls print at, and a line laid on the plate at it holds (the owner's A1 mini,
              2026-12-09: its PETG's max flow asked 301 mm/s of a first-layer line; Studio's ran 134) */
           var v = Math.min(S.maxXY, S.speed.outer, PA_TEST_FLOW * (S.filament.maxVolumetric > 0 ? S.filament.maxVolumetric : 12) / (it.bead.area * (F.flow || 1)));
