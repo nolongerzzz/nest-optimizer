@@ -159,7 +159,7 @@
                               these are Bambu's own defaults, for a card with no profile. NSO's old numbers (top 0.18, first layer solid, a bridge of
                               5 mm not held) are the Print card's built-in saved setting "NSO classic" */
                            supDensity: 90, supExpand: -1, supWalls: -1, supTopZ: 0.2, supBottomZ: 0.2, supBase: 'default', supBaseSpacing: 2.5, supAngle: 0,
-                           supIfacePattern: 'default', supIfaceSpacing: 0.5, supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true,
+                           supIfacePattern: 'default', supIfaceSpacing: 0.5, supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true, studioSupports: false,
                            /* THE WALL GENERATOR (docs/SLICER.md "Arachne"): Classic, or Arachne's variable-width walls with its six levers - Studio's own
                               names and defaults, the four percentages of the nozzle's diameter */
                            wallGen: 'classic', wallAngle: 10, wallFilter: 25, wallTransLen: 100, wallDist: 1, minWall: 85, minFeature: 25,
@@ -708,6 +708,7 @@
       supExpansion: numOf(cfgRaw(config, 'support_expansion'), D0.supExpansion), supXy: numOf(cfgRaw(config, 'support_object_xy_distance'), D0.supXy),
       supZOverXy: cfgRaw(config, 'top_z_overrides_xy_distance') === '1', supFirstGap: numOf(cfgRaw(config, 'support_object_first_layer_gap'), D0.supFirstGap),
       supBridge: numOf(cfgRaw(config, 'max_bridge_length'), D0.supBridge), supIndep: cfgRaw(config, 'independent_support_layer_height') !== '0',
+      studioSupports: cfgRaw(config, 'enable_support') === '1',
       /* the wall generator and Arachne's levers, the profile's (both real profiles: classic, Studio's defaults for the rest) */
       wallGen: cfgRaw(config, 'wall_generator') === 'arachne' ? 'arachne' : 'classic',
       wallAngle: numOf(cfgRaw(config, 'wall_transition_angle'), D0.wallAngle), wallFilter: pctOf(cfgRaw(config, 'wall_transition_filter_deviation'), D0.wallFilter),
@@ -880,6 +881,7 @@
       supFirstGap: r2(n(s.supFirstGap, D.supFirstGap, 0, 3)),
       supBridge: r2(n(s.supBridge, D.supBridge, 0, 100)),
       supIndep: !(s.supIndep === false || s.supIndep === 'false' || s.supIndep === '0' || s.supIndep === 0),
+      studioSupports: s.studioSupports === true,
       wallGen: s.wallGen === 'arachne' ? 'arachne' : 'classic',
       wallAngle: Math.round(n(s.wallAngle, D.wallAngle, 1, 59)),
       wallFilter: Math.round(n(s.wallFilter, D.wallFilter, 0, 100)),
@@ -947,6 +949,10 @@
     if (Math.abs(s.supFirstGap - base.supFirstGap) > 1e-6) out.support_object_first_layer_gap = String(s.supFirstGap);
     if (Math.abs(s.supBridge - base.supBridge) > 1e-6) out.max_bridge_length = String(s.supBridge);
     if (s.supIndep !== base.supIndep) out.independent_support_layer_height = s.supIndep ? '1' : '0';
+    /* STUDIO'S OWN SUPPORTS OFF (the owner, 2026-12-08: "Supports are ticked on in the slice, when loading in studio. Not showing anything ticked
+       in print card"): both templates are projects sliced with tree supports (enable_support 1). NSO's supports are parts of the plate (the
+       Supports card's), never Studio's generator - the card's slice and its project say so, so Studio opening the project adds none of its own */
+    if (s.studioSupports !== base.studioSupports) out.enable_support = s.studioSupports ? '1' : '0';
     /* the wall generator and Arachne's levers, by Studio's keys (a percentage of the nozzle, as Studio writes it) */
     if (s.wallGen !== base.wallGen) out.wall_generator = s.wallGen;
     if (s.wallAngle !== base.wallAngle) out.wall_transition_angle = String(s.wallAngle);
@@ -2210,7 +2216,7 @@
       pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFan: v('slice-set-first-fan'), fanOff: v('slice-set-fan-off'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'),
       colour1: v('slice-set-colour1'), extraFil: readFilRows(),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
-      project: S.project
+      project: S.project, studioSupports: false
     }));
   }
 

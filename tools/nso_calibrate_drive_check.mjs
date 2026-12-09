@@ -352,9 +352,18 @@ async function main() {
   await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
   const brimOff = await val('slice-set-brim');
   await set('cal-brim', 'on');
-  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qflow')); await settle();
-  check('Brim Auto: the max flow track gets one inside and out (one line, held on both sides), another test leaves the row as it is; Off: none even on the track; On: every test',
-    [brimAuto, brimOther, brimOff, await val('slice-set-brim')], ['both', 'both', 'none', 'outer']);
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('pa')); await settle();
+  const brimOn = await val('slice-set-brim');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('bed')); await settle();
+  const brimOnFlat = await val('slice-set-brim');
+  check('Brim Auto: the max flow track gets one inside and out (one line, held on both sides); the flow squares after it none (flat - not the track\'s left on); Off: none even on the track; On: a standing test gets one, the one-layer bed pad still none',
+    [brimAuto, brimOther, brimOff, brimOn, brimOnFlat], ['both', 'none', 'none', 'outer', 'none']);
+  await set('cal-brim', 'auto');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('pa')); await settle();
+  const brimAfter = await val('slice-set-brim');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('bed')); await settle();
+  check('...Auto after the track: the next standing test is the slicer\'s auto brim (tall for its foot only), the bed pad none', [brimAfter, await val('slice-set-brim')], ['auto', 'none']);
   await set('cal-brim', 'auto');
   console.log('-- the max flow horseshoe (the owner\'s MakerWorld track, 2026-12-07: "I can hear every single ramp up")');
   await set('cal-maxflow-shape', 'horseshoe');

@@ -235,7 +235,7 @@ async function main() {
         bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null, pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: 'Textured PEI Plate',   /* the filament's own; calibration off; the template's nozzle */
         /* Bambu's Advanced support rows start at the template's own values (docs/PRINT-CARD.md "Starting values"): first layer 90 %, top Z 0.2, every bridge held */
         supDensity: 90, supExpand: -1, supWalls: -1, supTopZ: 0.2, supBottomZ: 0.2, supBase: 'default', supBaseSpacing: 2.5, supAngle: 0, supIfacePattern: 'default', supIfaceSpacing: 0.5,
-        supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true,
+        supExpansion: 0, supXy: 0.35, supZOverXy: false, supFirstGap: 0.2, supBridge: 0, supIndep: true, studioSupports: false,
         /* the wall generator: the template's classic, and Studio's Arachne defaults (docs/SLICER.md "Arachne") */
         wallGen: 'classic', wallAngle: 10, wallFilter: 25, wallTransLen: 100, wallDist: 1, minWall: 85, minFeature: 25,
         /* the shells: the template's 5 top (1 mm) and 3 bottom */
@@ -2052,6 +2052,23 @@ async function main() {
     const w0 = ext(e0.lines, 0.2), w2 = ext(e2.lines, 0.2), u0 = ext(e0.lines, 0.4), u2 = ext(e2.lines, 0.4);
     check('Elephant foot 0.2: the first layer\'s outer wall 0.4 mm narrower across (' + w0.toFixed(3) + ' -> ' + w2.toFixed(3) + '), the second layer\'s the same (' + u0.toFixed(3) + ', ' + u2.toFixed(3) + ')',
       e0.r.ok && e2.r.ok && Math.abs((w0 - w2) - 0.4) < 0.01 && Math.abs(u0 - u2) < 1e-6);
+    /* THE BRIM ONLY ON WHAT STANDS (the owner, 2026-12-08: "Auto brim is putting a brim on first layer bed temp slices"): a one-layer pad, a
+       flat 2 mm square and a 3 mm pin 15 tall on one plate - Auto rings the pin alone; Outer every part but the one-layer pad */
+    const brimObs = async (brim) => {
+      const pin = []; for (let k = 0; k < 24; k++) { const a0 = 2 * Math.PI * k / 24, a1 = 2 * Math.PI * (k + 1) / 24, p0 = [35 + 1.5 * Math.cos(a0), 10 + 1.5 * Math.sin(a0)], p1 = [35 + 1.5 * Math.cos(a1), 10 + 1.5 * Math.sin(a1)];
+        pin.push(p0[0], p0[1], 0, p1[0], p1[1], 0, p1[0], p1[1], 15, p0[0], p0[1], 0, p1[0], p1[1], 15, p0[0], p0[1], 15, 35, 10, 15, p0[0], p0[1], 15, p1[0], p1[1], 15, 35, 10, 0, p1[0], p1[1], 0, p0[0], p0[1], 0); }
+      const r = await run([{ name: 'pad', soup: bx(-40, -10, 0, 30, 0, 0.2), sourceId: 87 }, { name: 'square', soup: bx(0, 20, 0, 20, 0, 2), sourceId: 88 }, { name: 'pin', soup: new Float32Array(pin), sourceId: 89 }], { brim: brim });
+      const seen = new Set(); let ft = '', ob = ''; r.lines.forEach(l => { let m; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) ob = m[1]; if (/brim/i.test(ft) && /^G1 X[\d.]+ Y[\d.]+ E[\d.]/.test(l)) seen.add(ob); });
+      const ids = r.r.ok ? r.r.report.objects.map(o => o.name) : [];
+      return { ok: r.r.ok, ids, seen: [...seen] };
+    };
+    const bAuto = await brimObs('auto'), bOuter = await brimObs('outer');
+    const names = (b) => { const m = {}; b.ids.forEach((n, i) => { m[i] = n; }); return b.seen.length; };
+    check('Brim Auto on a one-layer pad, a flat 2 mm square and a 15 mm pin: one brim (the pin\'s); Outer: two (the square\'s and the pin\'s) - never the one-layer pad (' + bAuto.seen.length + ', ' + bOuter.seen.length + ')',
+      bAuto.ok && bOuter.ok && names(bAuto) === 1 && names(bOuter) === 2, JSON.stringify([bAuto, bOuter]));
+    const tree = PRINT.withOverlay(tpl, { enable_support: '1' }), tb = PRINT.settingsFromConfig(tree), so = PRINT.configOverlay(tree, Object.assign({}, tb, { studioSupports: false }));
+    check('the card\'s slice on a template saved with Studio\'s tree supports on (the P1S\'s): Studio\'s own supports off in the file (enable_support 0 - NSO\'s supports are parts)',
+      so.enable_support === '0' && tb.studioSupports === true && PRINT.configOverlay(tree, tb).enable_support === undefined, JSON.stringify(so));
     const eo = PRINT.configOverlay(tpl, Object.assign({}, base, { efComp: 0.2 }));
     check('...written as Studio\'s elefant_foot_compensation = 0.2', eo.elefant_foot_compensation === '0.2', JSON.stringify(eo));
     const eb = await run([{ name: 'Elephant foot block 0.00 mm', soup: bx(-30, -10, 0, 20, 0, 3), sourceId: 85, printOver: { efComp: 0 } },

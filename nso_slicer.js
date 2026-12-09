@@ -4071,6 +4071,7 @@
       var S0 = section0(soup);
       if (g.isEmpty(S0)) return { ok: true, needed: false, reason: 'the part has no first layer' };
       var outers = g.polys(S0).filter(function (p) { return signedArea(p) > 0; });
+      if (!(zMax - zMin > (o.firstLayerMm || 0.2) + 1e-6)) return { ok: true, needed: false, reason: 'one layer: nothing stands on it' };
       if (!brimWanted(o, zMax - zMin, g.area(S0))) return { ok: true, needed: false, reason: 'stands on a wide foot' };
       var w = o.brimLineWidthMm > 0 ? o.brimLineWidthMm : o.nozzleMm * 1.25, gap = Math.max(0, o.brimObjectGapMm || 0);
       var region = g.of(outers, 'Positive');
@@ -4199,6 +4200,9 @@
       if (!outers.length) return;
       var top = 0;
       P.layers.forEach(function (L) { if (L.areaMm2 > 0 && L.printZ > top) top = L.printZ; });
+      /* ONE LAYER STANDS ON NOTHING (the owner, 2026-12-08: a brim round the bed temperature pad - "only going on standing items"): a part
+         no taller than its first layer has nothing for a brim to hold up - none, whatever the brim type */
+      if (!(top > planes[0].printZ + 1e-6)) return;
       if (!brimWanted(o, top, g.area(S0))) return;
       var region = g.of(outers, 'Positive');
       var others = [];

@@ -830,7 +830,7 @@
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
     },
     {
-      id: 'flow', title: 'Flow ratio: full',
+      id: 'flow', title: 'Flow ratio: full', brim: 'none',                /* 2 mm squares (and the quick one's) */
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
       params: function () { return { start: -10, step: 5, bands: 5 }; },
       plan: function (ctx, p) {
@@ -859,7 +859,7 @@
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
     },
     {
-      id: 'fan', title: 'Cooling fan: full staircase',
+      id: 'fan', title: 'Cooling fan: full staircase', brim: function (p) { return p && p.shape === 'tiles' ? 'none' : null; },   /* tiles: their corners lifting is the reading */
       fixes: 'Flat tops that curl, peel or scar, and layers that split. A staircase: each step\'s flat top finishes in its own fan band, over the same sparse infill a big part has.',
       params: function (ctx) {
         var f = kindOf(ctx), soft = /petg|tpu/i.test(f);
@@ -938,7 +938,7 @@
      * is the filament's First layers fan (first_x_layer_fan_speed).
      */
     {
-      id: 'firstfan', title: 'Cooling fan: first layers',
+      id: 'firstfan', title: 'Cooling fan: first layers', brim: 'none',   /* the corners lifting is the reading */
       fixes: 'Tiles, each with its own fan on the first layers only (the layers the filament keeps its fan off), each tagged with its fan: grip, corners and the first layer\'s finish.',
       params: function (ctx) { return /petg/i.test(kindOf(ctx)) ? { start: 0, step: 15, bands: 5 } : { start: 0, step: 20, bands: 5 }; },
       plan: function (ctx, p) {
@@ -971,7 +971,7 @@
      * value - Studio's elefant_foot_compensation, saved with the filament on this printer.
      */
     {
-      id: 'efoot', title: 'Elephant foot',
+      id: 'efoot', title: 'Elephant foot', brim: 'none',                 /* the foot is the reading */
       fixes: '20 mm blocks, each with its first layer pulled in a little more, each tagged with how much: the lip at the foot of a part, measured and taken out.',
       params: function () { return { start: 0, step: 0.05, bands: 6 }; },
       plan: function (ctx, p) {
@@ -1003,7 +1003,7 @@
      * the Bed row's value; each print is kept, and the ones printed are the choices to tick.
      */
     {
-      id: 'bed', title: 'Bed temperature', history: true,
+      id: 'bed', title: 'Bed temperature', history: true, brim: 'none',   /* one layer: the grip is the reading */
       fixes: 'One single-layer pad at one bed temperature a print, tagged with it: how well the first layer grips, and how it looks. Change the value and print again; every print is kept to pick from.',
       fields: [{ k: 'value', unit: '°C' }],
       params: function (ctx) { return { value: round5(curr(ctx, 'bedTemp', 60)) }; },
@@ -1205,7 +1205,7 @@
       read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
     }),
     {
-      id: 'first', group: 'quick', title: 'First layer flow', minutes: 14,
+      id: 'first', group: 'quick', title: 'First layer flow', minutes: 14, brim: 'none',
       fixes: 'Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.',
       /* the owner's PLA Glow on hardened steel (2026-12-02): still short at 110 - a second row goes on up (115 ... 135), so one plate covers a
          filament that wants much more on its first layer as well as one that wants a little less */
@@ -1251,7 +1251,7 @@
      * (top_solid_infill_flow_ratio in the file).
      */
     {
-      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface flow', minutes: 14,
+      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface flow', minutes: 14, brim: 'none',
       fixes: 'Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.',
       params: function () { return { start: -5, step: 5, bands: 4 }; },
       plan: function (ctx, p) {
@@ -1828,8 +1828,14 @@
     /* THE BRIM (the owner, 2026-12-07: the max flow track popped off the P1S plate twice): Calibrate's Brim - On puts one round every test
        piece, Off none, Auto the test's own (the max flow track's thin wall always, every other the Print card's brim as it is) */
     /* ...and the max flow track's both sides: one line has nothing else to hold it (the owner's A1 mini, 2026-12-08: "it's one-sided") */
-    var bp = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto', want = bp === 'on' ? (test.brim === 'both' ? 'both' : 'outer') : bp === 'off' ? 'none' : test.brim || null;
-    if (want) setRow('slice-set-brim', want);
+    /* ...and ONLY ON WHAT STANDS (the owner, 2026-12-08: "Auto brim is putting a brim on first layer bed temp slices ... only going on standing
+       items"): a test that is flat, or whose foot is what it reads (the bed pad, the first layer squares, the flow squares, the tiles, the
+       elephant foot blocks), says 'none' and gets none even with Brim On; Auto is the slicer's own auto brim - a part tall for its foot (height
+       over the square root of its first layer's area, 2 or more: a tower, a spike), never a pad - not whatever brim the last test left on the
+       card (the max flow track's both-sides brim stayed on for the bed pad) */
+    var bp = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto', tb = typeof test.brim === 'function' ? test.brim(p) : test.brim;
+    var want = tb === 'none' ? 'none' : bp === 'on' ? (tb === 'both' ? 'both' : 'outer') : bp === 'off' ? 'none' : tb || 'auto';
+    setRow('slice-set-brim', want);
     var r = round || 1;
     var hist = null;
     if (test.history) {
