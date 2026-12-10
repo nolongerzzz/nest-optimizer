@@ -540,3 +540,14 @@ Reported: locked settings didn't seem to hold from test to test; the matte PLA's
 ### PA lines on a pad (2026-12-09)
 
 On the A1 mini's textured sheet the lines were hard to read: a first-layer bead pressed into the texture hides its swell and thinning. Each line now sits on a three-layer pad (first layer + two), one strip of it per line object, so the strips butt into one plate that lifts off whole. The planner gives a line object its K and slow/fast/slow speeds on its top layer only; the pad layers print like any part at the locked K. The numbers' pad is as thick, its tags one layer above it, level with the lines.
+
+### Retraction: cones, and the retraction bands wired (2026-12-10)
+
+Reported: PETG strings only on very slim columns and cones; asked for a few cone options to cover different applications and hone each filament in.
+
+- **Retraction: cones** (`retcone`, base `retract`: shares the pillars' lock). After a locked length it runs a fine round, 0.2 mm either side, a band every 0.1 mm, five 4 mm bands; without one, the pillars' range. The bands are up the height, tallied on a fin left of the cones. Shape:
+  - **Cones**: two 10 mm cones with 2 mm tips, 34 mm apart. For parts that end in points.
+  - **Needles**: two 4 mm spikes with 1 mm tips, 15 mm apart. For fine details such as antennae, pins and text.
+  - **Cluster**: five 8 mm cones with 1.5 mm tips in a ring, 14 mm apart. For many small parts, with short hops in every direction.
+- **Bug fixed:** `retractTest` (and `retractLen`) were never in `ROW_OF`, so putting the retraction pillars on the plate never filled the Retraction test row. Every band printed at the filament's one length, whatever the fin's marks said. Both are now wired, and the drive check slices the needles and counts the bands in the file.
+- `PA line` and the cone pieces were also missing from `TEST_PIECE`, so they weren't cleared off the plate when the next test went on. Both are now listed.

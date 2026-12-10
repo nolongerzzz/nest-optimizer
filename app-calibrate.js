@@ -389,6 +389,12 @@
   var TAG = { px: 1.2, depth: 9 };
   /* the PA line test's layout (Bambu Studio's): each line len mm, gap mm apart, a pad padW mm wide beside them */
   var PALINE = { len: 80, gap: 3.5, padW: 26, margin: 3 };
+  /* the retraction cones' layouts (foot and tip radius, centres apart; the cluster's ring radius) */
+  var RETCONE = {
+    cones: { name: 'cones', r0: 5, r1: 1, apart: 34, words: 'two cones 34 mm apart' },
+    needles: { name: 'needles', r0: 2, r1: 0.5, apart: 15, words: 'two needles 15 mm apart' },
+    cluster: { name: 'cluster', r0: 4, r1: 0.75, apart: 12, count: 5, words: 'five cones in a ring, 14 mm apart' }
+  };
   /** `text` raised from z0 to z1 on a flat top, centred at (cx, cy), its pixels px (shrunk to fit maxW). */
   function faceTagFlat(text, cx, cy, z0, z1, px, maxW, out) {
     var chars = String(text).split('').filter(function (c) { return FONT[c]; });
@@ -938,6 +944,49 @@
       },
       read: 'Look between the pins, against a dark background, and at the pins where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin\'s marks count the band.',
       unit: 'mm', step: 0.1,
+      result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
+      resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
+    },
+    /*
+     * RETRACTION: CONES (the owner, 2026-12-10: "I noticed PETG only strings on very slim columns/cones. Make a few cone options, so we can
+     * cover different applications. and really hone each filament in"): the pillars' follow-up, sharing their lock - K-style, a fine round
+     * about the length the pillars locked, on what strings: slim tips, where each layer is a few seconds and the nozzle never cools. Three
+     * layouts, banded up the height as the pillars: Cones (two 10 mm cones 34 mm apart - parts that end in points), Needles (two 4 mm spikes
+     * 15 mm apart - fine details: antennae, pins, text), Cluster (five 8 mm cones in a ring - many small parts, short hops every way)
+     */
+    {
+      id: 'retcone', base: 'retract', title: 'Retraction: cones',
+      fixes: 'The pillars\' follow-up, for filament that strings only on slim parts: cones a travel apart, each band its own retraction length about the one the pillars locked. Cones for parts that end in points, Needles for fine details, Cluster for many small parts.',
+      params: function (ctx) {
+        var cur = curr(ctx, 'retractLen', NaN), f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
+        /* round the locked length: 0.2 mm either side, a band every 0.1 */
+        if (cur >= 0) return { start: round(Math.max(0, cur - 0.2), 2), step: 0.1, bands: 5, shape: shapeIn('retcone', 'cones') };
+        return Object.assign(tpu ? { start: 0, step: 0.1, bands: 8 } : petg ? { start: 0.4, step: 0.2, bands: 8 } : { start: 0.2, step: 0.2, bands: 8 }, { shape: shapeIn('retcone', 'cones') });
+      },
+      plan: function (ctx, p) {
+        var B = p.bandMm || 4, n = clamp(Math.round(p.bands), 2, 15), lens = [];
+        for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
+        var H = n * B, shape = RETCONE[p.shape] ? p.shape : 'cones', S = RETCONE[shape], at = [];
+        if (shape === 'cluster') for (var c = 0; c < S.count; c++) { var a = Math.PI / 2 + 2 * Math.PI * c / S.count; at.push([S.apart * Math.cos(a), S.apart * Math.sin(a)]); }
+        else at = [[-S.apart / 2, 0], [S.apart / 2, 0]];
+        var xs = at.map(function (q) { return q[0]; }), ys = at.map(function (q) { return q[1]; });
+        var cx0 = Math.min.apply(null, xs) - S.r0, cx1 = Math.max.apply(null, xs) + S.r0, cy0 = Math.min.apply(null, ys) - S.r0, cy1 = Math.max.apply(null, ys) + S.r0;
+        /* the bands' tallies on a fin of their own left of the cones, facing front, clear of them by 4 mm */
+        var fw = Math.max(8, tallyWidth(n) + 2), fx1 = cx0 - 4, fx0 = fx1 - fw;
+        var out = [];
+        box(fx0 - 1, Math.min(cy0, -3) - 2, 0, cx1 + 2, Math.max(cy1, 3) + 2, 1, out);          /* the base, 1 mm */
+        at.forEach(function (q) { coneZ(q[0], q[1], S.r0, S.r1, 0.8, H, 48, out); });
+        box(fx0, -1.2, 0.8, fx1, 1.2, H, out);
+        tallied(out, n, B, -1.2, -1, (fx0 + fx1) / 2);
+        return {
+          pieces: [{ name: 'Retraction ' + S.name + ' ' + lens[0] + '-' + lens[n - 1] + ' mm', soup: out, at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { retractTest: [p.start, p.step, B].join(', '), retractLen: '' }),
+          bands: lens.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
+          words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm, on ' + S.words + ', ' + H + ' mm tall: each ' + (2 * S.r0) + ' mm at the foot, ' + (2 * S.r1) + ' mm at the tip.'
+        };
+      },
+      read: 'Look between the cones against a dark background, from the tips down: the slimmer the cone, the more it strings, so the top bands are the hard ones. Too little retraction leaves strings or hairs between them; too much leaves a thin or missing start on the cone where the nozzle arrives. Pick the shortest band with no strings at the height you care about; the fin\'s marks count the band.',
+      unit: 'mm', step: 0.05,
       result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
       resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
     },
@@ -1643,7 +1692,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
 
   function prefs(key) {
     var o;
@@ -1723,7 +1772,9 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
   var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
-                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
+                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test',
+                 /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
+                 retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
                  /* the wave tests' rows */
                  waveOverhangs: 'slice-set-wave', waveBridges: 'slice-set-wave-bridges', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
                  waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',

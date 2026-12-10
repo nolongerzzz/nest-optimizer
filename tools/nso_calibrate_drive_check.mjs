@@ -439,6 +439,14 @@ async function main() {
   const bed75 = await val('slice-set-bed-temp');
   await put('efoot');
   check('a 75 °C pad tried after the lock, then the elephant foot blocks: the Bed row back at the locked 65 for them', [bed75, await val('slice-set-bed-temp'), await val('slice-set-ef-comp')], ['75', '65', '0.15']);
+  console.log('-- retraction cones: the pillars\' follow-up, the layout from its Shape');
+  await page.evaluate(() => { const el = document.getElementById('cal-retcone-shape'); el.value = 'needles'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await put('retcone');
+  const rcNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
+  const rcRow = await val('slice-set-retract-test'), rcRead = await sliceNow(), rcG = await gcodeOf();
+  const rcBands = (rcG.match(/; NSO retraction test: [\d.]+ mm/g) || []).length;
+  check('Needles on the plate, alone, the Retraction test row set (it never was, 2026-12-10: the pillars printed one length), and its bands in the file',
+    [rcNames.length, /^Retraction needles [\d.]+-[\d.]+ mm$/.test(rcNames[0]), /^[\d.]+, [\d.]+, 4$/.test(rcRow), /layers/i.test(rcRead), rcBands >= 5], [1, true, true, true, true]);
   console.log('-- waves: the wide band at one value of each lever');
   await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
   check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);

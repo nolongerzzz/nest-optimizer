@@ -608,9 +608,37 @@
                         <p class="cal-done-row"><span id="cal-retract-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
-                      <div class="cal-test cal-soon">
-                        <p class="cal-test-head"><span class="cal-n">16</span> Retraction: cones <span class="cal-min">not built yet</span></p>
-                        <p class="hint cal-fixes">Cones a travel apart: strings between their tips. To be designed.</p>
+                      <div class="cal-test" id="cal-test-retcone">
+                        <p class="cal-test-head"><span class="cal-n">16</span> Retraction: cones</p>
+                        <p class="hint cal-fixes">The pillars' follow-up, for filament that strings only on slim parts: cones a travel apart, each band its own retraction length about the one the pillars locked. Cones for parts that end in points, Needles for fine details, Cluster for many small parts.</p>
+                        <label class="vp-bend-field" for="cal-retcone-start">Start
+                          <input type="number" id="cal-retcone-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-retcone-step">Step
+                          <input type="number" id="cal-retcone-step" step="0.05" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-retcone-stop">Stop
+                          <input type="number" id="cal-retcone-stop" step="0.05" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-retcone-shape">Shape
+                          <select id="cal-retcone-shape" class="vp-select" autocomplete="off" title="Cones: two 10 mm cones 34 mm apart, 2 mm tips - parts that end in points. Needles: two 4 mm spikes 15 mm apart, 1 mm tips - fine details. Cluster: five 8 mm cones in a ring, short hops every way - many small parts on one plate.">
+                            <option value="cones" selected>Cones</option>
+                            <option value="needles">Needles</option>
+                            <option value="cluster">Cluster</option>
+                          </select></label>
+                        <div class="cal-put-row">
+                          <button id="cal-retcone-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-retcone-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-retcone-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look between the cones against a dark background, from the tips down: the slimmer the cone, the more it strings, so the top bands are the hard ones. Too little retraction leaves strings or hairs between them; too much leaves a thin or missing start on the cone where the nozzle arrives. Pick the shortest band with no strings at the height you care about; the fin's marks count the band.</p>
+                        <p id="cal-retcone-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-retcone-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-retcone-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-retcone-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-retcone-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-retcone-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-retcone-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-retcone-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-special">
@@ -4812,7 +4840,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=3993975f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=cf7b076f"></script>
+  <script src="app-calibrate.js?v=5b25d893"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

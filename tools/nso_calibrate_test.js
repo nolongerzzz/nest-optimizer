@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction, then first layers fan, elephant foot, bed, waves, the wave stair and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,firstfan,efoot,bed,waves,stair,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,torture', CAL.TESTS.map(t => t.id).join(','));
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -587,6 +587,36 @@ async function main() {
       check('the tallied PA tower slices: one object, 50 mm, an M900 at each of its 10 bands of 5 mm', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 50) < 1e-6 && (pat.r.stats.paTest || []).length === 10,
         pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
     }
+    /* RETRACTION CONES (the owner, 2026-12-10: "PETG only strings on very slim columns/cones. Make a few cone options ... really hone each
+       filament in"): the pillars' follow-up, three layouts, banded up the height, a fine round about the locked length */
+    {
+      const rt = CAL.test('retcone'), rc = ctxFor('bambu-petg-basic');
+      const near = rt.params(Object.assign({}, rc, { rows: Object.assign({}, rc.rows, { retractLen: 0.45 }) }));
+      check('retraction cones: shares the pillars\' lock; after them 0.2 mm either side of the locked length, a band every 0.1', rt.base === 'retract' && near.start === 0.25 && near.step === 0.1 && near.bands === 5 && near.shape === 'cones', JSON.stringify(near));
+      const want = { cones: [2, 10, 2, 34], needles: [2, 4, 1, 15], cluster: [5, 8, 1.5, 14.1] };
+      Object.keys(want).forEach(shape => {
+        const pl = rt.plan(rc, Object.assign({}, near, { shape })), so = pl.pieces[0].soup, w = want[shape];
+        /* each cone's foot (z 0.8) and tip (the top) points, grouped by the nearest centre */
+        const H = Math.max(...so.filter((v, i) => i % 3 === 2)), feet = [], tips = [];
+        for (let i = 0; i < so.length; i += 3) { if (Math.abs(so[i + 2] - 0.8) < 1e-6) feet.push([so[i], so[i + 1]]); if (Math.abs(so[i + 2] - H) < 1e-6) tips.push([so[i], so[i + 1]]); }
+        /* the tips: the top's points (the fin's top too, beside them), grouped about their centres - the cones' centres the narrow groups */
+        const groups = []; tips.forEach(q => { const g = groups.find(g => Math.hypot(g[0][0] - q[0], g[0][1] - q[1]) < 3); if (g) g.push(q); else groups.push([q]); });
+        const centres = groups.map(g => [g.reduce((a, q) => a + q[0], 0) / g.length, g.reduce((a, q) => a + q[1], 0) / g.length, Math.max(...g.map(q => Math.hypot(q[0] - g[0][0], q[1] - g[0][1]))), g.some(q => q[1] <= -1.2 + 1e-6 && q[1] >= -1.81 || Math.abs(q[1] - 1.2) < 1e-6)])
+          .filter(c => c[2] <= w[2] + 0.01 && !c[3]);      /* (not the fin's top or its last tally, at y -1.2 to -1.8 and +1.2) */
+        let minGap = Infinity; centres.forEach((a, i) => centres.slice(i + 1).forEach(b => { minGap = Math.min(minGap, Math.hypot(a[0] - b[0], a[1] - b[1])); }));
+        const sep = pl.pieces[0].name;
+        check('...' + shape + ': ' + w[0] + ' tips, ' + w[3] + ' mm apart', centres.length === w[0] && Math.abs(minGap - w[3]) < 0.15 && feet.length > 0, JSON.stringify([centres.length, minGap]));
+        check('...' + shape + ': ' + sep + ', ' + H + ' mm tall, banded every 4 mm, the retraction rows set',
+          new RegExp('^Retraction ' + shape + ' 0.25-0.65 mm$').test(sep) && Math.abs(H - 20) < 1e-6 && pl.bands.length === 5 && pl.bands[4].toZ === 20 && pl.rows.retractTest === '0.25, 0.1, 4' && pl.rows.retractLen === '' &&
+          /^Retraction (cones|needles|cluster)/.test(sep), JSON.stringify([sep, H, pl.rows]));
+        check('...' + shape + ': ' + pl.words, pl.words.indexOf(w[1] + ' mm at the foot, ' + w[2] + ' mm at the tip') > 0, pl.words);
+      });
+      /* sliced: every band's retractions that long, the tips printed */
+      const cp = rt.plan(rc, Object.assign({}, near, { shape: 'needles' }));
+      const cg = await slice([{ name: cp.pieces[0].name, soup: new Float32Array(cp.pieces[0].soup), sourceId: 'rc' }], Object.assign({ filament: 'bambu-petg-basic' }, cp.rows));
+      const marks = (cg.g.match(/; NSO retraction test: [\d.]+ mm/g) || []).map(m => +/([\d.]+) mm/.exec(m)[1]);
+      check('...the needles sliced: five bands marked, 0.25 to 0.65 mm, the tips printed to the top', marks.join() === '0.25,0.35,0.45,0.55,0.65' && /; Z_HEIGHT: 19\.[89]/.test(cg.g), marks.join());
+    }
     /* PA LINES (the owner, 2026-12-09: "I'd like to add one of these line tests as a follow-up to our tower"): Bambu Studio's line test - a line
        a K, 3.5 mm apart, 20 mm slow, 40 fast, 20 slow, an M900 before each - sliced on the A1 mini in PETG Basic */
     {
@@ -861,7 +891,7 @@ async function main() {
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
-        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') &&
+        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
         within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special'));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
