@@ -587,6 +587,18 @@ async function main() {
       check('the tallied PA tower slices: one object, 50 mm, an M900 at each of its 10 bands of 5 mm', pat.r.ok && pat.r.objects === 1 && Math.abs(pat.r.stats.maxZ - 50) < 1e-6 && (pat.r.stats.paTest || []).length === 10,
         pat.r.stats.maxZ + ' ' + (pat.r.stats.paTest || []).length);
     }
+    /* THE QUICK TEMPERATURE TEST'S CLUSTER (the owner, 2026-12-10: "Make the temp-banded cluster as a dropdown option under the initial temp
+       quick test ... Tower or cluster covers both bases. Start and stop point for temps so I can test both ends") */
+    {
+      const qt = CAL.QUICK.find(t => t.id === 'qtemp'), qc = ctxFor('bambu-petg-basic'), qp = qt.params(qc);
+      const tw = qt.plan(qc, Object.assign({}, qp, { shape: 'tower' })), cl = qt.plan(qc, Object.assign({}, qp, { start: 270, step: -10, bands: 5, shape: 'cluster' }));
+      check('quick temperature: Start, Step and Stop on its card (ranged); the tower as it was', qt.ranged === true && /^Temperature tower /.test(tw.pieces[0].name) && tw.bands.length === 3, tw.pieces[0].name);
+      check('...the cluster: five cones banded 270 down to 230 °C (PETG Basic\'s whole range), 5 mm a band, the temperature rows set', cl.pieces[0].name === 'Temperature cluster 270-230' && cl.bands.map(b => b.value).join() === '270,260,250,240,230' &&
+        cl.bands[4].toZ === 25 && cl.rows.nozzleTemp === 270 && cl.rows.tempStep === -10 && cl.rows.tempBand === 5 && cl.rows.retractTest === '' && !cl.refused, JSON.stringify([cl.pieces[0].name, cl.rows, cl.refused]));
+      const so = cl.pieces[0].soup, H = Math.max(...so.filter((v, i) => i % 3 === 2));
+      check('...its soup the retraction cluster\'s, as tall as its bands', so.length === CAL.coneLayout('cluster', 5, 5).length && Math.abs(H - 25) < 1e-6, H);
+      check('...outside the filament\'s range refused, as the tower', !!qt.plan(qc, Object.assign({}, qp, { start: 300, step: -10, bands: 2, shape: 'cluster' })).refused);
+    }
     /* RETRACTION CONES (the owner, 2026-12-10: "PETG only strings on very slim columns/cones. Make a few cone options ... really hone each
        filament in"): the pillars' follow-up, three layouts, banded up the height, a fine round about the locked length */
     {

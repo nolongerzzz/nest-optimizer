@@ -496,6 +496,21 @@
     var perRow = Math.ceil(n / Math.ceil(n / fit)), rows = Math.ceil(n / perRow), r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
     return [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)];
   }
+  /* the cones (RETCONE[shape]) on a 1 mm base, n bands of B mm up them, the bands' tallies on a fin of its own left of the cones, facing
+     front, 4 mm clear of them - the retraction cones' and the quick temperature test's cluster */
+  function coneLayout(shape, n, B) {
+    var S = RETCONE[shape] || RETCONE.cones, H = n * B, at = [];
+    if (shape === 'cluster') for (var c = 0; c < S.count; c++) { var a = Math.PI / 2 + 2 * Math.PI * c / S.count; at.push([S.apart * Math.cos(a), S.apart * Math.sin(a)]); }
+    else at = [[-S.apart / 2, 0], [S.apart / 2, 0]];
+    var xs = at.map(function (q) { return q[0]; }), ys = at.map(function (q) { return q[1]; });
+    var cx0 = Math.min.apply(null, xs) - S.r0, cx1 = Math.max.apply(null, xs) + S.r0, cy0 = Math.min.apply(null, ys) - S.r0, cy1 = Math.max.apply(null, ys) + S.r0;
+    var fw = Math.max(8, tallyWidth(n) + 2), fx1 = cx0 - 4, fx0 = fx1 - fw, out = [];
+    box(fx0 - 1, Math.min(cy0, -3) - 2, 0, cx1 + 2, Math.max(cy1, 3) + 2, 1, out);          /* the base, 1 mm */
+    at.forEach(function (q) { coneZ(q[0], q[1], S.r0, S.r1, 0.8, H, 48, out); });
+    box(fx0, -1.2, 0.8, fx1, 1.2, H, out);
+    tallied(out, n, B, -1.2, -1, (fx0 + fx1) / 2);
+    return out;
+  }
   function coolingTiles(ctx, fans) {
     /* 20 mm apart (the owner, 2026-12-10: "move the cooling tiles away from each other, so the fan can adjust during the move, instead of
        right over the pieces"): each tile's fan is set as the nozzle leaves the last, and it stops halfway between for the fan to get there
@@ -974,18 +989,7 @@
       plan: function (ctx, p) {
         var B = p.bandMm || 4, n = clamp(Math.round(p.bands), 2, 15), lens = [];
         for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
-        var H = n * B, shape = RETCONE[p.shape] ? p.shape : 'cones', S = RETCONE[shape], at = [];
-        if (shape === 'cluster') for (var c = 0; c < S.count; c++) { var a = Math.PI / 2 + 2 * Math.PI * c / S.count; at.push([S.apart * Math.cos(a), S.apart * Math.sin(a)]); }
-        else at = [[-S.apart / 2, 0], [S.apart / 2, 0]];
-        var xs = at.map(function (q) { return q[0]; }), ys = at.map(function (q) { return q[1]; });
-        var cx0 = Math.min.apply(null, xs) - S.r0, cx1 = Math.max.apply(null, xs) + S.r0, cy0 = Math.min.apply(null, ys) - S.r0, cy1 = Math.max.apply(null, ys) + S.r0;
-        /* the bands' tallies on a fin of their own left of the cones, facing front, clear of them by 4 mm */
-        var fw = Math.max(8, tallyWidth(n) + 2), fx1 = cx0 - 4, fx0 = fx1 - fw;
-        var out = [];
-        box(fx0 - 1, Math.min(cy0, -3) - 2, 0, cx1 + 2, Math.max(cy1, 3) + 2, 1, out);          /* the base, 1 mm */
-        at.forEach(function (q) { coneZ(q[0], q[1], S.r0, S.r1, 0.8, H, 48, out); });
-        box(fx0, -1.2, 0.8, fx1, 1.2, H, out);
-        tallied(out, n, B, -1.2, -1, (fx0 + fx1) / 2);
+        var H = n * B, shape = RETCONE[p.shape] ? p.shape : 'cones', S = RETCONE[shape], out = coneLayout(shape, n, B);
         return {
           pieces: [{ name: 'Retraction ' + S.name + ' ' + lens[0] + '-' + lens[n - 1] + ' mm', soup: out, at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { retractTest: [p.start, p.step, B].join(', '), retractLen: '' }),
@@ -1255,13 +1259,32 @@
   var QUICK = [
     quick('qtemp', 'temp', {
       title: 'Nozzle temperature: quick', minutes: 20,
-      fixes: 'A short tower of three bands, 5 °C apart around the filament\'s own temperature: bonding, bridges and strings.',
+      fixes: 'Three bands 5 °C apart around the filament\'s own temperature, or from Start to Stop. Tower: bonding, bridges and strings. Cluster: five slim cones, for strings and hot tips on fine parts.',
       params: function (ctx) {
         var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
         var start = clamp(round5(num(b.nozzleTemp, 220) + 5 + (hardened(ctx) ? 5 : 0)), lo + 10, hi);
         return { start: start, step: -5, bands: 3, bandMm: 5 };
       },
-      read: 'Pick the coolest band whose bridge is flat and whose posts do not split when you bend them.'
+      /* START, STOP AND A CLUSTER (the owner, 2026-12-10, the cone clusters: the A1 mini's PETG Matte hairy only at the tips, the P1S's PETG
+         stringing at every retraction length - "Make the temp-banded cluster as a dropdown option under the initial temp quick test ...
+         Tower or cluster covers both bases. Start and stop point for temps so I can test both ends"): the card's Start, Step and Stop, and a
+         Shape - the short tower, or the retraction test's five-cone cluster banded by temperature at the locked retraction, for strings and
+         hot tips on slim parts */
+      ranged: true,
+      plan: function (ctx, p) {
+        if (p.shape !== 'cluster') return TEST_BY_ID.temp.plan(ctx, p);
+        var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 10), b = ctx.base || {}, temps = [];
+        for (var k = 0; k < n; k++) temps.push(p.start + k * p.step);
+        var lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity), off = temps.filter(function (t) { return t < lo || t > hi; });
+        return {
+          pieces: [{ name: 'Temperature cluster ' + temps[0] + '-' + temps[n - 1], soup: coneLayout('cluster', n, B), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { nozzleTemp: p.start, tempStep: p.step, tempBand: B }),
+          bands: temps.map(function (t, k) { return { label: t + ' °C', value: t, fromZ: k * B, toZ: (k + 1) * B }; }),
+          refused: off.length ? 'This filament prints between ' + lo + ' and ' + hi + ' °C: ' + off.join(', ') + ' °C is outside it.' : null,
+          words: n + ' bands of ' + B + ' mm up five cones in a ring (8 mm at the foot, 1.5 mm at the tip, 14 mm apart), ' + temps[0] + ' °C at the bottom to ' + temps[n - 1] + ' °C at the top, at the locked retraction. The fin\'s marks count the bands.'
+        };
+      },
+      read: 'Tower: pick the coolest band whose bridge is flat and whose posts do not split when you bend them. Cluster: the coolest band with no hairs between the cones and sharp tips - then snap a cone there: it should break across, not peel apart along its layers.'
     }),
     quick('qflow', 'flow', {
       title: 'Flow ratio: quick', minutes: 14,
@@ -1671,7 +1694,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1699,7 +1722,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
 
   function prefs(key) {
     var o;
@@ -1794,7 +1817,7 @@
   /** The test's own numbers: a full test's boxes (else its defaults for this filament); a quick test has none to change. */
   function paramsOf(test, ctx) {
     var d = test.params(ctx);
-    if (test.group === 'quick') return d;
+    if (test.group === 'quick' && !test.ranged) return d;
     if (test.fields) {
       var out = Object.assign({}, d);
       test.fields.forEach(function (f) {
@@ -2276,7 +2299,7 @@
       if (t.fields) {
         var df = t.params(ctx);
         t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (!el || el.dataset.touched === '1') return; if (f.bool) el.checked = !!+df[f.k]; else el.value = String(df[f.k]); });
-      } else if (t.group !== 'quick') {
+      } else if (t.group !== 'quick' || t.ranged) {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
         ['start', 'step', 'stop'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });

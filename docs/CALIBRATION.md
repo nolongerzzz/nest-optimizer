@@ -559,3 +559,11 @@ Reported: "move the cooling tiles away from each other, so the fan can adjust du
 - The cooling tiles and the first-layers fan tiles are now 20 mm apart (`TILE.gap`, was 6), with as many per row as the bed takes (`tileAt`).
 - The planner now sends a part's own fan (`objectFan` or `objectFirstFan`) before the travel to that part, not on arrival over it (`fanAhead`). For a change of a tenth or more, the head also stops partway, over open plate, for 1.5 s per full change, at most 1 s. The stop is at the middle of the longest stretch of the travel that stays outside every part's outline on that layer (`clearMid`), at the travel's lift height; with no 4 mm stretch it doesn't stop. This covers travels within a layer and the layer change on both printers (P1S: after the lift, before the hook). With 20 / 50 / 80 % tiles that is 0.45 s, 0.45 s and 0.9 s a layer. Not before a filament change.
 - `stats.partFanWaits` counts the stops.
+
+### Quick temperature: Start / Stop and a cone cluster (2026-12-10)
+
+The cone clusters showed the A1 mini's PETG Matte hairy only at the tips, and the P1S's PETG stringing at every retraction length. The owner asked for the temperature-banded cluster as a Shape option on the quick temperature test ("Tower or cluster covers both bases"), with Start and Stop to test both ends.
+
+- `qtemp` is `ranged`: the card's Start, Step and Stop set its bands, like the full tests. Other quick tests still ignore the fields.
+- Its Shape picks either **Tower** (the short tower, as before) or **Cluster**: the retraction test's five-cone ring (`coneLayout('cluster')`), banded by temperature, 5 mm a band, at the locked retraction. Temperatures outside the filament's range are refused, as with the tower. The piece is named "Temperature cluster A-B".
+- To read the cluster, take the coolest band with no hairs between the cones and sharp tips, then snap a cone there: it should break across, not peel apart along its layers.

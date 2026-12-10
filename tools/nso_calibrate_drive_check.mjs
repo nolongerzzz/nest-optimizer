@@ -447,6 +447,16 @@ async function main() {
   const rcBands = (rcG.match(/; NSO retraction test: [\d.]+ mm/g) || []).length;
   check('Needles on the plate, alone, the Retraction test row set (it never was, 2026-12-10: the pillars printed one length), and its bands in the file',
     [rcNames.length, /^Retraction needles [\d.]+-[\d.]+ mm$/.test(rcNames[0]), /^[\d.]+, [\d.]+, 4$/.test(rcRow), /layers/i.test(rcRead), rcBands >= 5], [1, true, true, true, true]);
+  console.log('-- quick temperature: Start / Stop and the cluster (2026-12-10: "Tower or cluster covers both bases")');
+  await page.evaluate(() => { const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
+    set('cal-qtemp-start', '250'); set('cal-qtemp-step', '5'); set('cal-qtemp-stop', '235'); set('cal-qtemp-shape', 'cluster'); });
+  await put('qtemp');
+  const qcNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
+  const qcRows = [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band')];
+  await sliceNow();
+  const qcG = await gcodeOf(), qcSteps = (qcG.match(/^M104 S(\d+) ; NSO temperature step$/gm) || []).map((l) => +/S(\d+)/.exec(l)[1]);
+  check('the cluster from 250 to 235 °C: four bands up five cones, the rows set, each band\'s M104 in the file', [qcNames, qcRows, qcSteps], [['Temperature cluster 250-235'], ['250', '-5', '5'], [250, 245, 240, 235]]);
+  await page.evaluate(() => { const el = document.getElementById('cal-qtemp-shape'); el.value = 'tower'; el.dispatchEvent(new Event('change', { bubbles: true })); });
   console.log('-- waves: the wide band at one value of each lever');
   await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
   check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);
