@@ -465,8 +465,8 @@ async function main() {
   const clNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
   const clRows = [await val('slice-set-density'), await val('slice-set-pattern'), await val('slice-set-walls'), await val('slice-set-speed-pct')];
   const clRead = await sliceNow();
-  check('five Clarity blocks, 100 % lines infill, one wall, half speed, and it slices', [clNames, clRows, /layers/i.test(clRead)],
-    [['Clarity block 0 %', 'Clarity block +3 %', 'Clarity block +6 %', 'Clarity block +9 %', 'Clarity block +12 %'], ['100', 'lines', '1', '50'], true]);
+  check('five Clarity blocks, 100 % aligned rectilinear infill, one wall, half speed, and it slices', [clNames, clRows, /layers/i.test(clRead)],
+    [['Clarity block 0 %', 'Clarity block +3 %', 'Clarity block +6 %', 'Clarity block +9 %', 'Clarity block +12 %'], ['100', 'alignedrectilinear', '1', '50'], true]);
   await put('efoot');
   check('...the next test: the infill, walls and speed back as they were', [await val('slice-set-density'), await val('slice-set-walls'), await val('slice-set-speed-pct')], [clRowsWas[0], clRowsWas[1], clRowsWas[2]]);
   console.log('-- waves: the wide band at one value of each lever');

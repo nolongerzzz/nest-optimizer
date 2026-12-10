@@ -1254,7 +1254,7 @@
      */
     {
       id: 'clarity', base: 'flow', title: 'Clarity: glass', brim: 'none',
-      fixes: 'Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % infill and a glass print\'s walls and speed: the block you see through best. On a smooth plate.',
+      fixes: 'Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer\'s lines one way - and a glass print\'s walls and speed: the block you see through best. On a smooth plate.',
       extra: ['walls', 'speed'],
       params: function (ctx) { return { start: 0, step: 3, bands: 5, walls: CLARITY.walls, speed: CLARITY.speed }; },
       plan: function (ctx, p) {
@@ -1269,11 +1269,11 @@
             var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
             return { name: 'Clarity block ' + sg(v) + ' %', soup: tagged(S, S, H, sg(v), 0.6, 0.4, ctx.tagStyle), at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
           }),
-          rows: Object.assign({}, TEST_ROWS, { density: 100, sparsePattern: 'lines', walls: num(p.walls, CLARITY.walls), speedPct: num(p.speed, CLARITY.speed) }),
+          rows: Object.assign({}, TEST_ROWS, { density: 100, sparsePattern: 'alignedrectilinear', walls: num(p.walls, CLARITY.walls), speedPct: num(p.speed, CLARITY.speed) }),
           bands: vals.map(function (v) { return { label: sg(v) + ' % (' + round(fr * (1 + v / 100), 3) + ')', value: v }; }),
           words: m + ' blocks, 20 mm square and ' + H + ' mm thick, at ' + vals.map(function (v) { return sg(v) + ' %'; }).join(', ') + ' over the flow ratio ' + fr + ' (' +
             vals.map(function (v) { return round(fr * (1 + v / 100), 3); }).join(', ') + '); 100 % infill, ' + num(p.walls, CLARITY.walls) + ' wall' + (num(p.walls, CLARITY.walls) === 1 ? '' : 's') +
-            ', speed ' + num(p.speed, CLARITY.speed) + ' %. The rows are set on Put - change any of them before Slice. ' +
+            ', speed ' + num(p.speed, CLARITY.speed) + ' %, every layer\'s lines one way (aligned rectilinear, the solid layers too). The rows are set on Put - change any of them before Slice. ' +
             (smooth ? 'On the ' + plate + '.' : 'Not on a smooth plate (' + (plate || 'the textured one') + '): its texture clouds the bottom - pick the Cool Plate or Smooth PEI under Plate.')
         };
       },

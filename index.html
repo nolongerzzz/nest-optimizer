@@ -760,7 +760,7 @@
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
                         <p class="cal-test-head"><span class="cal-n">20</span> Clarity: glass</p>
-                        <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % infill and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
+                        <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-clarity-step">Step
@@ -1310,6 +1310,7 @@
                     <select class="vp-select" id="slice-set-pattern" title="Sparse infill pattern" autocomplete="off">
                       <option value="grid" selected>grid</option>
                       <option value="zigzag" title="Bambu Studio's Rectilinear (zig-zag in its profile): lines at 45 and 135 degrees, turning with every layer, joined at their ends">rectilinear</option>
+                      <option value="alignedrectilinear" title="Bambu Studio's Aligned Rectilinear: rectilinear's lines with every layer at the same angle. At 100 % the top and bottom solid layers run that way too - a clear part lines in one direction all through (Calibrate's Clarity blocks)">aligned rectilinear</option>
                       <option value="lines">lines</option>
                       <option value="concentric" title="Rings that follow the walls, a spacing over the density apart">concentric</option>
                       <option value="archimedeanchords" title="Archimedean chords: one spiral from the middle of the part outward, the same on every layer">archimedean chords</option>
@@ -4633,7 +4634,7 @@
   <script src="nso-gcode-lines.js?v=d22aba2f"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=7d788678"></script>
+  <script src="nso_slicer.js?v=a6d7814e"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -4881,9 +4882,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=daa7bf42"></script>
+  <script src="app-print.js?v=a87fa606"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=478463e9"></script>
+  <script src="app-calibrate.js?v=6062034d"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

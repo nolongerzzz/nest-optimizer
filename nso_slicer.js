@@ -274,7 +274,7 @@
       topShellThicknessMm: BAMBU_PROFILE_06.topShellThicknessMm,
       bottomShellThicknessMm: 0,
       sparseDensity: BAMBU_PROFILE_06.sparseDensity,
-      sparsePattern: BAMBU_PROFILE_06.sparsePattern,   // 'grid' | 'zigzag' (Bambu's Rectilinear; 'rectilinear' is taken for it) | 'lines' | 'concentric' | 'archimedeanchords' | '3dhoneycomb' | 'gyroid' | 'cubic' | 'adaptivecubic' | 'honeycomb' | 'lightning'
+      sparsePattern: BAMBU_PROFILE_06.sparsePattern,   // 'grid' | 'zigzag' (Bambu's Rectilinear; 'rectilinear' is taken for it) | 'alignedrectilinear' (every layer one way) | 'lines' | 'concentric' | 'archimedeanchords' | '3dhoneycomb' | 'gyroid' | 'cubic' | 'adaptivecubic' | 'honeycomb' | 'lightning'
       solidPattern: BAMBU_PROFILE_06.solidPattern,     // 'zigzag' | 'monotonic' | 'monotonicline' | 'lines' | 'concentric' | 'archimedeanchords' | 'hilbertcurve' | 'octagramspiral': the internal solid infill, and the surfaces unless they say
       topPattern: null,                    // the top surface's own pattern ('concentric'); null -> solidPattern
       bottomPattern: null,                 // the first layer's own pattern ('concentric'); null -> solidPattern
@@ -3349,6 +3349,10 @@
           var wInf = oW.infillWidthMm, sInf = spacingOf(wInf, h);
           var dirA = (o.infillDirectionDeg) * Math.PI / 180;
           var solidAngle = (i % 2 === 0) ? dirA : dirA + Math.PI / 2;
+          /* ALIGNED (the owner, 2026-12-10, the clarity blocks: "we need the aligned infill for it to work"): a part at 100 % in Aligned
+             rectilinear is one solid - its solid layers too run the one way, so a clear part is lines in one direction from the plate up (Studio's
+             aligns its sparse infill only; under 100 % so is NSO's) */
+          if (o.sparsePattern === 'alignedrectilinear' && o.sparseDensity >= 1) solidAngle = dirA;
           /* FLOOR FILL ALONG THE WAVES (o.waveFloorAlongWaves): the floor layers' solid lines laid parallel to the wave fronts - across the shelf,
              like a second wave. A line along the shelf shrinks along it and draws the free end up (the owner's 30 mm PETG lip, 2026-12-04: every
              floor at 45 deg - half along it - and every wall loop added to the bow); a line across it shrinks across, and stiffens without pulling. */
@@ -3662,6 +3666,10 @@
             if (o.sparsePattern === 'grid') {
               lineSp = 2 * sInf / o.sparseDensity;
               fams = [dirA, dirA + Math.PI / 2];
+            } else if (o.sparsePattern === 'alignedrectilinear') {
+              /* Aligned rectilinear (Studio's): rectilinear's lines, joined at their ends, every layer at the one angle */
+              lineSp = sInf / o.sparseDensity;
+              fams = [dirA];
             } else {
               lineSp = sInf / o.sparseDensity;
               fams = [(i % 2 === 0) ? dirA : dirA + Math.PI / 2];

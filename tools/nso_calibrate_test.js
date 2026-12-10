@@ -612,7 +612,7 @@ async function main() {
       check('clarity: five blocks at +0 to +12 % over the locked flow ratio, each named for it (its flow to the planner), sharing the flow ratio\'s lock',
         pl.pieces.map(pc => pc.name).join('|') === 'Clarity block 0 %|Clarity block +3 %|Clarity block +6 %|Clarity block +9 %|Clarity block +12 %' && ct.base === 'flow' &&
         JSON.stringify(PRINT.objectFlowOf(pl.pieces.map(pc => ({ name: pc.name })))) === '[1,1.03,1.06,1.09,1.12]', JSON.stringify(pl.pieces.map(pc => pc.name)));
-      check('...100 % infill, lines, one wall, half speed set in the rows; on the Cool Plate said', pl.rows.density === 100 && pl.rows.sparsePattern === 'lines' && pl.rows.walls === 1 && pl.rows.speedPct === 50 &&
+      check('...100 % aligned rectilinear infill, one wall, half speed set in the rows; on the Cool Plate said', pl.rows.density === 100 && pl.rows.sparsePattern === 'alignedrectilinear' && pl.rows.walls === 1 && pl.rows.speedPct === 50 &&
         /On the Cool Plate\./.test(pl.words), JSON.stringify(pl.rows));
       const tex = ct.plan(Object.assign({}, cc, { plateType: 'Textured PEI Plate' }), Object.assign({}, cp, { walls: 2, speed: 40 }));
       check('...its Walls and Speed from the card; a textured plate warned of', tex.rows.walls === 2 && tex.rows.speedPct === 40 && /Not on a smooth plate/.test(tex.words), tex.words);
@@ -621,8 +621,17 @@ async function main() {
       const H = Math.max(...pl.pieces[0].soup.filter((v, i) => i % 3 === 2));
       check('...6 mm thick to look through', Math.abs(H - 6) < 1e-6, H);
       const cg = await slice(pl.pieces.map(pc => { const so = new Float32Array(pc.soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }),
-        Object.assign({ filament: 'bambu-petg-basic' }, { density: 100, pattern: 'lines', walls: 1, speedPct: 50 }));
-      check('...sliced solid: 100 % infill, one wall', /^; sparse_infill_density = 100%/m.test(cg.g) && /^; wall_loops = 1$/m.test(cg.g), (/^; sparse_infill_density = .*/m.exec(cg.g) || [''])[0] + ' ' + (/^; wall_loops = .*/m.exec(cg.g) || [''])[0]);
+        Object.assign({ filament: 'bambu-petg-basic' }, { density: 100, pattern: 'alignedrectilinear', walls: 1, speedPct: 50 }));
+      check('...sliced solid: 100 % aligned rectilinear, one wall', /^; sparse_infill_density = 100%/m.test(cg.g) && /^; sparse_infill_pattern = alignedrectilinear$/m.test(cg.g) && /^; wall_loops = 1$/m.test(cg.g),
+        ['sparse_infill_density', 'sparse_infill_pattern', 'wall_loops'].map(k => (new RegExp('^; ' + k + ' = .*', 'm').exec(cg.g) || [''])[0]).join(' '));
+      /* 2026-12-10, the owner: "we need the aligned infill for it to work" - every fill line of every layer, the first to the top, one way */
+      const angOf = g => { const per = []; let feat = '', x = null, y = null, lay = 0; body(g).split('\n').forEach(l => { let m; if (l === '; CHANGE_LAYER') { lay++; per[lay] = per[lay] || {}; }
+        if ((m = /^; FEATURE: (.*)/.exec(l))) feat = m[1]; if ((m = /^G1 (.*)/.exec(l))) { const d = {}; m[1].replace(/([XYE])([-\d.]+)/g, (_, k, v) => { d[k] = +v; }); const nx = d.X != null ? d.X : x, ny = d.Y != null ? d.Y : y;
+          if (d.E > 0 && x != null && /infill|surface/i.test(feat) && Math.hypot(nx - x, ny - y) > 4) { const a = ((Math.round(Math.atan2(ny - y, nx - x) * 180 / Math.PI) % 180) + 180) % 180; per[lay][a] = (per[lay][a] || 0) + 1; } x = nx; y = ny; } }); return per.filter(Boolean).map(o => Object.keys(o).sort((a, b) => o[b] - o[a])[0]).filter(Boolean); };
+      const angs = angOf(cg.g), uniq = [...new Set(angs)];
+      check('...every layer\'s fill lines one way, the solid layers too (' + angs.length + ' layers at ' + uniq.join(', ') + ' deg)', angs.length >= 25 && uniq.length === 1, JSON.stringify(angs));
+      const alt = angOf((await slice([{ name: 'cube', soup: new Float32Array(CAL.box(-10, -10, 0, 10, 10, 6)), sourceId: 'c' }], { filament: 'bambu-petg-basic', density: 100, pattern: 'zigzag' })).g);
+      check('...rectilinear at 100 % still turns a layer (' + [...new Set(alt)].join(', ') + ' deg)', new Set(alt).size === 2, JSON.stringify(alt.slice(0, 6)));
     }
     /* RETRACTION CONES (the owner, 2026-12-10: "PETG only strings on very slim columns/cones. Make a few cone options ... really hone each
        filament in"): the pillars' follow-up, three layouts, banded up the height, a fine round about the locked length */
