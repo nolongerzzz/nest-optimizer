@@ -86,6 +86,7 @@
   var NP_LIFT_MM = 0.6;                // off a curved line the head goes up at least this over the layer's highest point (nonplanar)
   var NP_STEP_MM = 1.0;                // a curved line this close to the last one's end is stepped to along the surface, not lifted to
   var NP_HOP_MM = 0.2;                 // ...and to a curved line close by, this much over the highest the surface between can be
+  var HOTEND_MAX_C = 300;                // the stock hotends' limit (A1 mini, P1S): a temperature test's top
   var PA_LINE_SLOW = 0.25;              // a PA line's slow quarters at this share of its fast half (Bambu Studio's line test: 33 of 134 mm/s)
   var PART_FAN_WAIT = 1.5, PART_FAN_WAIT_MIN = 0.1;   // a part's own fan: a stop off the parts for it, 1.5 s a full change (a second at most); none under a tenth
   var PA_TEST_FLOW = 0.9;               // a PA test's lines at this share of the filament's max flow (all at one speed, no layer-time slowing)
@@ -2611,10 +2612,12 @@
         var bpl = res.planes[printing[bi]], bt = layerTemp(bpl);
         if (!bands.length || bands[bands.length - 1].temp !== bt) bands.push({ temp: bt, fromZ: +(bpl.printZ - bpl.h).toFixed(4), layer: bi + 1 });
       }
-      var bad = bands.filter(function (b) { return b.temp < S.temp.rangeLow || b.temp > S.temp.rangeHigh; })[0];
+      /* (a temperature test's steps may climb past the filament's stated top to the hotend's limit, to find where it stops printing well - the
+         owner, 2026-12-10; under its bottom they are refused) */
+      var bad = bands.filter(function (b) { return b.temp < S.temp.rangeLow || b.temp > Math.max(S.temp.rangeHigh, HOTEND_MAX_C); })[0];
       if (bad) {
         return { ok: false, reason: 'the temperature steps reach ' + bad.temp + ' \u00b0C at ' + bad.fromZ + ' mm; this filament prints between ' +
-          S.temp.rangeLow + ' and ' + S.temp.rangeHigh + ' \u00b0C. Change the start temperature, the step or the band height.' };
+          S.temp.rangeLow + ' and ' + S.temp.rangeHigh + ' \u00b0C (a test may go on to the hotend\'s ' + HOTEND_MAX_C + '). Change the start temperature, the step or the band height.' };
       }
     }
     var hooks = opts.hooks || {};

@@ -717,6 +717,24 @@
   /* what a filament is, for the tests that differ for PETG and TPU: its type (app-print.js filamentType - an added filament's base's), and its id */
   var kindOf = function (ctx) { return ((ctx && ctx.filamentType) || '') + ' ' + ((ctx && ctx.filament) || ''); };
 
+  /* THE TOP OF A TEMPERATURE TEST (the owner, 2026-12-10: "The bottom of the filament range is fine, it's the top range I'm interested in
+     finding"): a band may go past the filament's stated top, to the hotend's own limit (HOTEND_MAX, both printers' stock hotends) - the card
+     says so; under the filament's bottom, or past the hotend, it is refused */
+  var HOTEND_MAX = 300;
+  function tempLimits(ctx, temps) {
+    var b = (ctx && ctx.base) || {}, lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity);
+    var off = temps.filter(function (t) { return t < lo || t > HOTEND_MAX; }), past = temps.filter(function (t) { return t > hi && t <= HOTEND_MAX; });
+    return {
+      refused: off.length ? 'This filament prints from ' + lo + ' °C, and the hotend goes to ' + HOTEND_MAX + ' °C: ' + off.join(', ') + ' °C is outside that.' : null,
+      note: past.length ? ' ' + past.join(', ') + ' °C is past the filament\'s stated top of ' + hi + ' °C - fine for finding where it stops printing well; watch it.' : ''
+    };
+  }
+  function rangeWords(ctx) {
+    var b = (ctx && ctx.base) || {};
+    if (b.rangeLow == null || b.rangeHigh == null) return '';
+    return (ctx.filamentLabel || 'This filament') + ': ' + b.rangeLow + ' to ' + b.rangeHigh + ' °C stated' + (b.nozzleTemp != null ? ', ' + b.nozzleTemp + ' °C its own' : '') +
+      '. A test can go past the top to the hotend\'s ' + HOTEND_MAX + ' °C, not under the bottom.';
+  }
   var TESTS = [
     {
       id: 'temp', title: 'Nozzle temperature: full tower',
@@ -732,13 +750,13 @@
         var B = p.bandMm || 8, n = clamp(Math.round(p.bands), 2, 10), b = ctx.base || {};
         var temps = [];
         for (var k = 0; k < n; k++) temps.push(p.start + k * p.step);
-        var lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity), off = temps.filter(function (t) { return t < lo || t > hi; });
+        var lim = tempLimits(ctx, temps);
         return {
           pieces: [{ name: 'Temperature tower ' + temps[0] + '-' + temps[n - 1], soup: tempTower(n, B, temps), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { nozzleTemp: p.start, tempStep: p.step, tempBand: B }),
           bands: temps.map(function (t, k) { return { label: t + ' °C', value: t, fromZ: k * B, toZ: (k + 1) * B }; }),
-          refused: off.length ? 'This filament prints between ' + lo + ' and ' + hi + ' °C: ' + off.join(', ') + ' °C is outside it.' : null,
-          words: n + ' bands of ' + B + ' mm, ' + temps[0] + ' °C at the bottom to ' + temps[n - 1] + ' °C at the top.'
+          refused: lim.refused,
+          words: n + ' bands of ' + B + ' mm, ' + temps[0] + ' °C at the bottom to ' + temps[n - 1] + ' °C at the top.' + lim.note
         };
       },
       read: 'Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.',
@@ -1275,13 +1293,13 @@
         if (p.shape !== 'cluster') return TEST_BY_ID.temp.plan(ctx, p);
         var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 10), b = ctx.base || {}, temps = [];
         for (var k = 0; k < n; k++) temps.push(p.start + k * p.step);
-        var lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity), off = temps.filter(function (t) { return t < lo || t > hi; });
+        var lim = tempLimits(ctx, temps);
         return {
           pieces: [{ name: 'Temperature cluster ' + temps[0] + '-' + temps[n - 1], soup: coneLayout('cluster', n, B), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { nozzleTemp: p.start, tempStep: p.step, tempBand: B }),
           bands: temps.map(function (t, k) { return { label: t + ' °C', value: t, fromZ: k * B, toZ: (k + 1) * B }; }),
-          refused: off.length ? 'This filament prints between ' + lo + ' and ' + hi + ' °C: ' + off.join(', ') + ' °C is outside it.' : null,
-          words: n + ' bands of ' + B + ' mm up five cones in a ring (8 mm at the foot, 1.5 mm at the tip, 14 mm apart), ' + temps[0] + ' °C at the bottom to ' + temps[n - 1] + ' °C at the top, at the locked retraction. The fin\'s marks count the bands.'
+          refused: lim.refused,
+          words: n + ' bands of ' + B + ' mm up five cones in a ring (8 mm at the foot, 1.5 mm at the tip, 14 mm apart), ' + temps[0] + ' °C at the bottom to ' + temps[n - 1] + ' °C at the top, at the locked retraction. The fin\'s marks count the bands.' + lim.note
         };
       },
       read: 'Tower: pick the coolest band whose bridge is flat and whose posts do not split when you bend them. Cluster: the coolest band with no hairs between the cones and sharp tips - then snap a cone there: it should break across, not peel apart along its layers.'
@@ -1694,7 +1712,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -2304,6 +2322,9 @@
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
         ['start', 'step', 'stop'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
       }
+      /* the filament's stated range over a temperature test's Start and Stop (the owner, 2026-12-10: "so I'm not shooting in the dark") */
+      var rg = $('cal-' + t.id + '-range');
+      if (rg) { var rgT = rangeWords(ctx); rg.textContent = rgT; rg.hidden = !rgT; }
       fillPick(t, ctx);
       var rd = $('cal-' + t.id + '-round');
       if (rd) {

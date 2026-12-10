@@ -567,3 +567,10 @@ The cone clusters showed the A1 mini's PETG Matte hairy only at the tips, and th
 - `qtemp` is `ranged`: the card's Start, Step and Stop set its bands, like the full tests. Other quick tests still ignore the fields.
 - Its Shape picks either **Tower** (the short tower, as before) or **Cluster**: the retraction test's five-cone ring (`coneLayout('cluster')`), banded by temperature, 5 mm a band, at the locked retraction. Temperatures outside the filament's range are refused, as with the tower. The piece is named "Temperature cluster A-B".
 - To read the cluster, take the coolest band with no hairs between the cones and sharp tips, then snap a cone there: it should break across, not peel apart along its layers.
+
+### Temperature tests: past the filament's top, and its range on the card (2026-12-10)
+
+The owner: "The bottom of the filament range is fine, it's the top range I'm interested in finding", and "list the filament's suggested temp range on the temp test above the start/stop inputs, so I'm not shooting in the dark."
+
+- The temperature tower and cluster (full and quick) may now band past the filament's stated top, up to the hotend's limit (`HOTEND_MAX` 300 °C, both printers' stock hotends). The plan's words say which bands are past it (`tempLimits`). Bands under the filament's bottom, or past 300 °C, are still refused. The planner's own check on temperature steps (`HOTEND_MAX_C`) allows the same. The Narrow down / Widen rounds still keep to the stated range; for the top end, set Start and Stop.
+- Over both tests' Start and Stop, a line gives the filament's stated range, its own temperature and the hotend's limit (`rangeWords`), refreshed with the filament.

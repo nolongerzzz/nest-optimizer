@@ -92,8 +92,14 @@ async function main() {
     check('its rows: the temperature steps from the start, 8 mm bands; every other test off',
       tp.rows.nozzleTemp === 230 && tp.rows.tempStep === -5 && tp.rows.tempBand === 8 && tp.rows.flowTest === '' && tp.rows.paTest === '' && tp.rows.fanTest === '', JSON.stringify(tp.rows));
     check('its bands: one per 8 mm, each named for its temperature', tp.bands.length === p0.bands && tp.bands[1].fromZ === 8 && tp.bands[1].value === 225, JSON.stringify(tp.bands.slice(0, 2)));
-    const bad = T('temp').plan(pla, { start: 300, step: -5, bands: 3 });
-    check('a band outside the filament\'s range is refused in words', !!bad.refused && /prints between/.test(bad.refused), bad.refused);
+    const bad = T('temp').plan(pla, { start: 310, step: -5, bands: 3 }), low = T('temp').plan(pla, { start: 150, step: -5, bands: 2 });
+    check('a band past the hotend (310 °C) or under the filament\'s bottom is refused in words', !!bad.refused && /hotend goes to 300/.test(bad.refused) && !!low.refused, bad.refused + ' / ' + low.refused);
+    /* 2026-12-10, the owner: "it's the top range I'm interested in finding" - past the filament's stated top, up to the hotend's 300, allowed and said */
+    const top = T('temp').plan(pla, { start: 300, step: -10, bands: 3 }), hiP = (pla.base || {}).rangeHigh;
+    check('the filament\'s stated range for the card, over Start and Stop (2026-12-10: "so I\'m not shooting in the dark")',
+      CAL.rangeWords(Object.assign({}, pla, { filamentLabel: 'PLA', base: { rangeLow: 190, rangeHigh: 240, nozzleTemp: 220 } })) === 'PLA: 190 to 240 °C stated, 220 °C its own. A test can go past the top to the hotend\'s 300 °C, not under the bottom.' &&
+      CAL.rangeWords({ base: {} }) === '');
+    check('...past the filament\'s stated top (' + hiP + ' °C) up to the hotend\'s 300: printed, the card saying so', !top.refused && new RegExp('past the filament\'s stated top of ' + hiP).test(top.words), top.words);
     /* THE RETRACTION PINS (the owner, 2026-12-06, from a MakerWorld stringing test): two 6 mm round pins 34 mm apart on a base, the bands' tally
        on the fin off the left pin, facing front - every mark on the fin's face, none in the air beside it (2026-12-05: band 8's end marks
        floated on the old towers' P1S preview) */
@@ -597,7 +603,8 @@ async function main() {
         cl.bands[4].toZ === 25 && cl.rows.nozzleTemp === 270 && cl.rows.tempStep === -10 && cl.rows.tempBand === 5 && cl.rows.retractTest === '' && !cl.refused, JSON.stringify([cl.pieces[0].name, cl.rows, cl.refused]));
       const so = cl.pieces[0].soup, H = Math.max(...so.filter((v, i) => i % 3 === 2));
       check('...its soup the retraction cluster\'s, as tall as its bands', so.length === CAL.coneLayout('cluster', 5, 5).length && Math.abs(H - 25) < 1e-6, H);
-      check('...outside the filament\'s range refused, as the tower', !!qt.plan(qc, Object.assign({}, qp, { start: 300, step: -10, bands: 2, shape: 'cluster' })).refused);
+      check('...past the hotend refused, past the filament\'s top allowed, as the tower', !!qt.plan(qc, Object.assign({}, qp, { start: 310, step: -10, bands: 2, shape: 'cluster' })).refused &&
+        !qt.plan(qc, Object.assign({}, qp, { start: 290, step: -10, bands: 3, shape: 'cluster' })).refused);
     }
     /* RETRACTION CONES (the owner, 2026-12-10: "PETG only strings on very slim columns/cones. Make a few cone options ... really hone each
        filament in"): the pillars' follow-up, three layouts, banded up the height, a fine round about the locked length */

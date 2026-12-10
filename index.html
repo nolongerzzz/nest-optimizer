@@ -233,6 +233,7 @@
                       <div class="cal-test" id="cal-test-qtemp">
                         <p class="cal-test-head"><span class="cal-n">1</span> Nozzle temperature: quick <span class="cal-min">about 20 min</span></p>
                         <p class="hint cal-fixes">Three bands 5 °C apart around the filament's own temperature, or from Start to Stop. Tower: bonding, bridges and strings. Cluster: five slim cones, for strings and hot tips on fine parts.</p>
+                        <p id="cal-qtemp-range" class="bend-readout cal-range" hidden></p>
                         <label class="vp-bend-field" for="cal-qtemp-start">Start
                           <input type="number" id="cal-qtemp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's temperature, at the bottom."><span>°C</span></label>
                         <label class="vp-bend-field" for="cal-qtemp-step">Step
@@ -264,6 +265,7 @@
                       <div class="cal-test" id="cal-test-temp">
                         <p class="cal-test-head"><span class="cal-n">2</span> Nozzle temperature: full tower</p>
                         <p class="hint cal-fixes">Layer bonding, stringing, bridges and first-layer grip all start here. Each band is a few degrees cooler than the one under it.</p>
+                        <p id="cal-temp-range" class="bend-readout cal-range" hidden></p>
                         <label class="vp-bend-field" for="cal-temp-start">Start
                           <input type="number" id="cal-temp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's value."><span>&deg;C</span></label>
                         <label class="vp-bend-field" for="cal-temp-step">Step
@@ -4843,7 +4845,7 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=baa34f32"></script>
+  <script src="nso-print-planner.js?v=a7c5e40d"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
@@ -4851,7 +4853,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=3993975f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=055c3e1a"></script>
+  <script src="app-calibrate.js?v=0bb49e00"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

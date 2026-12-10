@@ -450,6 +450,8 @@ async function main() {
   console.log('-- quick temperature: Start / Stop and the cluster (2026-12-10: "Tower or cluster covers both bases")');
   await page.evaluate(() => { const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
     set('cal-qtemp-start', '250'); set('cal-qtemp-step', '5'); set('cal-qtemp-stop', '235'); set('cal-qtemp-shape', 'cluster'); });
+  const qRange = await page.evaluate(() => { const el = document.getElementById('cal-qtemp-range'), t = document.getElementById('cal-temp-range'); return [!el.hidden, el.textContent, !t.hidden && t.textContent === el.textContent]; });
+  check('the filament\'s stated range over both temperature tests\' Start and Stop', [qRange[0], /: \d+ to \d+ °C stated, \d+ °C its own\. A test can go past the top to the hotend's 300 °C/.test(qRange[1]), qRange[2]], [true, true, true]);
   await put('qtemp');
   const qcNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
   const qcRows = [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band')];
