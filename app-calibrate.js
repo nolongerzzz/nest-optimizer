@@ -522,9 +522,11 @@
       pieces: fans.map(function (f, k) {
         return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { partFan: f }, at: tileAt(ctx, k, n) };
       }),
-      rows: Object.assign({}, TEST_ROWS, { fanMax: '' }),
+      /* from the third layer (the owner, 2026-12-10: "Most of the cooling issues seem to travel upward ... how the layers over the open infill
+         lay"): the first two at the first layers fan, as that test locked it */
+      rows: Object.assign({}, TEST_ROWS, { fanMax: '', fanOff: FIRST_FAN_LAYERS }),
       bands: fans.map(function (v) { return { label: v + ' % fan', value: v }; }),
-      words: n + ' tiles, 25 mm square and ' + H + ' mm tall, ' + G + ' mm apart, each at its own part fan from the layer the filament first runs it: ' + fans.join(', ') +
+      words: n + ' tiles, 25 mm square and ' + H + ' mm tall, ' + G + ' mm apart, each at its own part fan from the third layer up (the first two at the first layers fan): ' + fans.join(', ') +
         ' %. The fan changes on the way between tiles, with a short stop off them for it to get there. Each tab says its fan; the Print card\'s Object settings show it as the tile\'s own Fan.'
     };
   }
@@ -713,7 +715,23 @@
   /* the shape a test's Shape box holds (none in a page-less run: the test's own first) */
   function shapeIn(id, d) { var el = typeof document !== 'undefined' ? document.getElementById('cal-' + id + '-shape') : null; return el && el.value ? el.value : d; }
 
+  /* the layers the First layers fan test covers, and the layer the cooling tiles' own fan starts after (the owner, 2026-12-10) */
+  var FIRST_FAN_LAYERS = 2;
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
+  /* FLOW FROM START TO STOP (the owner, 2026-12-10: "allow all of the flow tests to have a start and stop point too. Can't seem to ever land
+     on the numbers I want to test without extra numbers I don't need on the plate. Most tests are ranging from 90-120%"): a flow test's
+     params with pct set are the values themselves, in per cent - Start 90, Step 5, Stop 120 is 0.90 ... 1.20 (first layer flow: 90 ... 120 %)
+     - each held to lo...hi (per cent) and to dp decimals once divided by div, none twice, ten at most (the plate's room). [] when not pct. */
+  var FLOW_MAX_SQUARES = 10;
+  function pctValues(p, div, lo, hi, dp) {
+    if (!p || !p.pct) return [];
+    var n = clamp(Math.round(p.bands), 1, 30), out = [];
+    for (var k = 0; k < n && out.length < FLOW_MAX_SQUARES; k++) {
+      var v = round(clamp(round(p.start + k * p.step, 4), lo, hi) / div, dp);
+      if (out.indexOf(v) < 0) out.push(v);
+    }
+    return out;
+  }
   var hardened = function (ctx) { return ctx && ctx.nozzleMaterial === 'hardened'; };
 
   /* what a filament is, for the tests that differ for PETG and TPU: its type (app-print.js filamentType - an added filament's base's), and its id */
@@ -722,7 +740,7 @@
   /* THE TOP OF A TEMPERATURE TEST (the owner, 2026-12-10: "The bottom of the filament range is fine, it's the top range I'm interested in
      finding"): a band may go past the filament's stated top, to the hotend's own limit (HOTEND_MAX, both printers' stock hotends) - the card
      says so; under the filament's bottom, or past the hotend, it is refused */
-  var HOTEND_MAX = 300;
+  var HOTEND_MAX = 300, TEMP_OVER = 10;
   function tempLimits(ctx, temps) {
     var b = (ctx && ctx.base) || {}, lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity);
     var off = temps.filter(function (t) { return t < lo || t > HOTEND_MAX; }), past = temps.filter(function (t) { return t > hi && t <= HOTEND_MAX; });
@@ -891,13 +909,15 @@
     {
       id: 'flow', title: 'Flow ratio: full', brim: 'none',                /* 2 mm squares (and the quick one's) */
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
-      params: function () { return { start: -10, step: 5, bands: 5 }; },
+      /* Start / Stop the flow ratio itself, in per cent: 10 under to 10 over the one now, 5 apart */
+      params: function (ctx) { var c = Math.round(curr(ctx, 'flowRatio', 1) * 100); return { start: c - 10, step: 5, bands: 5, pct: 1 }; },
       plan: function (ctx, p) {
         var n = clamp(Math.round(p.bands), 2, 9), pieces = [], perRow = n > 5 ? Math.ceil(n / 2) : n, S = 20, G = 6, T = TAG.depth;
         var ratio = num(ctx.rows && ctx.rows.flowRatio, num(ctx.base && ctx.base.flowRatio, 1));
         /* each square at a flow ratio of two decimals - the number on its tag and in the Flow ratio row - its share of the ratio in its name */
         var targets = [];
         for (var k = 0; k < n; k++) targets.push(round(clamp(ratio * (1 + (p.start + k * p.step) / 100), 0.8, 1.2), 2));
+        if (p.pct) { targets = pctValues(p, 100, 80, 120, 2); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
         if (p.values && p.values.length) { targets = p.values.map(function (v) { return round(clamp(v, 0.8, 1.2), 2); }).slice(0, 10); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
         targets.forEach(function (t, k) {
           var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
@@ -1030,29 +1050,32 @@
      */
     {
       id: 'firstfan', title: 'Cooling fan: first layers', brim: 'none',   /* the corners lifting is the reading */
-      fixes: 'Tiles, each with its own fan on the first layers only (the layers the filament keeps its fan off), each tagged with its fan: grip, corners and the first layer\'s finish.',
+      fixes: 'Tiles two layers tall, both layers at the tile\'s own fan (the Fan-off layers set to 2), each tagged with its fan: grip, corners and how the first layers lie. The cooling tiles take it from the third layer.',
       params: function (ctx) { return /petg/i.test(kindOf(ctx)) ? { start: 0, step: 15, bands: 5 } : { start: 0, step: 20, bands: 5 }; },
+      /* TWO LAYERS (the owner, 2026-12-10: "make the first layer cooling test only throw down 2 layers. The third layer is where most things
+         start going a different direction, so I want that layer picked up in the cooling test with the tiles"): each tile the first layer
+         and one more, both at its fan - the Fan-off layers row 2 for it, and locked with the winner, so the cooling tiles' own fan starts at
+         the third layer */
       plan: function (ctx, p) {
         var n = clamp(Math.round(p.bands), 2, 10), fans = [];
         for (var k = 0; k < n; k++) { var f = clamp(Math.round(p.start + k * p.step), 0, 100); if (fans.indexOf(f) < 0) fans.push(f); }
         if (p.values && p.values.length) fans = p.values.map(function (v) { return clamp(Math.round(v), 0, 100); }).slice(0, 10);
-        var off = Math.max(1, Math.round(num(ctx.rows && ctx.rows.fanOff, ctx.closeFirst || 1)));
         /* 20 mm apart, the fan set on the way between them (as the cooling tiles, 2026-12-10) */
-        var S = TILE.size, H = 2, m = fans.length;
+        var S = TILE.size, H = round(num(ctx.firstLayerMm, 0.2) + num(ctx.layerMm, 0.2), 3), m = fans.length;
         return {
           pieces: fans.map(function (f, k) {
-            return { name: 'First layers fan tile ' + f + ' %', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { firstFan: f }, at: tileAt(ctx, k, m) };
+            return { name: 'First layers fan tile ' + f + ' %', soup: tagged(S, S, H, String(f), H, 0.4, 'dots'), printOver: { firstFan: f }, at: tileAt(ctx, k, m) };
           }),
-          rows: Object.assign({}, TEST_ROWS),
+          rows: Object.assign({}, TEST_ROWS, { fanOff: FIRST_FAN_LAYERS }),
           bands: fans.map(function (v) { return { label: v + ' %', value: v }; }),
-          words: m + ' tiles, 25 mm square and ' + H + ' mm tall, the first ' + (off === 1 ? 'layer' : off + ' layers') + ' of each at ' + fans.join(', ') +
-            ' % fan (the filament\'s Fan-off layers: ' + off + '; set that row first to test more of them). Each tab says its fan.'
+          words: m + ' tiles, 25 mm square and two layers (' + H + ' mm) tall, both layers of each at ' + fans.join(', ') +
+            ' % fan (Fan-off layers set to ' + FIRST_FAN_LAYERS + ' for it). Each tab says its fan.'
         };
       },
-      read: 'On the plate, before you take them off: look at each tile\'s corners and edges - lifted or curled is too much fan for the plate to hold. Then the first layer itself, underside up in raking light: lines merged into one smooth sheet with crisp edges is right; soft, smeared lines with a bulged edge is too little; lines that stayed round and separate is too much. Pick the most fan that keeps the corners down.',
+      read: 'On the plate, before you take them off: look at each tile\'s corners and edges - lifted or curled is too much fan for the plate to hold. Then the top of the second layer in raking light: lines lying flat and merged over the first is right; soft, smeared lines with a bulged edge is too little; lines that stayed round and separate, or ride up, is too much. Pick the most fan that keeps the corners down.',
       unit: '%', step: 5,
-      result: function (ctx, v) { return { firstFan: Math.round(clamp(v, 0, 100)) }; },
-      resultWords: function (r) { return 'first layers fan ' + r.firstFan + ' %'; }
+      result: function (ctx, v) { return { firstFan: Math.round(clamp(v, 0, 100)), fanOff: FIRST_FAN_LAYERS }; },
+      resultWords: function (r) { return 'first layers fan ' + r.firstFan + ' %' + (r.fanOff ? ' (the first ' + r.fanOff + ' layers)' : ''); }
     },
     /*
      * ELEPHANT FOOT (the owner, 2026-12-08: "an elephant foot compensation test, where the first layer is slightly smaller than the next ...
@@ -1316,11 +1339,13 @@
   var QUICK = [
     quick('qtemp', 'temp', {
       title: 'Nozzle temperature: quick', minutes: 20,
-      fixes: 'Three bands 5 °C apart around the filament\'s own temperature, or from Start to Stop. Tower: bonding, bridges and strings. Cluster: five slim cones, for strings and hot tips on fine parts.',
+      fixes: 'Bands 5 °C apart from the filament\'s own temperature up to 10 °C past its stated top, or from Start to Stop. Cluster: five slim cones, for strings and hot tips on fine parts. Tower: bonding, bridges and strings.',
+      /* FROM ITS OWN TEMPERATURE TO PAST ITS TOP (the owner, 2026-12-10: "the temp cluster, from base nozzle temp up above max an extra 10
+         degrees. That made even the PLA string slightly towards the top"): coolest at the bottom, a band every 5 °C */
       params: function (ctx) {
-        var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260);
-        var start = clamp(round5(num(b.nozzleTemp, 220) + 5 + (hardened(ctx) ? 5 : 0)), lo + 10, hi);
-        return { start: start, step: -5, bands: 3, bandMm: 5 };
+        var b = ctx.base || {}, lo = num(b.rangeLow, 190), top = Math.min(HOTEND_MAX, num(b.rangeHigh, 260) + TEMP_OVER);
+        var start = clamp(round5(num(b.nozzleTemp, 220) + (hardened(ctx) ? 5 : 0)), lo, top - 10);
+        return { start: start, step: 5, bands: Math.floor((top - start) / 5) + 1, bandMm: 5 };
       },
       /* START, STOP AND A CLUSTER (the owner, 2026-12-10, the cone clusters: the A1 mini's PETG Matte hairy only at the tips, the P1S's PETG
          stringing at every retraction length - "Make the temp-banded cluster as a dropdown option under the initial temp quick test ...
@@ -1345,17 +1370,20 @@
     }),
     quick('qflow', 'flow', {
       title: 'Flow ratio: quick', minutes: 14,
-      fixes: 'Five 20 mm squares in a row at flow ratio 0.90, 0.95, 1.00, 1.05 and 1.10, each tagged with its ratio. The tops show too much or too little.',
-      /* the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1" - the same five on any filament, one row */
-      params: function () { return { start: -5, step: 5, bands: 5, h: 2, values: [0.9, 0.95, 1, 1.05, 1.1] }; },
+      fixes: '20 mm squares at flow ratio 0.90 to 1.10, 0.05 apart, or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.',
+      /* the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1" - the same five on any filament, one row; Start and
+         Stop since 2026-12-10 */
+      ranged: true,
+      params: function () { return { start: 90, step: 5, bands: 5, h: 2, pct: 1 }; },
       read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
     }),
     {
       id: 'first', group: 'quick', title: 'First layer flow', minutes: 14, brim: 'none',
-      fixes: 'Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.',
+      fixes: 'Squares one first layer each, five to a row, from Start to Stop (first layer flow in per cent): 10 under to 35 over the one now unless you set them. Each square carries its value on a tab, read on the plate and after.',
       /* the owner's PLA Glow on hardened steel (2026-12-02): still short at 110 - a second row goes on up (115 ... 135), so one plate covers a
          filament that wants much more on its first layer as well as one that wants a little less */
-      params: function () { return { start: -10, step: 5, bands: 10 }; },
+      ranged: true,
+      params: function (ctx) { var c = Math.round(curr(ctx, 'firstFlow', 100)); return { start: c - 10, step: 5, bands: 10, pct: 1 }; },
       plan: function (ctx, p) {
         var n = clamp(Math.round(p.bands), 2, 10), S = 25, G = 4, D = S + TAG.depth, GY = 6, h = ctx.firstLayerMm || 0.2, cur = curr(ctx, 'firstFlow', 100), targets = [];
         /* each square at a whole per cent of first layer flow - the number on its tag and in the First layer flow row (none twice where 150 caps it) */
@@ -1363,6 +1391,7 @@
           var t0 = Math.round(clamp(cur * (1 + (p.start + k * p.step) / 100), 50, 150));
           if (targets.indexOf(t0) < 0) targets.push(t0);
         }
+        if (p.pct) targets = pctValues(p, 1, 50, 150, 0);
         /* a narrowed round (narrow()): the values it asks for, as they are */
         if (p.values && p.values.length) targets = p.values.map(function (v) { return Math.round(clamp(v, 50, 150)); }).slice(0, 10);
         /* five to a row, the lowest values in front (the printer's front, -y): the row each square's tab faces */
@@ -1391,18 +1420,20 @@
     }),
     /*
      * TOP SURFACE (the owner, 2026-12-02, having found Bambu Studio's dev-mode Top surface flow ratio: "a good final tuning if/when needed ...
-     * if the top surface is the final straw without breaking anything else"). OPTIONAL: step 5 of the dial-in, not one of the four a verified
-     * default needs. Tagged squares whose top surface alone prints at its value (a share of the flow ratio; the walls and the solid under it at
+     * if the top surface is the final straw without breaking anything else"). Step 8 of the dial-in since 2026-12-10 (the owner's order of
+     * locks: "max ratio, top ratio, pressure advance ..."). Tagged squares whose top surface alone prints at its value (a share of the flow ratio; the walls and the solid under it at
      * the flow ratio): "Top surface flow test +5 % (1.05)", objectTopFlow in the planner. The winner is Top surface flow
      * (top_solid_infill_flow_ratio in the file).
      */
     {
-      id: 'qtop', group: 'quick', base: 'top', optional: true, title: 'Top surface flow', minutes: 14, brim: 'none',
-      fixes: 'Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.',
-      params: function () { return { start: -5, step: 5, bands: 4 }; },
+      id: 'qtop', group: 'quick', base: 'top', title: 'Top surface flow', minutes: 14, brim: 'none',
+      fixes: '20 mm squares whose top layer alone gets less or more flow, from Start to Stop (in per cent of the flow ratio: 95 is 0.95), each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.',
+      ranged: true,
+      params: function (ctx) { var c = Math.round(curr(ctx, 'topFlow', 1) * 100); return { start: c - 5, step: 5, bands: 4, pct: 1 }; },
       plan: function (ctx, p) {
         var cur = num(ctx.rows && ctx.rows.topFlow, 1), S = 20, G = 6, targets = [];
         for (var k = 0; k < clamp(Math.round(p.bands), 2, 10); k++) targets.push(round(clamp(cur * (1 + (p.start + k * p.step) / 100), 0.5, 1.5), 2));
+        if (p.pct) targets = pctValues(p, 100, 50, 150, 2);
         if (p.values && p.values.length) targets = p.values.map(function (v) { return round(clamp(v, 0.5, 1.5), 2); }).slice(0, 10);
         targets = targets.filter(function (v, i, a) { return a.indexOf(v) === i; });
         var n = targets.length, perRow = n > 5 ? Math.ceil(n / 2) : n, T = TAG.depth;
@@ -1435,7 +1466,8 @@
    */
   var ROUND_RULES = {
     first: { step: 1, dp: 0, lims: function () { return [50, 150]; } },
-    temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), num(b.rangeHigh, 300)]; } },
+    /* (to 10 °C past the filament's stated top, as the quick test goes - 2026-12-10) */
+    temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), Math.min(HOTEND_MAX, num(b.rangeHigh, 290) + TEMP_OVER)]; } },
     /* flow ratio and top surface: a narrowed round is five squares at most (the owner, 2026-12-04: ".9 and 1.1 ... makes me print 8 squares
        instead of 5"), evenly between the finalists, each to the hundredth */
     flow: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.8, 1.2]; } },
@@ -1447,11 +1479,14 @@
     efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } }
   };
   function catOf(test) { return test.base || test.id; }
-  /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All four locked: a verified default. */
-  /* THE ORDER (the owner, 2026-12-04: "Temp first. Then either flow ratio or first layer flow, then cooling and top layer"): temperature first -
-     every flow is read at it - then the flow ratio, then the first layer's flow, which is a share of that ratio, then cooling; the top
-     surface last, optional */
-  var DIAL = [{ cat: 'temp', test: 'qtemp' }, { cat: 'flow', test: 'qflow' }, { cat: 'first', test: 'first' }, { cat: 'fan', test: 'qfan' }];
+  /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All locked: a verified default. */
+  /* THE ORDER (the owner, 2026-12-10: "bed temp, then the temp cluster, from base nozzle temp up above max an extra 10 degrees ... Then First
+     layer flow, to set a good base to work from. Then first layer cooling to make sure the first few are solid. Then full flow ratio. Then
+     cooling. Then max ratio, top ratio, pressure advance, retraction, and wave. That would be the suggested flow of locks for any filament.
+     They all build and support the next lock until you get to special tests") */
+  var DIAL = [{ cat: 'bed', test: 'bed' }, { cat: 'temp', test: 'qtemp' }, { cat: 'first', test: 'first' }, { cat: 'firstfan', test: 'firstfan' },
+              { cat: 'flow', test: 'flow' }, { cat: 'fan', test: 'qfan' }, { cat: 'maxflow', test: 'maxflow' }, { cat: 'top', test: 'qtop' },
+              { cat: 'pa', test: 'pa' }, { cat: 'retract', test: 'retract' }, { cat: 'waves', test: 'waves' }];
 
   /**
    * The next round from the plate's values and the finalists picked of them: { values, params, words } - or { reason } when the finalists are
@@ -1540,7 +1575,7 @@
   /** The values a record holds, and the card row each one fills (app-print.js FILAMENT_ROWS). */
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len',
-                      firstFan: 'slice-set-first-fan', efComp: 'slice-set-ef-comp',
+                      firstFan: 'slice-set-first-fan', fanOff: 'slice-set-fan-off', efComp: 'slice-set-ef-comp',
                       /* the Waves test's winner: this filament's wave settings */
                       waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan', waveSpacing: 'slice-set-wave-spacing',
                       waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed',
@@ -1863,7 +1898,7 @@
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
                  retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa',
                  /* the clarity blocks' glass print */
-                 density: 'slice-set-density', sparsePattern: 'slice-set-pattern', walls: 'slice-set-walls', speedPct: 'slice-set-speed-pct', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
+                 density: 'slice-set-density', sparsePattern: 'slice-set-pattern', walls: 'slice-set-walls', speedPct: 'slice-set-speed-pct', fanMax: 'slice-set-fan-max', fanOff: 'slice-set-fan-off', bedTemp: 'slice-set-bed-temp',
                  /* the wave tests' rows */
                  waveOverhangs: 'slice-set-wave', waveBridges: 'slice-set-wave-bridges', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
                  waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',
@@ -2156,7 +2191,7 @@
     applyRows(recordRows(patch));
     render();
     var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0];
-    say('Locked: ' + test.resultWords(patch) + ' for ' + who(ctx) + '. ' + (all ? 'All four are locked: this combination is a verified default, and every print of it starts there.'
+    say('Locked: ' + test.resultWords(patch) + ' for ' + who(ctx) + '. ' + (all ? 'All ' + DIAL.length + ' are locked: this combination is a verified default, and every print of it starts there.'
       : 'Next: ' + TEST_BY_ID[next.test].title + ' - Put on plate.'), false);
     return { ok: true, record: rec, verified: all };
   }
@@ -2340,13 +2375,13 @@
     }
     var sy = SYMPTOMS.filter(function (x) { return x.id === C.symptom; })[0], why = $('cal-symptom-why');
     if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
-    /* THE DIAL-IN: which settings are locked, the next one, and the verified default once all four are */
+    /* THE DIAL-IN: which settings are locked, the next one, and the verified default once all of them are */
     var locked = rec && rec.locked ? rec.locked : {}, progress = rec && rec.progress ? rec.progress : {};
     var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0], nLocked = DIAL.filter(function (d) { return locked[d.cat]; }).length;
     var ver = $('cal-verified');
     if (ver) {
       ver.textContent = !next ? 'Verified default' + (rec.verified ? ' (' + String(rec.verified).slice(0, 10) + ')' : '') + ': ' + DIAL.map(function (d) { return locked[d.cat].words; }).join(', ') +
-        (locked.top ? ', ' + locked.top.words : '') + '. Every print of this combination starts here; What\'s wrong? is for anything left' + (locked.top ? '.' : ' (and the optional Top surface, if the tops need it).')
+        '. Every print of this combination starts here; the special tests and What\'s wrong? are for anything left.'
         : 'Dial-in: ' + nLocked + ' of ' + DIAL.length + ' locked. Next: ' + TEST_BY_ID[next.test].title + '.';
       ver.classList.toggle('is-verified', !next);
     }

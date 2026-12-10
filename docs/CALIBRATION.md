@@ -584,3 +584,26 @@ Requested: "ready for Clarity test to be added to special test section", for JAY
 - The words name the plate; on anything but a smooth plate (Cool, High Temp / Smooth PEI, SuperTack, Engineering) they warn that the texture clouds the bottom. `context()` now carries `plateType`.
 - To read it, hold each block over printed text and up to a light. Pick the block the text reads clearest through. Moisture fogs every block alike, so dry the spool first.
 - Aligned infill (added the same day, at the owner's request: "we need the aligned infill for it to work"): a new sparse pattern, **aligned rectilinear** (Studio's `alignedrectilinear`), with rectilinear's lines and every layer at one angle. At 100 % density NSO aligns the part's solid layers too (internal solid, top and bottom surfaces), so a clear part is lines in one direction from the plate up; Studio aligns only the sparse infill, as NSO does under 100 %. The clarity blocks use it. Its config round-trips as `sparse_infill_pattern = alignedrectilinear`.
+
+### Flow tests from Start to Stop, two-layer first-layer fan, and the order of locks (2026-12-10)
+
+The owner: "allow all of the flow tests to have a start and stop point too. Can't seem to ever land on the numbers I want to test without extra numbers I don't need on the plate. Most tests are ranging from 90-120%"; "make the first layer cooling test only throw down 2 layers. The third layer is where most things start going a different direction, so I want that layer picked up in the cooling test with the tiles"; and an order of locks for any filament, "They all build and support the next lock until you get to special tests."
+
+- **Flow tests from Start to Stop.** Quick flow ratio, first layer flow and top surface flow are now `ranged`, with Start, Step and Stop on their cards, like the full flow ratio. On all four the numbers are the values themselves, in per cent (`pct` params, `pctValues`). For example, Start 90, Step 5, Stop 120 gives squares at 0.90 … 1.20, whatever the ratio is now. Each test caps at ten squares and keeps to its setting's range (flow ratio 0.80 to 1.20, first layer 50 to 150 %, top surface 0.50 to 1.50). Defaults: quick flow 90 to 110; full flow 10 under to 10 over the ratio now; first layer flow 10 under to 35 over the one now; top surface 5 under to 10 over. Narrow down and Widen still print their own values.
+- **First layers fan: two layers.** The tiles are the first layer plus one (first layer height + layer height). The tag numbers are cut through the tab, so nothing prints past those two layers. Both layers print at the tile's fan, because Put sets the Fan-off layers row (`fanOff`, `close_fan_the_first_x_layers`) to 2. The winner locks both the fan and Fan-off layers 2 (`FIRST_FAN_LAYERS`).
+- **Cooling tiles from the third layer.** The cooling tiles also set Fan-off layers to 2. Each tile's own fan therefore starts on layer 3, over the first two layers at the first-layers fan. That shows how the layers over the open infill lie.
+- **The order of locks** (`DIAL`, the card's "Dial-in: N of 11 locked. Next: …"):
+  1. bed temperature
+  2. nozzle temperature: quick
+  3. first layer flow
+  4. first layers fan
+  5. flow ratio: full
+  6. cooling: quick
+  7. max flow
+  8. top surface flow (no longer optional)
+  9. pressure advance
+  10. retraction
+  11. waves
+
+  With all eleven locked, the combination is a verified default. Records locked under the old four are no longer verified.
+- **Quick temperature defaults** now follow that order. The test defaults to the Cluster, from the filament's own temperature (5 °C more on hardened steel) up to 10 °C past its stated top, coolest at the bottom, 5 °C a band. Narrow down and Widen may also go to 10 °C past the top (`TEMP_OVER`).

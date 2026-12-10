@@ -208,16 +208,16 @@ async function main() {
     const reachX = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[0]) + 12.5), 0), reachY = f.pieces.reduce((m, p) => Math.max(m, Math.abs(p.at[1]) + 17), 0);
     const gapY = (f.pieces[5].at[1] - 17) - (f.pieces[0].at[1] + 17);
     check('...on an A1 mini\'s 180 mm plate, the rows 6 mm apart', reachX < 90 && reachY < 90 && Math.abs(gapY - 6) < 1e-9, reachX + ' / ' + reachY + ' / ' + gapY);
-    const f3 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 125 }) }), F.params(fctx));
-    check('...near the 150 % cap no value twice (125: 113 ... 150, seven squares)', JSON.stringify(f3.bands.map(b => b.value)) === '[113,119,125,131,138,144,150]', JSON.stringify(f3.bands.map(b => b.value)));
+    const f3c = Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 125 }) }), f3 = F.plan(f3c, F.params(f3c));
+    check('...near the 150 % cap no value twice (125: 115 ... 150, eight squares)', JSON.stringify(f3.bands.map(b => b.value)) === '[115,120,125,130,135,140,145,150]', JSON.stringify(f3.bands.map(b => b.value)));
     const zs = new Set(); f.pieces[1].soup.forEach((v, i) => { if (i % 3 === 2) zs.add(+v.toFixed(3)); });
     check('...the square and its tab one first layer (0.2), the number cut through the tab (no layer past the test\'s own)', JSON.stringify([...zs].sort()) === '[0,0.2]', JSON.stringify([...zs]));
     const sq = new Set(); const s1 = f.pieces[1].soup; for (let i = 0; i < 108; i += 3) sq.add(+s1[i + 2].toFixed(3));
     check('...the square itself is the first layer alone', JSON.stringify([...sq].sort()) === '[0,0.2]');
     const ofl = PRINT.objectFlowOf(f.pieces);
     check('...each prints at its tag\'s value (app-print.js reads the share in its name)', ofl && ofl.every((m, i) => Math.abs(100 * m - f.bands[i].value) < 1e-3), JSON.stringify(ofl));
-    const f2 = F.plan(Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 105 }) }), F.params(fctx));
-    check('...around a first layer flow already set (105): 95 ... 142, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,116,121,126,131,137,142]' &&
+    const f2c = Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 105 }) }), f2 = F.plan(f2c, F.params(f2c));
+    check('...around a first layer flow already set (105): 95 ... 140, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,115,120,125,130,135,140]' &&
       PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
     check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' }));
@@ -225,10 +225,11 @@ async function main() {
     check('a tag: 3 x 5 pixel digits, 1.2 mm a pixel - "+10" is 13.2 mm wide, its boxes on the pixel grid', Math.abs(tag.width - 13.2) < 1e-9 && tag.soup.length % 108 === 0, tag.width);
     check('...and fits the 20 mm flow squares\' tab ("1.08": 18 mm)', CAL.glyphs('1.08', 0, 0, 0, 1, 1.2).width <= 20 - 1e-9);
     const qt = CAL.test('qtemp'), qp = qt.params(pla), qplan = qt.plan(pla, qp);
-    check('quick temperature: three 5 mm bands, 225 / 220 / 215 around PLA\'s 220', JSON.stringify(qplan.bands.map(b => b.value)) === '[225,220,215]' && qplan.rows.tempBand === 5, JSON.stringify(qplan.bands.map(b => b.value)));
+    /* the owner, 2026-12-10: "from base nozzle temp up above max an extra 10 degrees" - PLA's 220 up to 250 (its stated top 240, and 10) */
+    check('quick temperature: 5 mm bands 5 C apart from PLA\'s own 220 up to 250 (10 past its 240 top), coolest at the bottom', JSON.stringify(qplan.bands.map(b => b.value)) === '[220,225,230,235,240,245,250]' && qplan.rows.tempBand === 5 && pla.base.rangeHigh === 240, JSON.stringify(qplan.bands.map(b => b.value)));
     let qtop = 0; qplan.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) qtop = Math.max(qtop, v); });
-    check('...15 mm tall', Math.abs(qtop - 15) < 1e-9, qtop);
-    check('...hardened steel: 5 C hotter', JSON.stringify(qt.plan(Object.assign({}, pla, { nozzleMaterial: 'hardened' }), qt.params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }))).bands.map(b => b.value)) === '[230,225,220]');
+    check('...35 mm tall', Math.abs(qtop - 35) < 1e-9, qtop);
+    check('...hardened steel: from 5 C hotter, to the same top', JSON.stringify(qt.plan(Object.assign({}, pla, { nozzleMaterial: 'hardened' }), qt.params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }))).bands.map(b => b.value)) === '[225,230,235,240,245,250]');
     check('...its result is the full test\'s (the nozzle, the first layer with it)', JSON.stringify(qt.result(pla, 215)) === '{"nozzleTemp":215,"firstTemp":215}');
     const qf = CAL.test('qflow').plan(pla, CAL.test('qflow').params(pla));
     let ftop = 0; qf.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) ftop = Math.max(ftop, v); });
@@ -336,7 +337,7 @@ async function main() {
     const glowS = ctxFor('bambu-pla-glow');
     const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
     check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
-    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 6, 'its six bridge undersides - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
+    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
       const [tid, shape] = id.split(':'), t = CAL.test(tid), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), Object.assign(t.params(glowS), shape ? { shape } : {})).pieces[0];
       const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
       const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
@@ -399,12 +400,12 @@ async function main() {
     check('...one finalist in the middle of a plate, or two a step apart at the finest step: lock one', !!CAL.narrow(F, fctx, r2.values, [116]).reason && !!CAL.narrow(F, fctx, [113, 114, 115, 116], [114, 115]).reason);
     const edge = CAL.narrow(F, fctx, plate('first', fctx), [135]);
     check('...one at the end of the plate (135): the next round reaches past it (135 ... 145)', edge.values && edge.values[0] === 135 && edge.values[edge.values.length - 1] === 145, JSON.stringify(edge.values));
-    const QT = T('qtemp'), tp = plate('qtemp', glow, QT.params(glow));
+    const QT = T('qtemp'), qp0 = QT.params(glow), tp = plate('qtemp', glow, Object.assign({}, qp0, { start: qp0.start + (qp0.bands - 1) * qp0.step, step: -qp0.step }));
     const rt = CAL.narrow(QT, glow, tp, [tp[0], tp[1]]);
     check('temperature: the hotter two of ' + tp.join(' / ') + ' -> a finer tower between them, high to low, even steps', rt.values && rt.values[0] === tp[0] && rt.values[rt.values.length - 1] === tp[1] && rt.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]) &&
       rt.params.step < 0 && rt.params.bandMm === 5 && JSON.stringify(plate('qtemp', glow, rt.params)) === JSON.stringify(rt.values), JSON.stringify(rt.values));
-    const hiT = glow.base.rangeHigh, top = CAL.narrow(QT, glow, [hiT - 2, hiT - 7, hiT - 12], [hiT - 2]);
-    check('...one at the hot end reaches past it, but never past the filament\'s range (Glow\'s ' + hiT + ' C): the round stops at its top, even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
+    const hiT = glow.base.rangeHigh + 10, top = CAL.narrow(QT, glow, [hiT - 2, hiT - 7, hiT - 12], [hiT - 2]);
+    check('...one at the hot end reaches past it, but never more than 10 C past the filament\'s stated top (Glow\'s ' + glow.base.rangeHigh + ' C): the round stops at ' + hiT + ', even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
     check('...and a pick already at the top of the range: lock it', !!CAL.narrow(QT, glow, [hiT, hiT - 5, hiT - 10], [hiT]).reason);
     const rf = CAL.narrow(T('qflow'), glow, [0.93, 0.98, 1.03], [0.93, 0.98]);
     check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> five between them (no more: the owner\'s 8 squares, 2026-12-04), the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
@@ -417,11 +418,35 @@ async function main() {
     check('...cooling 40 / 70 / 100 keeps its 100 and adds 10 (nothing past 0 or 100)', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100]).values) === '[10,40,70,100]');
     check('...a plate already at both ends of the setting\'s range: nothing to widen, said', !!CAL.widen(T('qfan'), glow, [0, 50, 100]).reason);
     check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
-    check('Top surface: an optional fifth, not one the verified default needs', CAL.test('qtop').optional === true && CAL.DIAL.every(d => d.test !== 'qtop') && CAL.catOf(CAL.test('qtop')) === 'top');
+    check('Top surface: one of the dial-in now (the owner\'s order, 2026-12-10), after max flow', !CAL.test('qtop').optional && CAL.DIAL.map(d => d.test).indexOf('qtop') === CAL.DIAL.map(d => d.test).indexOf('maxflow') + 1 && CAL.catOf(CAL.test('qtop')) === 'top');
     check('...narrowed like flow ratio: 1.00 / 1.05 -> five between them', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.04,1.05]');
     check('...and 0.90 / 1.10 on the quick flow plate stays five, not eight', CAL.narrow(CAL.test('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.9, 1.1]).values.length === 5);
-    check('the dial-in: temperature, flow ratio, first layer flow, cooling - the quick tests, each a setting the full test shares',
-      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'temp:qtemp,flow:qflow,first:first,fan:qfan' && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
+    /* the owner, 2026-12-10: "bed temp, then the temp cluster ... Then First layer flow ... Then first layer cooling ... Then full flow ratio. Then
+       cooling. Then max ratio, top ratio, pressure advance, retraction, and wave" */
+    check('the dial-in, in the owner\'s order of locks: bed, temperature, first layer flow, first layers fan, flow ratio, cooling, max flow, top surface, PA, retraction, waves',
+      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'bed:bed,temp:qtemp,first:first,firstfan:firstfan,flow:flow,fan:qfan,maxflow:maxflow,top:qtop,pa:pa,retract:retract,waves:waves' &&
+      CAL.DIAL.every(d => CAL.catOf(T(d.test)) === d.cat && typeof T(d.test).result === 'function') && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
+
+    /* FLOW FROM START TO STOP (the owner, 2026-12-10: "allow all of the flow tests to have a start and stop point too ... Most tests are
+       ranging from 90-120%"): the card's numbers are the values, in per cent */
+    const rng = (id, start, step, stop, c) => { const t = T(id), cx = c || glow; return t.plan(cx, Object.assign(t.params(cx), CAL.rangeOf(start, step, stop))).bands.map(b => b.value).join(); };
+    check('flow tests ranged: the quick flow ratio, first layer flow and top surface take Start / Step / Stop on their cards, as the full one', ['qflow', 'first', 'qtop'].every(id => T(id).ranged === true) && ['qflow', 'first', 'qtop', 'flow'].every(id => T(id).params(glow).pct === 1));
+    check('...quick flow ratio 90 to 120 by 5: 0.90 ... 1.20, seven squares, nothing else', rng('qflow', 90, 5, 120) === '0.9,0.95,1,1.05,1.1,1.15,1.2', rng('qflow', 90, 5, 120));
+    check('...full flow ratio 96 to 104 by 2: 0.96 ... 1.04 whatever the ratio now', rng('flow', 96, 2, 104, Object.assign({}, glow, { rows: Object.assign({}, glow.rows, { flowRatio: 0.93 }) })) === '0.96,0.98,1,1.02,1.04');
+    check('...its default: 10 under to 10 over the ratio now (0.98: 0.88 ... 1.08)', T('flow').plan(Object.assign({}, glow, { rows: Object.assign({}, glow.rows, { flowRatio: 0.98 }) }), T('flow').params(Object.assign({}, glow, { rows: Object.assign({}, glow.rows, { flowRatio: 0.98 }) }))).bands.map(b => b.value).join() === '0.88,0.93,0.98,1.03,1.08');
+    check('...first layer flow 100 to 120 by 5: five squares, one row', rng('first', 100, 5, 120, fctx) === '100,105,110,115,120');
+    check('...top surface 95 to 105 by 5, and Stop below Start steps down', rng('qtop', 95, 5, 105) === '0.95,1,1.05' && rng('qtop', 105, 5, 95) === '1.05,1,0.95');
+    check('...ten squares at most, held to the setting\'s range (flow ratio 0.80 ... 1.20)', rng('qflow', 70, 1, 130).split(',').length === 10 && rng('qflow', 70, 1, 130).split(',')[0] === '0.8');
+    const nr = CAL.narrow(T('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.95, 1]);
+    check('...a narrowed round still prints its own values, not Start to Stop', JSON.stringify(plate('qflow', glow, nr.params)) === JSON.stringify(nr.values), JSON.stringify([nr.values, plate('qflow', glow, nr.params)]));
+    /* FIRST LAYERS FAN: TWO LAYERS (the owner, 2026-12-10: "make the first layer cooling test only throw down 2 layers. The third layer is
+       where most things start going a different direction, so I want that layer picked up in the cooling test with the tiles") */
+    const ffc = Object.assign({ firstLayerMm: 0.2, layerMm: 0.16 }, glow), ff = T('firstfan').plan(ffc, T('firstfan').params(ffc));
+    const ffH = Math.max(...ff.pieces[0].soup.filter((v, i) => i % 3 === 2));
+    check('first layers fan: tiles two layers tall (0.2 + 0.16), the Fan-off layers row 2 for it', Math.abs(ffH - 0.36) < 1e-6 && ff.rows.fanOff === 2, ffH + ' ' + JSON.stringify(ff.rows));
+    check('...its winner locks the fan and the two layers', JSON.stringify(T('firstfan').result(ffc, 40)) === '{"firstFan":40,"fanOff":2}' && /first 2 layers/.test(T('firstfan').resultWords({ firstFan: 40, fanOff: 2 })) && CAL.RECORD_ROWS.fanOff === 'slice-set-fan-off');
+    const ctl = CAL.coolingTiles(glow, [20, 50]);
+    check('...and the cooling tiles\' own fan picks up from the third layer (Fan-off layers 2)', ctl.rows.fanOff === 2, JSON.stringify(ctl.rows));
   }
 
   section('3. What a result writes');
@@ -565,7 +590,7 @@ async function main() {
     {
       const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
       const tower = await slice([{ name: 'Temperature tower', soup: tsoup, sourceId: 't' }], { nozzleTemp: 230, tempStep: -5, tempBand: 8 });
-      const lt = CAL.test('qtemp'), lplan = lt.plan(ctxFor('profile'), lt.params(ctxFor('profile')));
+      const lt = CAL.test('qtemp'), lplan = lt.plan(ctxFor('profile'), Object.assign(lt.params(ctxFor('profile')), { start: 225, step: -5, bands: 3 }));
       const labelled = await slice([{ name: 'Temperature tower', soup: new Float32Array(lplan.pieces[0].soup), sourceId: 'tl' }], { nozzleTemp: 225, tempStep: -5, tempBand: 5 });
       check('the labelled quick tower slices: 15 mm, its bridges, one object', labelled.r.ok && Math.abs(labelled.r.stats.maxZ - 15) < 1e-6 && labelled.r.features.indexOf('Bridge') >= 0 && labelled.r.objects === 1,
         labelled.r.stats.maxZ + ' ' + labelled.r.features.join(','));
@@ -598,7 +623,8 @@ async function main() {
     {
       const qt = CAL.QUICK.find(t => t.id === 'qtemp'), qc = ctxFor('bambu-petg-basic'), qp = qt.params(qc);
       const tw = qt.plan(qc, Object.assign({}, qp, { shape: 'tower' })), cl = qt.plan(qc, Object.assign({}, qp, { start: 270, step: -10, bands: 5, shape: 'cluster' }));
-      check('quick temperature: Start, Step and Stop on its card (ranged); the tower as it was', qt.ranged === true && /^Temperature tower /.test(tw.pieces[0].name) && tw.bands.length === 3, tw.pieces[0].name);
+      check('quick temperature: Start, Step and Stop on its card (ranged); the tower from PETG Basic\'s own up to 10 past its top (' + qc.base.nozzleTemp + ' ... ' + (qc.base.rangeHigh + 10) + ')', qt.ranged === true && /^Temperature tower /.test(tw.pieces[0].name) &&
+        tw.bands[0].value === Math.round(qc.base.nozzleTemp / 5) * 5 && tw.bands[tw.bands.length - 1].value === qc.base.rangeHigh + 10, tw.pieces[0].name);
       check('...the cluster: five cones banded 270 down to 230 °C (PETG Basic\'s whole range), 5 mm a band, the temperature rows set', cl.pieces[0].name === 'Temperature cluster 270-230' && cl.bands.map(b => b.value).join() === '270,260,250,240,230' &&
         cl.bands[4].toZ === 25 && cl.rows.nozzleTemp === 270 && cl.rows.tempStep === -10 && cl.rows.tempBand === 5 && cl.rows.retractTest === '' && !cl.refused, JSON.stringify([cl.pieces[0].name, cl.rows, cl.refused]));
       const so = cl.pieces[0].soup, H = Math.max(...so.filter((v, i) => i % 3 === 2));

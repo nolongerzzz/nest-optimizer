@@ -225,14 +225,14 @@
                   </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-quick" open>
-                  <summary class="vp-sec-head" title="Every test, by what it settles: Temp, Flow, Pressure advance, Retraction, Special. The four marked Next in turn (nozzle temperature, flow ratio, first layer flow, cooling fan) locked is a verified default.">Dial in</summary>
+                  <summary class="vp-sec-head" title="Every test, by what it settles: Temp, Flow, Pressure advance, Retraction, Special. Next marks each in turn - bed, nozzle temperature (the cluster), first layer flow, first layers fan, flow ratio, cooling, max flow, top surface, pressure advance, retraction, waves - each built on the ones before; all locked is a verified default.">Dial in</summary>
                   <div class="vp-sec-body cal-body">
                     <p class="hint">Start here with a new filament, spool or nozzle, in order. Put the test on the plate, Slice, print. Tick every square or band that looked good: Narrow down prints a finer round between them; when one stands out, Lock it. Each locked winner goes into the next print, and four locked is a verified default.</p>
                     <details class="cal-sec" id="cal-sec-temp">
                       <summary class="cal-sec-head" title="The nozzle, the bed and the part fan.">Temp</summary>
                       <div class="cal-test" id="cal-test-qtemp">
                         <p class="cal-test-head"><span class="cal-n">1</span> Nozzle temperature: quick <span class="cal-min">about 20 min</span></p>
-                        <p class="hint cal-fixes">Three bands 5 °C apart around the filament's own temperature, or from Start to Stop. Tower: bonding, bridges and strings. Cluster: five slim cones, for strings and hot tips on fine parts.</p>
+                        <p class="hint cal-fixes">Bands 5 °C apart from the filament's own temperature up to 10 °C past its stated top, or from Start to Stop. Cluster: five slim cones, for strings and hot tips on fine parts. Tower: bonding, bridges and strings.</p>
                         <p id="cal-qtemp-range" class="bend-readout cal-range" hidden></p>
                         <label class="vp-bend-field" for="cal-qtemp-start">Start
                           <input type="number" id="cal-qtemp-start" step="1" inputmode="decimal" autocomplete="off" title="The first band's temperature, at the bottom."><span>°C</span></label>
@@ -242,8 +242,8 @@
                           <input type="number" id="cal-qtemp-stop" step="1" inputmode="decimal" autocomplete="off" title="The last band's temperature, at the top: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>°C</span></label>
                         <label class="vp-bend-field" for="cal-qtemp-shape">Shape
                           <select id="cal-qtemp-shape" class="vp-select" autocomplete="off" title="Tower: the short temperature tower - bonding, bridges, strings between its posts. Cluster: five slim cones in a ring (8 mm feet, 1.5 mm tips), at the locked retraction - strings and hot tips on fine parts.">
-                            <option value="tower" selected>Tower</option>
-                            <option value="cluster">Cluster</option>
+                            <option value="cluster" selected>Cluster</option>
+                            <option value="tower">Tower</option>
                           </select></label>
                         <div class="cal-put-row">
                           <button id="cal-qtemp-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
@@ -367,7 +367,7 @@
                       </div>
                       <div class="cal-test" id="cal-test-firstfan">
                         <p class="cal-test-head"><span class="cal-n">6</span> Cooling fan: first layers</p>
-                        <p class="hint cal-fixes">Tiles, each with its own fan on the first layers only (the layers the filament keeps its fan off), each tagged with its fan: grip, corners and the first layer's finish.</p>
+                        <p class="hint cal-fixes">Tiles two layers tall, both layers at the tile's own fan (the Fan-off layers set to 2), each tagged with its fan: grip, corners and how the first layers lie. The cooling tiles take it from the third layer.</p>
                         <label class="vp-bend-field" for="cal-firstfan-start">Start
                           <input type="number" id="cal-firstfan-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-firstfan-step">Step
@@ -379,7 +379,7 @@
                           <button id="cal-firstfan-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-firstfan-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">On the plate, before you take them off: look at each tile's corners and edges - lifted or curled is too much fan for the plate to hold. Then the first layer itself, underside up in raking light: lines merged into one smooth sheet with crisp edges is right; soft, smeared lines with a bulged edge is too little; lines that stayed round and separate is too much. Pick the most fan that keeps the corners down.</p>
+                        <p class="hint cal-read">On the plate, before you take them off: look at each tile's corners and edges - lifted or curled is too much fan for the plate to hold. Then the top of the second layer in raking light: lines lying flat and merged over the first is right; soft, smeared lines with a bulged edge is too little; lines that stayed round and separate, or ride up, is too much. Pick the most fan that keeps the corners down.</p>
                         <p id="cal-firstfan-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-firstfan-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-firstfan-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -396,7 +396,13 @@
                       <summary class="cal-sec-head" title="How much plastic: the ratio, the most the hotend melts, the first layer and the top.">Flow</summary>
                       <div class="cal-test" id="cal-test-qflow">
                         <p class="cal-test-head"><span class="cal-n">7</span> Flow ratio: quick <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">Five 20 mm squares in a row at flow ratio 0.90, 0.95, 1.00, 1.05 and 1.10, each tagged with its ratio. The tops show too much or too little.</p>
+                        <p class="hint cal-fixes">20 mm squares at flow ratio 0.90 to 1.10, 0.05 apart, or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.</p>
+                        <label class="vp-bend-field" for="cal-qflow-start">Start
+                          <input type="number" id="cal-qflow-start" step="1" inputmode="decimal" autocomplete="off" title="The first square's flow ratio, in per cent: 90 is 0.90."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-qflow-step">Step
+                          <input type="number" id="cal-qflow-step" step="1" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before, in per cent."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-qflow-stop">Stop
+                          <input type="number" id="cal-qflow-stop" step="1" inputmode="decimal" autocomplete="off" title="The last square's flow ratio, in per cent: the squares run from Start to Stop, one every Step - ten at most."><span>%</span></label>
                         <div class="cal-put-row">
                           <button id="cal-qflow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-qflow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -418,11 +424,11 @@
                         <p class="cal-test-head"><span class="cal-n">8</span> Flow ratio: full</p>
                         <p class="hint cal-fixes">Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.</p>
                         <label class="vp-bend-field" for="cal-flow-start">Start
-                          <input type="number" id="cal-flow-start" step="0.5" inputmode="decimal" autocomplete="off" title="The first square's value."><span>%</span></label>
+                          <input type="number" id="cal-flow-start" step="1" inputmode="decimal" autocomplete="off" title="The first square's flow ratio, in per cent: 90 is 0.90."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-flow-step">Step
-                          <input type="number" id="cal-flow-step" step="0.5" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
+                          <input type="number" id="cal-flow-step" step="1" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-flow-stop">Stop
-                          <input type="number" id="cal-flow-stop" step="0.5" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
+                          <input type="number" id="cal-flow-stop" step="1" inputmode="decimal" autocomplete="off" title="The last square's flow ratio, in per cent: the squares run from Start to Stop, one every Step - ten at most."><span>%</span></label>
                         <div class="cal-put-row">
                           <button id="cal-flow-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-flow-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -473,7 +479,13 @@
                       </div>
                       <div class="cal-test" id="cal-test-first">
                         <p class="cal-test-head"><span class="cal-n">10</span> First layer flow <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">Ten squares in two rows, one first layer each: the front row 10 % under to 10 % over the first layer flow, the back row 15 to 35 % over. Each square carries its value on a tab, read on the plate and after.</p>
+                        <p class="hint cal-fixes">Squares one first layer each, five to a row, from Start to Stop (first layer flow in per cent): 10 under to 35 over the one now unless you set them. Each square carries its value on a tab, read on the plate and after.</p>
+                        <label class="vp-bend-field" for="cal-first-start">Start
+                          <input type="number" id="cal-first-start" step="1" inputmode="decimal" autocomplete="off" title="The first square's first layer flow."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-first-step">Step
+                          <input type="number" id="cal-first-step" step="1" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-first-stop">Stop
+                          <input type="number" id="cal-first-stop" step="1" inputmode="decimal" autocomplete="off" title="The last square's first layer flow: the squares run from Start to Stop, one every Step - ten at most."><span>%</span></label>
                         <div class="cal-put-row">
                           <button id="cal-first-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-first-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -517,9 +529,15 @@
                         <p class="cal-done-row"><span id="cal-efoot-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-efoot-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
-                      <div class="cal-test" id="cal-test-qtop" data-optional="1">
+                      <div class="cal-test" id="cal-test-qtop">
                         <p class="cal-test-head"><span class="cal-n">12</span> Top surface flow <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">Four 20 mm squares whose top layer alone gets less or more flow, each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.</p>
+                        <p class="hint cal-fixes">20 mm squares whose top layer alone gets less or more flow, from Start to Stop (in per cent of the flow ratio: 95 is 0.95), each tagged with its value. A finish tweak for when the flow ratio is right everywhere but the tops.</p>
+                        <label class="vp-bend-field" for="cal-qtop-start">Start
+                          <input type="number" id="cal-qtop-start" step="1" inputmode="decimal" autocomplete="off" title="The first square's top surface flow, in per cent of the flow ratio: 95 is 0.95."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-qtop-step">Step
+                          <input type="number" id="cal-qtop-step" step="1" inputmode="decimal" autocomplete="off" title="How much each square changes from the one before, in per cent."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-qtop-stop">Stop
+                          <input type="number" id="cal-qtop-stop" step="1" inputmode="decimal" autocomplete="off" title="The last square's top surface flow, in per cent: the squares run from Start to Stop, one every Step - ten at most."><span>%</span></label>
                         <div class="cal-put-row">
                           <button id="cal-qtop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-qtop-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -4884,7 +4902,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=a87fa606"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=6062034d"></script>
+  <script src="app-calibrate.js?v=5af91398"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
