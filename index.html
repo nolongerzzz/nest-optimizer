@@ -758,7 +758,37 @@
                         <p class="cal-done-row"><span id="cal-torture-done" class="slice-settings-note cal-done" hidden></span>
                         </p>
                       </div>
-                    </details>
+                      <div class="cal-test" id="cal-test-clarity">
+                        <p class="cal-test-head"><span class="cal-n">20</span> Clarity: glass</p>
+                        <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % infill and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
+                        <label class="vp-bend-field" for="cal-clarity-start">Start
+                          <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-clarity-step">Step
+                          <input type="number" id="cal-clarity-step" step="any" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-clarity-stop">Stop
+                          <input type="number" id="cal-clarity-stop" step="any" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-clarity-walls">Walls
+                          <input type="number" id="cal-clarity-walls" step="1" min="0" max="4" inputmode="numeric" autocomplete="off" title="Wall loops round each block: fewer walls, fewer seams to see through (a glass print's 1)."><span></span></label>
+                        <label class="vp-bend-field" for="cal-clarity-speed">Speed
+                          <input type="number" id="cal-clarity-speed" step="5" min="10" max="100" inputmode="numeric" autocomplete="off" title="The print's speed, % of the profile's: slower lines fuse clearer (a glass print's 50)."><span>%</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-clarity-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-clarity-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-clarity-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Hold each block over printed text, then up to a light, in the same spot. Lines or bubbles you can see into: too little flow. A milky haze, lines you cannot pick out but cannot see through either: too much. Pick the block the text reads clearest through. Moisture fogs every block alike - dry the spool first.</p>
+                        <p id="cal-clarity-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-clarity-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-clarity-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-clarity-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-clarity-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-clarity-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-clarity-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-clarity-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      </details>
                   </div>
                 </details>
                 <details class="vp-sec cal-group" id="cal-group-wrong">
@@ -4851,9 +4881,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=3993975f"></script>
+  <script src="app-print.js?v=daa7bf42"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=0bb49e00"></script>
+  <script src="app-calibrate.js?v=478463e9"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

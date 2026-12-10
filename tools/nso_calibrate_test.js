@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -606,6 +606,24 @@ async function main() {
       check('...past the hotend refused, past the filament\'s top allowed, as the tower', !!qt.plan(qc, Object.assign({}, qp, { start: 310, step: -10, bands: 2, shape: 'cluster' })).refused &&
         !qt.plan(qc, Object.assign({}, qp, { start: 290, step: -10, bands: 3, shape: 'cluster' })).refused);
     }
+    /* CLARITY (the owner, 2026-12-10: "ready for Clarity test ... dial in "glass" print quality"): solid blocks, a flow each over the locked */
+    {
+      const ct = CAL.test('clarity'), cc = Object.assign(ctxFor('bambu-petg-basic'), { plateType: 'Cool Plate' }), cp = ct.params(cc), pl = ct.plan(cc, cp);
+      check('clarity: five blocks at +0 to +12 % over the locked flow ratio, each named for it (its flow to the planner), sharing the flow ratio\'s lock',
+        pl.pieces.map(pc => pc.name).join('|') === 'Clarity block 0 %|Clarity block +3 %|Clarity block +6 %|Clarity block +9 %|Clarity block +12 %' && ct.base === 'flow' &&
+        JSON.stringify(PRINT.objectFlowOf(pl.pieces.map(pc => ({ name: pc.name })))) === '[1,1.03,1.06,1.09,1.12]', JSON.stringify(pl.pieces.map(pc => pc.name)));
+      check('...100 % infill, lines, one wall, half speed set in the rows; on the Cool Plate said', pl.rows.density === 100 && pl.rows.sparsePattern === 'lines' && pl.rows.walls === 1 && pl.rows.speedPct === 50 &&
+        /On the Cool Plate\./.test(pl.words), JSON.stringify(pl.rows));
+      const tex = ct.plan(Object.assign({}, cc, { plateType: 'Textured PEI Plate' }), Object.assign({}, cp, { walls: 2, speed: 40 }));
+      check('...its Walls and Speed from the card; a textured plate warned of', tex.rows.walls === 2 && tex.rows.speedPct === 40 && /Not on a smooth plate/.test(tex.words), tex.words);
+      const fr = (cc.rows && cc.rows.flowRatio) || (cc.base && cc.base.flowRatio) || 1;
+      check('...the winner locks as the flow ratio (+6 % of ' + fr + ')', ct.result(cc, 6).flowRatio === Math.round(fr * 1.06 * 1000) / 1000, JSON.stringify(ct.result(cc, 6)));
+      const H = Math.max(...pl.pieces[0].soup.filter((v, i) => i % 3 === 2));
+      check('...6 mm thick to look through', Math.abs(H - 6) < 1e-6, H);
+      const cg = await slice(pl.pieces.map(pc => { const so = new Float32Array(pc.soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }),
+        Object.assign({ filament: 'bambu-petg-basic' }, { density: 100, pattern: 'lines', walls: 1, speedPct: 50 }));
+      check('...sliced solid: 100 % infill, one wall', /^; sparse_infill_density = 100%/m.test(cg.g) && /^; wall_loops = 1$/m.test(cg.g), (/^; sparse_infill_density = .*/m.exec(cg.g) || [''])[0] + ' ' + (/^; wall_loops = .*/m.exec(cg.g) || [''])[0]);
+    }
     /* RETRACTION CONES (the owner, 2026-12-10: "PETG only strings on very slim columns/cones. Make a few cone options ... really hone each
        filament in"): the pillars' follow-up, three layouts, banded up the height, a fine round about the locked length */
     {
@@ -940,7 +958,7 @@ async function main() {
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
-        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special'));
+        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special') && within('clarity', 'special'));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
     const keep = (html.match(/class="cal-keep /g) || []).length;

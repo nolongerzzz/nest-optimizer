@@ -574,3 +574,13 @@ The owner: "The bottom of the filament range is fine, it's the top range I'm int
 
 - The temperature tower and cluster (full and quick) may now band past the filament's stated top, up to the hotend's limit (`HOTEND_MAX` 300 °C, both printers' stock hotends). The plan's words say which bands are past it (`tempLimits`). Bands under the filament's bottom, or past 300 °C, are still refused. The planner's own check on temperature steps (`HOTEND_MAX_C`) allows the same. The Narrow down / Widen rounds still keep to the stated range; for the top end, set Start and Stop.
 - Over both tests' Start and Stop, a line gives the filament's stated range, its own temperature and the hotend's limit (`rangeWords`), refreshed with the filament.
+
+### Clarity: glass (2026-12-10)
+
+Requested: "ready for Clarity test to be added to special test section", for JAYO Clear on the P1S's Cool Plate.
+
+- **Clarity: glass** (`clarity`, base `flow`: it shares the flow ratio's lock). Solid 20 × 20 mm blocks, 6 mm thick (`CLARITY.thick`), each with its own flow over the locked flow ratio. The blocks are named "Clarity block +N %", and `CAL_FLOW_NAME` gives each its own flow. The default is +0 to +12 % in steps of 3 (five blocks), set with Start, Step and Stop. A winner locks as the filament's flow ratio (locked × (1 + N/100)).
+- The glass print goes into the rows on Put: 100 % infill, lines pattern, Walls (default 1) and Speed (default 50 %), the last two from the card (`extra` fields, read by `paramsOf`). The next test puts them back.
+- The words name the plate; on anything but a smooth plate (Cool, High Temp / Smooth PEI, SuperTack, Engineering) they warn that the texture clouds the bottom. `context()` now carries `plateType`.
+- To read it, hold each block over printed text and up to a light. Pick the block the text reads clearest through. Moisture fogs every block alike, so dry the spool first.
+- Not yet: aligned infill (every layer's lines the same way). The slicer turns the lines 90° each layer at 100 %.

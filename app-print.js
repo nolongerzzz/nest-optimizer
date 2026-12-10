@@ -1238,7 +1238,7 @@
    * and so on - the Calibrate section's squares, one modifier each. The multiplier per object of a slice's result (1: none), or null when
    * no object is one of them.
    */
-  var CAL_FLOW_NAME = /^(?:Flow ratio|First layer flow) test ([+-]?\d+(?:\.\d+)?) ?%/;
+  var CAL_FLOW_NAME = /^(?:(?:Flow ratio|First layer flow) test|Clarity block) ([+-]?\d+(?:\.\d+)?) ?%/;   /* (Calibrate's clarity blocks too, 2026-12-10) */
   var CAL_PA_LINE_NAME = /^PA line K([\d.]+)/;     /* Calibrate's PA line test: each line its own K (objectPA) */
   /** The same for the top-surface squares ("Top surface flow test +5 % (1.05)"): their top surface alone at the multiplier. */
   var CAL_TOP_NAME = /^Top surface flow test ([+-]?\d+(?:\.\d+)?) ?%/;

@@ -459,6 +459,16 @@ async function main() {
   const qcG = await gcodeOf(), qcSteps = (qcG.match(/^M104 S(\d+) ; NSO temperature step$/gm) || []).map((l) => +/S(\d+)/.exec(l)[1]);
   check('the cluster from 250 to 235 °C: four bands up five cones, the rows set, each band\'s M104 in the file', [qcNames, qcRows, qcSteps], [['Temperature cluster 250-235'], ['250', '-5', '5'], [250, 245, 240, 235]]);
   await page.evaluate(() => { const el = document.getElementById('cal-qtemp-shape'); el.value = 'tower'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  const clRowsWas = [await val('slice-set-density'), await val('slice-set-walls'), await val('slice-set-speed-pct')];
+  console.log('-- clarity: solid blocks a flow each, the glass print in the rows');
+  await put('clarity');
+  const clNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
+  const clRows = [await val('slice-set-density'), await val('slice-set-pattern'), await val('slice-set-walls'), await val('slice-set-speed-pct')];
+  const clRead = await sliceNow();
+  check('five Clarity blocks, 100 % lines infill, one wall, half speed, and it slices', [clNames, clRows, /layers/i.test(clRead)],
+    [['Clarity block 0 %', 'Clarity block +3 %', 'Clarity block +6 %', 'Clarity block +9 %', 'Clarity block +12 %'], ['100', 'lines', '1', '50'], true]);
+  await put('efoot');
+  check('...the next test: the infill, walls and speed back as they were', [await val('slice-set-density'), await val('slice-set-walls'), await val('slice-set-speed-pct')], [clRowsWas[0], clRowsWas[1], clRowsWas[2]]);
   console.log('-- waves: the wide band at one value of each lever');
   await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
   check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);

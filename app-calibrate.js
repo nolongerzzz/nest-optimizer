@@ -389,6 +389,8 @@
   var TAG = { px: 1.2, depth: 9 };
   /* the PA line test's layout (Bambu Studio's): each line len mm, gap mm apart, a pad padW mm wide beside them */
   var PALINE = { len: 80, gap: 3.5, padW: 26, margin: 3 };
+  /* the clarity blocks: thick enough to look through; a glass print's walls and speed (% of the profile's) */
+  var CLARITY = { thick: 6, walls: 1, speed: 50 };
   /* the retraction cones' layouts (foot and tip radius, centres apart; the cluster's ring radius) */
   var RETCONE = {
     cones: { name: 'cones', r0: 5, r1: 1, apart: 34, words: 'two cones 34 mm apart' },
@@ -1243,6 +1245,43 @@
       },
       read: 'Every step flat and level with what it grew from, every wave welded to its post, pillar or column, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at. The spiral asks the most: each tread is held along the column alone, its fronts fanning out as arcs.'
     },
+    /*
+     * CLARITY (the owner, 2026-12-10: "ready for Clarity test to be added to special test section.. I have JAYO Clear in P1S with cool plate
+     * ... Ready to dial in "glass" print quality"): solid blocks, one flow ratio each over the locked one - on clear filament flow shows as
+     * how far you see through: too little leaves lines and voids, too much a haze of overpacked lines, between them the nearest to glass.
+     * 6 mm thick to look through, 100 % infill, the wall loops and speed of a glass print (the card's Walls and Speed). Shares the flow
+     * ratio's lock: the winner is the filament's flow ratio. Print it on a smooth plate (Cool Plate, Smooth PEI): the bottom is half the view
+     */
+    {
+      id: 'clarity', base: 'flow', title: 'Clarity: glass', brim: 'none',
+      fixes: 'Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % infill and a glass print\'s walls and speed: the block you see through best. On a smooth plate.',
+      extra: ['walls', 'speed'],
+      params: function (ctx) { return { start: 0, step: 3, bands: 5, walls: CLARITY.walls, speed: CLARITY.speed }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 8), vals = [];
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, -20, 30), 1); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, -20, 30), 1); }).slice(0, 8);
+        var S = 20, H = CLARITY.thick, G = 10, m = vals.length, perRow = m > 4 ? Math.ceil(m / 2) : m, rows = Math.ceil(m / perRow), D = S + TAG.depth;
+        var fr = curr(ctx, 'flowRatio', 1), sg = function (v) { return (v > 0 ? '+' : '') + v; };
+        var plate = String(ctx.plateType || ''), smooth = /Cool|High Temp|Supertack|Engineering/.test(plate);
+        return {
+          pieces: vals.map(function (v, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
+            return { name: 'Clarity block ' + sg(v) + ' %', soup: tagged(S, S, H, sg(v), 0.6, 0.4, ctx.tagStyle), at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS, { density: 100, sparsePattern: 'lines', walls: num(p.walls, CLARITY.walls), speedPct: num(p.speed, CLARITY.speed) }),
+          bands: vals.map(function (v) { return { label: sg(v) + ' % (' + round(fr * (1 + v / 100), 3) + ')', value: v }; }),
+          words: m + ' blocks, 20 mm square and ' + H + ' mm thick, at ' + vals.map(function (v) { return sg(v) + ' %'; }).join(', ') + ' over the flow ratio ' + fr + ' (' +
+            vals.map(function (v) { return round(fr * (1 + v / 100), 3); }).join(', ') + '); 100 % infill, ' + num(p.walls, CLARITY.walls) + ' wall' + (num(p.walls, CLARITY.walls) === 1 ? '' : 's') +
+            ', speed ' + num(p.speed, CLARITY.speed) + ' %. The rows are set on Put - change any of them before Slice. ' +
+            (smooth ? 'On the ' + plate + '.' : 'Not on a smooth plate (' + (plate || 'the textured one') + '): its texture clouds the bottom - pick the Cool Plate or Smooth PEI under Plate.')
+        };
+      },
+      read: 'Hold each block over printed text, then up to a light, in the same spot. Lines or bubbles you can see into: too little flow. A milky haze, lines you cannot pick out but cannot see through either: too much. Pick the block the text reads clearest through. Moisture fogs every block alike - dry the spool first.',
+      unit: '%', step: 1,
+      result: function (ctx, v) { return { flowRatio: round(clamp(curr(ctx, 'flowRatio', 1) * (1 + v / 100), 0.5, 1.5), 3) }; },
+      resultWords: function (r) { return 'flow ratio ' + r.flowRatio + ' (clarity)'; }
+    },
     {
       id: 'torture', title: 'Torture test', noPick: true,
       fixes: 'NSO\'s own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What\'s wrong? picks for a symptom. At everything Dial in has locked.',
@@ -1712,7 +1751,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1740,7 +1779,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
 
   function prefs(key) {
     var o;
@@ -1790,7 +1829,7 @@
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       layerMm: num(settings && settings.layer, num(raw('layer_height'), 0.2)), wallMm: num(raw('outer_wall_line_width'), 0.42),
       maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)), perAxis: String(raw('printer_structure') || '') === 'i3',
-      nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil,
+      nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil, plateType: rowVal('slice-set-plate') || '',
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       filamentType: pr && pr.filamentType ? safe(function () { return pr.filamentType(fil); }) : null,
       tagStyle: tagStyleFor(fil, pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil),
@@ -1822,7 +1861,9 @@
   var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test',
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
-                 retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
+                 retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa',
+                 /* the clarity blocks' glass print */
+                 density: 'slice-set-density', sparsePattern: 'slice-set-pattern', walls: 'slice-set-walls', speedPct: 'slice-set-speed-pct', fanMax: 'slice-set-fan-max', bedTemp: 'slice-set-bed-temp',
                  /* the wave tests' rows */
                  waveOverhangs: 'slice-set-wave', waveBridges: 'slice-set-wave-bridges', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
                  waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',
@@ -1849,7 +1890,9 @@
     }
     var g = function (k, dv) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : dv; };
     var sh = $('cal-' + test.id + '-shape');
-    return Object.assign({}, d, rangeOf(g('start', d.start), g('step', d.step), g('stop', stopOf(d))), sh && sh.value ? { shape: sh.value } : {});
+    var ex = {};
+    (test.extra || []).forEach(function (k) { var v = g(k, d[k]); if (v != null && isFinite(v)) ex[k] = v; });      /* a test's own fields beside Start / Stop (the clarity blocks' Walls and Speed) */
+    return Object.assign({}, d, rangeOf(g('start', d.start), g('step', d.step), g('stop', stopOf(d))), ex, sh && sh.value ? { shape: sh.value } : {});
   }
 
   /* START / STOP / STEP (the owner, 2026-12-08: "only thing I'd change, is a stop point. Start/Stop/Step should suffice. Not really sure what
@@ -2320,7 +2363,8 @@
       } else if (t.group !== 'quick' || t.ranged) {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
-        ['start', 'step', 'stop'].forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
+        (t.extra || []).forEach(function (k) { shown[k] = d[k]; });
+        ['start', 'step', 'stop'].concat(t.extra || []).forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
       }
       /* the filament's stated range over a temperature test's Start and Stop (the owner, 2026-12-10: "so I'm not shooting in the dark") */
       var rg = $('cal-' + t.id + '-range');
@@ -2391,7 +2435,7 @@
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
       var shp = t.fields ? $('cal-' + t.id + '-shape') : null;
       if (shp) shp.addEventListener('change', function () { t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
-      ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; })).forEach(function (k) {
+      ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
       });
