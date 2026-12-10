@@ -551,3 +551,11 @@ Reported: PETG strings only on very slim columns and cones; asked for a few cone
   - **Cluster**: five 8 mm cones with 1.5 mm tips in a ring, 14 mm apart. For many small parts, with short hops in every direction.
 - **Bug fixed:** `retractTest` (and `retractLen`) were never in `ROW_OF`, so putting the retraction pillars on the plate never filled the Retraction test row. Every band printed at the filament's one length, whatever the fin's marks said. Both are now wired, and the drive check slices the needles and counts the bands in the file.
 - `PA line` and the cone pieces were also missing from `TEST_PIECE`, so they weren't cleared off the plate when the next test went on. Both are now listed.
+
+### Fan tiles: the fan changes on the way, off the parts (2026-12-10)
+
+Reported: "move the cooling tiles away from each other, so the fan can adjust during the move, instead of right over the pieces." The tiles go down fast, so each tile's fan needs to be in place when its first line starts.
+
+- The cooling tiles and the first-layers fan tiles are now 20 mm apart (`TILE.gap`, was 6), with as many per row as the bed takes (`tileAt`).
+- The planner now sends a part's own fan (`objectFan` or `objectFirstFan`) before the travel to that part, not on arrival over it (`fanAhead`). For a change of a tenth or more, the head also stops partway, over open plate, for 1.5 s per full change, at most 1 s. The stop is at the middle of the longest stretch of the travel that stays outside every part's outline on that layer (`clearMid`), at the travel's lift height; with no 4 mm stretch it doesn't stop. This covers travels within a layer and the layer change on both printers (P1S: after the lift, before the hook). With 20 / 50 / 80 % tiles that is 0.45 s, 0.45 s and 0.9 s a layer. Not before a filament change.
+- `stats.partFanWaits` counts the stops.

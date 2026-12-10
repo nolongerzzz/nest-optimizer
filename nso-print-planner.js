@@ -87,6 +87,7 @@
   var NP_STEP_MM = 1.0;                // a curved line this close to the last one's end is stepped to along the surface, not lifted to
   var NP_HOP_MM = 0.2;                 // ...and to a curved line close by, this much over the highest the surface between can be
   var PA_LINE_SLOW = 0.25;              // a PA line's slow quarters at this share of its fast half (Bambu Studio's line test: 33 of 134 mm/s)
+  var PART_FAN_WAIT = 1.5, PART_FAN_WAIT_MIN = 0.1;   // a part's own fan: a stop off the parts for it, 1.5 s a full change (a second at most); none under a tenth
   var PA_TEST_FLOW = 0.9;               // a PA test's lines at this share of the filament's max flow (all at one speed, no layer-time slowing)
 
   /* A PA line's speeds (the planner's objectPA): points put in at a quarter and three quarters of its length, and every move in the first
@@ -2569,6 +2570,7 @@
     var waveLayer = waveT == null ? [] : printing.map(function (li0, pj0) {
       return pj0 > 0 && res.objects.some(function (ob) { var Lr = ob.layers[li0]; return Lr && Lr.paths.some(function (pth) { return pth.wave; }); });
     });
+    var fanWaits = 0;
     var waveStat = { temp: waveT, layers: waveLayer.filter(Boolean).length, changes: 0 };
     var npStat = { layers: 0, lines: 0 };
     res.objects.forEach(function (ob) { ob.layers.forEach(function (L) { if (L && L.nonplanar && L.paths && L.paths.length) npStat.layers++; }); });
@@ -3292,6 +3294,52 @@
         (flowBands[flowBands.length - 1].over ? ' - needs ' + flowBands[flowBands.length - 1].needs + ' mm/s, past the printer\'s ' + Math.round(S.maxXY) + ': not a test' : ''));
       st.objId = -1;
       var layerFan = fan;
+      /* a part's outline box on this layer (its paths' points, half a line out), for the fan's stop off the parts */
+      var boxes = {};
+      var objBox = function (obj) {
+        if (boxes[obj]) return boxes[obj];
+        var b = [Infinity, Infinity, -Infinity, -Infinity];
+        items.forEach(function (q) { if (q.obj !== obj) return; var hw = (q.bead && q.bead.w || 0.5) / 2; q.pts.forEach(function (v) { b[0] = Math.min(b[0], v[0] - hw); b[1] = Math.min(b[1], v[1] - hw); b[2] = Math.max(b[2], v[0] + hw); b[3] = Math.max(b[3], v[1] + hw); }); });
+        return (boxes[obj] = b);
+      };
+      /* the middle of the longest stretch of a travel clear of every part's box on the layer (null: none 4 mm long) - where the head stops
+         for the fan, over the plate */
+      var clearMid = function (a, b) {
+        var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), N = 400, ids = {}, bxs = [], best = null, run0 = -1;
+        if (!(len > 0)) return null;
+        items.forEach(function (q) { if (!ids[q.obj]) { ids[q.obj] = 1; bxs.push(objBox(q.obj)); } });
+        var clear = function (u) { var x = a[0] + dx * u, y = a[1] + dy * u; return !bxs.some(function (bx) { return x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3]; }); };
+        for (var i = 0; i <= N; i++) {
+          var ok = clear(i / N);
+          if (ok && run0 < 0) run0 = i;
+          if ((!ok || i === N) && run0 >= 0) { var i1 = ok ? i : i - 1; if (run0 > 0 && i1 < N && (!best || i1 - run0 > best[1] - best[0])) best = [run0, i1]; run0 = -1; }
+        }
+        if (!best || (best[1] - best[0]) / N * len < 4) return null;
+        var um = (best[0] + best[1]) / 2 / N;
+        return [a[0] + dx * um, a[1] + dy * um];
+      };
+      /* A PART'S OWN FAN ON THE WAY (the owner, 2026-12-10, the cooling tiles: "move the tiles away from each other, so the fan can adjust
+         during the move, instead of right over the pieces"): to a part with its own fan (objectFan, objectFirstFan), the fan set before the
+         travel, not on arrival over it; and for a change of a tenth or more, a stop off the parts on the way - up to a second, the bigger the
+         change the longer - for the fan to get there before the first line. zMid: the head's height for the stop (the travel's lift) */
+      var fanAhead = function (it, from, to, zMid) {
+        var f = it.np ? null : partFanOf(it.obj);
+        if (f == null || f === st.fan) return;
+        var dFan = Math.abs(f - st.fan) / 255;
+        put('; NSO the next part\'s own fan, on the way'); put(fanLine(f));
+        st.fan = f;
+        var m = dFan >= PART_FAN_WAIT_MIN && from ? clearMid(from, to) : null;
+        if (!m) return;
+        put('G1 X' + gx(m[0]) + ' Y' + gy(m[1]) + (zMid != null ? ' Z' + fx(zMid) : '') + ' F' + fmt(travelV(first) * 60, 0));
+        put('G4 P' + Math.round(Math.min(1, PART_FAN_WAIT * dFan) * 1000) + ' ; NSO the fan settling off the parts');
+        fanWaits++;
+      };
+      /* a part's own fan on this layer (as the path's below: objectFan after the fan-off layers, objectFirstFan on them), or null */
+      var partFanOf = function (obj) {
+        if (fanTestNow == null && objFan && objFan[obj] != null && pj >= S.fan.closeFirst) return Math.round(objFan[obj] * 255) / 100;
+        if (objFirst && objFirst[obj] != null && pj < S.fan.closeFirst) return Math.round(objFirst[obj] * 255) / 100;
+        return null;
+      };
       var featuresSeen = {};
       if (hookAt === -1) emitHook(li, z);
 
@@ -3309,6 +3357,7 @@
           accel(first ? S.accel.firstTravel : S.accel.travel);
           var lifted = R.hop > 0 && (first || R.onLayerChange);
           if (lifted) { if (first) put('G1 Z' + fx(st.z + R.hop) + ' F' + fmt(liftF, 0)); else spiral(st.z + R.hop, false); }
+          if (!(MC && it.slot !== st.slot)) fanAhead(it, t.from, pt, lifted ? st.z + R.hop : null);   /* (a filament change: the fan on arrival) */
           emitHook(li, z);
           var towerNow = TW && pj <= TW.last && (!TW.layers[pj].changes.length || it.slot !== st.slot);
           if (towerNow) {
@@ -3332,6 +3381,7 @@
           openObject(it.obj);
           if (first) {
             accel(S.accel.firstTravel);
+            if (!changed0) fanAhead(it, t.from, pt, null);
             put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(S.speed.firstTravel * 60, 0));
             if (R.hop > 0) put('G1 Z' + fx(z + R.hop));
             put('G1 Z' + fx(z));
@@ -3343,9 +3393,11 @@
             } else if (R.hop > 0 && R.onLayerChange) {
               var zUp = st.z + R.hop;
               spiral(zUp, false);
+              fanAhead(it, t.from, pt, zUp);
               put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(zUp) + ' F' + fmt(S.speed.travel * 60, 0));
               put('G1 Z' + fx(z));
             } else {
+              fanAhead(it, t.from, pt, null);
               put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z) + ' F' + fmt(S.speed.travel * 60, 0));
             }
           }
@@ -3391,6 +3443,7 @@
           }
           if (t.retract || atHop) {
             accel(travelA(first));
+            if (!atHop && prev && it.obj !== prev.obj) fanAhead(it, t.from, pt, t.hop ? z + R.hop : null);
             /* (to a curved line the head is already up, as high as the surface between needs: straight across at that height) */
             if (atHop || (it.np && k > 0 && items[k - 1].np)) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + R.hop) + ' F' + fmt(travelV(first) * 60, 0));
@@ -3624,7 +3677,7 @@
         retractTest: retractTest ? retractBands : null,       // [{ value (mm), fromZ, toZ, layerFrom }]                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,
-        objectFan: objFan,
+        objectFan: objFan, partFanWaits: fanWaits,
         objectFirstFan: objFirst,
         firstLayerFlow: firstK !== 1 ? firstK : null,
         topSurfaceFlow: topK !== 1 ? topK : null,

@@ -489,18 +489,26 @@
    * the Print card's Object scope), fixed from the layer the filament first runs the fan, overhangs and bridges too. The first layer(s) go
    * down alike, at the filament's own; then each tile's corners hold to the plate, or lift, at its fan. Lowest fan at the front left.
    */
+  /* fan tiles' places: TILE.gap apart, as many to a row as the bed takes, the rows evened out, centred */
+  var TILE = { size: 25, gap: 20 };
+  function tileAt(ctx, k, n) {
+    var S = TILE.size, G = TILE.gap, D = S + TAG.depth, fit = Math.max(1, Math.floor(((ctx.bedMm || 180) - 30 + G) / (S + G)));
+    var perRow = Math.ceil(n / Math.ceil(n / fit)), rows = Math.ceil(n / perRow), r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
+    return [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)];
+  }
   function coolingTiles(ctx, fans) {
-    var S = 25, H = 6, G = 6, n = fans.length, perRow = n > 5 ? Math.ceil(n / 2) : n, rows = Math.ceil(n / perRow), D = S + TAG.depth;
+    /* 20 mm apart (the owner, 2026-12-10: "move the cooling tiles away from each other, so the fan can adjust during the move, instead of
+       right over the pieces"): each tile's fan is set as the nozzle leaves the last, and it stops halfway between for the fan to get there
+       (nso-print-planner.js PART_FAN_WAIT) - over the plate, not a tile. As many to a row as the bed takes */
+    var S = TILE.size, H = 6, G = TILE.gap, n = fans.length;
     return {
       pieces: fans.map(function (f, k) {
-        var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
-        return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { partFan: f },
-                 at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
+        return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { partFan: f }, at: tileAt(ctx, k, n) };
       }),
       rows: Object.assign({}, TEST_ROWS, { fanMax: '' }),
       bands: fans.map(function (v) { return { label: v + ' % fan', value: v }; }),
-      words: n + ' tiles, 25 mm square and ' + H + ' mm tall, each at its own part fan from the layer the filament first runs it: ' + fans.join(', ') +
-        ' %. Each tab says its fan; the Print card\'s Object settings show it as the tile\'s own Fan.'
+      words: n + ' tiles, 25 mm square and ' + H + ' mm tall, ' + G + ' mm apart, each at its own part fan from the layer the filament first runs it: ' + fans.join(', ') +
+        ' %. The fan changes on the way between tiles, with a short stop off them for it to get there. Each tab says its fan; the Print card\'s Object settings show it as the tile\'s own Fan.'
     };
   }
   function tagged(w, d, h, text, tabH, digitH, style) {
@@ -1005,12 +1013,11 @@
         for (var k = 0; k < n; k++) { var f = clamp(Math.round(p.start + k * p.step), 0, 100); if (fans.indexOf(f) < 0) fans.push(f); }
         if (p.values && p.values.length) fans = p.values.map(function (v) { return clamp(Math.round(v), 0, 100); }).slice(0, 10);
         var off = Math.max(1, Math.round(num(ctx.rows && ctx.rows.fanOff, ctx.closeFirst || 1)));
-        var S = 25, H = 2, G = 6, m = fans.length, perRow = m > 5 ? Math.ceil(m / 2) : m, rows = Math.ceil(m / perRow), D = S + TAG.depth;
+        /* 20 mm apart, the fan set on the way between them (as the cooling tiles, 2026-12-10) */
+        var S = TILE.size, H = 2, m = fans.length;
         return {
           pieces: fans.map(function (f, k) {
-            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
-            return { name: 'First layers fan tile ' + f + ' %', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { firstFan: f },
-                     at: [(c - (cols - 1) / 2) * (S + G), (r - (rows - 1) / 2) * (D + G)] };
+            return { name: 'First layers fan tile ' + f + ' %', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { firstFan: f }, at: tileAt(ctx, k, m) };
           }),
           rows: Object.assign({}, TEST_ROWS),
           bands: fans.map(function (v) { return { label: v + ' %', value: v }; }),
@@ -1664,7 +1671,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

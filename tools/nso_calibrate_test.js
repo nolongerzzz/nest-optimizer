@@ -675,6 +675,35 @@ async function main() {
       check('...sliced: the first ' + closeFirst + ' layers at the filament\'s own (off), then every layer each tile at its own fan, and no other fan between (' + (seq[closeFirst + 1] || []).join(' ') + ')',
         seq.slice(1, closeFirst + 1).every(a => a.every(x => /:0$/.test(x))) && fanLayers.length > 20 && fanLayers.length === seq.length - closeFirst - 2 &&
           fanLayers.every(a => a.map(x => x.split(':')[1]).join() === '20,50,80'), fanLayers.length + ' ' + JSON.stringify(fanLayers.filter(a => a.map(x => x.split(':')[1]).join() !== '20,50,80').slice(0, 3)));
+      /* 2026-12-10, the owner: "move the cooling tiles away from each other, so the fan can adjust during the move, instead of right over the
+         pieces" - 20 mm apart; each tile's fan set as the nozzle leaves the last, a stop over the plate between for it to get there */
+      const xs = tp.pieces.map(pc => pc.at[0]);
+      check('...the tiles 20 mm apart (' + xs.join(', ') + ')', xs[1] - xs[0] === 45 && xs[2] - xs[1] === 45, xs.join());
+      const tiles = placed.map(pc => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (let i = 0; i < pc.soup.length; i += 3) { x0 = Math.min(x0, pc.soup[i]); x1 = Math.max(x1, pc.soup[i]); y0 = Math.min(y0, pc.soup[i + 1]); y1 = Math.max(y1, pc.soup[i + 1]); } return [x0, y0, x1, y1]; });
+      const lays = body(tl.g).split('; CHANGE_LAYER'), mid = lays[Math.floor(lays.length / 2)].split('\n');
+      const off = +((/^; plate_center_x? = ([\d.]+)/m.exec(tl.g) || [])[1] || 0);
+      let hx = null, hy = null; const waits = [], fanBeforeTravel = [];
+      mid.forEach((l, i) => { const m = /^G1 (.*)/.exec(l); if (m) { const d = {}; m[1].replace(/([XY])([-\d.]+)/g, (_, k, v) => { d[k] = +v; }); if (d.X != null) hx = d.X; if (d.Y != null) hy = d.Y; }
+        if (/^G4 P\d+ ; NSO the fan settling/.test(l)) waits.push([hx, hy, +/P(\d+)/.exec(l)[1]]);
+        if (/^; NSO the next part's own fan, on the way$/.test(l) && /^M106 S[\d.]+$/.test(mid[i + 1])) { const nx = mid.slice(i + 2).find(q => /^G1 X/.test(q)); fanBeforeTravel.push(!!nx && !/ E/.test(nx)); } });
+      /* the stops in the plate's frame: the tiles' boxes moved as the file is (its first tile's extrusions say where) */
+      check('...sliced: each change of tile its fan sent before the travel there, and a stop of 0.45 - 1 s over the plate between (' + waits.map(w => w[2] + ' ms').join(', ') + ')',
+        fanBeforeTravel.length >= 2 && fanBeforeTravel.every(Boolean) && waits.length >= 2 && waits.every(w => w[2] >= 400 && w[2] <= 1000), JSON.stringify([fanBeforeTravel, waits]));
+      const xsMid = waits.map(w => w[0]).sort((a, b) => a - b), tileXs = [];
+      { let cx = null; mid.forEach(l => { const m = /^G1 X([-\d.]+) Y[-\d.]+ E/.exec(l); if (m) tileXs.push(+m[1]); }); }
+      const lo = Math.min(...tileXs), hi = Math.max(...tileXs), span = hi - lo;   /* the three tiles: 25 + 20 + 25 + 20 + 25 = 115 mm */
+      check('...the stops off the tiles: each in a 20 mm gap between two (' + xsMid.map(x => (x - lo).toFixed(1)).join(', ') + ' mm from the left tile\'s edge, of ' + span.toFixed(1) + ')',
+        Math.abs(span - 115) < 1.5 && waits.every(w => { const u = w[0] - lo; return (u > 25 && u < 45) || (u > 70 && u < 90); }), JSON.stringify(xsMid));
+      /* ...and on the P1S, whose layer change lifts, runs the hook, then travels (Studio's CoreXY) */
+      {
+        const p1t = PRINT.nsoBaseline(await L.p1sTemplate()), P1 = L.printer('p1s-0.4'), p1c = Object.assign({}, pg, { bedMm: 256 });
+        const tp1 = qf.plan(p1c, Object.assign(qf.params(p1c), { shape: 'tiles' }));
+        const pl1 = tp1.pieces.map(pc => { const so = new Float32Array(pc.soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name, printOver: pc.printOver }; });
+        const r1 = await PRINT.build(PRINT.pieceObjects(pl1, P1.bed), { config: p1t, printer: P1 }, { settings: Object.assign(PRINT.settingsFromConfig(p1t), { brim: 'none', filament: 'bambu-petg-basic' }, tp1.rows) });
+        const g1 = r1.ok ? await gcodeOf(r1) : '', ly1 = body(g1).split('; CHANGE_LAYER'), m1 = ly1[Math.floor(ly1.length / 2)] || '';
+        const w1 = (m1.match(/^G4 P(\d+) ; NSO the fan settling/gm) || []).map(l => +/P(\d+)/.exec(l)[1]);
+        check('...the P1S the same: three stops a layer, the layer change\'s (80 to 20 %) the longest (' + w1.join(', ') + ' ms)', r1.ok && w1.length === 3 && Math.max(...w1) === 900, r1.ok ? w1.join() : r1.reason);
+      }
       const ofo = PRINT.objectFanOf([{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 's', role: 'support' }], { partFan: 40 },
         [{ name: 'a' }, { name: 'b', printOver: { partFan: 70 } }, { name: 'c', printOver: { partFan: -1 } }, { name: 's' }]);
       check('a part\'s own Fan wins over the plate\'s, its -1 hands it back to the layer fan; support takes the plate\'s', JSON.stringify(ofo) === '[40,70,null,40]', JSON.stringify(ofo));
