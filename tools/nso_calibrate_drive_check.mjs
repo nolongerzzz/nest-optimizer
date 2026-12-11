@@ -506,8 +506,10 @@ async function main() {
      it 0 there - the Bed row and the bed pad take its Smooth PEI temperature instead of the heater off */
   const coolFilWas = await val('cal-filament');
   await page.selectOption('#cal-filament', 'elegoo-petg'); await page.waitForTimeout(100);
-  check('PETG on the Cool Plate: the Bed row at its Smooth PEI 70, not 0',
-    await val('slice-set-bed-temp'), '70');
+  /* ...and the owner's cool plate on the mini is a TMYPN (PETG 50-70 by its maker, 2026-12-11): the middle, 60, with the ranges in view */
+  check('PETG on the mini\'s Cool Plate (a TMYPN): the Bed row at the middle of its PETG 50-70, 60, not 0; the bed test shows the maker\'s ranges',
+    [await val('slice-set-bed-temp'), await text('cal-bed-range')],
+    ['60', 'TMYPN cool plate (the A1 mini\'s Cool Plate), its maker says: PLA 30–50 °C · PETG 50–70 °C. With none locked on it, this PETG starts in the middle, 60 °C.']);
   await page.selectOption('#cal-filament', coolFilWas); await page.waitForTimeout(100);
   await set('cal-plate', 'Textured PEI Plate');
   console.log('-- retraction cones: the pillars\' follow-up, the layout from its Shape');

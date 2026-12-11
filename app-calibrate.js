@@ -765,6 +765,28 @@
       note: past.length ? ' ' + past.join(', ') + ' °C is past the filament\'s stated top of ' + hi + ' °C - fine for finding where it stops printing well; watch it.' : ''
     };
   }
+  /* THE OWNER'S COOL PLATES (2026-12-11, the makers' charts: "It's nice to have ranges in view for reference when tuning"): the P1S's is a BIQU
+     Glacier, the A1 mini's a TMYPN. Bambu's own Cool Plate presets are for Bambu's plate (PLA 35, PETG 0 - "not for it"), under what these ask:
+     with no bed locked on the plate, the Bed row and the bed test start in the middle of the maker's range for the filament */
+  var COOL_PLATES = {
+    p1s: { name: 'BIQU Glacier', ranges: { PLA: [45, 55], PETG: [60, 70] } },
+    a1mini: { name: 'TMYPN cool plate', ranges: { PLA: [30, 50], PETG: [50, 70] } }
+  };
+  /** The owner's plate for `ctx` on `plate` (default the card's): { name, ranges, kind, range, mid } - range and mid null for a filament its maker gives none for. */
+  function plateRange(ctx, plate) {
+    var pl = plate !== undefined ? plate : ctx && ctx.plateType, cp = pl === 'Cool Plate' && ctx ? COOL_PLATES[ctx.printer] : null;
+    if (!cp) return null;
+    var f = kindOf(ctx), kind = /petg/i.test(f) ? 'PETG' : /tpu/i.test(f) ? '' : /pla/i.test(f) ? 'PLA' : '', r = kind ? cp.ranges[kind] : null;
+    return { name: cp.name, ranges: cp.ranges, kind: kind, range: r || null, mid: r ? round5((r[0] + r[1]) / 2) : null };
+  }
+  /** The plate's ranges in words, for the bed test: "BIQU Glacier (the P1S's Cool Plate): PLA 45-55 °C · PETG 60-70 °C. ..." */
+  function plateRangeWords(ctx) {
+    var pr = plateRange(ctx);
+    if (!pr) return '';
+    return pr.name + ' (the ' + (ctx.printerLabel || ctx.printer) + '\'s Cool Plate), its maker says: ' +
+      Object.keys(pr.ranges).map(function (k) { return k + ' ' + pr.ranges[k][0] + '–' + pr.ranges[k][1] + ' °C'; }).join(' · ') + '.' +
+      (pr.range ? ' With none locked on it, this ' + pr.kind + ' starts in the middle, ' + pr.mid + ' °C.' : ' Nothing stated for this filament.');
+  }
   function rangeWords(ctx) {
     var b = (ctx && ctx.base) || {};
     if (b.rangeLow == null || b.rangeHigh == null) return '';
@@ -1152,7 +1174,11 @@
       fixes: 'One single-layer pad at one bed temperature a print, tagged with it: how well the first layer grips, and how it looks. Change the value and print again; every print is kept to pick from.',
       fields: [{ k: 'value', unit: '°C' }],
       /* (a plate the filament has no temperature for - PETG on the Cool Plate, 0 in Bambu's presets: its Smooth PEI one to start from) */
-      params: function (ctx) { var b = curr(ctx, 'bedTemp', 60), alt = ctx.base && ctx.base.bedAlt; return { value: round5(b > 0 ? b : alt ? alt.temp : 60) }; },
+      params: function (ctx) {
+        var b = curr(ctx, 'bedTemp', 60), alt = ctx.base && ctx.base.bedAlt, pr = plateRange(ctx);
+        if (pr && pr.mid != null && !lockedFor((store && store.get(ctx)) || {}, ctx.plateType).bed) return { value: pr.mid };   /* the maker's middle (COOL_PLATES) */
+        return { value: round5(b > 0 ? b : alt ? alt.temp : 60) };
+      },
       plan: function (ctx, p) {
         var t = Math.round(clamp(num(p.value, 60), 0, 110)), S = 50, h = ctx.firstLayerMm || 0.2;
         return {
@@ -1160,7 +1186,8 @@
           rows: Object.assign({}, TEST_ROWS, { bedTemp: t }),
           bands: [{ label: t + ' °C', value: t }],
           words: 'One 50 mm pad, one layer (' + h + ' mm), at bed ' + t + ' °C (' + ctx.printerLabel + ', ' + (plateWords(ctx.plateType) || 'the plate the card is set to') + '). The tab says its temperature.' +
-            (ctx.base && ctx.base.bedAlt && !(curr(ctx, 'bedTemp', 0) > 0) ? ' Bambu\'s preset gives this filament no temperature for the ' + plateWords(ctx.plateType) + ' (0: not made for it), so this starts from its ' +
+            (plateRange(ctx) && plateRange(ctx).range ? ' ' + plateRange(ctx).name + ': ' + plateRange(ctx).kind + ' ' + plateRange(ctx).range[0] + '–' + plateRange(ctx).range[1] + ' °C.' : '') +
+            (ctx.base && ctx.base.bedAlt && !(curr(ctx, 'bedTemp', 0) > 0) && !(plateRange(ctx) && plateRange(ctx).range) ? ' Bambu\'s preset gives this filament no temperature for the ' + plateWords(ctx.plateType) + ' (0: not made for it), so this starts from its ' +
               plateWords(ctx.base.bedAlt.plate) + ' one, ' + ctx.base.bedAlt.temp + ' °C - lock what holds, and the plate keeps it.' : '')
         };
       },
@@ -1847,7 +1874,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, PA_TOWER: PA_TOWER, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -2318,7 +2345,12 @@
     say('Bed ' + t + ' °C on the ' + plateWords(pl) + ': in the Bed row, and the one used from now on.', false);
   }
   /** app-print.js asks this when it fills the filament rows: the record's values for what the card is set to now (they win over the filament's own). */
-  root.nsoCalibrationRows = function () { return recordRows(store.get(context())); };
+  root.nsoCalibrationRows = function () {
+    var ctx = context(), rows = recordRows(store.get(ctx)), pr = plateRange(ctx);
+    /* no bed locked on the plate: the owner's cool plate's middle for the filament (COOL_PLATES) */
+    if (rows[RECORD_ROWS.bedTemp] == null && pr && pr.mid != null) rows[RECORD_ROWS.bedTemp] = pr.mid;
+    return rows;
+  };
 
   /* CALIBRATION THAT TRAVELS (the owner, 2026-12-02: the records lived in this browser alone). The file: { kind, version, saved, records:
      { key: record }, spools: { filament: spool }, nozzles: { printer: material } } - Export writes every record; a slice's file carries the one
@@ -2520,7 +2552,7 @@
       }
       /* the filament's stated range over a temperature test's Start and Stop (the owner, 2026-12-10: "so I'm not shooting in the dark") */
       var rg = $('cal-' + t.id + '-range');
-      if (rg) { var rgT = rangeWords(ctx); rg.textContent = rgT; rg.hidden = !rgT; }
+      if (rg) { var rgT = t.id === 'bed' ? plateRangeWords(ctx) : rangeWords(ctx); rg.textContent = rgT; rg.hidden = !rgT; }
       fillPick(t, ctx);
       var rd = $('cal-' + t.id + '-round');
       if (rd) {

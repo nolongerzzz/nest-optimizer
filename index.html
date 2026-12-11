@@ -296,6 +296,7 @@
                         <p class="hint cal-fixes">One single-layer pad at one bed temperature a print, tagged with it: how well the first layer grips, and how it looks. Change the value and print again; every print is kept to pick from.</p>
                         <label class="vp-bend-field" for="cal-bed-value">Bed
                           <input type="number" id="cal-bed-value" step="5" inputmode="decimal" autocomplete="off" title="The bed temperature of this print. Change it and print again: every print is kept to pick from."><span>&deg;C</span></label>
+                        <p id="cal-bed-range" class="bend-readout cal-range" hidden></p>
                         <div class="cal-put-row">
                           <button id="cal-bed-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-bed-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -4907,7 +4908,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=75794d30"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=f935044c"></script>
+  <script src="app-calibrate.js?v=d33ef3b6"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

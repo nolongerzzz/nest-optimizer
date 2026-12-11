@@ -528,6 +528,18 @@ async function main() {
     check('...several good on a plate: the one picked in the row, all of them in the lock\'s words and the record\'s',
       CAL.recordRows(goodBeds, 'Cool Plate')['slice-set-bed-temp'] === 40 && JSON.stringify(CAL.lockedFor(goodBeds, 'Cool Plate').bed.good) === '[35,40,45]' &&
       CAL.lockedFor(goodBeds, 'Cool Plate').bed.words === 'bed 40 °C on the Cool Plate (good: 35, 40, 45 °C)' && /bed 40 °C on the Cool Plate \(good: 35, 40, 45\)/.test(CAL.recordWords(goodBeds)) && CAL.test('bed').multiLock === true);
+    /* THE OWNER'S COOL PLATES (2026-12-11, the makers' charts): BIQU Glacier on the P1S (PLA 45-55, PETG 60-70), TMYPN on the A1 mini (PLA 30-50,
+       PETG 50-70) - the bed test starts in the middle and shows both ranges; none for TPU, none on another plate */
+    {
+      const pr = (printer, filament, plate) => CAL.plateRange({ printer, filament, filamentType: '', plateType: plate });
+      const g = pr('p1s', 'bambu-pla-basic', 'Cool Plate'), gp = pr('p1s', 'elegoo-petg', 'Cool Plate'), t = pr('a1mini', 'bambu-pla-basic', 'Cool Plate'), tp = pr('a1mini', 'bambu-petg-basic', 'Cool Plate');
+      check('the cool plates\' ranges: Glacier PLA 45-55 (middle 50), PETG 60-70 (65); TMYPN PLA 30-50 (40), PETG 50-70 (60); TPU none; the Textured PEI none',
+        g.name === 'BIQU Glacier' && g.mid === 50 && gp.mid === 65 && t.name === 'TMYPN cool plate' && t.mid === 40 && tp.mid === 60 && pr('p1s', 'bambu-tpu-95a', 'Cool Plate').range === null &&
+        pr('p1s', 'bambu-pla-basic', 'Textured PEI Plate') === null, JSON.stringify([g, gp, t, tp]));
+      const bc = { printer: 'p1s', printerLabel: 'P1S', filament: 'elegoo-petg', filamentType: 'PETG', plateType: 'Cool Plate', rows: { bedTemp: 70 }, base: {} };
+      check('...the P1S\'s Glacier with PETG, nothing locked: the bed pad at 65, the words name both ranges', [CAL.test('bed').params(bc).value, CAL.plateRangeWords(bc)],
+        [65, 'BIQU Glacier (the P1S\'s Cool Plate), its maker says: PLA 45–55 °C · PETG 60–70 °C. With none locked on it, this PETG starts in the middle, 65 °C.']);
+    }
     /* PETG ON THE COOL PLATE (the owner, 2026-12-11: "These cool plate can be used from 30-70 depending on what filament you use.. I couldn't
        get PETG to stick well at anything under 65 on the P1s"): Bambu's PETG presets give the Cool Plate 0 - the bed test starts from Smooth PEI's */
     {

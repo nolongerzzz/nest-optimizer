@@ -643,3 +643,11 @@ Bambu's PETG presets give the Cool Plate 0 °C ("not made for it"). Picking the 
 planner refused the slice. The owner's cool plates take PETG, but only at 65 °C or more on the P1S. Now, when the plate's own temperature is 0, the
 Bed row and the bed test start from the filament's Smooth PEI temperature (else its Textured PEI one): 70 °C for PETG. The bed test's words say so.
 A temperature locked on that plate still wins, as before.
+
+## The owner's cool plates and their makers' ranges (2026-12-11)
+
+"It's nice to have ranges in view for reference when tuning." The P1S's Cool Plate is a BIQU Glacier (PLA 45–55 °C, PETG 60–70 °C); the A1 mini's
+is a TMYPN (PLA 30–50 °C, PETG 50–70 °C) - `COOL_PLATES` in app-calibrate.js. On the Cool Plate the bed test shows the printer's plate and both
+ranges (`cal-bed-range`). With no bed locked on that plate, the bed test and the Bed row start in the middle of the range for the filament: Glacier
+PLA 50 / PETG 65, TMYPN PLA 40 / PETG 60. This replaces Bambu's Cool Plate presets (made for Bambu's own plate: PLA 35, PETG 0). A temperature
+locked on the plate still wins; TPU, with no range stated, keeps its preset's.
