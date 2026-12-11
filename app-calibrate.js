@@ -741,8 +741,8 @@
      finding"): a band may go past the filament's stated top, to the hotend's own limit (HOTEND_MAX, both printers' stock hotends) - the card
      says so; under the filament's bottom, or past the hotend, it is refused */
   var HOTEND_MAX = 300, TEMP_OVER = 10;
-  /* the PA tower: a band's height (mm) and every layer's least time (s, Cool wait) by default */
-  var PA_TOWER = { band: 5, wait: 8 };
+  /* the PA tower: a band's height (mm) by default */
+  var PA_TOWER = { band: 5 };
   /** A wall of exactly two lines w wide at layer height h: the outer line, and the inside one a line's spacing in (w - h (1 - pi / 4)) -
    *  no gap between them for gap infill. */
   function paWall(w, h) { return round(2 * w - h * (1 - Math.PI / 4), 2); }
@@ -842,12 +842,13 @@
       fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
       params: function (ctx) {
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
-        var o = { band: PA_TOWER.band, wait: PA_TOWER.wait };
+        var o = { band: PA_TOWER.band };
         return Object.assign(tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.006, bands: 10 }, o);
       },
-      /* THE CARD'S BAND AND LAYER TIME (the owner, 2026-12-10, PLA and a clear PETG tower: "maybe 1-2 of the 4 corners on levels looking good.
-         Spin more to confirm, and it gets screwy. Think we might need more time between modifiers") */
-      extra: ['band', 'wait'],
+      /* THE CARD'S BAND (the owner, 2026-12-10, PLA and a clear PETG tower: "maybe 1-2 of the 4 corners on levels looking good. Spin more
+         to confirm, and it gets screwy. Think we might need more time between modifiers"; 2026-12-11: "Scratch the pausing between layers ...
+         If it's still convoluted, the answer is longer stretches between tallies") - taller bands, the tower run straight through */
+      extra: ['band'],
       plan: function (ctx, p) {
         /* 5 mm a band (the owner, 2026-12-09, two PETG towers of 2 mm bands: "more space between steps, so the changes are more clear") - 25
            layers a K, the corners settled before the next; ten bands 50 mm, MakerWorld's tower's height. Band on the card since 2026-12-10 */
@@ -856,16 +857,15 @@
         /* EVERY CORNER THE SAME (2026-12-10): the 1.2 mm wall sliced as two loops with gap infill between - starting and stopping at every
            corner, a 0.9 mm dab in each - and the inside loop's seam on a corner. The wall is two lines now, nothing between them, and a rib
            on the inside as on the outside, so both loops start at the back's middle and every corner is passed at speed, uninterrupted */
-        var w = num(ctx.wallMm, 0.42), h = num(ctx.layerMm, 0.2), T = paWall(w, h), wait = clamp(num(p.wait, PA_TOWER.wait), 0, 60);
+        var w = num(ctx.wallMm, 0.42), h = num(ctx.layerMm, 0.2), T = paWall(w, h);
         var soup = seamRib(tallied(cup(40, 40, H, T, 0.6), n, B, -20, -1), 0, 20, H);
         box(-RIB.w / 2, 20 - T - RIB.d, 0, RIB.w / 2, 20 - T + EMBED, H, soup);
         return {
           pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: soup, at: [0, 0] }],
-          /* ...and EVERY LAYER THE SAME TIME (the A1 mini's fan blows from one side: on a 2 s layer the corners facing it set and the far ones
-             stay soft) - the layer waited out off the part, fan on, to the card's Layer time, the lines' speed untouched (Cool wait) */
-          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), coolWait: wait }),
+          /* (no wait between layers: the owner, 2026-12-11, "That's not the way.. If the infill was the problem, I want to let it run") */
+          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', ') }),
           bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + ', the wall two lines (' + T + ' mm)' + (wait > 0 ? ', every layer at least ' + wait + ' s (a wait off the tower, fan on)' : '') + '. Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
+          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + ', the wall two lines (' + T + ' mm). Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
       read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',

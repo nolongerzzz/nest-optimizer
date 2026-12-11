@@ -569,8 +569,6 @@
                           <input type="number" id="cal-pa-stop" step="0.001" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>K</span></label>
                         <label class="vp-bend-field" for="cal-pa-band">Band
                           <input type="number" id="cal-pa-band" step="1" min="2" max="20" inputmode="decimal" autocomplete="off" title="How tall each K's band is: more layers for the corners to settle at it before the next."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-pa-wait">Layer time
-                          <input type="number" id="cal-pa-wait" step="1" min="0" max="60" inputmode="decimal" autocomplete="off" title="Every layer takes at least this long: the head waits off the tower, fan on, so all four corners have set before the next layer - the lines' speed is not changed. 0: no wait."><span>s</span></label>
                         <div class="cal-put-row">
                           <button id="cal-pa-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-pa-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -4906,7 +4904,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=a87fa606"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=41b7b5c2"></script>
+  <script src="app-calibrate.js?v=18388a62"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

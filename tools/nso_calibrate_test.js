@@ -321,12 +321,12 @@ async function main() {
       let rx0 = Infinity, rx1 = -Infinity, ry1 = -Infinity; for (let j = 0; j < rib.length; j += 3) { rx0 = Math.min(rx0, rib[j]); rx1 = Math.max(rx1, rib[j]); ry1 = Math.max(ry1, rib[j + 1]); }
       check('...and the seam\'s rib up its back, clear of the marks', ry1 > Math.abs(face) && Math.abs(rx1 - rx0 - 1.6) < 1e-4 && (id === 'pa' || rx0 > 10), [rx0, rx1, ry1].join(' '));
       /* EVERY CORNER THE SAME (the owner, 2026-12-10: "maybe 1-2 of the 4 corners on levels looking good"): a second rib inside the back, for
-         the inside loop's seam (it sat on a corner), the wall two lines, the layer time and the band on the card */
+         the inside loop's seam (it sat on a corner), the wall two lines, the band on the card */
       const rin = CAL.shellSoups(plan.pieces[0].soup).slice(-1)[0], T = CAL.paWall(0.42, 0.2);
       let iy0 = Infinity, iy1 = -Infinity; for (let j = 1; j < rin.length; j += 3) { iy0 = Math.min(iy0, rin[j]); iy1 = Math.max(iy1, rin[j]); }
       check('...and a rib inside the back wall, for the inside loop\'s seam; the wall two 0.42 lines at 0.2 (' + T + ' mm)', T === 0.8 && Math.abs(iy1 - (20 - T + 0.2)) < 1e-4 && iy0 < 20 - T - 1, [iy0, iy1].join(' '));
-      check('...every layer at least 8 s by default (Cool wait), the band 5 mm; both on the card', plan.rows.coolWait === 8 && plan.bands[0].toZ === 5 && JSON.stringify(t.extra) === '["band","wait"]' &&
-        t.plan(glow, Object.assign(t.params(glow), { band: 8, wait: 0 })).bands[1].toZ === 16 && t.plan(glow, Object.assign(t.params(glow), { band: 8, wait: 0 })).rows.coolWait === 0);
+      check('...no wait between layers, the band 5 mm by default and on the card', !('coolWait' in plan.rows) && plan.bands[0].toZ === 5 && JSON.stringify(t.extra) === '["band"]' &&
+        t.plan(glow, Object.assign(t.params(glow), { band: 8 })).bands[1].toZ === 16);
     }
   }
 
@@ -606,8 +606,7 @@ async function main() {
       /* EVERY CORNER THE SAME (the owner, 2026-12-10: "maybe 1-2 of the 4 corners on levels looking good") */
       const atCorner = gaps.filter(q => q[2] > 0.3 && Math.abs(q[0]) > 15 && Math.abs(q[1]) > 15);
       check('...no gap infill at its corners above the first layer: the wall is two lines, nothing between (' + gaps.length + ' gap infill points, all at the rib and the tally marks)', atCorner.length === 0, JSON.stringify(atCorner));
-      const waits = (body(sl.g).match(/^; NSO cool wait: /gm) || []).length;
-      check('...every layer at least its Layer time: a wait off the tower on the layers quicker than 8 s (' + waits + ' of ' + nL + ')', waits > nL * 0.9, waits);
+      check('...and it runs straight through: no wait off the tower', !/^; NSO cool wait: /m.test(body(sl.g)));
     }
     {
       const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
