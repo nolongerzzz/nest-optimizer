@@ -741,6 +741,11 @@
      finding"): a band may go past the filament's stated top, to the hotend's own limit (HOTEND_MAX, both printers' stock hotends) - the card
      says so; under the filament's bottom, or past the hotend, it is refused */
   var HOTEND_MAX = 300, TEMP_OVER = 10;
+  /* the PA tower: a band's height (mm) and every layer's least time (s, Cool wait) by default */
+  var PA_TOWER = { band: 5, wait: 8 };
+  /** A wall of exactly two lines w wide at layer height h: the outer line, and the inside one a line's spacing in (w - h (1 - pi / 4)) -
+   *  no gap between them for gap infill. */
+  function paWall(w, h) { return round(2 * w - h * (1 - Math.PI / 4), 2); }
   function tempLimits(ctx, temps) {
     var b = (ctx && ctx.base) || {}, lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity);
     var off = temps.filter(function (t) { return t < lo || t > HOTEND_MAX; }), past = temps.filter(function (t) { return t > hi && t <= HOTEND_MAX; });
@@ -837,18 +842,30 @@
       fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
       params: function (ctx) {
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
-        return tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.006, bands: 10 };
+        var o = { band: PA_TOWER.band, wait: PA_TOWER.wait };
+        return Object.assign(tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.006, bands: 10 }, o);
       },
+      /* THE CARD'S BAND AND LAYER TIME (the owner, 2026-12-10, PLA and a clear PETG tower: "maybe 1-2 of the 4 corners on levels looking good.
+         Spin more to confirm, and it gets screwy. Think we might need more time between modifiers") */
+      extra: ['band', 'wait'],
       plan: function (ctx, p) {
         /* 5 mm a band (the owner, 2026-12-09, two PETG towers of 2 mm bands: "more space between steps, so the changes are more clear") - 25
-           layers a K, the corners settled before the next; ten bands 50 mm, MakerWorld's tower's height */
-        var B = 5, n = clamp(Math.round(p.bands), 2, 20), ks = [];
+           layers a K, the corners settled before the next; ten bands 50 mm, MakerWorld's tower's height. Band on the card since 2026-12-10 */
+        var B = clamp(num(p.band, PA_TOWER.band), 2, 20), n = clamp(Math.round(p.bands), 2, 20), ks = [], H = n * B;
         for (var k = 0; k < n; k++) ks.push(round(p.start + k * p.step, 4));
+        /* EVERY CORNER THE SAME (2026-12-10): the 1.2 mm wall sliced as two loops with gap infill between - starting and stopping at every
+           corner, a 0.9 mm dab in each - and the inside loop's seam on a corner. The wall is two lines now, nothing between them, and a rib
+           on the inside as on the outside, so both loops start at the back's middle and every corner is passed at speed, uninterrupted */
+        var w = num(ctx.wallMm, 0.42), h = num(ctx.layerMm, 0.2), T = paWall(w, h), wait = clamp(num(p.wait, PA_TOWER.wait), 0, 60);
+        var soup = seamRib(tallied(cup(40, 40, H, T, 0.6), n, B, -20, -1), 0, 20, H);
+        box(-RIB.w / 2, 20 - T - RIB.d, 0, RIB.w / 2, 20 - T + EMBED, H, soup);
         return {
-          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: seamRib(tallied(cup(40, 40, n * B, 1.2, 0.6), n, B, -20, -1), 0, 20, n * B), at: [0, 0] }],
-          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', ') }),
+          pieces: [{ name: 'PA tower K' + ks[0] + '-' + ks[n - 1], soup: soup, at: [0, 0] }],
+          /* ...and EVERY LAYER THE SAME TIME (the A1 mini's fan blows from one side: on a 2 s layer the corners facing it set and the far ones
+             stay soft) - the layer waited out off the part, fan on, to the card's Layer time, the lines' speed untouched (Cool wait) */
+          rows: Object.assign({}, TEST_ROWS, { paTest: [p.start, p.step, B].join(', '), coolWait: wait }),
           bands: ks.map(function (v, k) { return { label: (k + 1) + ' \u00b7 K ' + v, value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + '. Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
+          words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + ', the wall two lines (' + T + ' mm)' + (wait > 0 ? ', every layer at least ' + wait + ' s (a wait off the tower, fan on)' : '') + '. Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
       read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
@@ -1786,7 +1803,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, PA_TOWER: PA_TOWER, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -1898,7 +1915,7 @@
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
                  retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa',
                  /* the clarity blocks' glass print */
-                 density: 'slice-set-density', sparsePattern: 'slice-set-pattern', walls: 'slice-set-walls', speedPct: 'slice-set-speed-pct', fanMax: 'slice-set-fan-max', fanOff: 'slice-set-fan-off', bedTemp: 'slice-set-bed-temp',
+                 density: 'slice-set-density', sparsePattern: 'slice-set-pattern', walls: 'slice-set-walls', speedPct: 'slice-set-speed-pct', fanMax: 'slice-set-fan-max', fanOff: 'slice-set-fan-off', coolWait: 'slice-set-cool-wait', bedTemp: 'slice-set-bed-temp',
                  /* the wave tests' rows */
                  waveOverhangs: 'slice-set-wave', waveBridges: 'slice-set-wave-bridges', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
                  waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',
@@ -1906,6 +1923,17 @@
                  waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
                  waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
                  waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap' };
+  /** The rows the tests set, back as they were before the first of them (C.testRowsWere) - only `test`'s own (its plan's rows, not the
+   *  test rows Lock turns off itself) when given - and forgotten. */
+  function restoreHeld(test) {
+    var held = C.testRowsWere || {}, only = null;
+    if (test) { try { only = Object.keys(test.plan(context(), plateParams(test, context())).rows || {}).map(function (k) { return ROW_OF[k]; }); } catch (e) { only = []; } }
+    Object.keys(held).forEach(function (id) {
+      if (only && only.indexOf(id) < 0) return;
+      if (only && Object.keys(TEST_ROWS).some(function (k) { return ROW_OF[k] === id; })) return;
+      setRow(id, held[id]); delete held[id];
+    });
+  }
   function applyRows(rows) { Object.keys(rows).forEach(function (id) { setRow(id, rows[id]); }); }
 
   /** The test's own numbers: a full test's boxes (else its defaults for this filament); a quick test has none to change. */
@@ -2188,6 +2216,8 @@
     /* the test's own rows off again, the found values in */
     var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest' }[cat];
     if (off) setRow(ROW_OF[off], TEST_ROWS[off]);
+    /* ...and every other row the test set back as it was (the PA tower's layer time, the clarity blocks' glass print) */
+    restoreHeld(test);
     applyRows(recordRows(patch));
     render();
     var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0];
@@ -2495,7 +2525,7 @@
       store.forget(ctx); render(); say('Forgotten. The rows keep what they hold; Profile values (Print) puts the filament\'s own back.', false);
     });
     var done = $('cal-done');
-    if (done) done.addEventListener('click', function () { Object.keys(TEST_ROWS).forEach(function (k) { setRow(ROW_OF[k], TEST_ROWS[k]); }); say('Test rows off: the next Slice prints normally, with what was saved.', false); });
+    if (done) done.addEventListener('click', function () { restoreHeld(); var rec = store.get(context()); if (rec) applyRows(recordRows(rec)); Object.keys(TEST_ROWS).forEach(function (k) { setRow(ROW_OF[k], TEST_ROWS[k]); }); say('Test rows off: the next Slice prints normally, with what was saved.', false); });
     var mp = $('print-mode-print'), mc = $('print-mode-cal');
     if (mp) mp.addEventListener('click', function () { setMode('print'); });
     if (mc) mc.addEventListener('click', function () { setMode('cal'); });

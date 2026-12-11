@@ -435,6 +435,23 @@ async function main() {
   const ffZ = [...new Set(ffG.split('\n').map((l) => /^; Z_HEIGHT: ([\d.]+)$/.exec(l)).filter(Boolean).map((m) => +m[1]))];
   check('...two layers and no more (their tags cut through), both at the tile\'s fan: the Fan-off layers row 2 for it, 2 in the file',
     [ffZ.length, await val('slice-set-fan-off'), +(/^; close_fan_the_first_x_layers = (\d+)/m.exec(ffG) || [])[1]], [2, '2', 2]);
+  /* THE PA TOWER, EVERY CORNER THE SAME (the owner, 2026-12-10: "maybe 1-2 of the 4 corners on levels looking good ... we might need more
+     time between modifiers"): Band and Layer time on its card; every layer waited out to it (Cool wait), and the row back as it was on Lock */
+  console.log('-- the PA tower: band and layer time');
+  await set('slice-set-cool-wait', '');
+  await put('pa');
+  check('PA tower: Band 5 mm and Layer time 8 s on its card, the Cool wait row 8 for it', [await val('cal-pa-band'), await val('cal-pa-wait'), await val('slice-set-cool-wait')], ['5', '8', '8']);
+  await set('cal-pa-band', 8); await set('cal-pa-wait', 10);
+  await put('pa');
+  const paRead = await sliceNow();
+  const paG = await gcodeOf();
+  const paWaits = (paG.match(/^; NSO cool wait: /gm) || []).length, paM900 = [...paG.matchAll(/^M900 K([\d.]+) L1000 M10 ; NSO PA test: K [\d.]+ from z ([\d.]+)/gm)].map((m) => +m[2]);
+  check('...Band 8, Layer time 10: a K every 8 mm, a wait off the tower nearly every layer, the row 10', [paM900.slice(0, 3), paWaits > 300, await val('slice-set-cool-wait')], [[0.2, 8, 16], true, '10']);
+  console.log('   ' + paRead);
+  await tick('pa', [await page.evaluate(() => document.querySelector('#cal-pa-pick input').value)]);
+  await page.click('#cal-pa-lock');
+  check('...Lock: the Cool wait row back as it was (empty), the K in its row', [await val('slice-set-cool-wait'), (await val('slice-set-pa')) !== ''], ['', true]);
+  await set('cal-pa-band', 5); await set('cal-pa-wait', 8);
   console.log('-- elephant foot (each block its own compensation)');
   await put('efoot');
   const efT = await page.evaluate(() => state.models.filter((m) => /^Elephant foot block/.test(m.name)).map((m) => m.nsoPrintOver && m.nsoPrintOver.efComp));

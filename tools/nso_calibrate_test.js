@@ -300,7 +300,8 @@ async function main() {
     const glow = ctxFor('bambu-pla-glow');
     /* the marks are the boxes after the cup (28 triangles): each its own 12 */
     /* the marks are the shells after the cup (CAL.shellSoups: each mark its own closed prism until solidify merges them) */
-    const marksOf = (soup) => CAL.shellSoups(soup).slice(1, -1).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
+    /* (the pa tower ends in two ribs, the seam's outside and inside, 2026-12-10) */
+    const marksOf = (soup) => CAL.shellSoups(soup).slice(1, -2).map(m => { let z = 0, y = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, n = 0;
       for (let j = 0; j < m.length; j += 3) { z += m[j + 2]; x0 = Math.min(x0, m[j]); x1 = Math.max(x1, m[j]); y0 = Math.min(y0, m[j + 1]); y1 = Math.max(y1, m[j + 1]); n++; }
       return { z: z / n, y: Math.abs(y0) > Math.abs(y1) ? y0 : y1, w: +(x1 - x0).toFixed(2), x0, x1 }; });
     for (const [id, face, side] of [['pa', -20, 'front']]) {
@@ -314,11 +315,18 @@ async function main() {
         Math.max(...m.map(k => k.x1)) < (id === 'pa' ? 20 : 50) - 5);
       check('...and the panel names each band by its number', plan.bands.every((b, i) => b.label.startsWith((i + 1) + ' \u00b7 ')), plan.bands[0].label);
       /* the owner, 2026-12-09: "Up to the tally is one reading. above the tally is the next" - each mark's top on the band's top, where its K ends */
-      const tops = CAL.shellSoups(plan.pieces[0].soup).slice(1, -1).map(sh => { let z1 = -Infinity; for (let j = 2; j < sh.length; j += 3) z1 = Math.max(z1, sh[j]); return z1; });
+      const tops = CAL.shellSoups(plan.pieces[0].soup).slice(1, -2).map(sh => { let z1 = -Infinity; for (let j = 2; j < sh.length; j += 3) z1 = Math.max(z1, sh[j]); return z1; });
       check('...each band\'s marks at its top: their upper edge where the next band\'s value begins', tops.every(z1 => plan.bands.some(b => Math.abs(b.toZ - z1) < 1e-6)), tops.slice(0, 4).join(','));
-      const rib = CAL.shellSoups(plan.pieces[0].soup).slice(-1)[0];
+      const rib = CAL.shellSoups(plan.pieces[0].soup).slice(-2)[0];
       let rx0 = Infinity, rx1 = -Infinity, ry1 = -Infinity; for (let j = 0; j < rib.length; j += 3) { rx0 = Math.min(rx0, rib[j]); rx1 = Math.max(rx1, rib[j]); ry1 = Math.max(ry1, rib[j + 1]); }
       check('...and the seam\'s rib up its back, clear of the marks', ry1 > Math.abs(face) && Math.abs(rx1 - rx0 - 1.6) < 1e-4 && (id === 'pa' || rx0 > 10), [rx0, rx1, ry1].join(' '));
+      /* EVERY CORNER THE SAME (the owner, 2026-12-10: "maybe 1-2 of the 4 corners on levels looking good"): a second rib inside the back, for
+         the inside loop's seam (it sat on a corner), the wall two lines, the layer time and the band on the card */
+      const rin = CAL.shellSoups(plan.pieces[0].soup).slice(-1)[0], T = CAL.paWall(0.42, 0.2);
+      let iy0 = Infinity, iy1 = -Infinity; for (let j = 1; j < rin.length; j += 3) { iy0 = Math.min(iy0, rin[j]); iy1 = Math.max(iy1, rin[j]); }
+      check('...and a rib inside the back wall, for the inside loop\'s seam; the wall two 0.42 lines at 0.2 (' + T + ' mm)', T === 0.8 && Math.abs(iy1 - (20 - T + 0.2)) < 1e-4 && iy0 < 20 - T - 1, [iy0, iy1].join(' '));
+      check('...every layer at least 8 s by default (Cool wait), the band 5 mm; both on the card', plan.rows.coolWait === 8 && plan.bands[0].toZ === 5 && JSON.stringify(t.extra) === '["band","wait"]' &&
+        t.plan(glow, Object.assign(t.params(glow), { band: 8, wait: 0 })).bands[1].toZ === 16 && t.plan(glow, Object.assign(t.params(glow), { band: 8, wait: 0 })).rows.coolWait === 0);
     }
   }
 
@@ -577,15 +585,29 @@ async function main() {
       const pa = CAL.test('pa'), pg = ctxFor('bambu-pla-glow'), pp = pa.plan(pg, pa.params(pg));
       const so = new Float32Array((await CAL.solidify(pp.pieces[0].soup, require('./nso_csg_node.js').csgContext().NSO_CSG)).soup);
       const sl = await slice([{ name: pp.pieces[0].name, soup: so, sourceId: 'pa' }], pp.rows);
-      let feat = null, pos = [0, 0], started = false; const starts = [];
+      let feat = null, pos = [0, 0], started = false; const starts = [], gaps = []; let zNow = 0;
       for (const l of body(sl.g).split('\n')) {
         if (l.startsWith('; CHANGE_LAYER')) started = false;
+        const zh = /^; Z_HEIGHT: ([\d.]+)/.exec(l); if (zh) zNow = +zh[1];
         const f = /^; FEATURE: (.*)/.exec(l); if (f) { feat = f[1]; started = false; }
         const m = /^G1 (?:X([\d.]+) ?)?(?:Y([\d.]+) ?)?(?:Z[\d.]+ ?)?(?:E(-?[\d.]+))?/.exec(l);
-        if (m && (m[1] || m[2])) { if (feat === 'Outer wall' && m[3] && +m[3] > 0 && !started) { starts.push([pos[0] - a1.bed.x / 2, pos[1] - a1.bed.y / 2]); started = true; } pos = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]]; }
+        if (m && (m[1] || m[2])) {
+          const q = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]], ext = m[3] && +m[3] > 0;
+          if (feat === 'Outer wall' && ext && !started) { starts.push([pos[0] - a1.bed.x / 2, pos[1] - a1.bed.y / 2]); started = true; }
+          /* (a travel ends a loop: the inside one starts after it, under the same feature) */
+          if (!ext) started = false;
+          /* gap infill: where it lays plastic (the 1.2 mm wall's: a dab at every corner, starting and stopping there) */
+          if (feat === 'Gap infill' && ext) gaps.push([q[0] - a1.bed.x / 2, q[1] - a1.bed.y / 2, zNow]);
+          pos = q;
+        }
       }
-      const onRib = starts.filter(q => Math.abs(q[0]) < 1.5 && q[1] > 19).length;
-      check('the PA tower\'s seams: every outer wall loop starts at the rib on its back (' + starts.length + ' loops)', starts.length >= 100 && onRib === starts.length, onRib + ' of ' + starts.length);
+      const onRib = starts.filter(q => Math.abs(q[0]) < 1.5 && q[1] > 18).length, nL = (body(sl.g).match(/^; CHANGE_LAYER/gm) || []).length, perLayer = starts.length / nL;
+      check('the PA tower\'s seams: every outer wall loop - outside and inside - starts at a rib on its back (' + starts.length + ' loops, ' + perLayer.toFixed(2) + ' a layer)', starts.length >= 400 && onRib === starts.length && perLayer > 1.9, onRib + ' of ' + starts.length);
+      /* EVERY CORNER THE SAME (the owner, 2026-12-10: "maybe 1-2 of the 4 corners on levels looking good") */
+      const atCorner = gaps.filter(q => q[2] > 0.3 && Math.abs(q[0]) > 15 && Math.abs(q[1]) > 15);
+      check('...no gap infill at its corners above the first layer: the wall is two lines, nothing between (' + gaps.length + ' gap infill points, all at the rib and the tally marks)', atCorner.length === 0, JSON.stringify(atCorner));
+      const waits = (body(sl.g).match(/^; NSO cool wait: /gm) || []).length;
+      check('...every layer at least its Layer time: a wait off the tower on the layers quicker than 8 s (' + waits + ' of ' + nL + ')', waits > nL * 0.9, waits);
     }
     {
       const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);

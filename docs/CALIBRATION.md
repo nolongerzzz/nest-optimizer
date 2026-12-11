@@ -607,3 +607,15 @@ The owner: "allow all of the flow tests to have a start and stop point too. Can'
 
   With all eleven locked, the combination is a verified default. Records locked under the old four are no longer verified.
 - **Quick temperature defaults** now follow that order. The test defaults to the Cluster, from the filament's own temperature (5 °C more on hardened steel) up to 10 °C past its stated top, coolest at the bottom, 5 °C a band. Narrow down and Widen may also go to 10 °C past the top (`TEMP_OVER`).
+
+### PA tower: every corner the same (2026-12-11)
+
+The owner, of a PLA and a clear PETG tower: "maybe 1-2 of the 4 corners on levels looking good. Spin more to confirm, and it gets screwy. Think we might need more time between modifiers for it to have a chance to show clearly."
+
+Slicing the tower turned up three things besides K that made one corner differ from the next:
+
+- **Gap infill at the corners.** The 1.2 mm wall sliced as an outside loop and an inside loop with gap infill between them. That gap infill started and stopped at every corner, with a 0.9 mm-wide dab in each. Each corner got its own blob, in its own order. The wall is now exactly two lines (`paWall`: the line width plus one line spacing, 0.80 mm for 0.42 mm lines at 0.2 mm layers), with nothing between them. The planner's only gap infill left is at the back rib, the tally marks and the first layer.
+- **The inside loop's seam was on a corner** (back left). A second rib inside the back wall now takes it, so both loops start at the back's middle and every corner is passed at speed, with no stop.
+- **Layer time.** The tower prints at a fixed speed (90 % of max flow) with no slowing for layer time, so a two-line layer took about 2 s. The A1 mini's part fan blows from one side, so the corners facing it set and the far ones stayed soft. Put now sets Cool wait to the card's new **Layer time** (default 8 s). After each layer the head lifts, moves off the tower and waits with the fan on until the layer has had that long. The lines' speed is unchanged. 0 turns it off.
+- **Band** is on the card too (default 5 mm, 25 layers): taller bands give the corners more layers at each K.
+- Lock, and Done testing, now put back every row a test set (`restoreHeld`): the Cool wait here, the clarity blocks' glass print. Before, only the band rows went back; the rest stayed until the next Put.
