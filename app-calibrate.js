@@ -1154,13 +1154,15 @@
           pieces: [{ name: 'Bed temperature pad ' + t + ' C', soup: tagged(S, S, h, String(t), h, 0.4, 'dots'), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { bedTemp: t }),
           bands: [{ label: t + ' °C', value: t }],
-          words: 'One 50 mm pad, one layer (' + h + ' mm), at bed ' + t + ' °C (' + ctx.printerLabel + ', the plate the card is set to). The tab says its temperature.'
+          words: 'One 50 mm pad, one layer (' + h + ' mm), at bed ' + t + ' °C (' + ctx.printerLabel + ', ' + (plateWords(ctx.plateType) || 'the plate the card is set to') + '). The tab says its temperature.'
         };
       },
       read: 'While it is still on the plate: try to lift a corner with a fingernail - it should not come up. After it cools, take it off: it should release without bending. Then look at it both sides in raking light - lines merged and flat, no gaps, no wrinkles, edges square. Too cool: corners lift or lines come loose. Too hot: it sticks hard, the underside glossy and the edges spread. Print again 5 °C either side, then tick the best of the prints.',
       unit: '°C', step: 5,
-      result: function (ctx, v) { return { bedTemp: Math.round(clamp(v, 0, 110)) }; },
-      resultWords: function (r) { return 'bed ' + r.bedTemp + ' °C'; }
+      /* ONE A PLATE (the owner, 2026-12-11: cool plates on both printers, "would like to simplify plate temp testing going forward"): the bed
+         locked is the plate's the card is set to - Lock keeps it under bedByPlate, beside any other plate's (lockWinner) */
+      result: function (ctx, v) { var o = { bedTemp: Math.round(clamp(v, 0, 110)) }; if (ctx && ctx.plateType) o.bedPlate = ctx.plateType; return o; },
+      resultWords: function (r) { return 'bed ' + r.bedTemp + ' °C' + (r.bedPlate ? ' on the ' + plateWords(r.bedPlate) : ''); }
     },
     /*
      * WAVES (the owner, 2026-12-08: "it has to be one value for the straightest path forward. We've already got good starting points for two
@@ -1623,7 +1625,8 @@
     if (!rec) return '';
     var p = [];
     if (rec.nozzleTemp != null) p.push(rec.nozzleTemp + ' °C' + (rec.firstTemp != null && rec.firstTemp !== rec.nozzleTemp ? ' (first layer ' + rec.firstTemp + ')' : ''));
-    if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
+    if (rec.bedByPlate) Object.keys(rec.bedByPlate).forEach(function (pl) { p.push('bed ' + rec.bedByPlate[pl] + ' °C on the ' + plateWords(pl)); });
+    else if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
     if (rec.maxFlow != null) p.push('max flow ' + rec.maxFlow + ' mm³/s');
     if (rec.pa != null) p.push('K ' + rec.pa);
     if (rec.firstFlow != null) p.push('first layer flow ' + rec.firstFlow + ' %');
@@ -1802,12 +1805,32 @@
     };
   }
 
-  /** The row values a record puts on the card: { row id: value }, only for what it holds. */
-  function recordRows(rec) {
+  /** The row values a record puts on the card: { row id: value }, only for what it holds. The bed: the one locked for `plate` (the plate the
+   *  card is set to when not given) - a record with beds a plate (bedByPlate) puts none for a plate it has none for, so the row keeps the
+   *  filament's own for that plate; an older record's one bedTemp goes in on any plate. */
+  function recordRows(rec, plate) {
     var out = {};
     if (!rec) return out;
     Object.keys(RECORD_ROWS).forEach(function (f) { if (rec[f] != null && isFinite(+rec[f])) out[RECORD_ROWS[f]] = +rec[f]; });
+    if (rec.bedByPlate) {
+      var pl = plate !== undefined ? plate : curPlate(), b = pl ? rec.bedByPlate[pl] : null;
+      if (b != null && isFinite(+b)) out[RECORD_ROWS.bedTemp] = +b; else delete out[RECORD_ROWS.bedTemp];
+    }
     return out;
+  }
+  /** The plate the card is set to ('' outside the page). */
+  function curPlate() { try { return rowVal('slice-set-plate') || ''; } catch (e) { return ''; } }
+  /** A plate's name in words: "Cool Plate", "Textured PEI Plate" ... as Studio's, "Supertack" as Bambu sells it. */
+  function plateWords(pl) { return pl ? String(pl).replace(/^Supertack Plate$/, 'Cool Plate SuperTack') : ''; }
+  /** A record's locks for `plate`: the bed counts as locked only for a plate it was locked on (an older record's, with no plate, for any). */
+  function lockedFor(rec, plate) {
+    var lk = Object.assign({}, (rec && rec.locked) || {});
+    if (lk.bed && rec.bedByPlate) {
+      var b = rec.bedByPlate[plate];
+      if (b == null) delete lk.bed;
+      else lk.bed = Object.assign({}, lk.bed, { value: b, label: b + ' °C', words: 'bed ' + b + ' °C on the ' + plateWords(plate), plate: plate });
+    }
+    return lk;
   }
 
   var api = {
@@ -1815,7 +1838,7 @@
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
     coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, PA_TOWER: PA_TOWER, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
-    recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, coolingWords: coolingWords, advice: advice, makeStore: makeStore
+    recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
 
@@ -2216,10 +2239,14 @@
     var v = parseFloat(value), choice = choicesOf(test, ctx, plateParams(test, ctx)).filter(function (c) { return String(c.value) === String(value); })[0];
     var pg0 = progressOf(ctx, test), hp = test.choiceOf && pg0 && pg0.history ? pg0.history[Math.round(v)] : null;
     var patch = test.result(ctx, v, hp || (test.choiceOf ? paramsOf(test, ctx) : null)), pg = progressOf(ctx, test), cat = catOf(test), prev = store.get(ctx) || {};
+    /* the bed: this plate's, beside the others' */
+    if (patch.bedPlate) patch.bedByPlate = Object.assign({}, prev.bedByPlate || {}, (function (o) { o[patch.bedPlate] = patch.bedTemp; return o; })({}));
     var locked = Object.assign({}, prev.locked || {});
     locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
+    if (patch.bedPlate) locked[cat].plate = patch.bedPlate;
     var pr = Object.assign({}, prev.progress || {}); delete pr[test.id];
-    var all = DIAL.every(function (d) { return locked[d.cat]; });
+    var lkNow = lockedFor(Object.assign({}, prev, patch, { locked: locked }), ctx.plateType);
+    var all = DIAL.every(function (d) { return lkNow[d.cat]; });
     var rec = store.put(ctx, Object.assign({}, patch, { locked: locked, progress: pr, verified: all ? (prev.verified || new Date().toISOString()) : null }));
     /* its ticks go: the next plate of it is read afresh */
     var pk = $('cal-' + test.id + '-pick');
@@ -2231,15 +2258,18 @@
     restoreHeld(test);
     applyRows(recordRows(patch));
     render();
-    var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0];
+    var next = DIAL.filter(function (d) { return !lkNow[d.cat]; })[0];
     say('Locked: ' + test.resultWords(patch) + ' for ' + who(ctx) + '. ' + (all ? 'All ' + DIAL.length + ' are locked: this combination is a verified default, and every print of it starts there.'
       : 'Next: ' + TEST_BY_ID[next.test].title + ' - Put on plate.'), false);
     return { ok: true, record: rec, verified: all };
   }
   function unlock(test) {
     var ctx = context(), prev = store.get(ctx) || {}, locked = Object.assign({}, prev.locked || {});
-    delete locked[catOf(test)];
-    store.put(ctx, { locked: locked, verified: null });
+    /* the bed: this plate's only - the other plates' stay locked */
+    var beds = catOf(test) === 'bed' && prev.bedByPlate ? Object.assign({}, prev.bedByPlate) : null;
+    if (beds) delete beds[ctx.plateType];
+    if (!beds || !Object.keys(beds).length) delete locked[catOf(test)];
+    store.put(ctx, beds ? Object.assign({ locked: locked, verified: null, bedByPlate: Object.keys(beds).length ? beds : null }, Object.keys(beds).length ? {} : { bedTemp: null, bedPlate: null }) : { locked: locked, verified: null });
     render();
     say(test.title + ' unlocked: its value stays in the rows until another is locked. The combination is not verified until it is locked again.', false);
   }
@@ -2399,6 +2429,9 @@
     if (fil && fil.value !== ctx.filament) fil.value = ctx.filament;
     var mat = $('cal-nozzle-material');
     if (mat && mat.value !== ctx.nozzleMaterial) mat.value = ctx.nozzleMaterial;
+    /* the plate: the Print card's own row (its list is the printer's plates), picked from here too */
+    var cpl = $('cal-plate'), spl = $('slice-set-plate');
+    if (cpl && spl) { if (cpl.innerHTML !== spl.innerHTML) cpl.innerHTML = spl.innerHTML; if (cpl.value !== spl.value) cpl.value = spl.value; }
     var tg = $('cal-tags');
     if (tg && tg.value !== ctx.tagStyle) tg.value = ctx.tagStyle;
     var br = $('cal-brim'), brv = prefs(BRIM_KEY)[ctx.printer || '-'] || 'auto';
@@ -2417,7 +2450,7 @@
     var sy = SYMPTOMS.filter(function (x) { return x.id === C.symptom; })[0], why = $('cal-symptom-why');
     if (why) { why.textContent = sy ? sy.text + ' Marked below: ' + sy.tests.map(function (id) { var t = TEST_BY_ID[id]; return t.title; }).join('; then ') + '.' : ''; why.hidden = !sy; }
     /* THE DIAL-IN: which settings are locked, the next one, and the verified default once all of them are */
-    var locked = rec && rec.locked ? rec.locked : {}, progress = rec && rec.progress ? rec.progress : {};
+    var locked = lockedFor(rec, ctx.plateType), progress = rec && rec.progress ? rec.progress : {};
     var next = DIAL.filter(function (d) { return !locked[d.cat]; })[0], nLocked = DIAL.filter(function (d) { return locked[d.cat]; }).length;
     var ver = $('cal-verified');
     if (ver) {
@@ -2475,6 +2508,18 @@
       fil.innerHTML = src.innerHTML;
       fil.value = src.value;
       fil.addEventListener('change', function () { setRow('slice-set-filament', fil.value); });
+    }
+    /* THE PLATE (the owner, 2026-12-11: "add a plate type selection to the calibrate tab. It's the one thing I keep going back to print tab to
+       change"): the Print card's Plate row, picked from here too - its bed temperature, and the bed locked for it */
+    var cpl = $('cal-plate'), spl = $('slice-set-plate');
+    if (cpl && spl) {
+      cpl.innerHTML = spl.innerHTML;
+      cpl.value = spl.value;
+      cpl.addEventListener('change', function () { setRow('slice-set-plate', cpl.value); });
+      /* the Print card's list fills once the printer's template is in, after a reload maybe after this panel drew: taken again on opening it */
+      var plateList = function () { var sp = $('slice-set-plate'); if (sp && cpl.innerHTML !== sp.innerHTML) { cpl.innerHTML = sp.innerHTML; cpl.value = sp.value; } };
+      cpl.addEventListener('focus', plateList);
+      cpl.addEventListener('pointerdown', plateList);
     }
     var spool = $('cal-spool');
     var spoolFor = function () { var f = rowVal('slice-set-filament') || NEW_PLA; return prefs(SPOOL_KEY)[f] || ''; };
@@ -2541,7 +2586,7 @@
     if (mp) mp.addEventListener('click', function () { setMode('print'); });
     if (mc) mc.addEventListener('click', function () { setMode('cal'); });
     /* what the card is set to: the printer, its nozzle, the filament - the panel follows */
-    ['slice-set-filament', 'slice-set-nozzle', 'plate-select', 'print-printer'].forEach(function (id) {
+    ['slice-set-filament', 'slice-set-nozzle', 'slice-set-plate', 'plate-select', 'print-printer'].forEach(function (id) {
       var el = $(id);
       if (el) el.addEventListener('change', function () { if (id === 'slice-set-filament' && spool) spool.value = spoolFor(); setTimeout(function () { matFor(); if (C.mode === 'cal') render(); }, 0); });
     });

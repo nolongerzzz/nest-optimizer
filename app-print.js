@@ -2401,6 +2401,8 @@
       /* rows already changed: they stay; the template gives the Nozzle and Quality lists, and an empty filament row the filament's own value */
       var st = readSettings();
       fillNozzleRows(st.nozzle, st.quality);
+      /* ...and the Plate list, the plate picked kept (it stayed Textured PEI alone after a reload: Calibrate's Plate, 2026-12-11) */
+      plateRow(a.config);
       var base = filamentBase(knownConfig(), ($('slice-set-filament') || {}).value);
       FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]); if (el && el.value === '' && base && base[r[1]] != null) el.value = String(base[r[1]]); });
       filamentNote(); refresh();

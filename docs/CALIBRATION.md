@@ -626,3 +626,12 @@ The owner, with the retraction cluster open in Studio's preview: "Can we clean u
 
 - The cones were round (48 sides), so every point scored the same for the aligned seam. Each layer's seam went to the point nearest the one below, so it drifted a little every layer and stepped round the cone: up to 142° off the side facing out, across all 94 outer-wall loops of the slicer's run.
 - Each cone in `coneLayout` (cones, needles, cluster, and the quick temperature test's cluster) is now a teardrop: round apart from one 90° vertical edge that sticks out r (√2 − 1), 0.41 mm at a cone's 1 mm tip. That edge is the sharpest corner of the loop, so the seam placer takes it on every layer. It faces outward from the group, away from the gaps where strings are read. Every outer-wall loop on every cone now starts within 0.3° of it, as one straight line (`coneZ`'s `edge`; unit test "one straight seam a cone"). The torture test's cones are still round.
+
+### Plate on the Calibrate card; the bed locked per plate (2026-12-11)
+
+The owner: "Can we add a plate type selection to the calibrate tab. It's the one thing I keep going back to print tab to change. Have cool plates for both printers now, and would like to simplify plate temp testing going forward."
+
+- **Plate** sits on the Calibrate card after Nozzle is. It is the same choice as the Print card's Plate row, with the printer's own plates: picking it on either side sets both. Like the Print card's, it puts that plate's bed temperature in the Bed row.
+- **The bed is locked per plate.** Bed temperature's winner is saved under the plate the card is set to (`bedByPlate`, with `bedPlate` in the result). Locking 40 °C on the Cool Plate leaves the Textured PEI's 65 °C as it was. Picking a plate puts its own locked bed in the row (`recordRows(rec, plate)`). A plate with none keeps the filament's own bed temperature for that plate, and the dial-in shows Bed temperature as not locked there (`lockedFor`). Unlock clears only the current plate's. A record from before this, with one bed temperature and no plate, still applies on any plate.
+- The words name the plate: "Locked: bed 40 °C on the Cool Plate"; the record lists each plate's.
+- Found on the way: after a reload, the Print card's Plate list held only Textured PEI until its settings were redrawn. When the printer's template arrived after rows had been changed, it filled Nozzle and Quality but not Plate. It now fills Plate too (`plateRow` in `fromTemplate`). Calibrate's list is copied again whenever it is opened.

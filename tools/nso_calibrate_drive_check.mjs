@@ -462,12 +462,30 @@ async function main() {
   await set('cal-bed-value', 70); await put('bed');
   check('...then 70: both prints to pick from, the newest on the plate', [await val('slice-set-bed-temp'), await chips('bed'), /^Printed so far/.test(await text('cal-bed-round'))], ['70', ['1: 65 °C', '2: 70 °C'], true]);
   await tick('bed', [65]); await page.click('#cal-bed-lock');
-  check('Lock the 65 print: the Bed row back at 65, locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C']);
+  check('Lock the 65 print: the Bed row back at 65, locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C on the Textured PEI Plate']);
   /* a test's rows don't outlive it (the owner, 2026-12-09: "locked settings might not be holding through other tests") */
   await set('cal-bed-value', 75); await put('bed');
   const bed75 = await val('slice-set-bed-temp');
   await put('efoot');
   check('a 75 °C pad tried after the lock, then the elephant foot blocks: the Bed row back at the locked 65 for them', [bed75, await val('slice-set-bed-temp'), await val('slice-set-ef-comp')], ['75', '65', '0.15']);
+  /* THE PLATE ON CALIBRATE (the owner, 2026-12-11: "add a plate type selection to the calibrate tab ... Have cool plates for both printers
+     now, and would like to simplify plate temp testing going forward") */
+  console.log('-- the plate, picked on Calibrate; a bed a plate');
+  await page.focus('#cal-plate');     /* (opening it takes the Print card's list again: after the reload above it filled later) */
+  const plates = await page.evaluate(() => [[...document.getElementById('cal-plate').options].map((o) => o.value).join(), [...document.getElementById('slice-set-plate').options].map((o) => o.value).join(), document.getElementById('cal-plate').value]);
+  check('Calibrate\'s Plate: the printer\'s plates, as the Print card\'s, on the one it is set to', [plates[0] === plates[1], /Cool Plate/.test(plates[0]), plates[2]], [true, true, 'Textured PEI Plate']);
+  await set('cal-plate', 'Cool Plate');
+  const coolOwn = await val('slice-set-bed-temp');
+  check('...Cool Plate picked here: the Print card\'s Plate follows, the bed the filament\'s own for it (no bed locked on it), the bed test open again',
+    [await val('slice-set-plate'), coolOwn !== '65', await page.evaluate(() => document.getElementById('cal-test-bed').classList.contains('is-done'))], ['Cool Plate', true, false]);
+  await set('cal-bed-value', 40); await put('bed');
+  await tick('bed', [40]); await page.click('#cal-bed-lock');
+  check('...a 40 °C pad locked on it: the Bed row 40, locked on the Cool Plate', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['40', 'Locked: bed 40 °C on the Cool Plate']);
+  await set('cal-plate', 'Textured PEI Plate');
+  check('...back to Textured PEI: its own locked 65, still locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C on the Textured PEI Plate']);
+  await set('cal-plate', 'Cool Plate');
+  check('...and the Cool Plate again: 40', await val('slice-set-bed-temp'), '40');
+  await set('cal-plate', 'Textured PEI Plate');
   console.log('-- retraction cones: the pillars\' follow-up, the layout from its Shape');
   await page.evaluate(() => { const el = document.getElementById('cal-retcone-shape'); el.value = 'needles'; el.dispatchEvent(new Event('change', { bubbles: true })); });
   await put('retcone');

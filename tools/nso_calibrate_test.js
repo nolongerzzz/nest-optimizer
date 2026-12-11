@@ -514,6 +514,17 @@ async function main() {
     check('a null field is taken away', st.get(a).maxFlow === undefined && st.get(a).nozzleTemp === 230);
     check('the rows a record fills (not its stamps or the tests it has done)', JSON.stringify(CAL.recordRows({ nozzleTemp: 230, bedTemp: 70, pa: 0.03, fanMax: 50, updated: 'x', done: { first: 'ok' } })) ===
       JSON.stringify({ 'slice-set-nozzle-temp': 230, 'slice-set-bed-temp': 70, 'slice-set-pa': 0.03, 'slice-set-fan-max': 50 }));
+    /* THE BED, ONE A PLATE (the owner, 2026-12-11: cool plates on both printers, "would like to simplify plate temp testing going forward") */
+    const twoBeds = { nozzleTemp: 220, bedTemp: 35, bedPlate: 'Cool Plate', bedByPlate: { 'Cool Plate': 35, 'Textured PEI Plate': 60 }, locked: { bed: { value: 35, words: 'bed 35 °C on the Cool Plate', plate: 'Cool Plate' }, temp: { value: 220 } } };
+    check('the bed a plate: each plate its own locked bed in the rows, none for a plate with none (the filament\'s own for it stays); an older record\'s one bed on any',
+      CAL.recordRows(twoBeds, 'Cool Plate')['slice-set-bed-temp'] === 35 && CAL.recordRows(twoBeds, 'Textured PEI Plate')['slice-set-bed-temp'] === 60 &&
+      !('slice-set-bed-temp' in CAL.recordRows(twoBeds, 'High Temp Plate')) && CAL.recordRows(twoBeds, 'High Temp Plate')['slice-set-nozzle-temp'] === 220 &&
+      CAL.recordRows({ bedTemp: 55 }, 'Cool Plate')['slice-set-bed-temp'] === 55);
+    check('...locked for the plates it was locked on (its words name the plate), not for another; an older lock with no plate for any',
+      CAL.lockedFor(twoBeds, 'Textured PEI Plate').bed.words === 'bed 60 °C on the Textured PEI Plate' && !CAL.lockedFor(twoBeds, 'High Temp Plate').bed && !!CAL.lockedFor(twoBeds, 'High Temp Plate').temp &&
+      !!CAL.lockedFor({ locked: { bed: { value: 60 } } }, 'Cool Plate').bed);
+    check('...the bed test\'s winner names its plate', JSON.stringify(CAL.test('bed').result({ plateType: 'Cool Plate' }, 35)) === '{"bedTemp":35,"bedPlate":"Cool Plate"}' &&
+      CAL.test('bed').resultWords({ bedTemp: 35, bedPlate: 'Cool Plate' }) === 'bed 35 °C on the Cool Plate' && /bed 35 °C on the Cool Plate, bed 60 °C on the Textured PEI Plate/.test(CAL.recordWords(twoBeds)));
     check('...in words', CAL.recordWords({ nozzleTemp: 230, firstTemp: 235, maxFlow: 9, flowRatio: 0.97, pa: 0.03, fanMax: 50 }) ===
       '230 °C (first layer 235), max flow 9 mm³/s, K 0.03, flow ratio 0.97, fan at most 50 %');
     st.forget(a);
