@@ -140,7 +140,7 @@ async function main() {
   check('...and says so', await text('cal-first-next'), 'Lock it, or tick more to narrow down.');
   await page.click('#cal-first-lock');
   check('Lock 116: the First layer flow row holds 116, the test locked (round 2), the round cleared', [await val('slice-set-first-flow'), await text('cal-first-done'), await page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done')), await text('cal-first-round')],
-    ['116', 'Locked: first layer flow 116 % (round 2)', true, '']);
+    ['116', 'Locked: first layer flow 116 % on the Textured PEI Plate (round 2)', true, '']);
   /* the owner's order of locks (2026-12-10): bed, the temperature cluster, first layer flow, first layers fan, flow ratio, cooling, max flow,
      top surface, pressure advance, retraction, waves */
   check('...the dial-in moves on: 1 of 11, the bed first', [await text('cal-verified'), await page.evaluate(() => document.getElementById('cal-test-bed').classList.contains('is-next'))], ['Dial-in: 1 of 11 locked. Next: Bed temperature.', true]);
@@ -180,7 +180,7 @@ async function main() {
   await tick('qtemp', [225]);
   await page.click('#cal-qtemp-lock');
   check('Lock 225: in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
-  check('the record', await text('cal-record'), 'Dialed in: 225 \u00b0C, first layer flow 116 %.');
+  check('the record', await text('cal-record'), 'Dialed in: 225 \u00b0C, first layer flow 116 % on the Textured PEI Plate.');
   await page.click('#cal-qtemp-unlock');
   check('Unlock: the value stays, the test is open again, 1 of 4', [await val('slice-set-nozzle-temp'), await text('cal-verified')], ['225', 'Dial-in: 1 of 11 locked. Next: Bed temperature.']);
   await tick('qtemp', [225]);
@@ -257,7 +257,7 @@ async function main() {
   /* every one of the eleven locked: a verified default, its values in words */
   await page.evaluate(() => { const c = window.NSO_Calibrate.card, ctx = c.context(), rec = c.store.get(ctx), lk = Object.assign({}, rec.locked);
     window.NSO_Calibrate.DIAL.forEach((d) => { if (!lk[d.cat]) lk[d.cat] = { value: 1, words: d.cat + ' set', test: d.test }; }); c.store.put(ctx, { locked: lk }); c.render(); });
-  check('...all eleven locked: a verified default, every value in words, in order', /^Verified default( \(\d{4}-\d\d-\d\d\))?: bed set, nozzle 225 \u00b0C, first layer 225 \u00b0C, first layer flow 116 %, firstfan set, flow ratio 0.93, fan at most 70 %, maxflow set, top surface flow 1.05, pa set, retract set, waves set\. /.test(await text('cal-verified')), true);
+  check('...all eleven locked: a verified default, every value in words, in order', /^Verified default( \(\d{4}-\d\d-\d\d\))?: bed set, nozzle 225 \u00b0C, first layer 225 \u00b0C, first layer flow 116 % on the Textured PEI Plate, firstfan set, flow ratio 0.93, fan at most 70 %, maxflow set, top surface flow 1.05, pa set, retract set, waves set\. /.test(await text('cal-verified')), true);
   console.log('   ' + await text('cal-verified'));
   await set('slice-set-fan-test', '0, 20, 5');
   await page.click('#cal-done');
@@ -481,6 +481,15 @@ async function main() {
   await set('cal-bed-value', 40); await put('bed');
   await tick('bed', [40]); await page.click('#cal-bed-lock');
   check('...a 40 °C pad locked on it: the Bed row 40, locked on the Cool Plate', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['40', 'Locked: bed 40 °C on the Cool Plate']);
+  /* first layer flow a plate (the owner, 2026-12-11: "I'm getting gaps on the clear using cold plate, which was very solid before on the textured") */
+  const firstDone = () => page.evaluate(() => document.getElementById('cal-test-first').classList.contains('is-done'));
+  await put('first'); await tick('first', [120]); await page.click('#cal-first-lock');
+  check('first layer flow 120 locked on the Cool Plate: in the row, the lock names the plate', [await val('slice-set-first-flow'), await text('cal-first-done'), await firstDone()],
+    ['120', 'Locked: first layer flow 120 % on the Cool Plate', true]);
+  await set('cal-plate', 'Textured PEI Plate');
+  check('...the Textured PEI: not the Cool Plate\'s 120, its test open', [await val('slice-set-first-flow') !== '120', await firstDone()], [true, false]);
+  await set('cal-plate', 'Cool Plate');
+  check('...the Cool Plate again: 120, locked', [await val('slice-set-first-flow'), await firstDone()], ['120', true]);
   /* several good ones (the owner, 2026-12-11: "I need to lock multiple temps that work so I don't get stuck on one temp") */
   await set('cal-bed-value', 35); await put('bed');
   await set('cal-bed-value', 45); await put('bed');

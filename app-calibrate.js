@@ -1473,8 +1473,10 @@
         };
       },
       read: 'Too little flow: gaps between the lines, light shows through. Too much: ridges, a rough top and a lip at the edges. Pick the square that is one smooth, closed sheet, top and underside: its tag is the first layer flow saved.',
-      result: function (ctx, v) { return { firstFlow: Math.round(clamp(v, 50, 150)) }; },
-      resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %'; }
+      /* ONE A PLATE (the owner, 2026-12-11: "I'm getting gaps on the clear using cold plate, which was very solid before on the textured"): the
+         first layer flow locked is the plate's the card is set to - kept under firstFlowByPlate, beside the others' (lockWinner) */
+      result: function (ctx, v) { var o = { firstFlow: Math.round(clamp(v, 50, 150)) }; if (ctx && ctx.plateType) o.firstPlate = ctx.plateType; return o; },
+      resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %' + (r.firstPlate ? ' on the ' + plateWords(r.firstPlate) : ''); }
     },
     quick('qfan', 'fan', {
       title: 'Cooling fan: quick', minutes: 20,
@@ -1663,7 +1665,8 @@
     else if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
     if (rec.maxFlow != null) p.push('max flow ' + rec.maxFlow + ' mm³/s');
     if (rec.pa != null) p.push('K ' + rec.pa);
-    if (rec.firstFlow != null) p.push('first layer flow ' + rec.firstFlow + ' %');
+    if (rec.firstFlowByPlate) Object.keys(rec.firstFlowByPlate).forEach(function (pl) { p.push('first layer flow ' + rec.firstFlowByPlate[pl] + ' %' + (pl === ANY_PLATE ? ' (other plates)' : ' on the ' + plateWords(pl))); });
+    else if (rec.firstFlow != null) p.push('first layer flow ' + rec.firstFlow + ' %');
     if (rec.flowRatio != null) p.push('flow ratio ' + rec.flowRatio);
     if (rec.topFlow != null) p.push('top surface flow ' + rec.topFlow);
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
@@ -1850,7 +1853,18 @@
       var pl = plate !== undefined ? plate : curPlate(), b = pl ? rec.bedByPlate[pl] : null;
       if (b != null && isFinite(+b)) out[RECORD_ROWS.bedTemp] = +b; else delete out[RECORD_ROWS.bedTemp];
     }
+    var ff = firstFlowFor(rec, plate !== undefined ? plate : curPlate());
+    if (rec.firstFlowByPlate) { if (ff != null) out[RECORD_ROWS.firstFlow] = ff; else delete out[RECORD_ROWS.firstFlow]; }
     return out;
+  }
+  /* FIRST LAYER FLOW A PLATE: firstFlowByPlate { plate: % }, ANY_PLATE the one locked before plates were kept apart (for a plate with none of its own) */
+  var ANY_PLATE = '*';
+  /** The first layer flow a record has for `plate`: its own, else the one from before plates were kept apart, else (a record with no plates) firstFlow. */
+  function firstFlowFor(rec, plate) {
+    if (!rec) return null;
+    if (!rec.firstFlowByPlate) return rec.firstFlow != null && isFinite(+rec.firstFlow) ? +rec.firstFlow : null;
+    var v = plate && rec.firstFlowByPlate[plate] != null ? rec.firstFlowByPlate[plate] : rec.firstFlowByPlate[ANY_PLATE];
+    return v != null && isFinite(+v) ? +v : null;
   }
   /** The plate the card is set to ('' outside the page). */
   function curPlate() { try { return rowVal('slice-set-plate') || ''; } catch (e) { return ''; } }
@@ -1867,6 +1881,11 @@
         lk.bed = Object.assign({}, lk.bed, { value: b, label: b + ' °C', words: 'bed ' + b + ' °C on the ' + plateWords(plate) + (ok.length > 1 ? ' (good: ' + ok.join(', ') + ' °C)' : ''), plate: plate, good: ok });
       }
     }
+    if (lk.first && rec.firstFlowByPlate) {
+      var own = rec.firstFlowByPlate[plate] != null, f = firstFlowFor(rec, plate);
+      if (f == null) delete lk.first;
+      else lk.first = Object.assign({}, lk.first, { value: f, label: f + ' %', words: 'first layer flow ' + f + ' %' + (own ? ' on the ' + plateWords(plate) : ' (locked before plates were kept apart)'), plate: own ? plate : ANY_PLATE });
+    }
     return lk;
   }
 
@@ -1874,7 +1893,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -2298,9 +2317,16 @@
       var okNow = (good || (((prev.bedOkByPlate || {})[patch.bedPlate]) || []).concat([patch.bedTemp])).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
       patch.bedOkByPlate = Object.assign({}, prev.bedOkByPlate || {}, (function (o) { o[patch.bedPlate] = okNow; return o; })({}));
     }
+    /* the first layer flow: this plate's, beside the others' - one locked before plates were kept apart stays, for the plates with none of their own */
+    if (patch.firstPlate) {
+      var fbp = Object.assign({}, prev.firstFlowByPlate || (prev.firstFlow != null ? (function (o) { o[ANY_PLATE] = prev.firstFlow; return o; })({}) : {}));
+      fbp[patch.firstPlate] = patch.firstFlow;
+      patch.firstFlowByPlate = fbp;
+    }
     var locked = Object.assign({}, prev.locked || {});
     locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
     if (patch.bedPlate) locked[cat].plate = patch.bedPlate;
+    if (patch.firstPlate) locked[cat].plate = patch.firstPlate;
     var pr = Object.assign({}, prev.progress || {}); delete pr[test.id];
     var lkNow = lockedFor(Object.assign({}, prev, patch, { locked: locked }), ctx.plateType);
     var all = DIAL.every(function (d) { return lkNow[d.cat]; });
@@ -2322,6 +2348,17 @@
   }
   function unlock(test) {
     var ctx = context(), prev = store.get(ctx) || {}, locked = Object.assign({}, prev.locked || {});
+    /* the first layer flow: this plate's only (its own, else the one from before plates were kept apart, that it was using) */
+    if (catOf(test) === 'first' && prev.firstFlowByPlate) {
+      var fbp = Object.assign({}, prev.firstFlowByPlate);
+      if (fbp[ctx.plateType] != null) delete fbp[ctx.plateType]; else delete fbp[ANY_PLATE];
+      var anyLeft = Object.keys(fbp).length > 0;
+      if (!anyLeft) delete locked.first;
+      store.put(ctx, { locked: locked, verified: null, firstFlowByPlate: anyLeft ? fbp : null, firstFlow: anyLeft ? prev.firstFlow : null, firstPlate: null });
+      render();
+      say(test.title + ' unlocked on the ' + plateWords(ctx.plateType) + ': its value stays in the rows until another is locked; the other plates keep theirs.', false);
+      return;
+    }
     /* the bed: this plate's only - the other plates' stay locked */
     var beds = catOf(test) === 'bed' && prev.bedByPlate ? Object.assign({}, prev.bedByPlate) : null;
     if (beds) delete beds[ctx.plateType];
@@ -2442,7 +2479,9 @@
       if (dup >= 0) { if ((r.updated || '') < (out[dup].updated || '')) return; out.splice(dup, 1); notes = notes.filter(function (n) { return n.indexOf(name + ':') !== 0; }); }
       out.push({ name: name, json: json, updated: r.updated });
       var left = [];
-      if (r.firstFlow != null && r.firstFlow !== 100) left.push('first layer flow ' + r.firstFlow + ' % (initial_layer_flow_ratio ' + (r.firstFlow / 100).toFixed(2) + ', where your slicer has it)');
+      if (r.firstFlowByPlate) Object.keys(r.firstFlowByPlate).forEach(function (pl) { var f = r.firstFlowByPlate[pl];
+        if (f !== 100) left.push('first layer flow ' + f + ' %' + (pl === ANY_PLATE ? ' (other plates)' : ' on the ' + plateWords(pl)) + ' (initial_layer_flow_ratio ' + (f / 100).toFixed(2) + ', where your slicer has it)'); });
+      else if (r.firstFlow != null && r.firstFlow !== 100) left.push('first layer flow ' + r.firstFlow + ' % (initial_layer_flow_ratio ' + (r.firstFlow / 100).toFixed(2) + ', where your slicer has it)');
       if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
       if (left.length) notes.push(name + ':\n  ' + left.join('\n  '));
     });

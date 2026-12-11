@@ -528,6 +528,16 @@ async function main() {
     check('...several good on a plate: the one picked in the row, all of them in the lock\'s words and the record\'s',
       CAL.recordRows(goodBeds, 'Cool Plate')['slice-set-bed-temp'] === 40 && JSON.stringify(CAL.lockedFor(goodBeds, 'Cool Plate').bed.good) === '[35,40,45]' &&
       CAL.lockedFor(goodBeds, 'Cool Plate').bed.words === 'bed 40 °C on the Cool Plate (good: 35, 40, 45 °C)' && /bed 40 °C on the Cool Plate \(good: 35, 40, 45\)/.test(CAL.recordWords(goodBeds)) && CAL.test('bed').multiLock === true);
+    /* FIRST LAYER FLOW A PLATE (the owner, 2026-12-11: "I'm getting gaps on the clear using cold plate, which was very solid before on the
+       textured"): the Cool Plate's own, the Textured PEI's own; one locked before plates were kept apart for a plate with none; none at all: the row left */
+    {
+      const ff = { firstFlow: 112, firstFlowByPlate: { '*': 105, 'Cool Plate': 120 }, locked: { first: { value: 120 } } };
+      const ffGot = JSON.stringify([CAL.recordRows(ff, 'Cool Plate')['slice-set-first-flow'], CAL.recordRows(ff, 'Textured PEI Plate')['slice-set-first-flow'], CAL.lockedFor(ff, 'Cool Plate').first.words, CAL.lockedFor(ff, 'Textured PEI Plate').first.words,
+         CAL.recordRows({ firstFlow: 108 }, 'Cool Plate')['slice-set-first-flow'], 'slice-set-first-flow' in CAL.recordRows({ firstFlowByPlate: { 'Cool Plate': 120 } }, 'Textured PEI Plate'),
+         !!CAL.lockedFor({ firstFlowByPlate: { 'Cool Plate': 120 }, locked: { first: { value: 120 } } }, 'Textured PEI Plate').first, /first layer flow 120 % on the Cool Plate/.test(CAL.recordWords(ff)),
+         CAL.test('first').resultWords(CAL.test('first').result({ plateType: 'Cool Plate' }, 118))]);
+      check('first layer flow a plate: the Cool Plate its 120, another plate the 105 from before, the words say which', ffGot === JSON.stringify([120, 105, 'first layer flow 120 % on the Cool Plate', 'first layer flow 105 % (locked before plates were kept apart)', 108, false, false, true, 'first layer flow 118 % on the Cool Plate']), ffGot);
+    }
     /* THE OWNER'S COOL PLATES (2026-12-11, the makers' charts): BIQU Glacier on the P1S (PLA 45-55, PETG 60-70), TMYPN on the A1 mini (PLA 30-50,
        PETG 50-70) - the bed test starts in the middle and shows both ranges; none for TPU, none on another plate */
     {
@@ -537,8 +547,9 @@ async function main() {
         g.name === 'BIQU Glacier' && g.mid === 50 && gp.mid === 65 && t.name === 'TMYPN cool plate' && t.mid === 40 && tp.mid === 60 && pr('p1s', 'bambu-tpu-95a', 'Cool Plate').range === null &&
         pr('p1s', 'bambu-pla-basic', 'Textured PEI Plate') === null, JSON.stringify([g, gp, t, tp]));
       const bc = { printer: 'p1s', printerLabel: 'P1S', filament: 'elegoo-petg', filamentType: 'PETG', plateType: 'Cool Plate', rows: { bedTemp: 70 }, base: {} };
-      check('...the P1S\'s Glacier with PETG, nothing locked: the bed pad at 65, the words name both ranges', [CAL.test('bed').params(bc).value, CAL.plateRangeWords(bc)],
-        [65, 'BIQU Glacier (the P1S\'s Cool Plate), its maker says: PLA 45–55 °C · PETG 60–70 °C. With none locked on it, this PETG starts in the middle, 65 °C.']);
+      const bGot = JSON.stringify([CAL.test('bed').params(bc).value, CAL.plateRangeWords(bc)]);
+      check('...the P1S\'s Glacier with PETG, nothing locked: the bed pad at 65, the words name both ranges', bGot ===
+        JSON.stringify([65, 'BIQU Glacier (the P1S\'s Cool Plate), its maker says: PLA 45–55 °C · PETG 60–70 °C. With none locked on it, this PETG starts in the middle, 65 °C.']), bGot);
     }
     /* PETG ON THE COOL PLATE (the owner, 2026-12-11: "These cool plate can be used from 30-70 depending on what filament you use.. I couldn't
        get PETG to stick well at anything under 65 on the P1s"): Bambu's PETG presets give the Cool Plate 0 - the bed test starts from Smooth PEI's */

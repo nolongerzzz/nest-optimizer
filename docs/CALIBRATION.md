@@ -651,3 +651,10 @@ is a TMYPN (PLA 30–50 °C, PETG 50–70 °C) - `COOL_PLATES` in app-calibrate.
 ranges (`cal-bed-range`). With no bed locked on that plate, the bed test and the Bed row start in the middle of the range for the filament: Glacier
 PLA 50 / PETG 65, TMYPN PLA 40 / PETG 60. This replaces Bambu's Cool Plate presets (made for Bambu's own plate: PLA 35, PETG 0). A temperature
 locked on the plate still wins; TPU, with no range stated, keeps its preset's.
+
+## First layer flow a plate (2026-12-11)
+
+"I'm getting gaps on the clear using cold plate, which was very solid before on the textured." The textured surface hides plastic a smooth plate
+shows, so the first layer flow is locked per plate now, as the bed is: `firstFlowByPlate { plate: % }`. The lock and the record name the plate;
+another plate's lock isn't carried over, and its test is open. A first layer flow locked before plates were kept apart stays, under `'*'`, for any
+plate with none of its own ("locked before plates were kept apart"). Unlock takes away this plate's only. The Studio preset notes list each plate's.
