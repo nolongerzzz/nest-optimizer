@@ -1,6 +1,6 @@
 /* app-wallstrip.js - the Wall strips card (Generate > Wall strips): printed uprights that tape to the wall, stand on the desk
-   on a foot, lock end to end with a capped dovetail (no screw), take the wall plates' screws up their front and carry a
-   shelf bracket on top. The geometry is nso_wallstrip.js (headless, tools/nso_wallstrip_test.js); what is here is what only
+   on a foot, lock end to end with a capped dovetail (no screw), take the wall plates' screws up their front, carry a
+   shelf bracket that hooks on over the plates, and are tied across their tops by a header rail. The geometry is nso_wallstrip.js (headless, tools/nso_wallstrip_test.js); what is here is what only
    the app can do - the fields, the drawing, the live preview on the plate (app-piece-preview.js) and the bake.
    docs/WALL-STRIPS.md.
 
@@ -9,11 +9,14 @@
    from the front (the two columns of screw points, the dovetails).
 
    THE PREVIEW is NSO_WallStrip.make on the Manifold kernel (NSO_CSG.load()), on a short timer after the last change: the
-   pieces as they print - strip pieces on their backs, the bracket on its side. Add to plate bakes the same spec, Sets times
+   pieces as they print - strip pieces on their backs, the bracket on its side, the rail front face down. Add to plate bakes the same spec, Sets times
    over, as pieces of their own, one Undo.
 
+   THE SIDE VIEW also shows a wall plate on its posts (grey) under the bracket's lip; the front view, the rails' ends.
+
    FIT WALL PLATE reads the Wall plate card's own layout (window.nsoWallPlate) - its size and where its screws are - and
-   sets the screw points' pitch and spread so that plate screws straight on, two plates meeting on one strip.
+   sets the screw points' pitch and spread so that plate screws straight on, two plates meeting on one strip; the plate's
+   thickness and standoff (how far out the bracket's leg hangs) and the rail's length (the strips' spacing) come with it.
 
    THE SPEC is kept in this browser (localStorage, a convenience: missing, the card starts from the default).
 
@@ -29,7 +32,7 @@
   function PV() { return window.nsoPiecePreview; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  var STORE = 'nso.wallstrip.v1';
+  var STORE = 'nso.wallstrip.v2';
   var OWNER = 'wallstrip';
   var BESIDE_GAP = 6;
   var S = { spec: null, plan: null, last: null, ok: false, timer: 0, seq: 0, kernel: null, fitNote: '' };
@@ -41,9 +44,11 @@
     ['inp-ws-hd', 'holes', 'd'], ['inp-ws-pitch', 'holes', 'pitch'], ['inp-ws-spread', 'holes', 'spread'], ['inp-ws-hdepth', 'holes', 'depth'],
     ['inp-ws-fout', 'foot', 'out'], ['inp-ws-fw', 'foot', 'w'], ['inp-ws-ftoe', 'foot', 'toe'],
     ['inp-ws-arm', 'bracket', 'arm'], ['inp-ws-leg', 'bracket', 'leg'], ['inp-ws-bthick', 'bracket', 'thick'], ['inp-ws-armt', 'bracket', 'armT'],
-    ['inp-ws-web', 'bracket', 'web'], ['inp-ws-lip', 'bracket', 'lip']
+    ['inp-ws-web', 'bracket', 'web'], ['inp-ws-lip', 'bracket', 'lip'],
+    ['inp-ws-pthick', 'plate', 'thick'], ['inp-ws-pstand', 'plate', 'standoff'], ['inp-ws-pinset', 'plate', 'inset'],
+    ['inp-ws-across', 'rail', 'across'], ['inp-ws-railh', 'rail', 'h']
   ];
-  var CHECKS = [['chk-ws-holes', 'holes', 'on'], ['chk-ws-foot', 'foot', 'on'], ['chk-ws-bracket', 'bracket', 'on'], ['chk-ws-deck', 'bracket', 'deck']];
+  var CHECKS = [['chk-ws-holes', 'holes', 'on'], ['chk-ws-foot', 'foot', 'on'], ['chk-ws-bracket', 'bracket', 'on'], ['chk-ws-deck', 'bracket', 'deck'], ['chk-ws-rail', 'rail', 'on']];
 
   /* ================================================================ the spec */
 
@@ -62,7 +67,7 @@
     var hide = function (id, on) { var el = $(id); if (el) el.hidden = !on; };
     hide('ws-row-maxlen', s.bed === 'custom');
     hide('ws-row-holes', !!s.holes.on); hide('ws-row-foot', !!s.foot.on);
-    hide('ws-row-bracket', !!s.bracket.on); hide('ws-row-bracket2', !!s.bracket.on);
+    hide('ws-row-bracket', !!s.bracket.on); hide('ws-row-bracket2', !!s.bracket.on); hide('ws-row-rail', !!s.rail.on);
     var note = $('ws-fit-note'); if (note) { note.hidden = !S.fitNote; note.textContent = S.fitNote; }
   }
   function readFields() {
@@ -126,7 +131,7 @@
       }
       if (isOpen() && PV()) PV().show(OWNER, r.parts.map(function (q) { return q.soup; }));
       setAdd(true);
-      readout(r.text + (r.warnings.length ? '. ' + r.warnings.join('; ') : '') + '. Strip pieces print on their backs, the bracket on its side.', false);
+      readout(r.text + (r.warnings.length ? '. ' + r.warnings.join('; ') : '') + '. Strip pieces print on their backs, the bracket on its side (support under its tab), the rail front face down.', false);
       return r;
     }).catch(function (err) {
       setAdd(false);
@@ -168,8 +173,15 @@
     if (s.foot.on) { var F = s.foot; poly([[0, 0], [D + +F.out, 0], [D + +F.out, +F.toe], [D, +F.toe + +F.out], [0, +F.toe + +F.out]]); g.fill(); g.stroke(); }
     P.segs.forEach(function (sg) { poly([[0, sg.y0], [D, sg.y0], [D, sg.y1], [0, sg.y1]]); g.fill(); g.stroke(); });
     if (B) {
+      /* a wall plate on its posts, under the lip */
+      var st = Math.max(0, +s.plate.standoff || 0), pt = Math.max(0, +s.plate.thick || 0);
+      if (pt > 0 && P.plateTop != null) {
+        var pb = Math.max(P.footTop, P.plateTop - 220);
+        g.fillStyle = '#94a3b8'; poly([[D + st, pb], [D + st + pt, pb], [D + st + pt, P.plateTop], [D + st, P.plateTop]]); g.fill();
+      }
       g.fillStyle = '#0e7490';
       poly(B.outer, 0, H); g.fill(); g.stroke();
+      poly([[0, -B.tab.len], [B.tab.a1, -B.tab.len], [B.tab.a1, 0], [0, 0]], 0, H); g.fill();
       /* the window: the triangle between leg, arm and brace, each side moved in by the web (the kernel rounds its corners) */
       var x0 = B.tri[0][0], dx = B.tri[1][0] - x0, dy = B.leg, Lh = Math.hypot(dx, dy), wb = B.web;
       var yv = -B.leg + (wb * Lh + wb * dy) / dx, xh = x0 + ((B.leg - wb) * dx - wb * Lh) / dy;
@@ -183,10 +195,19 @@
     g.fillStyle = '#475569'; g.strokeStyle = '#cbd5e1';
     if (s.foot.on) { poly([[fx - fw / 2, 0], [fx + fw / 2, 0], [fx + fw / 2, P.footTop], [fx - fw / 2, P.footTop]]); g.fill(); g.stroke(); }
     P.segs.forEach(function (sg) { poly([[fx - W / 2, sg.y0], [fx + W / 2, sg.y0], [fx + W / 2, sg.y1], [fx - W / 2, sg.y1]]); g.fill(); g.stroke(); });
+    if (P.rail) {
+      var rr = P.rail, stub = Math.min(gapMm * 0.4, 30);
+      g.fillStyle = '#7c6a2e';
+      [-1, 1].forEach(function (sd) {
+        var xa = fx + sd * (W / 2 + 0.3), xb = fx + sd * (W / 2 + stub);
+        poly([[xa, H - rr.h], [xb, H - rr.h], [xb, H], [xa, H]]); g.fill(); g.stroke();
+        poly([[xa, H - rr.h / 2 - rr.neck / 2], [xa - sd * rr.tl, H - rr.h / 2 - rr.tip / 2], [xa - sd * rr.tl, H - rr.h / 2 + rr.tip / 2], [xa, H - rr.h / 2 + rr.neck / 2]]); g.fill();
+      });
+    }
     if (B) { g.fillStyle = '#0e7490'; poly([[fx - B.thick / 2, H - B.leg], [fx + B.thick / 2, H - B.leg], [fx + B.thick / 2, H + B.armT + B.lip], [fx - B.thick / 2, H + B.armT + B.lip]]); g.fill(); g.stroke(); }
     g.fillStyle = '#0b1220';
     var r = Math.max(0.8, P.holeR * k);
-    P.segs.forEach(function (sg) { sg.holes.forEach(function (hy) { if (B && sg.y0 + hy > H - B.leg) return; P.holeXs.forEach(function (hx) { g.beginPath(); g.arc(X(fx + hx), Y(sg.y0 + hy), r, 0, 2 * Math.PI); g.fill(); }); }); });
+    P.segs.forEach(function (sg) { sg.holes.forEach(function (hy) { P.holeXs.forEach(function (hx) { if (B && sg.y0 + hy > H - B.leg && Math.abs(hx) < B.thick / 2) return; g.beginPath(); g.arc(X(fx + hx), Y(sg.y0 + hy), r, 0, 2 * Math.PI); g.fill(); }); }); });
 
     /* seams, both views */
     g.strokeStyle = '#f59e0b'; g.lineWidth = 1.25;
@@ -218,6 +239,8 @@
     });
     if (!f.ok) { S.fitNote = 'Fit: ' + f.reason + '.'; syncFields(); return f; }
     S.spec.holes.on = true; S.spec.holes.pitch = f.pitch; S.spec.holes.spread = f.spread;
+    S.spec.plate.inset = f.inset; S.spec.plate.thick = +L.spec.thick || 0; S.spec.plate.standoff = Math.max(0, +L.spec.screws.standoff || 0);
+    S.spec.rail.across = f.across;
     var fm = WS().fmt;
     S.fitNote = 'Fits the ' + fm(f.w || tile.x1 - tile.x0) + ' x ' + fm(tile.y1 - tile.y0) + ' plate: stand the strips ' + fm(f.across) + ' mm apart, centre to centre, so two plates meet on each strip; plates stack every ' +
       fm(f.up) + ' mm up (' + fm(f.gapUp) + ' mm between them).';
@@ -288,7 +311,7 @@
     load();
     NUMS.map(function (f) { return f[0]; }).concat(CHECKS.map(function (f) { return f[0]; }), ['sel-ws-bed']).forEach(function (id) {
       var el = $(id); if (!el) return;
-      var on = function () { readFields(); if (id === 'inp-ws-pitch' || id === 'inp-ws-spread') S.fitNote = ''; changed(false); };
+      var on = function () { readFields(); if (id === 'inp-ws-pitch' || id === 'inp-ws-spread' || id === 'inp-ws-across') S.fitNote = ''; changed(false); };
       el.addEventListener('input', on);
       el.addEventListener('change', on);
     });

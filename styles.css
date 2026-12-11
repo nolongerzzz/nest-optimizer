@@ -5746,8 +5746,8 @@ body.sup-card-open #adjust-status { display: none; }
 #wp-map { cursor: pointer; }
 /* Wall strips (app-wallstrip.js) shares the Wall plate rows; its groups of fields hide as one. */
 .vp-wallstrip-menu .vp-row[hidden] { display: none; }
-.vp-wallstrip-menu #ws-row-foot, .vp-wallstrip-menu #ws-row-maxlen { display: contents; }
-.vp-wallstrip-menu #ws-row-foot[hidden], .vp-wallstrip-menu #ws-row-maxlen[hidden] { display: none; }
+.vp-wallstrip-menu #ws-row-foot, .vp-wallstrip-menu #ws-row-maxlen, .vp-wallstrip-menu #ws-row-rail { display: contents; }
+.vp-wallstrip-menu #ws-row-foot[hidden], .vp-wallstrip-menu #ws-row-maxlen[hidden], .vp-wallstrip-menu #ws-row-rail[hidden] { display: none; }
 
 /* Lathe (app-lathe.js, docs/LATHE.md): a list of pulls - as many as you like - and the editor for the selected one. The slider rows
    are the Wheel's (.wh-slider) so the two read alike; the list is new. */

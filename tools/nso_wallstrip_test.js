@@ -11,8 +11,11 @@
    4. screw points fit the 250 x 220 wall plate: fitPlate gives a 17 pitch, a 17 spread, 251 across and 221 up; rows 204
       apart are both there, on both columns
    5. the foot stands `out` forward and `w` wide; without it the piece is the bare strip
-   6. the bracket: arm x (leg + arm + lip) x thick on its side, two screw holes through the lip that line up with the pilot
-      holes in the strip's top end, a window in the triangle
+   6. the bracket goes on over the plates: on its side it is arm x (leg + arm + lip) x thick; on the wall it touches
+      neither the strip nor a plate standing on its posts, its tab is in the pocket behind the cap (pulled forward it hits the
+      cap, lifted it comes out), and the plates' top edge is level with the strip's top
+   6b. the header rail: between two strips it overlaps neither, a strip pulled forward or sideways hits its dovetail, and
+      the rail itself goes in from the front
    7. an A1 mini bed makes more, shorter pieces; a floor-to-ceiling strip (2400) is cut into pieces that all fit; one short
       strip is one piece with no joint
    8. refusals say what is wrong in words */
@@ -62,16 +65,18 @@ function bounds(s) {
   console.log('1. the default plan');
   const P = WS.plan({});
   check('plans', P.ok, P.ok ? P.segs.length + ' pieces, seam at ' + P.seams.join(', ') : P.reason);
-  check('two pieces, a foot below and the bracket holes above', P.segs.length === 2 && P.segs[0].foot && !P.segs[0].tongue && P.segs[0].socket && P.segs[1].tongue && !P.segs[1].socket && P.segs[1].endHoles);
+  check('two pieces, a foot below, the pocket and rail sockets above', P.segs.length === 2 && P.segs[0].foot && !P.segs[0].tongue && P.segs[0].socket && P.segs[1].tongue && !P.segs[1].socket && !!P.segs[1].pocket && !!P.segs[1].rail && !P.segs[0].pocket);
   check('no piece longer than the P1S allows (246)', P.segs.every(g => g.printLen <= 246 + 1e-9), P.segs.map(g => g.printLen.toFixed(1)).join(' + '));
   check('the seam is between two rows of holes, none lost', P.onGrid && P.lost === 0 && P.holeYs.every(y => Math.abs(y - P.seams[0]) > P.holeR + 1.2));
-  check('first row of holes just above the foot', near(P.holeYs[0], 56, 1e-9) && P.footTop === 48, P.holeYs[0] + '');
+  check('rows counted down from the top: the last 8.5 under it, the first clear of the foot', near(P.holeYs[P.holeYs.length - 1], 451.5, 1e-9) && near(P.plateTop, 459.5, 1e-9) && P.holeYs[0] >= 56 && P.footTop === 48, P.holeYs[0] + ' .. ' + P.holeYs[P.holeYs.length - 1]);
+  const up = WS.plan({ bracket: { on: false } });
+  check('without a bracket they are counted up from the foot', up.ok && near(up.holeYs[0], 56, 1e-9));
 
   console.log('2. every piece closed, on the bed, the size planned');
   const R = WS.make(wasm, {});
   check('made', R.ok, R.ok ? R.text : R.reason);
   if (!R.ok) { process.exit(1); }
-  check('3 parts: foot piece, top piece, bracket', R.parts.length === 3 && R.parts[2].kind === 'bracket', R.parts.map(p => p.label).join(', '));
+  check('4 parts: foot piece, top piece, bracket, rail', R.parts.length === 4 && R.parts[2].kind === 'bracket' && R.parts[3].kind === 'rail', R.parts.map(p => p.label).join(', '));
   R.parts.forEach(p => {
     const b = bounds(p.soup), bad = closed(p.soup);
     check(p.label + ' closed, z from 0, ' + b.x.toFixed(1) + ' x ' + b.y.toFixed(1) + ' x ' + b.z.toFixed(1), bad === 0 && near(b.lo[2], 0, 1e-4) && near(b.lo[1], 0, 1e-4), bad ? bad + ' unpaired' : '');
@@ -87,7 +92,7 @@ function bounds(s) {
   {
     const b0 = bounds(R.parts[0].soup), b1 = bounds(R.parts[1].soup), seam = P.seams[0];
     const lower = solidOf(R.parts[0].soup, [-(b0.lo[0] + b0.hi[0]) / 2, 0, 0]);
-    const upper = solidOf(R.parts[1].soup, [-(b1.lo[0] + b1.hi[0]) / 2, seam - 8, 0]);
+    const upper = solidOf(R.parts[1].soup, [-20 - b1.lo[0], seam - 8, 0]);
     const both = lower.add(upper), over = lower.intersect(upper);
     check('together they do not overlap', over.volume() < 0.01, over.volume().toExponential(2) + ' mm³');
     const bb = both.boundingBox();
@@ -109,57 +114,85 @@ function bounds(s) {
     const ys = [];
     P.segs.forEach(g => g.holes.forEach(y => ys.push(g.y0 + y)));
     const has = y => ys.some(v => near(v, y, 1e-6));
-    check('rows 204 apart are both there, and the next plate up 221 on', has(56) && has(56 + 204) && has(56 + 221), ys.length + ' rows');
+    check('rows 204 apart are both there, and the next plate down 221 on', has(451.5) && has(451.5 - 204) && has(451.5 - 221), ys.length + ' rows');
     check('two columns 17 apart', P.holeXs.length === 2 && near(P.holeXs[1] - P.holeXs[0], 17, 1e-9));
     const g = WS.fitPlate({ rows: 180, inset: 10, h: 200, w: 300, gap: 0 });
     check('another plate: 180 rows, 200 tall -> 20 pitch, no gap', g.ok && g.pitch === 20 && g.gapUp === 0 && g.spread === 20, JSON.stringify(g));
     check('a plate with no screws is refused in words', !WS.fitPlate({ rows: 0, inset: 0, h: 220, w: 250 }).ok);
     const one = WS.plan({ holes: { spread: 0 } });
     check('Spread 0 is one column down the middle', one.ok && one.holeXs.length === 1 && one.holeXs[0] === 0);
-    const none = WS.make(wasm, { holes: { on: false }, bracket: { on: false } });
+    const none = WS.make(wasm, { holes: { on: false }, bracket: { on: false }, rail: { on: false } });
     check('no holes: made, closed', none.ok && none.info.screwPoints === 0 && none.parts.every(p => closed(p.soup) === 0), none.ok ? none.text : none.reason);
   }
 
   console.log('5. the foot');
   {
-    const r = WS.make(wasm, { foot: { on: false }, bracket: { on: false }, height: 200 });
+    const r = WS.make(wasm, { foot: { on: false }, bracket: { on: false }, rail: { on: false }, height: 200 });
     check('no foot, no bracket, 200 tall: one bare piece 40 x 200 x 16', r.ok && r.parts.length === 1 && near(bounds(r.parts[0].soup).x, 40, 0.01) && near(bounds(r.parts[0].soup).y, 200, 0.01) && near(bounds(r.parts[0].soup).z, 16, 0.01), r.ok ? r.text : r.reason);
-    const w = WS.make(wasm, { foot: { out: 25, w: 80, toe: 5 }, bracket: { on: false }, height: 200 });
+    const w = WS.make(wasm, { foot: { out: 25, w: 80, toe: 5 }, bracket: { on: false }, rail: { on: false }, height: 200 });
     const b = w.ok ? bounds(w.parts[0].soup) : null;
     check('a 25 out, 80 wide foot', w.ok && near(b.x, 80, 0.01) && near(b.z, 41, 0.01) && closed(w.parts[0].soup) === 0, w.ok ? '' : w.reason);
     const bare = r.ok ? r.parts[0].volume : 0, withFoot = w.ok ? w.parts[0].volume : 0;
     check('the foot adds plastic', withFoot > bare + 20000, ((withFoot - bare) / 1000).toFixed(1) + ' cm³');
   }
 
-  console.log('6. the bracket');
+  console.log('6. the bracket, over the plates');
   {
-    const b = bounds(R.parts[2].soup);
-    check('on its side: 240 x 156 x 24', near(b.x, 240, 0.01) && near(b.y, 156, 0.01) && near(b.z, 24, 0.01), b.x.toFixed(1) + ' x ' + b.y.toFixed(1) + ' x ' + b.z.toFixed(1));
+    const b = bounds(R.parts[2].soup), M = wasm.Manifold;
+    check('on its side: 240 x 216 x 24', near(b.x, 240, 0.01) && near(b.y, 216, 0.01) && near(b.z, 24, 0.01), b.x.toFixed(1) + ' x ' + b.y.toFixed(1) + ' x ' + b.z.toFixed(1));
     const solid = WS.make(wasm, { bracket: { web: 500 } });
     check('the triangle has a window (less plastic than a solid one)', solid.ok && R.parts[2].volume < solid.parts[2].volume * 0.8, (R.parts[2].volume / 1000).toFixed(1) + ' vs ' + (solid.parts[2].volume / 1000).toFixed(1) + ' cm³');
-    check('its two screws line up with the top end pilot holes', P.endXs.length === 2 && near(P.endXs[0], -6, 1e-9) && near(P.endXs[1], 6, 1e-9) && near(P.shelfTop, 470, 1e-9));
-    /* on the wall: bracket (a, b, c) -> strip (x = c - thick / 2, y = top + b, z = a); a probe pin down each screw hole
-       touches neither the bracket nor the strip */
-    const top = bounds(R.parts[1].soup), up = solidOf(R.parts[1].soup, [-(top.lo[0] + top.hi[0]) / 2, 0, 0]);
-    const br = solidOf(R.parts[2].soup, [-b.lo[0], -b.lo[1], -b.lo[2]]);
-    const pinStrip = x => wasm.Manifold.cylinder(14, 1.5, 1.5, 16).rotate([-90, 0, 0]).translate([x, top.hi[1] - 14.5, 8]);
-    const pinBr = c => wasm.Manifold.cylinder(9, 1.9, 1.9, 16).rotate([-90, 0, 0]).translate([8, 140 + 0.5, c]);
-    check('pins fit the strip end holes', up.intersect(pinStrip(-6)).volume() < 1e-6 && up.intersect(pinStrip(6)).volume() < 1e-6 && up.intersect(pinStrip(0)).volume() > 10);
-    check('pins fit the bracket lip holes', br.intersect(pinBr(6)).volume() < 1e-6 && br.intersect(pinBr(18)).volume() < 1e-6 && br.intersect(pinBr(12)).volume() > 10);
+    check('the leg stands 26.3 off the wall (16 strip + 5 posts + 5 plate + 0.3), shelf top 470', near(P.bracket.off, 26.3, 1e-9) && near(P.shelfTop, 470, 1e-9));
+    check('the tab is 8.2 wide, between the columns of screw points', near(P.pocket.tabW, 8.2, 1e-9) && !P.pocket.clash, P.pocket.tabW + '');
+    /* on the wall: the top piece with its centre line on x = 0; the bracket turned so its thickness runs across the wall
+       (a, b, c) -> (x = 12 - c, y = 460 - 200 + b, z = a); a plate as a slab on its posts, top edge where the plan says */
+    const b1 = bounds(R.parts[1].soup), seam = P.seams[0];
+    const strip = solidOf(R.parts[1].soup, [-20 - b1.lo[0], seam - 8, 0]);
+    const br = solidOf(R.parts[2].soup, [-b.lo[0], -b.lo[1], -b.lo[2]]).rotate([0, -90, 0]).translate([12, 260, 0]);
+    const bb = br.boundingBox();
+    check('on the wall the bracket reaches 240 off it and 470 up', near(bb.max[2], 240, 0.01) && near(bb.max[1], 476, 0.01) && near(bb.min[1], 260 - 0, 18.01) && near(bb.min[0], -12, 0.01), JSON.stringify([bb.min, bb.max].map(v => Array.from(v).map(n => +n.toFixed(2)))));
+    const plate = M.cube([250, 220, 5]).translate([0.5, P.plateTop - 220, 21]).add(M.cube([250, 220, 5]).translate([-250.5, P.plateTop - 220, 21]));
+    const hit = (a, c) => a.intersect(c).volume();
+    check('it overlaps neither the strip nor the plates', hit(strip, br) < 0.01 && hit(plate, br) < 0.01, hit(strip, br).toExponential(2) + ' / ' + hit(plate, br).toExponential(2));
+    check('the plates run up under the lip: 0.5 mm below the strip top', near(P.plateTop, 459.5, 1e-9));
+    check('pulled forward the tab meets the cap', hit(strip, br.translate([0, 0, 1])) > 20, hit(strip, br.translate([0, 0, 1])).toFixed(1) + ' mm³ at 1 mm');
+    check('pushed down the lip meets the strip top; sideways the tab meets the pocket', hit(strip, br.translate([0, -1, 0])) > 50 && hit(strip, br.translate([1, 0, 0])) > 5);
+    check('it lifts straight out', hit(strip, br.translate([0, 19, 0])) < 0.01 && hit(plate, br.translate([0, 19, 0])) < 0.01);
+    check('the leg leans on the plates: 0.5 mm back it is in them', hit(plate, br.translate([0, 0, -0.5])) > 100);
+    const bare = WS.plan({ plate: { thick: 0, standoff: 0 } });
+    check('no plates: the leg lies on the strip', bare.ok && near(bare.bracket.off, 16, 1e-9));
+    const one = WS.make(wasm, { holes: { spread: 0 } });
+    check('one column of holes: the rows in the pocket are left out and said', one.ok && one.plan.pocket.clash && one.plan.lost > 0 && one.warnings.some(w => /pocket/.test(w)), one.ok ? one.warnings.join('; ') : one.reason);
     const big = WS.plan({ bed: 'a1mini' });
-    check('on an A1 mini the 240 arm is flagged', big.ok && big.warnings.some(w => /bracket/.test(w)), big.warnings.join('; '));
-    const thin = WS.plan({ bracket: { thick: 14 } });
-    check('a 14 mm bracket has one screw', thin.ok && thin.endXs.length === 1 && thin.endXs[0] === 0, thin.ok ? '' : thin.reason);
+    check('on an A1 mini the bracket and the rail are flagged', big.ok && big.warnings.some(w => /bracket/.test(w)) && big.warnings.some(w => /rail/.test(w)), big.warnings.join('; '));
+  }
+
+  console.log('6b. the header rail');
+  {
+    const rb = bounds(R.parts[3].soup), b1 = bounds(R.parts[1].soup), seam = P.seams[0];
+    check('210.4 between the strips + a 6 mm dovetail each end, 40 tall, 16 deep', near(rb.x, 222.4, 0.01) && near(rb.y, 40, 0.01) && near(rb.z, 16, 0.01), rb.x.toFixed(1) + ' x ' + rb.y.toFixed(1) + ' x ' + rb.z.toFixed(1));
+    const A = solidOf(R.parts[1].soup, [-20 - b1.lo[0], seam - 8, 0]), B = A.translate([251, 0, 0]);
+    /* printed front face down: turned back over, then its dovetail tips 6 - 0.3 inside each strip's side */
+    const flat = solidOf(R.parts[3].soup, [0, 0, 0]).rotate([180, 0, 0]), fb = flat.boundingBox();
+    const rail = flat.translate([20 + 0.3 - 6 - fb.min[0], 420 - fb.min[1], -fb.min[2]]);
+    const hit = (a, c) => a.intersect(c).volume();
+    check('between two strips 251 apart it overlaps neither', hit(A, rail) < 0.01 && hit(B, rail) < 0.01, hit(A, rail).toExponential(2) + ' / ' + hit(B, rail).toExponential(2));
+    check('a strip pulled forward off the wall meets the rail', hit(A.translate([0, 0, 1]), rail) > 20 && hit(B.translate([0, 0, 1]), rail) > 20, hit(A.translate([0, 0, 1]), rail).toFixed(1) + ' mm³ at 1 mm');
+    check('a strip pulled away sideways meets the dovetail', hit(A.translate([-1, 0, 0]), rail) > 3 && hit(B.translate([1, 0, 0]), rail) > 3, hit(A.translate([-1, 0, 0]), rail).toFixed(1) + ' mm³ at 1 mm');
+    check('the rail goes in from the front', hit(A, rail.translate([0, 0, 14])) < 0.01 && hit(B, rail.translate([0, 0, 14])) < 0.01);
+    const off = WS.make(wasm, { rail: { on: false } });
+    check('Rail off: 3 parts, no sockets', off.ok && off.parts.length === 3 && off.parts[1].volume > R.parts[1].volume + 500);
+    check('strips too close for a rail is refused in words', /too close/.test(WS.plan({ rail: { across: 50 } }).reason || ''));
   }
 
   console.log('7. other beds and heights');
   {
-    const a = WS.make(wasm, { bed: 'a1mini', bracket: { arm: 160, leg: 100 } });
+    const a = WS.make(wasm, { bed: 'a1mini', bracket: { arm: 160, leg: 100 }, rail: { on: false } });
     check('A1 mini: 3 pieces, each 170 or less, all closed', a.ok && a.info.pieces === 3 && a.plan.segs.every(g => g.printLen <= 170 + 1e-9) && a.parts.every(p => closed(p.soup) === 0), a.ok ? a.text : a.reason);
     check('and no screw point lost', a.ok && a.plan.lost === 0);
-    const tall = WS.plan({ height: 2400, bracket: { on: false } });
+    const tall = WS.plan({ height: 2400, bracket: { on: false }, rail: { on: false } });
     check('floor to ceiling, 2400: pieces all fit', tall.ok && tall.segs.length >= 10 && tall.segs.every(g => g.printLen <= 246 + 1e-9) && near(tall.segs[tall.segs.length - 1].y1, 2400, 1e-9), tall.ok ? tall.segs.length + ' pieces' : tall.reason);
-    const odd = WS.make(wasm, { holes: { pitch: 9 }, bracket: { on: false } });
+    const odd = WS.make(wasm, { holes: { pitch: 9 }, bracket: { on: false }, rail: { on: false } });
     check('a pitch too tight for the joint: made, the rows at the joint left out and said', odd.ok && odd.plan.lost > 0 && odd.warnings.some(w => /left out/.test(w)) && odd.parts.every(p => closed(p.soup) === 0), odd.ok ? odd.warnings.join('; ') : odd.reason);
   }
 
