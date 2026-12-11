@@ -593,7 +593,17 @@
     var keys = filamentKeys(config, id);
     var S = PL.settingsFrom(Object.keys(keys).length ? withOverlay(config, keys) : config);
     var f = filamentOf(id);
-    return Object.assign({ nozzleTemp: S.temp.nozzle, firstTemp: S.temp.nozzleInitial, bedTemp: S.temp.bedInitial, maxFlow: S.filament.maxVolumetric,
+    /* A PLATE THE FILAMENT HAS NO TEMPERATURE FOR (Bambu's PETG presets: the Cool Plate 0 - "not for it"; the owner's cool plates take PETG at
+       65 on the P1S, 2026-12-11): bedAlt, its Smooth PEI temperature (else its Textured PEI), for Calibrate's bed test to start from */
+    var bedAlt = null;
+    if (!(S.temp.bedInitial > 0)) {
+      ['High Temp Plate', 'Textured PEI Plate'].some(function (pl) {
+        var S2 = PL.settingsFrom(withOverlay(config, Object.assign({}, keys, { curr_bed_type: pl })));
+        if (S2.temp.bedInitial > 0) { bedAlt = { temp: S2.temp.bedInitial, plate: pl }; return true; }
+        return false;
+      });
+    }
+    return Object.assign({ nozzleTemp: S.temp.nozzle, firstTemp: S.temp.nozzleInitial, bedTemp: S.temp.bedInitial, bedAlt: bedAlt, maxFlow: S.filament.maxVolumetric,
              rangeLow: S.temp.rangeLow, rangeHigh: S.temp.rangeHigh,
              flowRatio: S.filament.flow, retractLen: S.retract.length, retractSpeed: S.retract.speed, retractBefore: Math.round(S.retract.beforeWipe * 100), zHop: S.retract.hop,
              /* the bridge's rows: the profile's speed and flow, no bridge temperature - unless the filament brings its own (tune) */
@@ -2034,6 +2044,13 @@
                   ['slice-set-sup-indep', 'supIndep']];
   /* the four rows that are a filament's own numbers: the row, and its name in the settings */
   var FILAMENT_SUP_ROWS = [['slice-set-sup-topz', 'supTopZ']];
+  /* a row's value from the filament's own: the Bed row on a plate its preset gives 0 (PETG on the Cool Plate) gets its Smooth PEI temperature,
+     so the file isn't sliced with the heater off (the owner: PETG wouldn't stick under 65 on the P1S Cool Plate) */
+  function rowBase(base, k) {
+    if (!base) return null;
+    if (k === 'bedTemp' && !(base.bedTemp > 0) && base.bedAlt) return base.bedAlt.temp;
+    return base[k] != null ? base[k] : null;
+  }
   var FILAMENT_ROWS = [['slice-set-nozzle-temp', 'nozzleTemp'], ['slice-set-first-temp', 'firstTemp'], ['slice-set-bed-temp', 'bedTemp'], ['slice-set-max-flow', 'maxFlow'],
                        ['slice-set-flow-ratio', 'flowRatio'], ['slice-set-retract-len', 'retractLen'], ['slice-set-retract-speed', 'retractSpeed'], ['slice-set-retract-before', 'retractBefore'], ['slice-set-zhop', 'zHop'],
                        ['slice-set-bridge-speed', 'bridgeSpeed'], ['slice-set-bridge-flow', 'bridgeFlow'], ['slice-set-hang-speed', 'hangSpeed'], ['slice-set-bridge-temp', 'bridgeTemp'], ['slice-set-cool-wait', 'coolWait'], ['slice-set-speed-ramp', 'speedRamp'],
@@ -2119,7 +2136,7 @@
   /** The four filament rows at the picked filament's own values (a filament just picked, or the template just fetched). */
   function showFilamentRows() {
     var sel = $('slice-set-filament'), base = filamentBase(knownConfig(), sel ? sel.value : LIST_PLA);
-    FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]); if (el) el.value = base && base[r[1]] != null ? String(base[r[1]]) : ''; });
+    FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]), v = rowBase(base, r[1]); if (el) el.value = v != null ? String(v) : ''; });
     /* the support rows a filament holds (its tune): picking it puts its value in the row - a number typed there afterwards wins */
     FILAMENT_SUP_ROWS.forEach(function (r) { var el = $(r[0]); if (el && base && base[r[1]] != null) el.value = String(base[r[1]]); });
     /* WHAT WAS DIALED IN (app-calibrate.js, docs/CALIBRATION.md): the Calibrate section's saved values for this printer, nozzle, filament and
@@ -2404,7 +2421,7 @@
       /* ...and the Plate list, the plate picked kept (it stayed Textured PEI alone after a reload: Calibrate's Plate, 2026-12-11) */
       plateRow(a.config);
       var base = filamentBase(knownConfig(), ($('slice-set-filament') || {}).value);
-      FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]); if (el && el.value === '' && base && base[r[1]] != null) el.value = String(base[r[1]]); });
+      FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]), v = rowBase(base, r[1]); if (el && el.value === '' && v != null) el.value = String(v); });
       filamentNote(); refresh();
       return;
     }

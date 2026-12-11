@@ -636,3 +636,10 @@ The owner: "Can we add a plate type selection to the calibrate tab. It's the one
 - The words name the plate: "Locked: bed 40 °C on the Cool Plate"; the record lists each plate's.
 - Found on the way: after a reload, the Print card's Plate list held only Textured PEI until its settings were redrawn. When the printer's template arrived after rows had been changed, it filled Nozzle and Quality but not Plate. It now fills Plate too (`plateRow` in `fromTemplate`). Calibrate's list is copied again whenever it is opened.
 - **Several good bed temperatures a plate** (added the same day: "For the plates, I need to lock multiple temps that work so I don't get stuck on one temp"). Bed temperature's Lock is now **Lock the good ones** (`multiLock`). Every print ticked is kept as good on the current plate, added to any kept there before (`bedOkByPlate`). The middle of them goes in the Bed row. Under the lock, a button for each good temperature puts it in the row and keeps it as the plate's choice (`useGoodBed`), until another is pressed. The lock's words list them: "bed 40 °C on the Cool Plate (good: 35, 40, 45 °C)". Unlock clears the plate's choice and its good list.
+
+## A plate the filament's preset has no temperature for (2026-12-11)
+
+Bambu's PETG presets give the Cool Plate 0 °C ("not made for it"). Picking the Cool Plate with PETG put 0 in the Bed row, so the heater was off and the
+planner refused the slice. The owner's cool plates take PETG, but only at 65 °C or more on the P1S. Now, when the plate's own temperature is 0, the
+Bed row and the bed test start from the filament's Smooth PEI temperature (else its Textured PEI one): 70 °C for PETG. The bed test's words say so.
+A temperature locked on that plate still wins, as before.

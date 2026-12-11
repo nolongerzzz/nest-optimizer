@@ -528,6 +528,15 @@ async function main() {
     check('...several good on a plate: the one picked in the row, all of them in the lock\'s words and the record\'s',
       CAL.recordRows(goodBeds, 'Cool Plate')['slice-set-bed-temp'] === 40 && JSON.stringify(CAL.lockedFor(goodBeds, 'Cool Plate').bed.good) === '[35,40,45]' &&
       CAL.lockedFor(goodBeds, 'Cool Plate').bed.words === 'bed 40 °C on the Cool Plate (good: 35, 40, 45 °C)' && /bed 40 °C on the Cool Plate \(good: 35, 40, 45\)/.test(CAL.recordWords(goodBeds)) && CAL.test('bed').multiLock === true);
+    /* PETG ON THE COOL PLATE (the owner, 2026-12-11: "These cool plate can be used from 30-70 depending on what filament you use.. I couldn't
+       get PETG to stick well at anything under 65 on the P1s"): Bambu's PETG presets give the Cool Plate 0 - the bed test starts from Smooth PEI's */
+    {
+      const coolCfg = Object.assign({}, tpl, { curr_bed_type: 'Cool Plate' }), pb = PRINT.filamentBase(coolCfg, 'bambu-petg-basic'), lb = PRINT.filamentBase(coolCfg, 'bambu-pla-basic');
+      const pc = { base: pb, rows: { bedTemp: pb.bedTemp }, plateType: 'Cool Plate', printerLabel: 'A1 mini' }, bp = CAL.test('bed').params(pc), bw = CAL.test('bed').plan(pc, bp).words;
+      check('PETG on the Cool Plate (0 in Bambu\'s preset): the bed pad starts at its Smooth PEI temperature, and says why; PLA keeps its own 35',
+        pb.bedTemp === 0 && pb.bedAlt && pb.bedAlt.plate === 'High Temp Plate' && bp.value === Math.round(pb.bedAlt.temp / 5) * 5 && bp.value >= 60 && /no temperature for the Cool Plate/.test(bw) &&
+        lb.bedTemp === 35 && lb.bedAlt === null, JSON.stringify([pb.bedTemp, pb.bedAlt, bp, lb.bedTemp]));
+    }
     check('...the bed test\'s winner names its plate', JSON.stringify(CAL.test('bed').result({ plateType: 'Cool Plate' }, 35)) === '{"bedTemp":35,"bedPlate":"Cool Plate"}' &&
       CAL.test('bed').resultWords({ bedTemp: 35, bedPlate: 'Cool Plate' }) === 'bed 35 °C on the Cool Plate' && /bed 35 °C on the Cool Plate, bed 60 °C on the Textured PEI Plate/.test(CAL.recordWords(twoBeds)));
     check('...in words', CAL.recordWords({ nozzleTemp: 230, firstTemp: 235, maxFlow: 9, flowRatio: 0.97, pa: 0.03, fanMax: 50 }) ===

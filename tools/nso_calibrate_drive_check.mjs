@@ -502,6 +502,13 @@ async function main() {
   check('...back to Textured PEI: its own locked 65, still locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C on the Textured PEI Plate']);
   await set('cal-plate', 'Cool Plate');
   check('...and the Cool Plate again: 40', await val('slice-set-bed-temp'), '40');
+  /* PETG on the Cool Plate (the owner, 2026-12-11: "I couldn't get PETG to stick well at anything under 65 on the P1s"): Bambu's preset gives
+     it 0 there - the Bed row and the bed pad take its Smooth PEI temperature instead of the heater off */
+  const coolFilWas = await val('cal-filament');
+  await page.selectOption('#cal-filament', 'elegoo-petg'); await page.waitForTimeout(100);
+  check('PETG on the Cool Plate: the Bed row at its Smooth PEI 70, not 0',
+    await val('slice-set-bed-temp'), '70');
+  await page.selectOption('#cal-filament', coolFilWas); await page.waitForTimeout(100);
   await set('cal-plate', 'Textured PEI Plate');
   console.log('-- retraction cones: the pillars\' follow-up, the layout from its Shape');
   await page.evaluate(() => { const el = document.getElementById('cal-retcone-shape'); el.value = 'needles'; el.dispatchEvent(new Event('change', { bubbles: true })); });

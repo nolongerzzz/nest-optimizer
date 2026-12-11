@@ -1151,14 +1151,17 @@
       multiLock: true,
       fixes: 'One single-layer pad at one bed temperature a print, tagged with it: how well the first layer grips, and how it looks. Change the value and print again; every print is kept to pick from.',
       fields: [{ k: 'value', unit: '°C' }],
-      params: function (ctx) { return { value: round5(curr(ctx, 'bedTemp', 60)) }; },
+      /* (a plate the filament has no temperature for - PETG on the Cool Plate, 0 in Bambu's presets: its Smooth PEI one to start from) */
+      params: function (ctx) { var b = curr(ctx, 'bedTemp', 60), alt = ctx.base && ctx.base.bedAlt; return { value: round5(b > 0 ? b : alt ? alt.temp : 60) }; },
       plan: function (ctx, p) {
         var t = Math.round(clamp(num(p.value, 60), 0, 110)), S = 50, h = ctx.firstLayerMm || 0.2;
         return {
           pieces: [{ name: 'Bed temperature pad ' + t + ' C', soup: tagged(S, S, h, String(t), h, 0.4, 'dots'), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { bedTemp: t }),
           bands: [{ label: t + ' °C', value: t }],
-          words: 'One 50 mm pad, one layer (' + h + ' mm), at bed ' + t + ' °C (' + ctx.printerLabel + ', ' + (plateWords(ctx.plateType) || 'the plate the card is set to') + '). The tab says its temperature.'
+          words: 'One 50 mm pad, one layer (' + h + ' mm), at bed ' + t + ' °C (' + ctx.printerLabel + ', ' + (plateWords(ctx.plateType) || 'the plate the card is set to') + '). The tab says its temperature.' +
+            (ctx.base && ctx.base.bedAlt && !(curr(ctx, 'bedTemp', 0) > 0) ? ' Bambu\'s preset gives this filament no temperature for the ' + plateWords(ctx.plateType) + ' (0: not made for it), so this starts from its ' +
+              plateWords(ctx.base.bedAlt.plate) + ' one, ' + ctx.base.bedAlt.temp + ' °C - lock what holds, and the plate keeps it.' : '')
         };
       },
       read: 'While it is still on the plate: try to lift a corner with a fingernail - it should not come up. After it cools, take it off: it should release without bending. Then look at it both sides in raking light - lines merged and flat, no gaps, no wrinkles, edges square. Too cool: corners lift or lines come loose. Too hot: it sticks hard, the underside glossy and the edges spread. Print again 5 °C either side, then tick the best of the prints.',
