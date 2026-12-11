@@ -508,7 +508,9 @@
     var cx0 = Math.min.apply(null, xs) - S.r0, cx1 = Math.max.apply(null, xs) + S.r0, cy0 = Math.min.apply(null, ys) - S.r0, cy1 = Math.max.apply(null, ys) + S.r0;
     var fw = Math.max(8, tallyWidth(n) + 2), fx1 = cx0 - 4, fx0 = fx1 - fw, out = [];
     box(fx0 - 1, Math.min(cy0, -3) - 2, 0, cx1 + 2, Math.max(cy1, 3) + 2, 1, out);          /* the base, 1 mm */
-    at.forEach(function (q) { coneZ(q[0], q[1], S.r0, S.r1, 0.8, H, 48, out); });
+    /* each cone's seam edge facing out, away from the others - the gaps the strings are read in stay clean */
+    var mx = xs.reduce(function (a, b) { return a + b; }, 0) / xs.length, my = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length;
+    at.forEach(function (q) { coneZ(q[0], q[1], S.r0, S.r1, 0.8, H, 48, out, Math.atan2(q[1] - my, q[0] - mx)); });
     box(fx0, -1.2, 0.8, fx1, 1.2, H, out);
     tallied(out, n, B, -1.2, -1, (fx0 + fx1) / 2);
     return out;
@@ -641,12 +643,21 @@
     return out;
   }
   /* A CONE (a frustum): radius r0 at z0 to r1 at z1, about (cx, cy) - one closed shell, facing out (r1 0: a point) */
-  function coneZ(cx, cy, r0, r1, z0, z1, segs, out) {
+  /* SEAM EDGE (the owner, 2026-12-11, the retraction cluster in Studio's preview: "Can we clean up the seams ... This looks like it would cloud
+     the reading towards the top"): a round cone's every point scores alike for the aligned seam, so each layer's seam drifted to the nearest
+     point and stepped round the cone. With `edge` (an angle) the cone is a teardrop: round but for one 90 degree edge there, standing out
+     r (sqrt 2 - 1) - the sharpest corner of the loop, so every layer's seam lands on it, one straight line */
+  function coneZ(cx, cy, r0, r1, z0, z1, segs, out, edge) {
     out = out || [];
     markShell(out, out.length);
     var tri = function (a, b, c) { out.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); };
-    for (var k = 0; k < segs; k++) {
-      var a0 = 2 * Math.PI * k / segs, a1 = 2 * Math.PI * (k + 1) / segs, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+    /* the unit outline, counter-clockwise: a circle, or the teardrop - its point at `edge`, the arc from 45 degrees past it round to 45 before */
+    var U = [];
+    if (edge == null) for (var j = 0; j < segs; j++) U.push(2 * Math.PI * j / segs);
+    else { U.push(null); for (var j2 = 0; j2 <= segs; j2++) U.push(edge + Math.PI / 4 + 1.5 * Math.PI * j2 / segs); }
+    var dir = function (a) { return a === null ? [Math.SQRT2 * Math.cos(edge), Math.SQRT2 * Math.sin(edge)] : [Math.cos(a), Math.sin(a)]; };
+    for (var k = 0; k < U.length; k++) {
+      var d0 = dir(U[k]), d1 = dir(U[(k + 1) % U.length]), c0 = d0[0], s0 = d0[1], c1 = d1[0], s1 = d1[1];
       var b0 = [cx + r0 * c0, cy + r0 * s0, z0], b1 = [cx + r0 * c1, cy + r0 * s1, z0], t0 = [cx + r1 * c0, cy + r1 * s0, z1], t1 = [cx + r1 * c1, cy + r1 * s1, z1];
       tri(b0, b1, t1); if (r1 > 0) tri(b0, t1, t0);
       tri([cx, cy, z0], b1, b0); if (r1 > 0) tri([cx, cy, z1], t0, t1);

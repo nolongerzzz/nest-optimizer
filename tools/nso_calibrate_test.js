@@ -608,6 +608,33 @@ async function main() {
       check('...no gap infill at its corners above the first layer: the wall is two lines, nothing between (' + gaps.length + ' gap infill points, all at the rib and the tally marks)', atCorner.length === 0, JSON.stringify(atCorner));
       check('...and it runs straight through: no wait off the tower', !/^; NSO cool wait: /m.test(body(sl.g)));
     }
+    /* THE CONES' SEAMS (the owner, 2026-12-11, the retraction cluster in Studio's preview: "Can we clean up the seams ... This looks like it
+       would cloud the reading towards the top"): round cones let the aligned seam drift a little each layer and step round the cone; each cone
+       is a teardrop now, its one edge facing out of the cluster, and every outer wall loop starts on it */
+    for (const shape of ['cluster', 'cones', 'needles']) {
+      const rc = CAL.test('retcone'), pg = ctxFor('bambu-pla-basic'), rp = rc.plan(pg, Object.assign(rc.params(pg), { shape }));
+      const sl = await slice([{ name: rp.pieces[0].name, soup: new Float32Array(rp.pieces[0].soup), sourceId: 'rc' }], rp.rows);
+      const S = CAL.RETCONE[shape], at = shape === 'cluster' ? [...Array(S.count)].map((_, c) => [S.apart * Math.cos(Math.PI / 2 + 2 * Math.PI * c / S.count), S.apart * Math.sin(Math.PI / 2 + 2 * Math.PI * c / S.count)]) : [[-S.apart / 2, 0], [S.apart / 2, 0]];
+      let feat = null, pos = [0, 0], started = false, z = 0, n = 0, off = 0;
+      for (const l of body(sl.g).split('\n')) {
+        let m; if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1];
+        if ((m = /^; FEATURE: (.*)/.exec(l))) { feat = m[1]; started = false; }
+        m = /^G1 (?:X([\d.]+) ?)?(?:Y([\d.]+) ?)?(?:Z[\d.]+ ?)?(?:E(-?[\d.]+))?/.exec(l);
+        if (m && (m[1] || m[2])) {
+          const ext = m[3] && +m[3] > 0;
+          if (feat === 'Outer wall' && ext && !started && z > 1.2) {
+            started = true;
+            const x = pos[0] - a1.bed.x / 2, y = pos[1] - a1.bed.y / 2, c = at.reduce((b, q) => Math.hypot(x - q[0], y - q[1]) < Math.hypot(x - b[0], y - b[1]) ? q : b);
+            if (Math.hypot(x - c[0], y - c[1]) > 1.5 * S.r0) { pos = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]]; continue; }   /* (the tally fin's loops) */
+            let d = Math.atan2(y - c[1], x - c[0]) - Math.atan2(c[1], c[0]); d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) * 180 / Math.PI;
+            n++; if (d > 2) off++;
+          }
+          if (!ext) started = false;
+          pos = [m[1] ? +m[1] : pos[0], m[2] ? +m[2] : pos[1]];
+        }
+      }
+      check('retraction ' + shape + ': every outer wall loop (' + n + ') starts on its cone\'s edge, facing out of the group - one straight seam a cone', n > 150 && off === 0, off + ' of ' + n + ' off it');
+    }
     {
       const tw = CAL.tempTower(2, 8), tsoup = new Float32Array(tw);
       const tower = await slice([{ name: 'Temperature tower', soup: tsoup, sourceId: 't' }], { nozzleTemp: 230, tempStep: -5, tempBand: 8 });
@@ -694,7 +721,15 @@ async function main() {
         for (let i = 0; i < so.length; i += 3) { if (Math.abs(so[i + 2] - 0.8) < 1e-6) feet.push([so[i], so[i + 1]]); if (Math.abs(so[i + 2] - H) < 1e-6) tips.push([so[i], so[i + 1]]); }
         /* the tips: the top's points (the fin's top too, beside them), grouped about their centres - the cones' centres the narrow groups */
         const groups = []; tips.forEach(q => { const g = groups.find(g => Math.hypot(g[0][0] - q[0], g[0][1] - q[1]) < 3); if (g) g.push(q); else groups.push([q]); });
-        const centres = groups.map(g => [g.reduce((a, q) => a + q[0], 0) / g.length, g.reduce((a, q) => a + q[1], 0) / g.length, Math.max(...g.map(q => Math.hypot(q[0] - g[0][0], q[1] - g[0][1]))), g.some(q => q[1] <= -1.2 + 1e-6 && q[1] >= -1.81 || Math.abs(q[1] - 1.2) < 1e-6)])
+        /* a tip's centre: the circle through its arc (the cones are teardrops since 2026-12-11 - one seam edge - so not the points' mean) */
+        const circ = g => { const m = [g.reduce((a, q) => a + q[0], 0) / g.length, g.reduce((a, q) => a + q[1], 0) / g.length];
+          const arc = g.filter(q => Math.hypot(q[0] - m[0], q[1] - m[1]) < Math.max(...g.map(p => Math.hypot(p[0] - m[0], p[1] - m[1]))) - 1e-6);
+          if (arc.length < 3) return m;
+          const [A, B, C] = [arc[0], arc[Math.floor(arc.length / 2)], arc[arc.length - 1]], d = 2 * (A[0] * (B[1] - C[1]) + B[0] * (C[1] - A[1]) + C[0] * (A[1] - B[1]));
+          if (Math.abs(d) < 1e-9) return m;
+          const a2 = A[0] * A[0] + A[1] * A[1], b2 = B[0] * B[0] + B[1] * B[1], c2 = C[0] * C[0] + C[1] * C[1];
+          return [(a2 * (B[1] - C[1]) + b2 * (C[1] - A[1]) + c2 * (A[1] - B[1])) / d, (a2 * (C[0] - B[0]) + b2 * (A[0] - C[0]) + c2 * (B[0] - A[0])) / d]; };
+        const centres = groups.map(g => [...circ(g), Math.max(...g.map(q => Math.hypot(q[0] - g[0][0], q[1] - g[0][1]))), g.some(q => q[1] <= -1.2 + 1e-6 && q[1] >= -1.81 || Math.abs(q[1] - 1.2) < 1e-6)])
           .filter(c => c[2] <= w[2] + 0.01 && !c[3]);      /* (not the fin's top or its last tally, at y -1.2 to -1.8 and +1.2) */
         let minGap = Infinity; centres.forEach((a, i) => centres.slice(i + 1).forEach(b => { minGap = Math.min(minGap, Math.hypot(a[0] - b[0], a[1] - b[1])); }));
         const sep = pl.pieces[0].name;

@@ -619,3 +619,10 @@ Slicing the tower turned up three things besides K that made one corner differ f
 - **No wait between layers.** A Layer time field (a Cool wait after every layer, so the corners away from the A1 mini's fan could set) was added and taken out the next day. The owner: "Scratch the pausing between layers. That's not the way.. If the infill was the problem, I want to let it run. If it's still convoluted, the answer is longer stretches between tallies." The tower runs straight through.
 - **Band** is on the card (default 5 mm, 25 layers): taller bands give the corners longer stretches at each K.
 - Lock, and Done testing, now put back every row a test set (`restoreHeld`), such as the clarity blocks' glass print. Before, only the band rows went back; the rest stayed until the next Put.
+
+### Retraction cones: one straight seam each (2026-12-11)
+
+The owner, with the retraction cluster open in Studio's preview: "Can we clean up the seams on the retraction cluster.. This looks like it would cloud the reading towards the top."
+
+- The cones were round (48 sides), so every point scored the same for the aligned seam. Each layer's seam went to the point nearest the one below, so it drifted a little every layer and stepped round the cone: up to 142° off the side facing out, across all 94 outer-wall loops of the slicer's run.
+- Each cone in `coneLayout` (cones, needles, cluster, and the quick temperature test's cluster) is now a teardrop: round apart from one 90° vertical edge that sticks out r (√2 − 1), 0.41 mm at a cone's 1 mm tip. That edge is the sharpest corner of the loop, so the seam placer takes it on every layer. It faces outward from the group, away from the gaps where strings are read. Every outer-wall loop on every cone now starts within 0.3° of it, as one straight line (`coneZ`'s `edge`; unit test "one straight seam a cone"). The torture test's cones are still round.
