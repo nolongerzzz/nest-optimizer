@@ -306,10 +306,11 @@
                         <div id="cal-bed-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
                         <p id="cal-bed-next" class="bend-readout cal-round cal-next" hidden></p>
                         <div class="cal-put-row">
-                          <button id="cal-bed-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-bed-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock every print ticked as good on this plate (added to any kept before): the middle one goes in the Bed row, and the buttons under the lock switch to another.">Lock the good ones</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-bed-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-bed-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                        <div id="cal-bed-good" class="cal-pick" role="group" aria-label="The good bed temperatures on this plate: press one to print at it" hidden></div>
                       </div>
                       <div class="cal-test" id="cal-test-qfan">
                         <p class="cal-test-head"><span class="cal-n">4</span> Cooling fan: quick <span class="cal-min">about 20 min</span></p>
@@ -4906,7 +4907,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=c5c0e268"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=8aacb980"></script>
+  <script src="app-calibrate.js?v=fd00f856"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

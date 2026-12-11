@@ -523,6 +523,11 @@ async function main() {
     check('...locked for the plates it was locked on (its words name the plate), not for another; an older lock with no plate for any',
       CAL.lockedFor(twoBeds, 'Textured PEI Plate').bed.words === 'bed 60 °C on the Textured PEI Plate' && !CAL.lockedFor(twoBeds, 'High Temp Plate').bed && !!CAL.lockedFor(twoBeds, 'High Temp Plate').temp &&
       !!CAL.lockedFor({ locked: { bed: { value: 60 } } }, 'Cool Plate').bed);
+    /* SEVERAL GOOD ONES (the owner, 2026-12-11: "lock multiple temps that work so I don't get stuck on one temp") */
+    const goodBeds = Object.assign({}, twoBeds, { bedByPlate: { 'Cool Plate': 40 }, bedOkByPlate: { 'Cool Plate': [35, 40, 45] } });
+    check('...several good on a plate: the one picked in the row, all of them in the lock\'s words and the record\'s',
+      CAL.recordRows(goodBeds, 'Cool Plate')['slice-set-bed-temp'] === 40 && JSON.stringify(CAL.lockedFor(goodBeds, 'Cool Plate').bed.good) === '[35,40,45]' &&
+      CAL.lockedFor(goodBeds, 'Cool Plate').bed.words === 'bed 40 °C on the Cool Plate (good: 35, 40, 45 °C)' && /bed 40 °C on the Cool Plate \(good: 35, 40, 45\)/.test(CAL.recordWords(goodBeds)) && CAL.test('bed').multiLock === true);
     check('...the bed test\'s winner names its plate', JSON.stringify(CAL.test('bed').result({ plateType: 'Cool Plate' }, 35)) === '{"bedTemp":35,"bedPlate":"Cool Plate"}' &&
       CAL.test('bed').resultWords({ bedTemp: 35, bedPlate: 'Cool Plate' }) === 'bed 35 °C on the Cool Plate' && /bed 35 °C on the Cool Plate, bed 60 °C on the Textured PEI Plate/.test(CAL.recordWords(twoBeds)));
     check('...in words', CAL.recordWords({ nozzleTemp: 230, firstTemp: 235, maxFlow: 9, flowRatio: 0.97, pa: 0.03, fanMax: 50 }) ===

@@ -1145,6 +1145,10 @@
      */
     {
       id: 'bed', title: 'Bed temperature', history: true, brim: 'none',   /* one layer: the grip is the reading */
+      /* SEVERAL GOOD ONES (the owner, 2026-12-11: "For the plates, I need to lock multiple temps that work so I don't get stuck on one temp"):
+         every print ticked is kept as good on the plate (added to any kept before); the middle one goes in the Bed row, and the card's buttons
+         put any other of them there */
+      multiLock: true,
       fixes: 'One single-layer pad at one bed temperature a print, tagged with it: how well the first layer grips, and how it looks. Change the value and print again; every print is kept to pick from.',
       fields: [{ k: 'value', unit: '°C' }],
       params: function (ctx) { return { value: round5(curr(ctx, 'bedTemp', 60)) }; },
@@ -1625,7 +1629,7 @@
     if (!rec) return '';
     var p = [];
     if (rec.nozzleTemp != null) p.push(rec.nozzleTemp + ' °C' + (rec.firstTemp != null && rec.firstTemp !== rec.nozzleTemp ? ' (first layer ' + rec.firstTemp + ')' : ''));
-    if (rec.bedByPlate) Object.keys(rec.bedByPlate).forEach(function (pl) { p.push('bed ' + rec.bedByPlate[pl] + ' °C on the ' + plateWords(pl)); });
+    if (rec.bedByPlate) Object.keys(rec.bedByPlate).forEach(function (pl) { var ok = (rec.bedOkByPlate || {})[pl] || []; p.push('bed ' + rec.bedByPlate[pl] + ' °C on the ' + plateWords(pl) + (ok.length > 1 ? ' (good: ' + ok.join(', ') + ')' : '')); });
     else if (rec.bedTemp != null) p.push('bed ' + rec.bedTemp + ' °C');
     if (rec.maxFlow != null) p.push('max flow ' + rec.maxFlow + ' mm³/s');
     if (rec.pa != null) p.push('K ' + rec.pa);
@@ -1828,7 +1832,10 @@
     if (lk.bed && rec.bedByPlate) {
       var b = rec.bedByPlate[plate];
       if (b == null) delete lk.bed;
-      else lk.bed = Object.assign({}, lk.bed, { value: b, label: b + ' °C', words: 'bed ' + b + ' °C on the ' + plateWords(plate), plate: plate });
+      else {
+        var ok = (rec.bedOkByPlate || {})[plate] || [];
+        lk.bed = Object.assign({}, lk.bed, { value: b, label: b + ' °C', words: 'bed ' + b + ' °C on the ' + plateWords(plate) + (ok.length > 1 ? ' (good: ' + ok.join(', ') + ' °C)' : ''), plate: plate, good: ok });
+      }
     }
     return lk;
   }
@@ -2140,14 +2147,16 @@
     var p = plateParams(test, ctx), list = choicesOf(test, ctx, p), was = picks(test).map(String);
     /* THE WINNER STAYS TICKED (the owner, 2026-12-04: "for ease of visual reading while scanning down the card"): a locked test, with no new
        round on the plate, shows its winner ticked - fixed, marked, and not one of the picks Narrow down and Lock read */
-    var rec = store.get(ctx), lk = rec && rec.locked ? rec.locked[catOf(test)] : null, won = lk && !progressOf(ctx, test) ? String(lk.value) : null;
+    var rec = store.get(ctx), lk = lockedFor(rec, ctx.plateType)[catOf(test)], won = lk && !progressOf(ctx, test) ? String(lk.value) : null;
     if (won != null && !list.some(function (c) { return String(c.value) === won; })) list = [{ value: lk.value, label: lk.label || won }].concat(list);
+    /* (the bed's good ones on this plate, every one marked) */
+    var goodSet = lk && lk.good && lk.good.length ? lk.good.map(String) : null;
     el.innerHTML = '';
     list.forEach(function (c) {
       var lab = document.createElement('label'), box = document.createElement('input');
       lab.className = 'cal-chip';
       box.type = 'checkbox'; box.value = String(c.value); box.checked = was.indexOf(String(c.value)) >= 0;
-      if (won != null && String(c.value) === won) {
+      if (won != null && (String(c.value) === won || (goodSet && goodSet.indexOf(String(c.value)) >= 0 && !progressOf(ctx, test)))) {
         box.checked = true; box.disabled = true; box.dataset.winner = '1';
         lab.classList.add('is-winner'); lab.title = 'Locked: the winner. Put on plate starts a new round.';
       }
@@ -2168,9 +2177,17 @@
     var ctx = context(), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
     var can = n.length >= 1 && !narrow(test, ctx, plate, n.map(Number)).reason;
     if (nb) nb.disabled = !can;
-    if (lb) lb.disabled = n.length !== 1;
+    if (lb) lb.disabled = test.multiLock ? !n.length : n.length !== 1;
     /* what Narrow down would put on the plate, said before it is pressed */
     var nx = $('cal-' + test.id + '-next');
+    if (nx && test.multiLock && n.length) {
+      var had0 = ((store.get(ctx) || {}).bedOkByPlate || {})[ctx.plateType] || [];
+      var sv = had0.concat(n.map(Number)).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+      nx.textContent = sv.length === 1 ? 'Lock keeps it as good on the ' + plateWords(ctx.plateType) + '. Tick more that worked to keep them all.'
+        : 'Lock keeps ' + sv.join(', ') + ' °C as good on the ' + plateWords(ctx.plateType) + '; the middle, ' + sv[Math.floor((sv.length - 1) / 2)] + ' °C, goes in the Bed row - the buttons under it switch to another.';
+      nx.hidden = false;
+      return;
+    }
     if (nx) {
       var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
       var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
@@ -2231,7 +2248,13 @@
    * from. The dial-in moves on to the next setting; with all four locked the combination is a verified default.
    */
   function lockWinner(test, value) {
-    var ctx = context(), p = picks(test);
+    var ctx = context(), p = picks(test), good = null;
+    if (value == null && test.multiLock && p.length) {
+      /* every one ticked kept as good, with those kept before on this plate; the middle in the row */
+      var had = ((store.get(ctx) || {}).bedOkByPlate || {})[ctx.plateType] || [];
+      good = had.concat(p.map(Number)).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+      value = good[Math.floor((good.length - 1) / 2)];
+    }
     if (value == null) {
       if (p.length !== 1) { say('Tick exactly one winner to lock.', true); return { ok: false }; }
       value = p[0];
@@ -2241,6 +2264,10 @@
     var patch = test.result(ctx, v, hp || (test.choiceOf ? paramsOf(test, ctx) : null)), pg = progressOf(ctx, test), cat = catOf(test), prev = store.get(ctx) || {};
     /* the bed: this plate's, beside the others' */
     if (patch.bedPlate) patch.bedByPlate = Object.assign({}, prev.bedByPlate || {}, (function (o) { o[patch.bedPlate] = patch.bedTemp; return o; })({}));
+    if (patch.bedPlate) {
+      var okNow = (good || (((prev.bedOkByPlate || {})[patch.bedPlate]) || []).concat([patch.bedTemp])).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+      patch.bedOkByPlate = Object.assign({}, prev.bedOkByPlate || {}, (function (o) { o[patch.bedPlate] = okNow; return o; })({}));
+    }
     var locked = Object.assign({}, prev.locked || {});
     locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
     if (patch.bedPlate) locked[cat].plate = patch.bedPlate;
@@ -2269,11 +2296,24 @@
     var beds = catOf(test) === 'bed' && prev.bedByPlate ? Object.assign({}, prev.bedByPlate) : null;
     if (beds) delete beds[ctx.plateType];
     if (!beds || !Object.keys(beds).length) delete locked[catOf(test)];
-    store.put(ctx, beds ? Object.assign({ locked: locked, verified: null, bedByPlate: Object.keys(beds).length ? beds : null }, Object.keys(beds).length ? {} : { bedTemp: null, bedPlate: null }) : { locked: locked, verified: null });
+    var oks = beds && prev.bedOkByPlate ? Object.assign({}, prev.bedOkByPlate) : null;
+    if (oks) delete oks[ctx.plateType];
+    store.put(ctx, beds ? Object.assign({ locked: locked, verified: null, bedByPlate: Object.keys(beds).length ? beds : null, bedOkByPlate: oks && Object.keys(oks).length ? oks : null },
+      Object.keys(beds).length ? {} : { bedTemp: null, bedPlate: null }) : { locked: locked, verified: null });
     render();
     say(test.title + ' unlocked: its value stays in the rows until another is locked. The combination is not verified until it is locked again.', false);
   }
 
+  /** One of the plate's good bed temperatures picked to print at: in the record for the plate, and in the Bed row. */
+  function useGoodBed(t) {
+    var ctx = context(), rec = store.get(ctx) || {}, pl = ctx.plateType, beds = Object.assign({}, rec.bedByPlate || {});
+    if (!pl) return;
+    beds[pl] = t;
+    store.put(ctx, { bedByPlate: beds, bedTemp: t, bedPlate: pl });
+    setRow(RECORD_ROWS.bedTemp, t);
+    render();
+    say('Bed ' + t + ' °C on the ' + plateWords(pl) + ': in the Bed row, and the one used from now on.', false);
+  }
   /** app-print.js asks this when it fills the filament rows: the record's values for what the card is set to now (they win over the filament's own). */
   root.nsoCalibrationRows = function () { return recordRows(store.get(context())); };
 
@@ -2485,6 +2525,20 @@
         rd.textContent = pg && t.history ? 'Printed so far: ' + vals.map(function (c) { return c.label; }).join(' · ') + '. Tick the best one.' : pg ? 'Round ' + pg.round + ' on the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the finalists.' : '';
         rd.hidden = !pg;
       }
+      /* the bed's good ones on this plate: a button each, the one in the row marked - another pressed goes in the row */
+      var gd = $('cal-' + t.id + '-good');
+      if (gd) {
+        var gl = lk && lk.good && lk.good.length > 1 ? lk.good : [];
+        gd.innerHTML = '';
+        gl.forEach(function (g) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'sup-seg' + (g === lk.value ? ' is-on' : ''); b.textContent = g + ' °C'; b.setAttribute('aria-pressed', g === lk.value ? 'true' : 'false');
+          b.title = 'Print at ' + g + ' °C on the ' + plateWords(ctx.plateType) + ': it goes in the Bed row and stays the one used until another is picked.';
+          b.addEventListener('click', function () { useGoodBed(g); });
+          gd.appendChild(b);
+        });
+        gd.hidden = !gl.length;
+      }
       var dn = $('cal-' + t.id + '-done'), ub = $('cal-' + t.id + '-unlock');
       if (dn) { dn.textContent = lk ? 'Locked: ' + lk.words + (lk.round > 1 ? ' (round ' + lk.round + ')' : '') : ''; dn.hidden = !lk; }
       if (ub) ub.hidden = !lk;
@@ -2641,7 +2695,7 @@
 
   api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
                narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id) { return widenRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
-               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
+               unlock: function (id) { return unlock(TEST_BY_ID[id]); }, useGoodBed: function (t) { return useGoodBed(t); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
                busy: function () { return !!C.placing; } };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);

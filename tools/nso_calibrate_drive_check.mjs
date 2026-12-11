@@ -481,6 +481,23 @@ async function main() {
   await set('cal-bed-value', 40); await put('bed');
   await tick('bed', [40]); await page.click('#cal-bed-lock');
   check('...a 40 °C pad locked on it: the Bed row 40, locked on the Cool Plate', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['40', 'Locked: bed 40 °C on the Cool Plate']);
+  /* several good ones (the owner, 2026-12-11: "I need to lock multiple temps that work so I don't get stuck on one temp") */
+  await set('cal-bed-value', 35); await put('bed');
+  await set('cal-bed-value', 45); await put('bed');
+  await tick('bed', [35, 45]);
+  check('...35 and 45 printed too, both ticked: Lock open, and it says all three are kept, the middle in the row', [await page.evaluate(() => document.getElementById('cal-bed-lock').disabled), await text('cal-bed-next')],
+    [false, 'Lock keeps 35, 40, 45 °C as good on the Cool Plate; the middle, 40 °C, goes in the Bed row - the buttons under it switch to another.']);
+  await page.click('#cal-bed-lock');
+  const goodBtns = () => page.evaluate(() => [...document.querySelectorAll('#cal-bed-good button')].map((b) => b.textContent + (b.classList.contains('is-on') ? '*' : '')));
+  check('...locked: 40 in the row, the three good ones as buttons (40 on), the words list them', [await val('slice-set-bed-temp'), await goodBtns(), await text('cal-bed-done')],
+    ['40', ['35 °C', '40 °C*', '45 °C'], 'Locked: bed 40 °C on the Cool Plate (good: 35, 40, 45 °C)']);
+  await page.click('#cal-bed-good button:nth-child(3)');
+  check('...45 pressed: the Bed row 45, and it stays the one used', [await val('slice-set-bed-temp'), await goodBtns()], ['45', ['35 °C', '40 °C', '45 °C*']]);
+  await set('cal-plate', 'Textured PEI Plate');
+  check('...the Textured PEI keeps its one (no buttons)', [await val('slice-set-bed-temp'), await page.evaluate(() => document.getElementById('cal-bed-good').hidden)], ['65', true]);
+  await set('cal-plate', 'Cool Plate');
+  check('...the Cool Plate again: 45, as picked', await val('slice-set-bed-temp'), '45');
+  await page.click('#cal-bed-good button:nth-child(2)');
   await set('cal-plate', 'Textured PEI Plate');
   check('...back to Textured PEI: its own locked 65, still locked', [await val('slice-set-bed-temp'), await text('cal-bed-done')], ['65', 'Locked: bed 65 °C on the Textured PEI Plate']);
   await set('cal-plate', 'Cool Plate');
