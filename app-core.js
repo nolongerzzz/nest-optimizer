@@ -4,7 +4,9 @@
 const PLATES = {
   a1mini: { name: 'Bambu A1 Mini', w: 180, d: 180 },
   a1:     { name: 'Bambu A1 / X1C', w: 256, d: 256 },
-  p1s:    { name: 'Bambu P1S', w: 256, d: 256 },
+  // exclude: the printer's no-print area [x0, y0, x1, y1] in its own mm, from the front-left corner (Studio's bed_exclude_area: the P1S's
+  // 18 x 28 corner, where the wiper and purge chute are). Drawn on the plate (buildPlateExclude); Slice refuses a piece in it (app-print.js).
+  p1s:    { name: 'Bambu P1S', w: 256, d: 256, exclude: [0, 0, 18, 28] },
   prusa:  { name: 'Prusa MK4 / MK3S', w: 250, d: 210 },
   ender:  { name: 'Creality Ender 3', w: 220, d: 220 },
   custom: { name: 'Custom', w: 180, d: 180 }
@@ -1795,6 +1797,40 @@ function plateGridSnapXZ(x, z) {
   return { x: plateGridSnapAxis(x), z: plateGridSnapAxis(z) };
 }
 
+/* THE NO-PRINT AREA (the owner, 2026-12-11: a 230 x 240 sheet "spans the entire plate, and I can't slice it" - Studio shows the P1S's
+   corner, NSO didn't): the plate's `exclude` rectangle, filled red and hatched, outlined, just above the floor. Printer X is the scene's x
+   from the plate's left edge; printer Y runs to the back, the scene's -z (zUpToYUp). Never picked. Null for a plate without one. */
+function buildPlateExclude(p) {
+  const ex = p && p.exclude;
+  if (!ex || !(ex[2] > ex[0]) || !(ex[3] > ex[1])) return null;
+  const x0 = ex[0] - p.w / 2, x1 = ex[2] - p.w / 2, z0 = p.d / 2 - ex[3], z1 = p.d / 2 - ex[1];
+  const group = new THREE.Group();
+  group.name = 'nsoPlateExclude';
+  group.userData.plateExclude = true;
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({
+    color: 0xef4444, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+  fill.rotation.x = -Math.PI / 2;
+  fill.position.set((x0 + x1) / 2, 0.2, (z0 + z1) / 2);
+  const lines = [x0, z0, x1, z0, x1, z0, x1, z1, x1, z1, x0, z1, x0, z1, x0, z0];
+  /* hatching at 45 degrees, 4 mm apart, clipped to the rectangle */
+  for (let c = x0 - (z1 - z0); c < x1; c += 4) {
+    const ax = Math.max(x0, c), bx = Math.min(x1, c + (z1 - z0));
+    if (bx - ax > 0.1) lines.push(ax, z1 - (ax - c), bx, z1 - (bx - c));
+  }
+  const verts = [];
+  for (let i = 0; i < lines.length; i += 4) verts.push(lines[i], 0.32, lines[i + 1], lines[i + 2], 0.32, lines[i + 3]);
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  const outline = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9, depthWrite: false }));
+  [fill, outline].forEach(function (o) { o.raycast = plateGridNeverRaycast; o.userData.skipXray = true; group.add(o); });
+  return group;
+}
+
+function disposePlateExclude(group) {
+  if (!group) return;
+  group.children.forEach(function (c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+}
+
 function buildPlateMesh() {
   if (state.plateMesh) {
     state.scene.remove(state.plateMesh);
@@ -1808,6 +1844,11 @@ function buildPlateMesh() {
   if (state.plateBorder) {
     state.scene.remove(state.plateBorder);
     state.plateBorder = null;
+  }
+  if (state.plateExclude) {
+    state.scene.remove(state.plateExclude);
+    disposePlateExclude(state.plateExclude);
+    state.plateExclude = null;
   }
   if (state.plateTicks && state.plateTicks.length) {
     state.plateTicks.forEach(t => {
@@ -1852,6 +1893,10 @@ function buildPlateMesh() {
   border.position.y = 0.3;
   state.scene.add(border);
   state.plateBorder = border;
+
+  // The printer's no-print area (the P1S's front-left corner), where Slice will not put a piece
+  state.plateExclude = buildPlateExclude(p);
+  if (state.plateExclude) state.scene.add(state.plateExclude);
 
   // Corner ticks for orientation
   const tickMat = new THREE.LineBasicMaterial({ color: 0xfbbf24 });

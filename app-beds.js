@@ -194,6 +194,8 @@ var NSO_BEDS = (function () {
     border.rotation.x = -Math.PI / 2;
     border.position.y = 0.3;
     g.add(border);
+    var ex = typeof buildPlateExclude === 'function' ? buildPlateExclude(p) : null;     /* the printer's no-print area, as on the active plate */
+    if (ex) g.add(ex);
     var tickMat = new THREE.LineBasicMaterial({ color: 0xfbbf24 });
     var tl = Math.min(p.w, p.d) * 0.06, hw = p.w / 2, hd = p.d / 2;
     [[[-hw, 0.35, -hd], [-hw + tl, 0.35, -hd], [-hw, 0.35, -hd + tl]],
