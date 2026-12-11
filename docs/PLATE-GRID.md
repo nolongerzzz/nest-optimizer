@@ -234,3 +234,19 @@ Plate card, left panel — the plate owns the grid, so the controls live with it
 `PLATE_GRID_SNAP_STRENGTH` is the one that must not be touched carelessly: at `S = 1`
 the mapping's slope at the line becomes 0 and the assist turns into a lock,
 which is exactly what this feature is not.
+
+## The printer's no-print area (2026-12-11)
+
+The owner: a 230 x 240 mm sheet "stays out of the no-print area" in Bambu Studio and "spans the entire plate" in NSO, which then would not
+slice it. A plate in `PLATES` (app-core.js) can carry `exclude: [x0, y0, x1, y1]`, in the printer's own mm from its front-left corner:
+Studio's `bed_exclude_area`. The P1S has its 18 x 28 mm front-left corner, where the wiper and purge chute are.
+
+- **Drawn on the plate** (`buildPlateExclude`): a red, hatched rectangle just above the floor, on the active plate and every other bed
+  (app-beds.js). It is never picked.
+- **Slice** refuses a piece that reaches into it (app-print.js `inExcludeArea`, from the template's `bed_exclude_area`), as before.
+- **Optimize** (app-nest.js) takes it out of the free space as a locked piece's footprint is, so the pieces, and a Fill's copies, keep the
+  gap from it. The fallback box packer does the same.
+- **A one-object 3MF** now comes in where the file has it, as files with two or more objects always have (`savedPlacements3MF`), when it
+  fits the plate; else in the middle, as an STL. NSO's own files with a scene block are restored as saved, unchanged.
+
+Checked by `npm run plate:exclude` (tools/nso_plate_exclude_check.mjs) and `import:keep-positions`.

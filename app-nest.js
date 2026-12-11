@@ -181,10 +181,18 @@
       else fill = shapes.length ? [shapes[0].key] : [];
     }
 
+    /* THE PRINTER'S NO-PRINT AREA (the owner, 2026-12-11: "have optimize avoid the zone"): the plate's `exclude` corner (app-core.js
+       PLATES, the P1S's 18 x 28) taken out of the free space as a locked piece's footprint is - the pieces keep the gap from it too */
+    var zone = [], ex = plate.exclude;
+    if (ex && ex[2] > ex[0] && ex[3] > ex[1]) {
+      var zx0 = ex[0] - plate.w / 2, zx1 = ex[2] - plate.w / 2, zz0 = plate.d / 2 - ex[3], zz1 = plate.d / 2 - ex[1];
+      zone.push(new Float32Array([zx0, zz0, zx1, zz0, zx1, zz1, zx0, zz0, zx1, zz1, zx0, zz1]));
+    }
+
     var res = Math.max(0.1, Math.max(plate.w, plate.d) / 1800);
     var job = NSO_Nest.create({
       plate: { w: plate.w, d: plate.d }, margin: s.edge, gap: s.gap, res: res,
-      shapes: shapes, items: items, fill: fill, blockers: blockers,
+      shapes: shapes, items: items, fill: fill, blockers: blockers.concat(zone),
       budgetMs: EFFORT_MS[s.effort] || EFFORT_MS.normal
     });
     if (opts.sync) {
@@ -260,6 +268,7 @@
         ' - ' + fmt(r.fill * 100) + '% of the bed covered, gap ' + fmt(s.gap) + ' mm, edge ' + fmt(s.edge) + ' mm, ' +
         r.starts + ' tries';
       if (blockers.length) msg += ', around ' + blockers.length + ' locked piece' + (blockers.length === 1 ? '' : 's') + ', which did not move';
+      if (zone.length) msg += ', clear of the printer\'s no-print corner';
       if (r.unplaced.length) msg += '. ' + r.unplaced.length + ' did not fit - beside the plate on the right';
       setStatus(msg, r.unplaced.length > 0);
     }

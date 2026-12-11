@@ -248,7 +248,7 @@ function plateHash(app) {
       app.bambuPlates3MF([sq(20, 20), sq(236, 20)], 0, cfg, A, 6) === null);
   }
 
-  console.log('4. an NSO export and a single-object file are untouched');
+  console.log('4. an NSO export, and a single-object file (where the file has it)');
   {
     // NSO's own export: three pieces posed off-centre, exported with their scene block, loaded again
     const maker = newApp();
@@ -279,8 +279,25 @@ function plateHash(app) {
     const one1 = newApp();
     await one1.import3MF('solo.3mf', toAB(solo.bytes));
     const hOne = plateHash(one1);
-    check('one object: one piece, at the centre, as an STL comes in',
+    check('one object at the middle of the file\'s plate: one piece, at the centre',
       one1.state().placed.length === 1 && one1.state().placed[0].x === 0 && one1.state().placed[0].z === 0);
+    /* ONE OBJECT KEEPS ITS PLACE TOO (the owner, 2026-12-11: a P1S sheet Studio held clear of the no-print corner came in centred, in it) */
+    {
+      const W1 = newApp().ctx.NSO3MF, cube = (x, y) => {
+        const v = [], t = [];
+        [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]].forEach(c => v.push(c[0] + x, c[1] + y, c[2]));
+        [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => t.push(f[0], f[1], f[2]));
+        return { name: 'C', vertices: v, triangles: t };
+      };
+      const at = newApp(); await at.import3MF('c.3mf', toAB((await W1.build3MF({ objects: [cube(140, 30)], plateName: 'x' })).bytes));
+      const pc = at.state().placed[0], fc = pc ? sceneFrame(pc, plate) : { cx: NaN, cy: NaN };
+      check('one object off-centre in the file: one piece, at the file\'s XY (145, 35), and the status says so',
+        at.state().placed.length === 1 && near(fc.cx, 145, 0.01) && near(fc.cy, 35, 0.01) && /at its position in the file/.test(at.status[at.status.length - 1]),
+        fc.cx + ', ' + fc.cy + ' / ' + at.status[at.status.length - 1]);
+      const off1 = newApp(); await off1.import3MF('o.3mf', toAB((await W1.build3MF({ objects: [cube(175, 30)], plateName: 'x' })).bytes));
+      check('one object over the plate\'s edge: the centre, as an STL comes in',
+        off1.state().placed.length === 1 && off1.state().placed[0].x === 0 && off1.state().placed[0].z === 0, JSON.stringify([off1.state().placed[0].x, off1.state().placed[0].z]));
+    }
 
     const EXPECT = { nso: '290bd8505333799f', solo: '7c0ea3deb352d865' };
     console.log('  hashes: nso=' + hNSO + ' solo=' + hOne);

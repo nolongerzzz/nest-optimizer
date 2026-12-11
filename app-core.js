@@ -2250,7 +2250,10 @@ function import3MF(filename, arrayBuffer) {
          MakerWorld, with every piece already laid out on its plate. Each piece
          keeps the XY the file gave it, unless one would fall off this plate -
          then the whole set goes in as it always did. */
-      const kept = (!scene && result.objects.length > 1)
+      /* ...one object too (the owner, 2026-12-11: a P1S sheet Studio held clear of the no-print corner came in centred, in it): where
+         the file has it, when it fits; else the middle, as an STL */
+      const solo = !scene && result.objects.length === 1;
+      const kept = (!scene && result.objects.length >= 1)
         ? savedPlacements3MF(result.objects, getCurrentPlate()) : null;
       /* ...a project over several plates: each piece onto its own plate (bambuPlates3MF), the beds added as they are
          needed - from the active one when it is empty, else after the last */
@@ -2270,14 +2273,16 @@ function import3MF(filename, arrayBuffer) {
           const paint = obj.paint && window.NSO_Paint ? window.NSO_Paint.make(obj.paint.codes, obj.paint.flip, obj.paint.ext, obj.paint.colours) : null;
           if (paint) painted.push(obj.name + ': ' + window.NSO_PaintView.describe({ paint }));
           const o3 = Object.assign({ srcVertexIds: obj.vertexIds || null, sourceFile: filename, paint }, kept && kept.at ? { at: kept.at[i] } : {},
-                                   onPlates ? { at: onPlates.at[i], bed: base + onPlates.bed[i] } : kept && !kept.at ? { pack: true } : {});
+                                   onPlates ? { at: onPlates.at[i], bed: base + onPlates.bed[i] } : kept && !kept.at && !solo ? { pack: true } : {});
           return addModelFromZUpGeometryAsync(obj.name, geometry, o3)
             .then(id => { if (id) loaded++; });
         });
       });
       return chain.then(() => {
         if (onPlates) B.importDone(base);
-        if (loaded > 1) {
+        if (loaded === 1 && solo && kept && kept.at) {
+          setStatus(`Loaded ${result.objects[0].name} from ${filename} - at its position in the file`);
+        } else if (loaded > 1) {
           setStatus(`Loaded ${loaded} objects from ${filename}` +
                     (result.application ? ` (${result.application})` : '') +
                     (onPlates ? ` - on Plates ${base + 1} to ${base + onPlates.plates}, each where the file has it`
@@ -3216,6 +3221,11 @@ function runOptimize() {
     const heldPerModel = new Map();
     held.forEach(p => heldPerModel.set(p.sourceId, (heldPerModel.get(p.sourceId) || 0) + 1));
     const blockers = held.map(p => placedFootprint(p));
+    /* the printer's no-print corner (PLATES exclude): kept clear like a locked piece */
+    const exZ = plate.exclude;
+    if (exZ && exZ[2] > exZ[0] && exZ[3] > exZ[1]) {
+      blockers.push({ minx: exZ[0] - plate.w / 2, maxx: exZ[2] - plate.w / 2, minz: plate.d / 2 - exZ[3], maxz: plate.d / 2 - exZ[1] });
+    }
 
     // Top N orientations so packer can pick per-instance
     function topOrients(geometry, mode, n = 4) {
