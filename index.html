@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=47172044" />
+  <link rel="stylesheet" href="styles.css?v=d4936e01" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -2230,6 +2230,84 @@
                 title="Bake what the preview shows: the plate (or every tile) is added to the plate as pieces of their own, beside the selection. One Undo. Nothing is added until this is pressed. They print front face down.">Add to plate</button>
               </div>
               <p id="wp-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <!-- Wall strips: printed uprights for the wall plates. A strip tapes to the wall (hook-and-loop on its flat back),
+                   stands on the desk or floor on a foot that takes the load, and is cut into pieces that fit the bed and lock
+                   end to end with a capped dovetail - no screw, once it is against the wall it cannot come apart. Two columns
+                   of pilot holes up the front take the wall plates' screws (Fit Wall plate sets them from that card's plate);
+                   a bracket on top carries a shelf. A translucent preview follows every change; Add to plate bakes it - NEW
+                   pieces, edits nothing, one Undo. nso_wallstrip.js builds it (headless, tools/nso_wallstrip_test.js),
+                   app-wallstrip.js is this card. docs/WALL-STRIPS.md. -->
+              <details class="vp-menu vp-wheel-menu vp-wallplate-menu vp-wallstrip-menu" id="menu-wallstrip">
+              <summary title="Uprights for the wall plates: taped to the wall, standing on the desk on a foot, locked end to end without a screw, with screw points up the front and a shelf bracket on top">Wall strips</summary>
+              <div class="vp-menu-body vp-wheel">
+              <div class="fs-slider" title="How tall the strip stands, from the desk (or floor) to its top end, mm. The shelf's top is the bracket's arm above that."><label for="inp-ws-height">Height</label><input type="number" id="inp-ws-height" min="40" max="3000" step="1" value="460" aria-label="Height"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" title="Across the wall, mm (40 takes a 1 1/2 in roll of hook-and-loop tape)"><label for="inp-ws-w">Width</label><input type="number" id="inp-ws-w" min="12" max="120" step="1" value="40" aria-label="Width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" title="Off the wall, mm: how far the plates stand out, and how much a screw has to bite into"><label for="inp-ws-d">Depth</label><input type="number" id="inp-ws-d" min="6" max="60" step="0.5" value="16" aria-label="Depth"><span class="fs-read">mm</span></div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="The strip is cut into pieces no longer than this bed takes (5 mm spare each end)">Bed
+                  <select id="sel-ws-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
+                <span id="ws-row-maxlen"><label class="vp-clone" title="Longest piece, mm">Longest <input type="number" id="inp-ws-maxlen" class="vp-num" min="60" max="1000" step="1" value="246" aria-label="Longest piece"></label></span>
+                <label class="vp-clone" title="How many strips (each with its bracket) Add to plate drops">Sets <input type="number" id="inp-ws-count" class="vp-num" min="1" max="12" step="1" value="1" aria-label="Sets"></label>
+              </div>
+              <span class="fx-sublabel">Joint</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="The dovetail where it leaves the piece, mm">Neck <input type="number" id="inp-ws-neck" class="vp-num" min="4" max="100" step="0.5" value="14" aria-label="Neck"></label>
+                <label class="vp-clone" title="The dovetail at its wide end, mm">Tip <input type="number" id="inp-ws-tip" class="vp-num" min="5" max="110" step="0.5" value="20" aria-label="Tip"></label>
+                <label class="vp-clone" title="How long the dovetail is, mm">Long <input type="number" id="inp-ws-len" class="vp-num" min="4" max="40" step="0.5" value="8" aria-label="Dovetail length"></label>
+                <label class="vp-clone" title="The roof in front of the socket, mm: what stops a piece coming forward off the wall. It prints as a short bridge.">Cap <input type="number" id="inp-ws-cap" class="vp-num" min="1.2" max="20" step="0.2" value="3" aria-label="Cap"></label>
+                <label class="vp-clone" title="Clearance round the tongue, mm (0.2 slides together; less is tighter)">Fit <input type="number" id="inp-ws-fit" class="vp-num" min="0" max="1" step="0.05" value="0.2" aria-label="Fit"></label>
+              </div>
+              <span class="fx-sublabel">Screw points</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="Blind pilot holes up the front, for the wall plates' screws - or any screw"><input type="checkbox" id="chk-ws-holes" checked> Pilot holes</label>
+                <button id="btn-ws-fit" class="cs-mini" type="button" title="Read the Wall plate card's plate - its size and where its screws are - and set Pitch and Spread so it screws straight on, two plates meeting on one strip">Fit Wall plate</button>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-holes">
+                <label class="vp-clone" title="Pilot hole, mm (3.4 for a 4 mm screw to cut its own thread)">Ø <input type="number" id="inp-ws-hd" class="vp-num" min="1" max="12" step="0.1" value="3.4" aria-label="Pilot diameter"></label>
+                <label class="vp-clone" title="Row to row up the strip, mm">Pitch <input type="number" id="inp-ws-pitch" class="vp-num" min="4" max="200" step="0.001" value="17" aria-label="Pitch"></label>
+                <label class="vp-clone" title="Between the two columns, mm (0 = one column down the middle)">Spread <input type="number" id="inp-ws-spread" class="vp-num" min="0" max="110" step="0.001" value="17" aria-label="Spread"></label>
+                <label class="vp-clone" title="How deep the pilot holes go, mm">Deep <input type="number" id="inp-ws-hdepth" class="vp-num" min="3" max="58" step="0.5" value="13" aria-label="Pilot depth"></label>
+              </div>
+              <p class="cs-hint" id="ws-fit-note" hidden></p>
+              <span class="fx-sublabel">Foot</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="A foot on the bottom piece: it stands on the desk and takes the load"><input type="checkbox" id="chk-ws-foot" checked> Foot</label>
+                <span id="ws-row-foot">
+                <label class="vp-clone" title="How far the toe comes forward of the strip, mm">Out <input type="number" id="inp-ws-fout" class="vp-num" min="5" max="200" step="1" value="40" aria-label="Foot out"></label>
+                <label class="vp-clone" title="How wide the foot is on the desk, mm">Wide <input type="number" id="inp-ws-fw" class="vp-num" min="12" max="250" step="1" value="60" aria-label="Foot width"></label>
+                <label class="vp-clone" title="How tall the toe is at its tip, mm">Toe <input type="number" id="inp-ws-ftoe" class="vp-num" min="2" max="60" step="0.5" value="8" aria-label="Toe"></label>
+                </span>
+              </div>
+              <span class="fx-sublabel">Shelf bracket</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="A bracket that sits on the strip's top end and carries a shelf. Its own piece; prints on its side."><input type="checkbox" id="chk-ws-bracket" checked> Bracket</label>
+                <label class="vp-check" title="Pilot holes along the arm's top, every 40 mm, to screw a shelf board down"><input type="checkbox" id="chk-ws-deck" checked> Board holes</label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-bracket">
+                <label class="vp-clone" title="How far the arm reaches from the wall, mm">Arm <input type="number" id="inp-ws-arm" class="vp-num" min="60" max="600" step="1" value="240" aria-label="Arm"></label>
+                <label class="vp-clone" title="How far the leg runs down the front of the strip, mm">Leg <input type="number" id="inp-ws-leg" class="vp-num" min="30" max="600" step="1" value="140" aria-label="Leg"></label>
+                <label class="vp-clone" title="The bracket across the wall, mm">Thick <input type="number" id="inp-ws-bthick" class="vp-num" min="13" max="120" step="1" value="24" aria-label="Bracket thickness"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-bracket2">
+                <label class="vp-clone" title="The arm top to bottom, mm">Arm T <input type="number" id="inp-ws-armt" class="vp-num" min="6.5" max="60" step="0.5" value="10" aria-label="Arm thickness"></label>
+                <label class="vp-clone" title="The brace, leg and arm round the window, mm">Web <input type="number" id="inp-ws-web" class="vp-num" min="3" max="600" step="0.5" value="8" aria-label="Web"></label>
+                <label class="vp-clone" title="A stop at the tip of the arm so the shelf cannot slide off, mm (0 = none)">Lip <input type="number" id="inp-ws-lip" class="vp-num" min="0" max="40" step="0.5" value="6" aria-label="Lip"></label>
+              </div>
+              <div class="cs-editor-wrap" id="ws-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Strip <span id="ws-size" class="cs-size">—</span></span>
+                  <button id="btn-ws-reset" class="cs-mini" type="button" title="Back to the default strip">Reset</button>
+                </div>
+                <canvas id="ws-map" class="cs-editor" width="264" height="264" aria-label="The strip from the side, as it stands against the wall, and from the front"></canvas>
+                <p class="cs-hint">Left: from the side, wall on the left, desk below. Right: from the front. Amber lines are the joints.</p>
+              </div>
+              <div class="vp-row vp-row-full">
+              <button id="btn-ws-add" class="btn btn-secondary" type="button"
+                title="Bake what the preview shows: every strip piece and the bracket, Sets times over, as pieces of their own beside the selection. One Undo. Nothing is added until this is pressed. Strip pieces print on their backs, the bracket on its side.">Add to plate</button>
+              </div>
+              <p id="ws-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
               <!-- Fasteners: a threaded rod, a bolt (hex or socket head), a nut and a bolt + nut set. Pick one from the
@@ -4743,6 +4821,7 @@
   <script src="nso_fittings.js?v=b8b58426"></script>
   <script src="nso_custom_shape.js?v=f299015d"></script>
   <script src="nso_wallplate.js?v=5b1c699e"></script>
+  <script src="nso_wallstrip.js?v=6989171f"></script>
   <script src="app-tube-edge.js?v=e80faeca"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -4789,6 +4868,7 @@
   <script src="app-fittings.js?v=d1920e12"></script>
   <script src="app-custom-shape.js?v=a0016f27"></script>
   <script src="app-wallplate.js?v=897d085b"></script>
+  <script src="app-wallstrip.js?v=b793cd9e"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>

@@ -417,6 +417,8 @@
     "cshape": {"weight":3000,"note":"estimate: node tools/nso_custom_shape_test.js, ~120 checks - outlines, lips, lids, offsets, sections read back, risers on the kernel - measured locally a few seconds"},
     "wallplate": {"weight":6000,"note":"node tools/nso_wallplate_test.js, measured locally 5.7 s - every body x shape on the vendored Manifold kernel, screws, modular tiles, DXF / SVG imports, refusals"},
     "wallplate:drive": {"weight":60000,"note":"estimate: the real Wall plate card - default preview, map clicks, shell + standoff Add / Undo, 6-tile modular Add / Undo, SVG import; until a CI run measures it"},
+    "wallstrip": {"weight":1500,"note":"node tools/nso_wallstrip_test.js, measured locally 0.8 s - plan, every piece closed on the vendored Manifold kernel, the joint put together, plate fit, foot, bracket, refusals"},
+    "wallstrip:drive": {"weight":30000,"note":"estimate: the real Wall strips card - default preview, fields, Fit Wall plate, Add / Sets / Undo; measured locally 8.5 s with the app boot, until a CI run measures it"},
     "cshape:drive": {"weight":40000,"note":"estimate: the real Custom shape card - 17 drawn tiles (risers on the kernel), pointer drags, keys, live preview, refusal, lip and lid, grow / shrink, copy from a piece, Add to plate, Undo, Big; until a CI run measures it"},
     "thread:extend": {"weight":20000,"note":"measured: node tools/nso_thread_extend_test.js, 101 checks, four screws extended and shortened, mesh_validate on each"},
     "thread:test": {"weight":30000,"note":"measured: node tools/nso_thread_test.js, 254 checks incl. bevels and the two thumb heads, rays through every piece + mesh_validate"},

@@ -1,0 +1,327 @@
+/* app-wallstrip.js - the Wall strips card (Generate > Wall strips): printed uprights that tape to the wall, stand on the desk
+   on a foot, lock end to end with a capped dovetail (no screw), take the wall plates' screws up their front and carry a
+   shelf bracket on top. The geometry is nso_wallstrip.js (headless, tools/nso_wallstrip_test.js); what is here is what only
+   the app can do - the fields, the drawing, the live preview on the plate (app-piece-preview.js) and the bake.
+   docs/WALL-STRIPS.md.
+
+   THE DRAWING is NSO_WallStrip.plan(spec) - no kernel, so it follows every keystroke: on the left the strip from the side
+   as it stands (wall on the left, desk below; the pieces, the seams in amber, the foot, the bracket), on the right the strip
+   from the front (the two columns of screw points, the dovetails).
+
+   THE PREVIEW is NSO_WallStrip.make on the Manifold kernel (NSO_CSG.load()), on a short timer after the last change: the
+   pieces as they print - strip pieces on their backs, the bracket on its side. Add to plate bakes the same spec, Sets times
+   over, as pieces of their own, one Undo.
+
+   FIT WALL PLATE reads the Wall plate card's own layout (window.nsoWallPlate) - its size and where its screws are - and
+   sets the screw points' pitch and spread so that plate screws straight on, two plates meeting on one strip.
+
+   THE SPEC is kept in this browser (localStorage, a convenience: missing, the card starts from the default).
+
+   PAINT SCOPE: NONE. The strips read no face of anything and write to no face: the selected piece is read for its footprint
+   only, to stand the new ones beside it. See docs/HANDOFF.md, "Scoping". */
+
+(function () {
+  'use strict';
+
+  function $(id) { return document.getElementById(id); }
+  function say(msg, bad) { if (typeof setStatus === 'function') setStatus(msg, !!bad); }
+  function WS() { return typeof NSO_WallStrip !== 'undefined' ? NSO_WallStrip : null; }
+  function PV() { return window.nsoPiecePreview; }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  var STORE = 'nso.wallstrip.v1';
+  var OWNER = 'wallstrip';
+  var BESIDE_GAP = 6;
+  var S = { spec: null, plan: null, last: null, ok: false, timer: 0, seq: 0, kernel: null, fitNote: '' };
+
+  /* [field id, group in the spec (null = top), key] - every number box */
+  var NUMS = [
+    ['inp-ws-height', null, 'height'], ['inp-ws-w', null, 'w'], ['inp-ws-d', null, 'd'], ['inp-ws-maxlen', null, 'maxLen'], ['inp-ws-count', null, 'count'],
+    ['inp-ws-neck', 'joint', 'neck'], ['inp-ws-tip', 'joint', 'tip'], ['inp-ws-len', 'joint', 'len'], ['inp-ws-cap', 'joint', 'cap'], ['inp-ws-fit', 'joint', 'fit'],
+    ['inp-ws-hd', 'holes', 'd'], ['inp-ws-pitch', 'holes', 'pitch'], ['inp-ws-spread', 'holes', 'spread'], ['inp-ws-hdepth', 'holes', 'depth'],
+    ['inp-ws-fout', 'foot', 'out'], ['inp-ws-fw', 'foot', 'w'], ['inp-ws-ftoe', 'foot', 'toe'],
+    ['inp-ws-arm', 'bracket', 'arm'], ['inp-ws-leg', 'bracket', 'leg'], ['inp-ws-bthick', 'bracket', 'thick'], ['inp-ws-armt', 'bracket', 'armT'],
+    ['inp-ws-web', 'bracket', 'web'], ['inp-ws-lip', 'bracket', 'lip']
+  ];
+  var CHECKS = [['chk-ws-holes', 'holes', 'on'], ['chk-ws-foot', 'foot', 'on'], ['chk-ws-bracket', 'bracket', 'on'], ['chk-ws-deck', 'bracket', 'deck']];
+
+  /* ================================================================ the spec */
+
+  function load() {
+    var sp = null;
+    try { sp = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { sp = null; }
+    S.spec = WS().merge(sp || {});
+  }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(S.spec)); } catch (e) { /* private mode */ } }
+
+  function syncFields() {
+    var s = S.spec;
+    NUMS.forEach(function (f) { var el = $(f[0]); if (el && document.activeElement !== el) el.value = f[1] ? s[f[1]][f[2]] : s[f[2]]; });
+    CHECKS.forEach(function (f) { var el = $(f[0]); if (el) el.checked = !!s[f[1]][f[2]]; });
+    var bed = $('sel-ws-bed'); if (bed && document.activeElement !== bed) bed.value = s.bed;
+    var hide = function (id, on) { var el = $(id); if (el) el.hidden = !on; };
+    hide('ws-row-maxlen', s.bed === 'custom');
+    hide('ws-row-holes', !!s.holes.on); hide('ws-row-foot', !!s.foot.on);
+    hide('ws-row-bracket', !!s.bracket.on); hide('ws-row-bracket2', !!s.bracket.on);
+    var note = $('ws-fit-note'); if (note) { note.hidden = !S.fitNote; note.textContent = S.fitNote; }
+  }
+  function readFields() {
+    var s = S.spec;
+    NUMS.forEach(function (f) {
+      var el = $(f[0]), v = el ? parseFloat(el.value) : NaN;
+      if (!isFinite(v)) return;
+      if (f[1]) s[f[1]][f[2]] = v; else s[f[2]] = v;
+    });
+    CHECKS.forEach(function (f) { var el = $(f[0]); if (el) s[f[1]][f[2]] = el.checked; });
+    s.bed = $('sel-ws-bed').value;
+    s.count = Math.max(1, Math.min(12, Math.round(s.count) || 1));
+  }
+
+  /* ================================================================ open / changed / preview */
+
+  function menu() { return $('menu-wallstrip'); }
+  function isOpen() {
+    var m = menu();
+    for (var d = m; d; d = d.parentElement && d.parentElement.closest('details')) if (!d.open) return false;
+    return !!m;
+  }
+  function readout(text, bad) { var el = $('ws-readout'); if (el) { el.textContent = text; el.classList.toggle('is-bad', !!bad); } }
+  function setAdd(on) { var b = $('btn-ws-add'); if (b) b.disabled = !on; S.ok = !!on; }
+
+  function changed(now) {
+    save();
+    syncFields();
+    S.plan = WS().plan(S.spec);
+    draw();
+    sizeLine();
+    if (!S.plan.ok) { if (PV()) PV().clear(OWNER); setAdd(false); readout('Wall strips: ' + S.plan.reason, true); return; }
+    setAdd(false);
+    readout('Building the preview…', false);
+    if (S.timer) clearTimeout(S.timer);
+    S.timer = setTimeout(function () { S.timer = 0; refresh(); }, now ? 0 : 350);
+  }
+  function sizeLine() {
+    var P = S.plan, el = $('ws-size');
+    if (el) el.textContent = P && P.ok ? WS().fmt(P.height) + ' mm · ' + P.segs.length + (P.segs.length === 1 ? ' piece' : ' pieces') + (P.shelfTop ? ' · shelf ' + WS().fmt(P.shelfTop) + ' up' : '') : '—';
+  }
+
+  function kernel() {
+    if (S.kernel) return Promise.resolve(S.kernel);
+    if (typeof NSO_CSG === 'undefined' || !NSO_CSG.load) return Promise.reject(new Error('the solid kernel (nso_csg.js) is not loaded'));
+    return NSO_CSG.load().then(function (w) { S.kernel = w; return w; });
+  }
+
+  function refresh() {
+    if (!isOpen()) { if (PV()) PV().clear(OWNER); return Promise.resolve(null); }
+    var seq = ++S.seq, spec = clone(S.spec);
+    return kernel().then(function (wasm) {
+      if (seq !== S.seq) return null;                          // a newer change is on its way
+      var r = WS().make(wasm, spec);
+      S.last = r;
+      if (!r.ok) {
+        if (PV()) PV().clear(OWNER);
+        setAdd(false);
+        readout('Wall strips: ' + r.reason, true);
+        return r;
+      }
+      if (isOpen() && PV()) PV().show(OWNER, r.parts.map(function (q) { return q.soup; }));
+      setAdd(true);
+      readout(r.text + (r.warnings.length ? '. ' + r.warnings.join('; ') : '') + '. Strip pieces print on their backs, the bracket on its side.', false);
+      return r;
+    }).catch(function (err) {
+      setAdd(false);
+      readout('Wall strips: the solid kernel could not load - ' + (err && err.message ? err.message : err), true);
+      return null;
+    });
+  }
+
+  /* ================================================================ the drawing */
+
+  function cv() { return $('ws-map'); }
+  function draw() {
+    var c = cv(); if (!c) return;
+    var g = c.getContext('2d'), P = S.plan;
+    var dpr = window.devicePixelRatio || 1, w = c.clientWidth || 264, h = c.clientHeight || 264;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, c.width, c.height);
+    if (!P || !P.ok) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var s = P.spec, D = P.d, W = P.w, H = P.height, B = P.bracket;
+    var reach = Math.max(D + (s.foot.on ? +s.foot.out : 0), B ? B.arm : 0, D + 10);
+    var fw = s.foot.on ? Math.max(W, +s.foot.w) : W, gapMm = Math.max(24, reach * 0.12);
+    var top = H + (B ? B.armT + B.lip : 0);
+    var spanX = 8 + reach + gapMm + fw, spanY = top + 10;
+    var pad = 10, k = Math.min((w - 2 * pad) / spanX, (h - 2 * pad) / spanY);
+    var ox = pad + (w - 2 * pad - spanX * k) / 2 + 8 * k, oy = h - pad - 4 * k;
+    var X = function (a) { return ox + a * k; }, Y = function (y) { return oy - y * k; };
+    var poly = function (pts, dx, dy) { g.beginPath(); pts.forEach(function (q, i) { var x = X(q[0] + (dx || 0)), y = Y(q[1] + (dy || 0)); if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); };
+
+    /* the wall and the desk */
+    g.strokeStyle = '#64748b'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(X(0), Y(top + 6)); g.lineTo(X(0), Y(0)); g.lineTo(X(reach + 6), Y(0)); g.stroke();
+    g.lineWidth = 0.75;
+    for (var yy = 12; yy < top + 6; yy += Math.max(12, 6 / k)) { g.beginPath(); g.moveTo(X(0), Y(yy)); g.lineTo(X(0) - 5, Y(yy) + 5); g.stroke(); }
+
+    /* side view */
+    g.fillStyle = '#475569'; g.strokeStyle = '#cbd5e1'; g.lineWidth = 1;
+    if (s.foot.on) { var F = s.foot; poly([[0, 0], [D + +F.out, 0], [D + +F.out, +F.toe], [D, +F.toe + +F.out], [0, +F.toe + +F.out]]); g.fill(); g.stroke(); }
+    P.segs.forEach(function (sg) { poly([[0, sg.y0], [D, sg.y0], [D, sg.y1], [0, sg.y1]]); g.fill(); g.stroke(); });
+    if (B) {
+      g.fillStyle = '#0e7490';
+      poly(B.outer, 0, H); g.fill(); g.stroke();
+      /* the window: the triangle between leg, arm and brace, each side moved in by the web (the kernel rounds its corners) */
+      var x0 = B.tri[0][0], dx = B.tri[1][0] - x0, dy = B.leg, Lh = Math.hypot(dx, dy), wb = B.web;
+      var yv = -B.leg + (wb * Lh + wb * dy) / dx, xh = x0 + ((B.leg - wb) * dx - wb * Lh) / dy;
+      if (yv < -wb - 2 && xh > x0 + wb + 2) { g.fillStyle = '#0b1220'; poly([[x0 + wb, yv], [xh, -wb], [x0 + wb, -wb]], 0, H); g.fill(); }
+    }
+    g.fillStyle = '#0b1220';
+    P.segs.forEach(function (sg) { sg.holes.forEach(function (hy) { g.fillRect(X(D) - Math.max(2, +s.holes.depth * k), Y(sg.y0 + hy) - 0.5, Math.max(2, +s.holes.depth * k), 1); }); });
+
+    /* front view */
+    var fx = reach + gapMm + fw / 2;
+    g.fillStyle = '#475569'; g.strokeStyle = '#cbd5e1';
+    if (s.foot.on) { poly([[fx - fw / 2, 0], [fx + fw / 2, 0], [fx + fw / 2, P.footTop], [fx - fw / 2, P.footTop]]); g.fill(); g.stroke(); }
+    P.segs.forEach(function (sg) { poly([[fx - W / 2, sg.y0], [fx + W / 2, sg.y0], [fx + W / 2, sg.y1], [fx - W / 2, sg.y1]]); g.fill(); g.stroke(); });
+    if (B) { g.fillStyle = '#0e7490'; poly([[fx - B.thick / 2, H - B.leg], [fx + B.thick / 2, H - B.leg], [fx + B.thick / 2, H + B.armT + B.lip], [fx - B.thick / 2, H + B.armT + B.lip]]); g.fill(); g.stroke(); }
+    g.fillStyle = '#0b1220';
+    var r = Math.max(0.8, P.holeR * k);
+    P.segs.forEach(function (sg) { sg.holes.forEach(function (hy) { if (B && sg.y0 + hy > H - B.leg) return; P.holeXs.forEach(function (hx) { g.beginPath(); g.arc(X(fx + hx), Y(sg.y0 + hy), r, 0, 2 * Math.PI); g.fill(); }); }); });
+
+    /* seams, both views */
+    g.strokeStyle = '#f59e0b'; g.lineWidth = 1.25;
+    var J = s.joint;
+    P.seams.forEach(function (sy) {
+      g.setLineDash([4, 3]);
+      g.beginPath(); g.moveTo(X(-3), Y(sy)); g.lineTo(X(D + 6), Y(sy)); g.stroke();
+      g.setLineDash([]);
+      g.beginPath();
+      g.moveTo(X(fx - W / 2), Y(sy)); g.lineTo(X(fx - J.neck / 2), Y(sy)); g.lineTo(X(fx - J.tip / 2), Y(sy - J.len));
+      g.lineTo(X(fx + J.tip / 2), Y(sy - J.len)); g.lineTo(X(fx + J.neck / 2), Y(sy)); g.lineTo(X(fx + W / 2), Y(sy)); g.stroke();
+    });
+    g.fillStyle = '#94a3b8'; g.font = '9px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
+    g.fillText('side', X(Math.min(reach, D + 40) / 2), Y(0) + 3);
+    g.fillText('front', X(fx), Y(0) + 3);
+  }
+
+  /* ================================================================ fit the wall plate */
+
+  function fitPlate() {
+    var wp = window.nsoWallPlate, L = wp && wp.layout ? (wp.layout() || (typeof NSO_WallPlate !== 'undefined' ? NSO_WallPlate.layout(wp.spec()) : null)) : null;
+    if (!L || !L.ok) { S.fitNote = 'Fit: the Wall plate card has no plate to read - open it and set the plate first.'; syncFields(); return { ok: false, reason: 'no plate' }; }
+    var tile = L.tiles[0], on = L.screws.filter(function (q) { return q.on && (L.tiles.length < 2 || q.tile === tile.i); });
+    var xs = on.map(function (q) { return q.x; }), ys = on.map(function (q) { return q.y; });
+    var f = WS().fitPlate({
+      rows: on.length ? Math.max.apply(null, ys) - Math.min.apply(null, ys) : 0,
+      inset: on.length ? Math.min(tile.x1 - Math.max.apply(null, xs), Math.min.apply(null, xs) - tile.x0) : 0,
+      w: tile.x1 - tile.x0, h: tile.y1 - tile.y0, gap: 1
+    });
+    if (!f.ok) { S.fitNote = 'Fit: ' + f.reason + '.'; syncFields(); return f; }
+    S.spec.holes.on = true; S.spec.holes.pitch = f.pitch; S.spec.holes.spread = f.spread;
+    var fm = WS().fmt;
+    S.fitNote = 'Fits the ' + fm(f.w || tile.x1 - tile.x0) + ' x ' + fm(tile.y1 - tile.y0) + ' plate: stand the strips ' + fm(f.across) + ' mm apart, centre to centre, so two plates meet on each strip; plates stack every ' +
+      fm(f.up) + ' mm up (' + fm(f.gapUp) + ' mm between them).';
+    changed(true);
+    return f;
+  }
+
+  /* ================================================================ the bake */
+
+  function nextName(label) {
+    var top = 0, re = new RegExp('^' + label + ' (\\d+)$');
+    (state.models || []).forEach(function (m) { var hitN = m && re.exec(m.name || ''); if (hitN) top = Math.max(top, parseInt(hitN[1], 10)); });
+    return label + ' ' + (top + 1);
+  }
+  function wantedSpot(made) {
+    var sel = (state.selectedIndex >= 0) ? state.placed[state.selectedIndex] : null;
+    if (!sel || !sel.mesh) return { x: 0, z: 0, beside: null };
+    var fp = (typeof placedFootprint === 'function') ? placedFootprint(sel) : null;
+    var right = fp ? fp.maxx : sel.x + (sel.width || 0) / 2;
+    var mid = fp ? (fp.minz + fp.maxz) / 2 : sel.z;
+    var src = (state.models || []).find(function (x) { return x && x.id === sel.sourceId; });
+    return { x: right + BESIDE_GAP + made.size.x / 2, z: mid, beside: (src && src.name) || sel.name || null };
+  }
+  function add() {
+    return kernel().then(function (wasm) {
+      var r = WS().make(wasm, clone(S.spec));
+      if (!r.ok) { say('Wall strips refused - nothing added: ' + r.reason, true); return { ok: false, reason: r.reason }; }
+      if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function') { say('Wall strips need the viewport', true); return { ok: false, reason: 'no ingest path' }; }
+      var editBefore = state.editId, cutBefore = state.cutT, ids = [], names = [], first = -1, onBed = true;
+      var sets = Math.max(1, Math.min(12, Math.round(S.spec.count) || 1));
+      for (var n = 0; n < sets; n++) r.parts.forEach(function (part) {
+        var g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(part.soup), 3));
+        var name = nextName(part.label);
+        var id = addModelFromZUpGeometry(name, g, { keepSelection: true, silent: true });
+        if (id == null) return;
+        var made = state.models.find(function (x) { return x && x.id === id; });
+        var want = wantedSpot(made), entry = placeModelMovable(made, want.x, want.z), at = { x: want.x, z: want.z, onBed: true };
+        if (entry && typeof nsoFreeSpot === 'function') at = nsoFreeSpot(entry, want);
+        if (entry && typeof applyPlacedXZ === 'function') applyPlacedXZ(entry, at.x, at.z);
+        var i = entry ? state.placed.indexOf(entry) : -1;
+        if (i >= 0 && typeof selectPlaced === 'function') selectPlaced(i);
+        if (first < 0) first = i;
+        if (!at.onBed) onBed = false;
+        ids.push(id); names.push(name);
+      });
+      if (!ids.length) { say('Wall strips refused - the new pieces looked empty', true); return { ok: false, reason: 'addModel refused' }; }
+      if (typeof pushUndo === 'function') pushUndo({ type: 'addModels', ids: ids, editId: editBefore, cutT: cutBefore });
+      if (first >= 0 && typeof selectPlaced === 'function') selectPlaced(first);
+      if (typeof renderModelList === 'function') renderModelList();
+      if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
+      if (typeof updateEditSize === 'function') updateEditSize();
+      if (typeof updateAdjustUI === 'function') updateAdjustUI();
+      var txt = 'Dropped ' + names.length + ' pieces (' + names[0] + ' to ' + names[names.length - 1] + ')' + (sets > 1 ? ', ' + sets + ' sets' : '') + ' - ' + r.text + '.';
+      if (r.warnings.length) txt += ' ' + r.warnings.join('; ') + '.';
+      if (!onBed) txt += ' The plate has no free room left - some sit past the edge (+ plate adds a bed).';
+      say(txt, !onBed);
+      if (isOpen()) refresh();
+      return { ok: true, modelIds: ids, names: names, info: r.info };
+    }).catch(function (err) { say('Wall strips: ' + (err && err.message ? err.message : err), true); return { ok: false, reason: String(err) }; });
+  }
+
+  /* ================================================================ wiring */
+
+  function wire() {
+    var m = menu();
+    if (!m || !WS()) return;
+    load();
+    NUMS.map(function (f) { return f[0]; }).concat(CHECKS.map(function (f) { return f[0]; }), ['sel-ws-bed']).forEach(function (id) {
+      var el = $(id); if (!el) return;
+      var on = function () { readFields(); if (id === 'inp-ws-pitch' || id === 'inp-ws-spread') S.fitNote = ''; changed(false); };
+      el.addEventListener('input', on);
+      el.addEventListener('change', on);
+    });
+    $('btn-ws-fit').addEventListener('click', function () { fitPlate(); });
+    $('btn-ws-reset').addEventListener('click', function () { S.spec = WS().merge({}); S.fitNote = ''; changed(true); });
+    $('btn-ws-add').addEventListener('click', function () { add(); });
+    var c = cv();
+    if (c && typeof ResizeObserver === 'function') new ResizeObserver(function () { if (isOpen()) draw(); }).observe(c);
+    var onToggle = function () {
+      if (isOpen()) { syncFields(); S.plan = WS().plan(S.spec); draw(); sizeLine(); refresh(); }
+      else { if (PV()) PV().clear(OWNER); }
+    };
+    for (var d = m; d; d = d.parentElement && d.parentElement.closest('details')) d.addEventListener('toggle', onToggle);
+    window.addEventListener('pointerup', function () {
+      if (!isOpen()) return;
+      setTimeout(function () { if (PV() && PV().state().owner === OWNER) PV().place(); }, 0);
+    });
+    syncFields();
+    if (isOpen()) onToggle();
+  }
+
+  /* Exposed so a drive check runs the same paths a click runs. */
+  window.nsoWallStrip = {
+    spec: function () { return clone(S.spec); },
+    setSpec: function (sp) { S.spec = WS().merge(sp); S.fitNote = ''; changed(true); return clone(S.spec); },
+    plan: function () { return S.plan; },
+    refresh: refresh, add: add, fitPlate: fitPlate,
+    state: function () {
+      var g = PV() ? PV().state() : { owner: null, count: 0 }, mine = g.owner === OWNER;
+      return { open: isOpen(), ok: S.ok, ghosts: mine ? g.count : 0, fitNote: S.fitNote, last: S.last ? { ok: S.last.ok, reason: S.last.reason || null, text: S.last.text || null, info: S.last.info || null, warnings: S.last.warnings || [] } : null };
+    }
+  };
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
+})();
