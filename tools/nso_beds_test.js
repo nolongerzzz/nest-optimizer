@@ -89,7 +89,7 @@ vm.runInContext([
     'pushUndo', 'undoLast', 'undoLastStep', 'undoLastStepCore', 'nsoCopyFields', 'nsoWorldFingerprint', 'nsoWorldSnapshot',
     'modelIsOnPlate', 'modelsOnPlate', 'clearPlaced', 'clearDisplayMeshes', 'nsoPlatesInPlay', 'clearPlateOnly', 'clearSelectionOutline', 'selectPlaced',
     'reindexPlacedMeshes', 'applyPlacedXZ', 'restoreMeshY', 'setPointerFromEvent', 'endMoveDrag',
-    'getCurrentPlate', 'buildPlateGrid', 'disposePlateGrid', 'plateGridNow', 'plateGridAutoActive', 'plateGridWantsVisible',
+    'getCurrentPlate', 'buildPlateGrid', 'disposePlateGrid', 'buildPlateExclude', 'disposePlateExclude', 'plateGridNow', 'plateGridAutoActive', 'plateGridWantsVisible',
     'applyPlateGridVisibility', 'plateGridNeverRaycast', 'buildPlateMesh', 'framePlateHome', 'nsoCtxMenuRefresh']
     .map(n => fnSource(core, n, 'app-core.js')),
   fnSource(join, 'clearJoinSlots', 'app-join.js'),
