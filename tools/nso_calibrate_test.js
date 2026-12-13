@@ -888,6 +888,22 @@ async function main() {
       const pfs = fanSeq(pf.g).slice(closeFirst + 1, -1).filter(Boolean), pfAll = [].concat(...pfs).map(x => +x.split(':')[1]);
       check('the plate\'s Fan row (35 %): 35 from the fan\'s first layer to the end, nothing else', pfAll.length > 0 && pfAll.every(v => v === 35), JSON.stringify(fanSeq(pf.g).map((a, i) => a && a.length ? i + ' ' + a.join(' ') : '').filter(Boolean)));
     }
+    /* THE 0.2 MM NOZZLE'S TRACK, SMOOTH ROUND (the owner, 2026-12-13, the A1 mini on a 0.2 nozzle: "The max flow racetrack has a few bumps in
+       the track in the back, that act like a second seam"): its wall 0.225 mm, three raster pixels across - the centreline's points that
+       traced along a face stayed on it, 0.11 mm in, every layer. Every point of the round ends now on the wall's middle */
+    {
+      const lw = '0.22', cfg = Object.assign({}, tpl, { outer_wall_line_width: lw, inner_wall_line_width: lw, line_width: lw, nozzle_diameter: ['0.2'], layer_height: '0.1', initial_layer_print_height: '0.1' });
+      const Lx = Math.min(320, Math.floor((180 - 12) * Math.SQRT2 - 30)), S = Lx / 2 - 15;
+      const soup = new Float32Array(CAL.turnSoup(CAL.stadiumRing(Lx, 30, 0.22 + 0.005, 0.6), -45));
+      const r = await PRINT.build(PRINT.pieceObjects([{ name: 'Max flow track', soup, sourceId: 1 }], a1.bed), { config: cfg, printer: a1 },
+        { settings: Object.assign(PRINT.settingsFromConfig(cfg), { brim: 'none' }) });
+      const g = r.ok ? await gcodeOf(r) : '', C = [S, -S].map(sx => [90 + sx * Math.SQRT1_2, 90 - sx * Math.SQRT1_2]);
+      let worst = 0, n = 0;
+      body(g).split('\n').forEach(l => { const m = /^G1 X([\d.]+) Y([\d.]+) E\.?\d/.exec(l); if (!m) return;
+        C.forEach(([cx, cy]) => { const d = Math.hypot(+m[1] - cx, +m[2] - cy); if (d < 16) { n++; worst = Math.max(worst, Math.abs(d - (15 - 0.1125))); } }); });
+      check('the 0.2 mm nozzle\'s max flow track (a 0.225 mm one-line wall): every point of its round ends on the wall\'s middle, no dents (' + n + ' points, worst ' + worst.toFixed(3) + ' mm off)',
+        r.ok && n > 300 && worst < 0.02, r.reason || worst);
+    }
     /* THE HORSESHOE'S BENDS FLOW (the owner, 2026-12-08, PETG Matte on the P1S: "lots of little bends making it slower than the other track around
        bends ... it doesn't flow smoothly around"): its one-line wall is a thin wall, traced on a raster that a 170 mm island makes coarse - the
        bends came out in 3 - 8 mm chords turning 8 deg each. Now put back on the wall's true centre: turns of 2 - 3 deg, as the MakerWorld track's */

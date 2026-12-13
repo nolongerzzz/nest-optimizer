@@ -2213,7 +2213,7 @@
           var A = bnd[e], B = bnd[e + 1], dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy;
           var u = L2 > 1e-18 ? Math.max(0, Math.min(1, ((q[0] - A[0]) * dx + (q[1] - A[1]) * dy) / L2)) : 0;
           var c = [A[0] + dx * u, A[1] + dy * u], d = Math.hypot(c[0] - q[0], c[1] - q[1]);
-          if (d <= R) out.push({ c: c, d: d });
+          if (d <= R) out.push({ c: c, d: d, e: e });
         }
       }
       return out;
@@ -2229,10 +2229,22 @@
       var cs = near(q); if (!cs.length) return q;
       var a = cs[0]; cs.forEach(function (c) { if (c.d < a.d) a = c; });
       var vx = a.c[0] - q[0], vy = a.c[1] - q[1], b = null;
-      cs.forEach(function (c) { if ((c.c[0] - q[0]) * vx + (c.c[1] - q[1]) * vy < 0 && (!b || c.d < b.d)) b = c; });
-      if (!b || a.d < 1e-9) return q;
+      /* A TRACE POINT ON A FACE, OR PAST IT (the owner's 0.2 mm nozzle track, 2026-12-13: a 0.225 mm wall three pixels across, "a few bumps
+         in the track in the back, that act like a second seam"): from there "the other side" of its nearest point is no direction at all, or
+         the same face - and the point stayed on the face, a 0.11 mm dent every layer. The piece is on the left of every outline edge
+         (Manifold: outers counter-clockwise, holes clockwise), so the way across is that edge's left normal: the other face is the nearest
+         point that way */
+      var EA = bnd[a.e], EB = bnd[a.e + 1], ex = EB[0] - EA[0], ey = EB[1] - EA[1], el = Math.hypot(ex, ey);
+      if (el > 1e-12 && (a.d < w / 20 || ex * (q[1] - EA[1]) - ey * (q[0] - EA[0]) < 0)) {
+        var nx = -ey / el, ny = ex / el;
+        cs.forEach(function (c) { if ((c.c[0] - a.c[0]) * nx + (c.c[1] - a.c[1]) * ny > w / 20 && (!b || c.d < b.d)) b = c; });
+      } else {
+        cs.forEach(function (c) { if ((c.c[0] - q[0]) * vx + (c.c[1] - q[1]) * vy < 0 && (!b || c.d < b.d)) b = c; });
+      }
+      if (!b) return q;
       var mid = [(a.c[0] + b.c[0]) / 2, (a.c[1] + b.c[1]) / 2];
-      return Math.hypot(mid[0] - q[0], mid[1] - q[1]) <= w / 2 ? mid : q;
+      /* ...as far as a bead (not half: a point on a face of a wall a bead wide is half a bead and a hair from its middle, and stayed) */
+      return Math.hypot(mid[0] - q[0], mid[1] - q[1]) <= w ? mid : q;
     });
     var seq = closed ? moved.concat([moved[0]]) : moved, keep = simplifyIdx(seq, 0.01), res = [];
     keep.forEach(function (ix) { if (ix < moved.length) res.push(moved[ix]); });
