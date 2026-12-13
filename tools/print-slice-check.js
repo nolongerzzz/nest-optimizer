@@ -83,7 +83,7 @@ async function main() {
   // ===========================================================================
   section('2. The plate -> the engine\'s input');
   // ===========================================================================
-  const plate = await L.plateA(tpl);                               // the coupon and its NSO supports, A1 mini
+  const plate = await L.plateA(tpl, { sparseWallRuns: true });    // the coupon and its NSO supports, A1 mini - its grid run wall to wall, as every NSO print's (app-print.js slicerOptions)
   const pieces = asViewportPieces(plate.objs, a1.bed);
   const objs = PRINT.pieceObjects(pieces, a1.bed);
   check('every piece becomes an engine object, in order and by name', objs.length === plate.objs.length && objs.every((o, i) => o.name === plate.objs[i].name),

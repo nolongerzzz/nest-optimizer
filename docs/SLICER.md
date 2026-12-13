@@ -741,6 +741,36 @@ wall is traced once. Bambu's own joins and hooks follow a finer rule
 differs by up to 10 - 30 % on these small parts, most where a layer has few
 lines (adaptive cubic).
 
+### The grid runs wall to wall (`sparseWallRuns`, 2026-12-13)
+
+The grid is laid on the plate's own lattice, so where a part stands decides
+where its diamonds meet its walls. Studio's joins (`connect`: each end to the
+nearest free end) leave the two families meeting the wall in V points where
+the lattice puts their ends together, and between the Vs half diamonds open
+against the wall - 1.47 mm deep on the owner's elephant foot blocks (0.2
+nozzle, 0.1 mm layers, four walls), on the right side of the left column
+only, where their 26 mm spacing put the lattice. The first solid layer over
+the infill turned over those pockets and its line ends dropped into them: the
+owner saw "the layer, following the infill pattern, stopping just at the side
+of the inner-outer wall" mid-print, covered by the top.
+
+With `sparseWallRuns` (`anchorAlongOutline`) the ends along each outline are
+taken in order and neighbours joined along it - the set of joins, no end
+twice, that runs along the most of the wall (a pass round the outline, so each
+wall gets its own pairing; two ends meeting at a V are each joined to the next
+line instead of to each other). Joined all round, the lines and runs close in
+loops; a loop is printed from the middle of one of its lines back to it, every
+run kept. The runs are the sparse infill's own path, on the infill's old
+outline (15 % into the innermost wall's bead, as the line ends were) - no gap
+infill, nothing further onto the walls. On the .00 block the right side's
+deepest pocket goes 1.46 -> 0.20 mm and no side is over 0.6; the layer's
+sparse line is about 10 % longer (293 -> 324 mm).
+
+Every NSO print slices with it on (`app-print.js` `slicerOptions`); the engine
+default is off, so the comparisons with Studio's own slices (`slicer:test`'s
+Arachne block: 6.8 % more grid than Studio's with it) stay Studio's. Held by
+`slicer:test` ("The grid runs wall to wall").
+
 ### The two pattern rows
 
 Bambu sets the sparse infill and the surfaces apart (this file: Hilbert curve

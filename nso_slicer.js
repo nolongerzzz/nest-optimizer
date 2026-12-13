@@ -292,6 +292,7 @@
       narrowSparseMm: null,                // null -> 1.7 x infill spacing (bracketed by two real slices)
       minSparseAreaMm2: BAMBU_PROFILE_06.minSparseAreaMm2,
       sparseAnchorMaxMm: 20,
+      sparseWallRuns: false,               // the grid's line ends joined along the walls, every pocket against a wall closed (anchorAlongOutline): NSO's prints (app-print.js slicerOptions); off, Studio's own joins (connect)
       // Detect thin wall (classic walls): an island under the thin width is
       // printed as one centre pass. Off, as in both real profiles
       // (detect_thin_wall = 0); a support object is sliced with it on
@@ -748,7 +749,7 @@
     var c = Math.cos(angle), s = Math.sin(angle);
     var edges = [];
     var yMin = Infinity, yMax = -Infinity;
-    polys.forEach(function (poly) {
+    polys.forEach(function (poly, pk) {
       var n = poly.length;
       for (var i = 0; i < n; i++) {
         var p = poly[i], q = poly[(i + 1) % n];
@@ -757,7 +758,7 @@
         var x1 = q[0] * c + q[1] * s, y1 = -q[0] * s + q[1] * c;
         if (y0 === y1) continue;
         var lo = Math.min(y0, y1), hi = Math.max(y0, y1);
-        edges.push({ ylo: lo, yhi: hi, x0: x0, y0: y0, x1: x1, y1: y1 });
+        edges.push({ ylo: lo, yhi: hi, x0: x0, y0: y0, x1: x1, y1: y1, p: pk, e: i });
         if (lo < yMin) yMin = lo;
         if (hi > yMax) yMax = hi;
       }
@@ -775,14 +776,15 @@
       var xs = [];
       for (var a = 0; a < active.length; a++) {
         var e = active[a];
-        if (e.ylo <= y && y < e.yhi) xs.push(e.x0 + (e.x1 - e.x0) * (y - e.y0) / (e.y1 - e.y0));
+        if (e.ylo <= y && y < e.yhi) xs.push({ x: e.x0 + (e.x1 - e.x0) * (y - e.y0) / (e.y1 - e.y0), h: { p: e.p, e: e.e, t: (y - e.y0) / (e.y1 - e.y0) } });
       }
-      xs.sort(function (u, v) { return u - v; });
+      xs.sort(function (u, v) { return u.x - v.x; });
       for (var j = 0; j + 1 < xs.length; j += 2) {
-        if (xs[j + 1] - xs[j] < 1e-6) continue;
+        if (xs[j + 1].x - xs[j].x < 1e-6) continue;
         out.push({
-          a: [xs[j] * c - y * s, xs[j] * s + y * c],
-          b: [xs[j + 1] * c - y * s, xs[j + 1] * s + y * c],
+          a: [xs[j].x * c - y * s, xs[j].x * s + y * c],
+          b: [xs[j + 1].x * c - y * s, xs[j + 1].x * s + y * c],
+          ha: xs[j].h, hb: xs[j + 1].h,      /* where each end lies on the outline ({ p: polygon, e: edge, t: along it }) */
           line: k
         });
       }
@@ -1931,6 +1933,115 @@
       last = pc;
     });
     return out;
+  }
+
+  /**
+   * THE GRID'S LINES RUN WALL TO WALL (the owner, 2026-12-13, the elephant foot blocks on the 0.2 nozzle: "the layer, following the infill
+   * pattern, stopping just at the side of the inner-outer wall" - the grid is laid on the plate's own lattice, so where a block stands decides
+   * where its diamonds meet the wall: on the left column's right sides the two families met the wall in V points, half diamonds up to 1.47 mm
+   * deep left open against it, and the first solid layer's turns there dropped into them). Each line's end is joined to its neighbour's
+   * along the infill's own outline - where the lines end now, 15 % into the wall's bead, nothing further onto the wall - so the line runs on
+   * from wall to wall, and a pocket against the wall is closed by the infill itself (no gap fill).
+   *   segs     scanFill's, both families ({ a, b, ha, hb }: ha / hb where each end lies on the outline)
+   *   maxMm    a run along the outline no longer than this (sparse_infill_anchor_max)
+   * Along each outline the ends are taken in order and paired neighbour with neighbour, the pairing of the two (every other gap, starting
+   * at the first or at the second) that runs along more of the wall - so two ends that meet at one point (a V) are not paired with each
+   * other, each runs on to the next line instead. Joined all round, the lines and runs close in loops: a loop is printed from the middle of
+   * one of its lines back to it, every run along the wall kept. -> [{ closed: false, pts }], each started nearest where the last one ended.
+   */
+  function anchorAlongOutline(polys, segs, maxMm, startAt) {
+    var n = segs.length;
+    if (!n) return [];
+    var tracks = [], trackOf = function (pi) { return tracks[pi] || (tracks[pi] = outlineTrack(polys[pi])); };
+    var byPoly = new Map();
+    segs.forEach(function (sg, k) {
+      [[sg.ha, 0], [sg.hb, 1]].forEach(function (q) {
+        var h = q[0]; if (!h || !polys[h.p]) return;
+        var l = byPoly.get(h.p); if (!l) byPoly.set(h.p, l = []);
+        l.push({ seg: k, end: q[1], h: h, pos: trackOf(h.p).pos(h) });
+      });
+    });
+    var link = [];                                         /* link[2k + end] = { to: 2j + end2, h, dir, len } */
+    byPoly.forEach(function (E, pi) {
+      var m = E.length, T = trackOf(pi).total;
+      if (m < 2) return;
+      E.sort(function (u, v) { return u.pos - v.pos; });
+      var gap = function (k) { var g2 = E[(k + 1) % m].pos - E[k].pos; return g2 < 0 ? g2 + T : g2; };
+      /* the pairing that runs along the most of the wall, wall by wall: neighbours paired, no end twice - the heaviest set of gaps no two
+         side by side round the outline (each run no longer than maxMm), by a pass along it with the first gap left out and one with it in */
+      var wt = function (k) { var g3 = gap(k); return g3 <= maxMm && g3 > 1e-9 ? g3 : 0; };
+      var pick = function (lo, hi) {                         /* gaps lo..hi in a row, none two adjacent: the heaviest set */
+        var best = [0], j;
+        for (j = 1; j <= hi - lo + 1; j++) best.push(Math.max(best[j - 1], (j > 1 ? best[j - 2] : 0) + wt(lo + j - 1)));
+        var out = []; j = hi - lo + 1;
+        while (j > 0) { if (best[j] === best[j - 1]) j--; else { out.push(lo + j - 1); j -= 2; } }
+        return { w: best[hi - lo + 1], ks: out };
+      };
+      var cand;
+      if (m === 2) cand = wt(0) >= wt(1) ? [0] : [1];
+      else {
+        var p0 = pick(1, m - 1), p1 = m > 3 ? pick(2, m - 2) : { w: 0, ks: [] };
+        cand = p1.w + wt(0) > p0.w ? p1.ks.concat([0]) : p0.ks;
+      }
+      cand = cand.filter(function (k) { return wt(k) > 0; });
+      cand.forEach(function (k3) {
+        var A = E[k3], B = E[(k3 + 1) % m], ia = 2 * A.seg + A.end, ib = 2 * B.seg + B.end;
+        if (link[ia] || link[ib] || A.seg === B.seg) return;
+        var len = gap(k3);
+        link[ia] = { to: ib, h: A.h, dir: 1, len: len, p: pi };
+        link[ib] = { to: ia, h: B.h, dir: -1, len: len, p: pi };
+      });
+    });
+    /* each chain from a free end: the segment, the run along the outline, the next segment */
+    var ptOf = function (x) { var sg = segs[x >> 1]; return (x & 1) ? sg.b : sg.a; };
+    var used = new Uint8Array(n), chains = [];
+    var mid = function (k) { var sg = segs[k]; return [(sg.a[0] + sg.b[0]) / 2, (sg.a[1] + sg.b[1]) / 2]; };
+    var runTo = function (pts, L2) { var way = trackOf(L2.p).walk(L2.h, L2.dir, L2.len); way.pop(); for (var w = 0; w < way.length; w++) pts.push(way[w]); };
+    /* from free end x along the chain to its other free end */
+    var walkFrom = function (x) {
+      var pts = [], cur = x;
+      for (;;) {
+        var k = cur >> 1, other = cur ^ 1;
+        used[k] = 1;
+        pts.push(ptOf(cur), ptOf(other));
+        var L2 = link[other];
+        if (!L2 || used[L2.to >> 1]) break;
+        runTo(pts, L2);
+        cur = L2.to;
+      }
+      return pts;
+    };
+    /* round a loop: from the middle of line k0 to its b, along the chain, back in at its a to the middle */
+    var walkLoop = function (k0) {
+      used[k0] = 1;
+      var pts = [mid(k0), ptOf(2 * k0 + 1)], L2 = link[2 * k0 + 1];
+      while (L2) {
+        runTo(pts, L2);
+        var y = L2.to, j = y >> 1;
+        if (j === k0) { pts.push(ptOf(2 * k0), mid(k0)); break; }
+        if (used[j]) break;
+        used[j] = 1;
+        pts.push(ptOf(y), ptOf(y ^ 1));
+        L2 = link[y ^ 1];
+      }
+      return pts;
+    };
+    var ends = [];
+    for (var k4 = 0; k4 < n; k4++) { if (!link[2 * k4]) ends.push(2 * k4); if (!link[2 * k4 + 1]) ends.push(2 * k4 + 1); }
+    var here = startAt || segs[0].a, d2 = function (p, q) { var dx = p[0] - q[0], dy = p[1] - q[1]; return dx * dx + dy * dy; };
+    for (;;) {
+      var bi = -1, bd = Infinity;
+      for (var e2 = 0; e2 < ends.length; e2++) { if (used[ends[e2] >> 1]) continue; var dd = d2(here, ptOf(ends[e2])); if (dd < bd) { bd = dd; bi = ends[e2]; } }
+      var lp = -1;
+      if (bi < 0) {                                        /* no free end left: the loops, each from the middle of its nearest line */
+        for (var k5 = 0; k5 < n; k5++) { if (used[k5]) continue; var dm = d2(here, mid(k5)); if (dm < bd) { bd = dm; lp = k5; } }
+        if (lp < 0) break;
+      }
+      var pts = lp >= 0 ? walkLoop(lp) : walkFrom(bi);
+      chains.push({ closed: false, pts: pts });
+      here = pts[pts.length - 1];
+    }
+    return chains;
   }
 
   // ===========================================================================
@@ -3689,7 +3800,8 @@
             var join = o.sparsePattern === 'lines' ? 0 : o.sparseAnchorMaxMm;
             var pool = [];
             fams.forEach(function (ang) { pool = pool.concat(scanFill(sp, ang, lineSp, 0)); });
-            connect(pool, join, hull).forEach(function (pth) {
+            /* the grid's ends joined along the outline, wall to wall (anchorAlongOutline) */
+            (o.sparsePattern === 'grid' && o.sparseWallRuns && join > 0 ? anchorAlongOutline(sp, pool, join) : connect(pool, join, hull)).forEach(function (pth) {
               L.paths.push({ feature: 'Sparse infill', width: wInf, closed: false, pts: pth.pts });
             });
           }

@@ -10,9 +10,9 @@ const SL = require(path.join(ROOT, 'nso_slicer.js'));
 const PLN = require(path.join(ROOT, 'nso-print-planner.js'));
 
 /** The engine's options for a template: what Studio's process profile says. */
-function engineFor(config) {
+function engineFor(config, extra) {
   const e = PLN.engineOptions(config);
-  return SL.defaultsFor(e.nozzleMm, Object.assign({ emitGcode: false }, e.over));
+  return SL.defaultsFor(e.nozzleMm, Object.assign({ emitGcode: false }, e.over, extra || {}));
 }
 const R = require(path.join(ROOT, 'nso-3mf-read.js'));
 const { readSTL } = require(path.join(ROOT, 'tools', 'nso_stl_io.js'));
@@ -62,15 +62,15 @@ const cache = {};
 
 /** Plate A: top_clip_x2 coupon with the Supports card's tree supports, as the
  *  owner's A1 mini slice (top_clip_x2_supports.gcode.3mf) has them. */
-async function plateA(config) {
-  const ck = 'A' + (config ? 't' : '');
+async function plateA(config, extra) {      /* extra: engine options over the template's (the card's own, e.g. sparseWallRuns) */
+  const ck = 'A' + (config ? 't' : '') + (extra ? JSON.stringify(extra) : '');
   if (cache[ck]) return cache[ck];
   const PX = require(path.join(ROOT, 'tools', 'nso_supports_print_export.js'));
   const piece = readSTL(path.join(ROOT, 'fixtures', 'supports', 'top_clip_x2_coupon.stl'));
   const b = await PX.build(piece);
   const objs = b.objects.map((o, i) => i === 0 ? { name: o.name, soup: o.soup, key: 1, role: 'part' }
                                                 : { name: o.name, soup: o.soup, role: 'support', hostKey: 1 });
-  const res = SL.sliceObjects(objs, config ? engineFor(config) : SL.defaultsFor(0.4, { layerMm: 0.2, firstLayerMm: 0.2, emitGcode: false }), await wasm());
+  const res = SL.sliceObjects(objs, config ? engineFor(config, extra) : SL.defaultsFor(0.4, Object.assign({ layerMm: 0.2, firstLayerMm: 0.2, emitGcode: false }, extra || {})), await wasm());
   return (cache[ck] = { res, objs });
 }
 

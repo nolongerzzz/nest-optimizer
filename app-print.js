@@ -1571,6 +1571,10 @@
     var o = SL.defaultsFor(eng.nozzleMm, Object.assign({ emitGcode: false }, eng.over));
     /* the planner reads two patterns off a config (grid, else zigzag); the card's own is the slicer's */
     if (settings) o.sparsePattern = settings.pattern;
+    /* THE GRID RUNS WALL TO WALL (the owner, 2026-12-13, the elephant foot blocks on the 0.2 nozzle: the first solid layer's lines dropped into the
+       half diamonds the grid left open against the wall - on the left column, where the plate's lattice met the walls in V points): every NSO
+       print joins the grid's line ends along the walls (nso_slicer.js anchorAlongOutline); the Studio comparisons slice without it */
+    o.sparseWallRuns = true;
     if (settings && bridgeFirstOf(assets.config, settings)) o.bridgeFirst = true;   /* the filament's choice, or the row's */
     if (settings && filamentOf(settings.filament).slicer) Object.assign(o, filamentOf(settings.filament).slicer);   /* the filament's own slicer rules */
     /* the supports' own count of top interface layers (the card's 0 - 3) is the slicer's, as G-scope's Slice does */

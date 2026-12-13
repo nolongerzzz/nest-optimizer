@@ -1160,6 +1160,32 @@ function frustum(n, r0, r1, z0, z1) {
     check('the lists\' name', SL.patternLabel('lightning') === 'lightning');
   }
 
+  /* THE GRID RUNS WALL TO WALL (the owner, 2026-12-13, the elephant foot blocks on the 0.2 nozzle: "the layer, following the infill pattern,
+     stopping just at the side of the inner-outer wall"): the .00 block where it stood (54 - 74 x 67 - 87 on the A1 mini's plate), 0.1 mm layers,
+     four walls - the plate's lattice met its right wall in V points, half diamonds 1.47 mm deep open against it. With sparseWallRuns (every NSO
+     print's) the line ends run on along the infill's own outline: the pockets closed, by sparse infill itself, nothing past the infill's old edge */
+  {
+    section('The grid runs wall to wall (sparseWallRuns)');
+    const blk = prism(rect(54, 74, 67, 87), 0, 5);
+    const run = on => SL.sliceObjects([{ name: 'ef', soup: blk }], SL.defaultsFor(0.2, { layerMm: 0.1, firstLayerMm: 0.1, wallLoops: 4, sparseDensity: 0.15, sparsePattern: 'grid', emitGcode: false, sparseWallRuns: on }), wasm).objects[0];
+    const segsOf = L => { const out = []; L.paths.filter(p => p.feature === 'Sparse infill').forEach(p => { for (let k = 0; k + 1 < p.pts.length; k++) out.push([p.pts[k], p.pts[k + 1]]); }); return out; };
+    const dseg = (q, s2) => { const [a, b] = s2, vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy; let t = l2 ? ((q[0] - a[0]) * vx + (q[1] - a[1]) * vy) / l2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(a[0] + t * vx - q[0], a[1] + t * vy - q[1]); };
+    const sides = L => { const sg = segsOf(L), pts = sg.flat(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      pts.forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      const worst = (f) => { let w = 0; for (let i = 0; i < 200; i++) { const q = f((i + 0.5) / 200); w = Math.max(w, Math.min(...sg.map(s2 => dseg(q, s2)))); } return w; };
+      return { box: [x0, x1, y0, y1], L: worst(t => [x0, y0 + (y1 - y0) * t]), R: worst(t => [x1, y0 + (y1 - y0) * t]), F: worst(t => [x0 + (x1 - x0) * t, y0]), B: worst(t => [x0 + (x1 - x0) * t, y1]) }; };
+    const off = run(false), on = run(true), li = 30;
+    const a0 = sides(off.layers[li]), a1 = sides(on.layers[li]), f2 = v => v.toFixed(2);
+    check('off (Studio\'s joins), the right side\'s pockets reach ' + f2(a0.R) + ' mm from the wall; on, ' + f2(a1.R) + ' - and no side deeper than ' + f2(Math.max(a1.L, a1.R, a1.F, a1.B)) + ' (off: ' + f2(Math.max(a0.L, a0.R, a0.F, a0.B)) + ')',
+      a0.R > 1.3 && a1.R < 0.3 && Math.max(a1.L, a1.R, a1.F, a1.B) < 1.3, JSON.stringify([a0, a1]));
+    const feats = L => [...new Set(L.paths.map(p => p.feature))].sort().join(',');
+    check('...the runs are the sparse infill\'s own (no gap infill added), inside its old edge to the micron (' + a1.box.map(f2) + ' / ' + a0.box.map(f2) + ')',
+      feats(on.layers[li]) === feats(off.layers[li]) && !/Gap/.test(feats(on.layers[li])) && a1.box.every((v, k) => Math.abs(v - a0.box[k]) < 1e-3));
+    const lenOf = L => segsOf(L).reduce((t, s2) => t + Math.hypot(s2[1][0] - s2[0][0], s2[1][1] - s2[0][1]), 0), pathsOf = L => L.paths.filter(p => p.feature === 'Sparse infill').length;
+    check('...and the layer one line wall to wall (' + pathsOf(on.layers[li]) + ' path, ' + pathsOf(off.layers[li]) + ' off), ' + Math.round(lenOf(on.layers[li])) + ' mm of it (' + Math.round(lenOf(off.layers[li])) + ' off)',
+      pathsOf(on.layers[li]) <= pathsOf(off.layers[li]) && lenOf(on.layers[li]) < lenOf(off.layers[li]) * 1.25);
+  }
+
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })().catch(err => { console.error(err); process.exit(1); });
