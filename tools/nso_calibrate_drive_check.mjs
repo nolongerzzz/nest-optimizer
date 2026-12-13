@@ -354,6 +354,7 @@ async function main() {
   check('...and Import of that print file brings it back to an emptied browser', fromFile, [1, true]);
 
   console.log('-- the brim (the owner\'s max flow track popped off the P1S plate twice, 2026-12-07)');
+  const lhWas = await val('slice-set-layer'), lwWas = await val('slice-set-lw-outer');      /* the card's, before any max flow test */
   await page.evaluate(() => { const b = document.getElementById('slice-set-brim'); b.value = 'none'; b.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
   const brimAuto = await val('slice-set-brim');
@@ -391,6 +392,13 @@ async function main() {
   const ssList = await text('cal-maxflow-bands-list');
   check('Start 20, Stop 30, Step 2: the horseshoe from 20 to 30, six bands', [ssNames, (ssList.match(/mm³\/s/g) || []).length, /20 mm³\/s/.test(ssList) && /30 mm³\/s/.test(ssList)], [['Max flow horseshoe 20-30'], 6, true]);
   await set('cal-maxflow-shape', 'track');
+  /* ITS OWN LAYER AND LINE (the owner, 2026-12-13: "start at a usable number, and work up to a number that will potentially break the
+     track"): the nozzle's thickest layer and a line half again its width while it is on, the card's rows back after */
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('maxflow')); await settle();
+  const lhOn = await val('slice-set-layer'), lwOn = await val('slice-set-lw-outer');
+  await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qflow')); await settle();
+  check('the max flow track prints at 0.28 mm layers and a 0.6 line (the 0.4 nozzle), and the next test has the card\'s back (' + lhWas + ' / ' + lwWas + ')',
+    [lhOn, lwOn, await val('slice-set-layer') === lhWas, await val('slice-set-lw-outer') === lwWas], ['0.28', '0.6', true, true]);
   console.log('-- the cooling tiles (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds")');
   await set('cal-qfan-shape', 'tiles');
   await page.evaluate(() => { clearPlaced && clearPlaced(); window.NSO_Calibrate.card.putOnPlate('qfan'); }); await settle();

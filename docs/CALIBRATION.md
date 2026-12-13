@@ -406,6 +406,16 @@ Calibrate's max flow test stops its default range at the flow a wall line carrie
 kept back (about 35.8 mm3/s at 0.2 mm), and its words say so. For more, thicker layers. Held by `print:slice` (Flow test "30, 20, 4"),
 `print:calibrate` and `gcode:lines`.
 
+**Its own layer and line, from usable to breaking** (the owner, 2026-12-13, a 0.2 nozzle on the A1 mini: "I'd like all of the max flow tests
+to start at a usable number, and work up to a number that will potentially break the track ... some of them reach top speed early"). At the
+card's 0.1 mm / 0.22 line the printer's top speed carried only 13.3 mm3/s, and the five-band minimum put the range at 13 - 17, past it. The test
+now prints at the nozzle's thickest layer (its `max_layer_height`, at most 0.7 x the nozzle) and a line 1.5 x the nozzle (`maxflowGeom`):
+0.14 / 0.30 on a 0.2 (about 25 mm3/s on the A1 mini's diagonal), 0.28 / 0.60 on a 0.4 (71.8 along an axis, 101.6 on the A1 mini's diagonal).
+Layer height and Outer wall line width are test rows, back as the card had them for the next test, Lock or Done testing. The range: from
+60 % of the filament's max flow to 2.5 x it, never past the top, a flow step apart (wider - by halves of it - where 25 bands would not reach);
+a band is whole layers near 1 mm (0.98 at 0.14, 1.12 at 0.28) and the card's layer list counts the test's layers. Every band runs faster than
+the one under it.
+
 **One wall, and a horseshoe** (the owner, 2026-12-07: four P1S runs of the two-line track held from 7 to 38 mm3/s; MakerWorld's one-wall
 "Max Flow Rate PLA" track tore at layer 33 on the first try - 352 mm/s of a 0.42 mm line, about 26 mm3/s - and "I can hear every single ramp
 up"). Past the hotend each line comes out thin; two thin lines side by side prop each other up, one has nothing to lean on and tears. The

@@ -157,14 +157,21 @@ async function main() {
           /Max flow horseshoe/.test(hq.pieces[0].name) && !hq.pieces[0].turn && bx0 > -82 && bx1 < 82 && /on a horseshoe, one wall/.test(hq.words), JSON.stringify(sh));
     }
     const mf = T('maxflow').plan(petg, T('maxflow').params(petg));
-    check('max flow: the card\'s Flow test row, 1 mm bands, 25 of them a flow step apart', /^\d+(\.\d+)?, \d+(\.\d+)?, 1$/.test(mf.rows.flowTest) && mf.pieces.length === 1 && mf.bands.length === 25, mf.rows.flowTest);
+    check('max flow: the card\'s Flow test row, bands of whole layers near 1 mm (' + mf.rows.flowTest + '), a flow step apart, at the test\'s own layer and line (' + mf.rows.layer + ' / ' + mf.rows.lwOuter + ')',
+      /^\d+(\.\d+)?, \d+(\.\d+)?, 1\.12$/.test(mf.rows.flowTest) && mf.pieces.length === 1 && mf.bands.length >= 5 && mf.bands.length <= 25 && mf.rows.layer === 0.28 && mf.rows.lwOuter === 0.6 && mf.layerMm === 0.28, mf.rows.flowTest);
     /* NO BAND PAST THE PRINTER'S TOP SPEED (the owner's P1S track, 2026-12-07: 18-42 mm3/s at 0.2 mm asked 580 mm/s of 500) */
     {
-      const p1 = Object.assign({}, pla, { printer: 'p1s', bedMm: 256, base: Object.assign({}, pla.base, { maxFlow: 30.6 }), layerMm: 0.2, wallMm: 0.42, maxXY: 500 });
+      /* ...AT THE TEST'S OWN LAYER AND LINE (the owner, 2026-12-13, a 0.2 nozzle on the A1 mini: "start at a usable number, and work up to a
+         number that will potentially break the track" - at the card's 0.1 mm / 0.22 line its top was 13.3, the bands 13-17 past it) */
+      const p1 = Object.assign({}, pla, { printer: 'p1s', bedMm: 256, nozzle: 0.4, maxLayerMm: 0.28, base: Object.assign({}, pla.base, { maxFlow: 30.6 }), layerMm: 0.2, wallMm: 0.42, maxXY: 500, perAxis: false });
       const pp = T('maxflow').params(p1), mp = T('maxflow').plan(p1, pp), topF = mp.bands[mp.bands.length - 1].value;
-      const thick = T('maxflow').params(Object.assign({}, p1, { layerMm: 0.28 }));
-      check('max flow on the P1S at 0.2 mm (PLA Basic, 30.6): from 18, the top band (' + topF + ') no more than a 0.42 mm wall carries at 500 mm/s, and the words say so; thicker layers reach further',
-        pp.start === 18 && topF <= 36 && topF >= 34 && /top speed carries about 3\d(\.\d)? mm³\/s/.test(mp.words) && thick.bands > pp.bands, JSON.stringify([pp, thick.bands, mp.words]));
+      check('max flow on the P1S, 0.4 nozzle (PLA Basic, 30.6): at 0.28 mm and a 0.6 line, from 18 by 2.5 to ' + topF + ' - under the 71.8 the line carries at 500 mm/s, and the words say so',
+        pp.start === 18 && pp.step === 2.5 && topF === 70.5 && pp.top === 71.8 && /0\.28 mm layers and a 0\.6 mm line/.test(mp.words) && /top speed carries about 71\.8 mm³\/s, so each band runs faster/.test(mp.words), JSON.stringify([pp, mp.words]));
+      const mini2 = Object.assign({}, pla, { bedMm: 180, nozzle: 0.2, maxLayerMm: 0.14, base: Object.assign({}, pla.base, { maxFlow: 21 }), layerMm: 0.1, wallMm: 0.22, maxXY: 500, perAxis: true });
+      const q2 = T('maxflow').params(mini2), m2 = T('maxflow').plan(mini2, q2), f2 = m2.bands.map(b => b.value);
+      check('...the 0.2 nozzle on the A1 mini: 0.14 mm layers, a 0.3 line, bands of 7 layers (0.98 mm), from ' + f2[0] + ' to ' + f2[f2.length - 1] + ' by 1, none past the diagonal\'s ' + q2.top,
+        m2.rows.layer === 0.14 && m2.rows.lwOuter === 0.3 && /, 0\.98$/.test(m2.rows.flowTest) && f2[0] === 13 && f2[f2.length - 1] <= q2.top && f2[f2.length - 1] >= q2.top - 1 && q2.top === 25.4, JSON.stringify([q2, m2.rows]));
+      check('...its layer and line are test rows the card puts back (Layer height, Outer wall line width)', CAL.maxflowGeom({ nozzle: 0.6 }).layer === 0.42 && CAL.maxflowGeom({ nozzle: 0.4, maxLayerMm: 0.24 }).layer === 0.24);
     }
     /* THE MAX FLOW RING (the owner, 2026-12-07: "just having corners threw the whole test off"): a stadium ring, no corner - every point of its
        outline either on a straight or on a round end; it fits the A1 mini's bed */
@@ -933,7 +940,7 @@ async function main() {
         if (cur > 0) { runs++; longest = Math.max(longest, cur); }
         if (longest < 600) split.push(k + 5); });
       /* ...and the card's layers are the slice's: each band's flow starts on the first layer the card lists for it (the printer's count, 1 the first) */
-      const layOf = CAL.layersOf(hc), starts = [];
+      const layOf = CAL.layersOf(Object.assign({}, hc, { layerMm: hp.layerMm })), starts = [];
       body(hg).split('; CHANGE_LAYER').slice(1).forEach((ly, i) => { const m = /; NSO flow test: ([\d.]+) mm3\/s from z ([\d.]+)/.exec(ly); if (m) starts.push([i + 1, +m[2]]); });
       const wrong = starts.filter(([n, z]) => +layOf(z, z + 1).split('-')[0] !== n);
       check('...each band\'s flow begins on the layer the card lists for it (' + starts.length + ' bands; band 2 on layer ' + (starts[1] || [])[0] + ', the card says ' + layOf(1, 2) + ')',
@@ -959,18 +966,18 @@ async function main() {
          the printer's top speed is each axis's - the card's top and the slice's "past the printer's" flags count the straights' direction */
       {
         const c0 = { layerMm: 0.2, wallMm: 0.42, maxXY: 500, perAxis: true }, cx = Object.assign({}, c0, { perAxis: false }), hi = Object.assign({}, hc, { perAxis: true });
-        check('the card\'s top on a Cartesian printer (the A1 mini, i3): 35.8 mm3/s along an axis (the horseshoe\'s straights), 50.7 on the diagonal (the racetrack\'s); a CoreXY (the P1S) 35.8 either way',
+        check('the card\'s top on a Cartesian printer (the A1 mini, i3): 35.8 mm3/s along an axis (the horseshoe\'s straights), 50.7 on the diagonal (the racetrack\'s); a CoreXY (the P1S) 35.8 either way - at the test\'s 0.28 / 0.6, 101.6 on the diagonal',
           CAL.maxflowTop(c0, false) === 35.8 && CAL.maxflowTop(c0, true) === 50.7 && CAL.maxflowTop(cx, true) === 35.8 &&
-          /about 50.7 mm³\/s on the diagonal/.test(mf.plan(hi, Object.assign(mf.params(hi), { shape: 'track' })).words) && mf.params(hi).top === 50.7);
-        const tp = mf.plan(hc, Object.assign({}, mf.params(hc), { start: 30, step: 4, bands: 6, shape: 'track' }));      /* 30 34 38 ... 50 */
+          /about 101.6 mm³\/s on the diagonal/.test(mf.plan(hi, Object.assign(mf.params(hi), { shape: 'track' })).words) && mf.params(hi).top === 101.6, mf.params(hi).top);
+        const tp = mf.plan(hc, Object.assign({}, mf.params(hc), { start: 60, step: 4, bands: 6, shape: 'track' }));      /* 60 64 68 ... 80 */
         const ts = await Promise.all(tp.pieces.map(async pc => { let so = new Float32Array((await CAL.solidify(pc.soup, csg)).soup); if (pc.turn) so = new Float32Array(CAL.turnSoup(so, pc.turn)); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }));
         const over = z => body(z).split('\n').filter(l => /^; NSO flow test/.test(l)).map(l => (/needs/.test(l) ? 'x' : 'o'));
         const tOver = over((await slice(ts, Object.assign({}, tp.rows, { brim: 'none' }))).g).join('');
-        const sp = mf.plan(hc, Object.assign({}, mf.params(hc), { start: 30, step: 4, bands: 6, shape: 'horseshoe' }));
+        const sp = mf.plan(hc, Object.assign({}, mf.params(hc), { start: 60, step: 4, bands: 6, shape: 'horseshoe' }));
         const ss = await Promise.all(sp.pieces.map(async pc => { const so = new Float32Array((await CAL.solidify(pc.soup, csg)).soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name }; }));
         const sOver = over((await slice(ss, Object.assign({}, sp.rows, { brim: 'none' }))).g).join('');
-        check('...the slice agrees: 30 to 50 mm3/s by 4 - the racetrack\'s diagonal straights never past the top (' + tOver + '), the horseshoe\'s past it from 38 (' + sOver + ')',
-          tOver === 'oooooo' && sOver === 'ooxxxx');
+        check('...the slice agrees: 60 to 80 mm3/s by 4 - the racetrack\'s diagonal straights never past the top (' + tOver + '), the horseshoe\'s past the printer from 76 (' + sOver + '; the card\'s 71.8 keeps 5 % back)',
+          tOver === 'oooooo' && sOver === 'ooooxx');
       }
       check('...its seam at the slot\'s round end every layer (within 4 mm of its apex), never on a straight', seamOff.length === 0, seamOff.slice(0, 8).join(' '));
     }
