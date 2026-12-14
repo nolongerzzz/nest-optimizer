@@ -1,6 +1,6 @@
 /* nso_wallplate.js - Wall plate: a pegboard plate for Skådis-style hooks, made from a spec (headless, THREE-free).
 
-   The card is app-wallplate.js (Generate > Wall plate); the test is tools/nso_wallplate_test.js; docs/WALL-PLATE.md.
+   The panel is app-wallplate.js (the Wall mount card's Plate part); the test is tools/nso_wallplate_test.js; docs/WALL-PLATE.md.
 
    TWO ENTRY POINTS
      NSO_WallPlate.layout(spec)        synchronous, no kernel: the outline, every hole (on, off, or why it is out), every screw,

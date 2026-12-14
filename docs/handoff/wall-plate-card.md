@@ -1,4 +1,4 @@
-## Wall plate card (Generate > Wall plate)
+## Wall plate (Wall mount > Plate; was Generate > Wall plate until 2026-12-13)
 New card: a pegboard plate for Skådis-style hooks. Shape (rectangle, circle, hexagon, L, imported SVG / DXF outline),
 size, round / square corners and front edge, thickness; body Solid / Shell (1 mm face + rims) / Open (rims + honeycomb, no
 face); slot pattern (Skadense 10 x 20, Skådis 40 x 20 stagger, custom) with Rows / Cols kept from the middle; screws

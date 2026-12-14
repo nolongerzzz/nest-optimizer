@@ -1,4 +1,4 @@
-/* app-wallplate.js - the Wall plate card (Generate > Wall plate): a pegboard plate for Skådis-style hooks. The geometry is
+/* app-wallplate.js - the Plate panel of the Wall mount card (app-wallmount.js picks the part): a pegboard plate for Skådis-style hooks. The geometry is
    nso_wallplate.js (headless, tools/nso_wallplate_test.js); what is here is what only the app can do - the fields, the map,
    the SVG reader, the live preview on the plate (app-piece-preview.js) and the bake. docs/WALL-PLATE.md.
 

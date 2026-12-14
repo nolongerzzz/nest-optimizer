@@ -21,7 +21,7 @@ const check = (name, cond, detail) => {
 const ROW = ['menu-import', 'menu-measure', 'menu-move', 'menu-rotate', 'menu-tip',
              'menu-supports', 'menu-export'];
 const COL = ['menu-gen', 'menu-scale', 'menu-cut', 'menu-punch', 'menu-add', 'menu-bit',
-             'menu-shape', 'menu-text', 'menu-paint', 'menu-surface', 'menu-sculpt', 'menu-assemble',
+             'menu-shape', 'menu-text', 'menu-paint', 'menu-surface', 'menu-sculpt', 'menu-wallmount', 'menu-assemble',
              'menu-fillfix', 'menu-repair'];
 const ALL = ROW.concat(COL);
 /* ONE EXEMPTION: Measure's card stays open beside another (app-join.js's one-panel

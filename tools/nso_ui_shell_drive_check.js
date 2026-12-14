@@ -28,7 +28,7 @@ const ROW = ['menu-import', 'menu-measure', 'menu-move', 'menu-rotate', 'menu-ti
              'btn-lock-pos', 'btn-plate-lock', 'menu-supports', 'btn-undo', 'btn-delete-placed', 'menu-export'];
 const COL = ['menu-gen', 'menu-scale', 'menu-cut', 'menu-punch', 'menu-connect',
              'menu-add', 'menu-bit', 'menu-shape', 'menu-text', 'menu-paint', 'menu-surface', 'menu-sculpt',
-             'menu-assemble', 'btn-microscope', 'menu-fillfix', 'menu-repair'];
+             'menu-wallmount', 'menu-assemble', 'btn-microscope', 'menu-fillfix', 'menu-repair'];
 const MENUS = ROW.filter(id => id.startsWith('menu-')).concat(COL.filter(id => id.startsWith('menu-')));
 
 /* Every control that lived in the sidebar, and where it is now (Join and

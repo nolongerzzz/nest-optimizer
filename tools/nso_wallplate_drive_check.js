@@ -3,7 +3,7 @@
      node tools/nso_wallplate_drive_check.js        exit 0 = every gate held
      WALLPLATE_SHOTS=/some/dir node ...              also writes screenshots there
 
-   1. the card is in Generate, with its shape and body tiles, and opens on the Skadense default: a preview on the plate
+   1. the plate is the Plate part of the Wall mount card (left column), with its shape and body tiles, and opens on the Skadense default: a preview on the plate
    2. a click on a slot in the map turns it off (and a second click back on); Shift+click adds a screw, a click drops it
    3. Shell + a standoff previews and Add to plate drops ONE piece, 12 mm tall; Undo takes it away
    4. Modular: a 500 x 400 Skådis wall previews as 6 tiles, and Add to plate drops 6 pieces, one Undo
@@ -35,11 +35,11 @@ withApp(async (page) => {
   console.log('1. the card');
   const card = await page.evaluate(() => {
     const m = document.getElementById('menu-wallplate');
-    return { inGen: !!m && !!m.closest('#menu-gen'), shapes: document.querySelectorAll('#wp-shape-row [data-shape]').length, bodies: document.querySelectorAll('#wp-body-row [data-body]').length };
+    return { inMount: !!m && !!m.closest('#menu-wallmount') && !m.closest('#menu-gen'), shapes: document.querySelectorAll('#wp-shape-row [data-shape]').length, bodies: document.querySelectorAll('#wp-body-row [data-body]').length };
   });
-  check('Wall plate is a card in Generate', card.inGen);
+  check('Wall plate is the Plate part of the Wall mount card', card.inMount);
   check('5 shape tiles, 3 body tiles', card.shapes === 5 && card.bodies === 3, card.shapes + ' / ' + card.bodies);
-  await page.evaluate(() => { document.getElementById('menu-gen').open = true; document.getElementById('menu-wallplate').open = true; });
+  await page.evaluate(() => { document.getElementById('menu-wallmount').open = true; nsoWallMount.setPart('plate'); });
   await page.evaluate(() => nsoWallPlate.setSpec({}));
   await ready(page);
   let st = await ST(page);

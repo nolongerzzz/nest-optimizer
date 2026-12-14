@@ -1,42 +1,47 @@
 # Wall strips — uprights for the wall plates: taped to the wall, standing on the desk, locked end to end without a screw
 
-`nso_wallstrip.js` (headless, THREE-free, on the Manifold kernel), `app-wallstrip.js` (the card), in
-**Generate > Wall strips**, under Wall plate. It makes **new pieces** on the plate; it edits nothing.
+`nso_wallstrip.js` (headless, THREE-free, on the Manifold kernel), `app-wallstrip.js` (the panel), in the **Wall mount**
+card (left column, between Sculpt and Assemble; `app-wallmount.js`). It makes **new pieces** on the plate; it edits nothing.
 
 ```
-node tools/nso_wallstrip_test.js           headless: the plan, closed meshes, the joint put together, plate fit, foot, bracket, refusals
-node tools/nso_wallstrip_drive_check.js    the real card: preview, fields, Fit Wall plate, Add / Sets / Undo
+node tools/nso_wallstrip_test.js           headless: the plan, closed meshes, the joints put together, plate fit, foot, bracket, rail, refusals
+node tools/nso_wallstrip_drive_check.js    the real card: the part picker, each part's preview, the fields, Fit the plate, Add part / Add set / Undo
 ```
 
 `npm run wallstrip` (testSteps), `npm run wallstrip:drive` (driveSteps; `WALLSTRIP_SHOTS=dir` writes screenshots).
 
 ## What it is for
 
-A strip stands on the desk (or the floor) against the wall. Hook-and-loop tape on its flat back keeps it on the wall; the
-**foot** carries the load down into the desk. Wall plates screw to the front of two strips and tie them together. A
-**bracket** hooks onto the top end, over the plates, and carries a shelf; a **header rail** ties the strips' tops together
-and adds tape where the shelf pulls. Nothing goes into the wall. Without the foot and bracket it is a printed
-furring strip: something on the wall, or floor to ceiling, that takes a screw anywhere up its front.
+A strip stands against the wall. Hook-and-loop tape on its flat back keeps it there; a **foot** under it carries the load
+down into the desk. Wall plates screw to the front of two strips and tie them together. A **bracket** hooks onto the top
+end, over the plates, and carries a shelf; a **header rail** ties the strips' tops together and adds tape where the shelf
+pulls. Nothing goes into the wall. On its own - no foot, bracket or rail - a strip is a printed furring strip: something on
+the wall, behind a plate or floor to ceiling, that takes a screw anywhere up its front.
 
-## The card
+## The Wall mount card
 
-| | |
+**Part** picks what the fields set, what the preview shows and what **Add <part>** drops: **Plate** (docs/WALL-PLATE.md)
+or one of the strip system's four parts. One spec describes the whole assembly; **Add set** drops every part that is on.
+A new wall-mount part is a tile in `#wm-part-row`, an entry in `PARTS` (app-wallmount.js) and its panel.
+
+| Part | Fields |
 |---|---|
-| **Height / Width / Depth** | desk to the strip's top end; across the wall (40 takes a 1 1/2 in tape); off the wall |
-| **Bed** | P1S (pieces to 246 mm), A1 mini (170), or custom Longest; **Sets**: how many strips Add to plate drops |
-| **Joint** | the dovetail's Neck, Tip and length; **Cap**: the roof in front of the socket; **Fit**: clearance round the tongue |
-| **Screw points** | Pilot holes Ø, **Pitch** up the strip, **Spread** between the two columns (0 = one), depth; the plate's thickness, Standoff and screw Inset. **Fit Wall plate** sets all of these, and the rail's Across, from the Wall plate card's plate |
-| **Foot** | Out (forward of the strip), Wide (on the desk), Toe (height at the tip) |
-| **Shelf bracket** | Arm (reach from the wall), Leg (down the front of the plates: longer = a deeper brace), Thick, Arm T, Web, Lip; Board holes along the arm's top |
-| **Header rail** | on / off, **Across** (strip to strip, centre to centre), High (40 takes the tape) |
-| **Drawing** | left: from the side as it stands; right: from the front. Amber = joints |
-| **Add to plate** | every piece, Sets times over, as pieces of their own beside the selection; one Undo |
+| **Strip** | Height (desk to top end, the foot included) / Width (40 takes a 1 1/2 in tape) / Depth; Bed (P1S 246, A1 mini 170, custom); **Tab below** and **Socket above** for a strip with no foot or bracket; Joint (Neck, Tip, length, **Cap**, **Fit**); Screw points (Ø, **Pitch**, **Spread**, depth) and the plate they carry (thickness, Standoff, Inset, Rows). **Fit the plate** sets these from the Plate part |
+| **Foot** | Strips stand on a foot (on / off); Out, Wide, Toe |
+| **Bracket** | on / off, **Heel screws**, Board holes; Arm, Leg, Thick, Arm T, Web, Lip |
+| **Rail** | on / off, **Across** (strip to strip, centre to centre), High |
 
-Strip pieces print **on their backs** (wall face down), the rail **front face down**, both without supports; the bracket
-prints **on its side** and needs support under its tab only (8 x 11 x 18 mm, 8 mm off the bed).
+Below them: the drawing (side and front; the picked part is lit, joints amber), Count, Add <part>, Add set.
+
+Strip pieces and the foot print **on their backs**, the rail **front face down**, all without supports; the bracket prints
+**on its side** and needs support under its tab only.
 
 ## How it goes together
 
+- **The foot** is its own part, so it can be printed in TPU to take up a little vibration. It is Toe + Out tall under the
+  strip and has a strip's capped socket in its top; the strip starts on top of it and its bottom tab drops in from the wall
+  side. With Foot off the strip runs from the floor: a plain bottom end, or a tab (Tab below); and a socket on top
+  (Socket above) if another strip is to stand on it.
 - **The joint.** The upper piece has a dovetail tongue on its bottom end; the lower a socket in its top end. The socket
   is open to the wall side and roofed at the front by the Cap (a bridge across the socket when printed). Slide the tongue
   in from the back, then put the strip on the wall: the wall is behind the tongue, the cap in front, the dovetail holds
@@ -54,8 +59,12 @@ prints **on its side** and needs support under its tab only (8 x 11 x 18 mm, 8 m
   strip - and reaches forward over the plates' top edge; its leg hangs in front of the plates (strip depth + Standoff +
   Plate + 0.3 off the wall) and leans on them where their own posts back them. A tab under the lip drops into a pocket
   in the strip's top end, behind 5 mm of the strip's front (the bracket's cap): pulled forward the tab meets that cap, and
-  the wall is behind it. It lifts straight out. The tab sits between the two columns of screw points, so the top row of
+  the wall is behind it. The tab sits between the two columns of screw points, so the top row of
   holes stays; with one column (Spread 0) the rows in the pocket are left out.
+- **The heel.** The upper hook takes the pull; the leg's foot only pushes on the plates. To fix that end too, the leg runs
+  on below the brace as a heel with a hole each side (countersunk when the bracket is wide enough), placed on the plates'
+  own lower corner screws (top row − Rows): those screws, about 30 mm long there, go through heel, plate and post into
+  the strip. Leg must end at that row - 220 for the 220 plate; a Leg that does not says which does. No new holes anywhere.
 - **The header rail** lies between two strips, level with their tops. Each end has a dovetail that drops, from the
   front, into a socket in the strip's side with a 3 mm floor on the wall side. The rail lies over those floors: its tape
   holds the strips' tops to the wall, and the dovetails keep the strips from spreading or racking. Put the strips up,
@@ -80,4 +89,4 @@ dovetails, turned over. Each part is moved to stand beside the last on z = 0.
 - The bracket is as long as its Arm and as wide as Leg + Arm T + Lip on the bed, the rail Across less the strip width:
   the defaults fit a P1S, not an A1 mini (the readout says so).
 - Every top piece gets a rail socket in both sides; on the last strip of a run the outer one is unused.
-- The leg is as wide as the bracket (24) and lies over the seam between two plates: it covers 12 mm of each plate's edge.
+- The leg is as wide as the bracket (28) and lies over the seam between two plates: it covers 14 mm of each plate's edge.

@@ -2,12 +2,12 @@
    or floor on a foot, lock end to end without a screw, take a screw anywhere up their front, and can carry a shelf bracket on
    top. Made from a spec (headless, THREE-free).
 
-   The card is app-wallstrip.js (Generate > Wall strips); the test is tools/nso_wallstrip_test.js; docs/WALL-STRIPS.md.
+   The panel is app-wallstrip.js (the Wall mount card's Strip / Foot / Bracket / Rail parts); the test is tools/nso_wallstrip_test.js; docs/WALL-STRIPS.md.
 
    TWO ENTRY POINTS
      NSO_WallStrip.plan(spec)          synchronous, no kernel: the seams, every piece and its screw points, the bracket's
                                        outline, the warnings. The card's side view draws this; make() builds from it.
-     NSO_WallStrip.make(wasm, spec)    the solids, on the Manifold kernel (wasm = NSO_CSG.load()'s module, or the vendored
+     NSO_WallStrip.make(wasm, spec, o) the solids (o.only = 'strip' | 'foot' | 'bracket' | 'rail' builds that part alone), on the Manifold kernel (wasm = NSO_CSG.load()'s module, or the vendored
                                        one under node): { ok, parts: [{ label, kind, soup, size, volume }], info, text, warnings }
                                        or { ok:false, reason }. One set: one strip (all its pieces) and its bracket.
 
@@ -27,15 +27,19 @@
    with a 1 mm gap repeat every 221 = 13 x 17, and 8 + 8 + 1 across the seam is the 17 spread. fitPlate() works these out
    for any plate. Seams are put between two rows of holes, so no screw point is lost to a joint when the pitch has room.
 
-   THE FOOT is on the bottom piece: a toe `out` mm forward of the front and `w` wide on the desk, `toe` tall at its tip, with
-   a 45 degree back up to the strip. It prints as part of the piece, no supports.
+   THE FOOT is a part of its own (so it can be printed in TPU, to take a little vibration out): a block `w` wide on the desk
+   with a toe `out` mm forward of the strip's front, `toe` tall at its tip, a 45 degree back up to the strip, and the same
+   capped socket in its top that a strip piece has. With Foot on the strip starts on top of it (toe + out up) and its bottom
+   end has the tongue. With Foot off the strip runs from the floor, its bottom end plain or - `ends.tab` - with the tongue,
+   and its top end can carry a socket (`ends.socket`) for another strip above. It prints on its back, no supports.
 
    THE BRACKET is its own piece and prints on its side (the triangle flat on the bed, so the layers run along the arm).
    It goes on OVER the wall plates, so they run right up to the strip's top: a lip sits on the top end of the strip - that
    is where the load goes into the strip - and reaches forward over the plates' top edge; the leg hangs down in front of the
    plates and leans on them; a brace runs from the leg's foot out to the arm. No screw: a TAB under the lip drops into a
    pocket in the strip's top end, behind a `cap` of the strip's own front, and the wall is behind it - that is what stops the
-   bracket tipping forward. The tab is narrower than the bracket (it sits between the two columns of screw points), so it
+   bracket tipping forward. Below the brace the leg runs on as a HEEL with a hole each side: the plates' own lower corner
+   screws go through it (longer ones: leg + plate + posts + bite), so the foot of the bracket is fixed too and cannot swing. The tab is narrower than the bracket (it sits between the two columns of screw points), so it
    prints over a little support. Pilot holes along the arm's top take a shelf board. With a bracket the rows of screw points
    are counted down from the top, so a plate's top edge is level with the strip's.
 
@@ -56,11 +60,12 @@
   function defaults() {
     return {
       height: 460, w: 40, d: 16, bed: 'p1s', maxLen: 246, count: 1,
+      ends: { tab: false, socket: false },
       joint: { neck: 14, tip: 20, len: 8, cap: 3, fit: 0.2 },
       holes: { on: true, d: 3.4, pitch: 17, spread: 17, depth: 13 },
       foot: { on: true, out: 40, w: 60, toe: 8 },
-      plate: { thick: 5, standoff: 5, inset: 8 },
-      bracket: { on: true, arm: 240, leg: 200, thick: 24, armT: 10, legT: 8, web: 8, lip: 6, deck: true, cap: 5, tab: 18 },
+      plate: { thick: 5, standoff: 5, inset: 8, rows: 204 },
+      bracket: { on: true, arm: 240, leg: 220, thick: 28, armT: 10, legT: 8, web: 8, lip: 6, deck: true, cap: 5, tab: 18, screws: true, screwD: 4.2, head: 8.5 },
       rail: { on: true, across: 251, h: 40, len: 6, neck: 12, tip: 17, floor: 3 }
     };
   }
@@ -93,7 +98,7 @@
     }
     if (!best) return { ok: false, reason: 'no pitch between 12 and 30 mm divides ' + fmt(rows) + ' mm' };
     var r3 = function (x) { return Math.round(x * 1000) / 1000; };
-    return { ok: true, pitch: r3(best.pitch), spread: r3(2 * inset + gap), inset: r3(inset), across: r3(w + gap), up: r3(best.step), gapUp: r3(best.extra), gapAcross: gap };
+    return { ok: true, pitch: r3(best.pitch), spread: r3(2 * inset + gap), inset: r3(inset), rows: r3(rows), across: r3(w + gap), up: r3(best.step), gapUp: r3(best.extra), gapAcross: gap };
   }
 
   /* ------------------------------------------------------------------ the plan */
@@ -101,7 +106,7 @@
   function plan(specIn) {
     var s = merge(specIn), warnings = [];
     var no = function (why) { return { ok: false, reason: why, spec: s }; };
-    var H = +s.height, W = +s.w, D = +s.d, J = s.joint, Ho = s.holes, F = s.foot, B = s.bracket, Pl = s.plate, Ra = s.rail;
+    var H = +s.height, W = +s.w, D = +s.d, J = s.joint, Ho = s.holes, F = s.foot, B = s.bracket, Pl = s.plate, Ra = s.rail, En = s.ends || {};
     if (!(H >= 40)) return no('the strip must be at least 40 mm tall');
     if (!(W >= 12)) return no('the strip must be at least 12 mm wide');
     if (!(D >= 6)) return no('the strip must be at least 6 mm deep');
@@ -117,8 +122,10 @@
       if (!(+F.out >= 5) || !(+F.toe >= 2)) return no('the foot must come 5 mm or more forward and be 2 mm or more tall at the toe');
       if (!(+F.w >= W)) return no('the foot cannot be narrower than the strip');
       footTop = +F.toe + +F.out;
-      if (footTop > H - 20) return no('the foot is as tall as the strip - make the strip taller or the foot shorter');
+      if (footTop > H - 40) return no('the foot is as tall as the strip - make the strip taller or the foot shorter');
+      if (footTop < len + fit + 4) return no('the foot is too low for the socket in its top - make Toe or Out bigger');
     }
+    var base = footTop, firstTongue = !!F.on || !!En.tab, topSocket = !B.on && !!En.socket;
 
     /* screw points */
     var hr = Math.max(0.5, +Ho.d / 2), pitch = +Ho.pitch, spread = +Ho.spread, hd = +Ho.depth;
@@ -131,7 +138,7 @@
         if (!(spread / 2 + hr + 2 <= W / 2)) return no('the hole columns are off the strip - make the strip wider or the spread narrower');
         xs = [-spread / 2, spread / 2];
       } else xs = [0];
-      var lowest = footTop + Math.max(8, hr + 3);
+      var lowest = base + Math.max(8, hr + 3);
       if (B.on) {
         /* counted down from the top: a plate's top screws put its top edge level with the strip's top, under the lip */
         var topRow = H - Math.max(hr + 3, (+Pl.inset || 0) + 0.5);
@@ -150,16 +157,17 @@
     };
     var topNeed = Math.max(12, B.on ? +B.tab + 8 : 0, Ra.on ? +Ra.h + 6 : 0);
     var seams = null, shifts = onGrid ? [0, pitch, -pitch, 2 * pitch, -2 * pitch] : [0];
-    for (var n = Math.max(1, Math.ceil(H / maxLen - 1e-9)); n <= 80 && !seams; n++) {
+    var span = H - base, tl0 = firstTongue ? len : 0;
+    for (var n = Math.max(1, Math.ceil((span + tl0) / maxLen - 1e-9)); n <= 80 && !seams; n++) {
       for (var si = 0; si < shifts.length && !seams; si++) {
-        var cut = [], good = true, prev = 0;
+        var cut = [], good = true, prev = base;
         for (var i = 1; i < n && good; i++) {
-          var sy = snap(H * i / n) + shifts[si], piece = sy - prev + (i > 1 ? len : 0);
-          if (!(sy > prev + len + 12) || piece > maxLen + 1e-9 || sy < footTop + len + 6) good = false;
+          var sy = snap(base + span * i / n) + shifts[si], piece = sy - prev + (i > 1 ? len : tl0);
+          if (!(sy > prev + len + 12) || piece > maxLen + 1e-9) good = false;
           cut.push(sy); prev = sy;
         }
         if (good) {
-          var last = H - prev + (n > 1 ? len : 0);
+          var last = H - prev + (n > 1 ? len : tl0);
           if (last > maxLen + 1e-9 || (n > 1 && H - prev < topNeed)) good = false;
         }
         if (good) seams = cut;
@@ -195,27 +203,27 @@
     }
 
     /* pieces */
-    var edges = [0].concat(seams, [H]), segs = [], lost = 0;
+    var edges = [base].concat(seams, [H]), segs = [], lost = 0;
     for (var q = 0; q < edges.length - 1; q++) {
       var a = edges[q], b = edges[q + 1], isTop = q === edges.length - 2, isBot = q === 0;
       var mine = [];
       ys.forEach(function (yy) {
         if (yy < a || yy >= b) return;
         /* a hole clear of this piece's socket (below its top seam) and of its bottom end */
-        var inSocket = !isTop && yy + hr + 1.2 > b - (len + fit);
-        var atBottom = !isBot && yy - hr - 1.2 < a;
+        var inSocket = (!isTop || topSocket) && yy + hr + 1.2 > b - (len + fit);
+        var atBottom = (!isBot || firstTongue) && yy - hr - 1.2 < a;
         var inPocket = isTop && pocket && pocket.clash && yy + hr + 1.2 > H - pocket.len - 0.5;
         if (inSocket || atBottom || inPocket) { lost++; return; }
         mine.push(yy - a);
       });
       segs.push({
-        i: q, y0: a, y1: b, len: b - a, printLen: b - a + (isBot ? 0 : len), tongue: !isBot, socket: !isTop,
-        foot: isBot && !!F.on, pocket: isTop ? pocket : null, rail: isTop ? rail : null, holes: mine,
-        label: isBot && F.on ? 'Strip foot' : isTop && edges.length > 2 ? 'Strip top' : 'Strip'
+        i: q, y0: a, y1: b, len: b - a, printLen: b - a + (isBot && !firstTongue ? 0 : len), tongue: !isBot || firstTongue, socket: !isTop || topSocket,
+        pocket: isTop ? pocket : null, rail: isTop ? rail : null, holes: mine,
+        label: edges.length < 3 ? 'Strip' : isTop ? 'Strip top' : isBot ? 'Strip base' : 'Strip'
       });
     }
     if (lost) warnings.push(lost + ' row' + (lost === 1 ? '' : 's') + ' of screw points left out at the joints' + (pocket && pocket.clash ? ' and the bracket\'s pocket' : ''));
-    if (F.on && D + +F.out > 250) warnings.push('the foot piece is ' + fmt(D + +F.out) + ' mm tall on the bed');
+    if (F.on && D + +F.out > 250) warnings.push('the foot is ' + fmt(D + +F.out) + ' mm tall on the bed');
 
     /* the bracket: its outline in the side view, a = mm off the wall, b = mm above the strip's top */
     var br = null;
@@ -229,20 +237,37 @@
       if (!(bt >= 8)) return no('the bracket must be 8 mm or more thick');
       if (bt > W) return no('the bracket cannot be thicker than the strip is wide');
       var lipW = lip > 0 ? 6 : 0, zE = arm - Math.max(20, arm * 0.12);
-      var outer = [[0, 0], [offA, 0], [offA, -leg], [offA + legT, -leg], [zE, 0], [arm, 0]];
+      /* the heel: the leg below the brace, with the plates' lower corner screws through it */
+      var heel = 0, legScrew = null;
+      if (B.screws && Ho.on && ys.length) {
+        var sd = Math.max(1, +B.screwD), head = Math.max(sd, +B.head || sd), legBot = H - leg, withPlate = stack > 0 && +Pl.rows > 0;
+        var want = withPlate ? ys[ys.length - 1] - +Pl.rows : null, yr = null, have = [];
+        segs.forEach(function (g) { g.holes.forEach(function (hy) { have.push(g.y0 + hy); }); });
+        if (withPlate) { if (have.some(function (v) { return Math.abs(v - want) < 1e-6; })) yr = want; }
+        else have.forEach(function (v) { if (yr === null && v >= legBot + head / 2 + 1.5) yr = v; });
+        var sx = xs.filter(function (x) { return Math.abs(x) + sd / 2 + 1.2 <= bt / 2; });
+        if (yr !== null && yr - legBot >= head / 2 + 1.5 && yr - legBot <= 40 && leg - (yr - legBot + head / 2 + 2.5) >= 40 && sx.length) {
+          heel = yr - legBot + head / 2 + 2.5;
+          legScrew = { b: yr - H, xs: sx, d: sd, head: head, sink: sx.every(function (x) { return Math.abs(x) + head / 2 + 1 <= bt / 2; }), y: yr };
+        } else if (withPlate) warnings.push(want !== null && !sx.length ? 'leg screws: the bracket is too thin to reach the screw columns - make it ' + fmt(spread + sd + 2.4) + ' mm or more thick'
+          : 'leg screws: the leg does not end at the plate\'s lower screws - make Leg ' + fmt((+Pl.inset || 0) + 0.5 + +Pl.rows + head / 2 + 3.25) + ' mm');
+      }
+      var outer = [[0, 0], [offA, 0], [offA, -leg], [offA + legT, -leg]];
+      if (heel > 0) outer.push([offA + legT, -leg + heel]);
+      outer.push([zE, 0], [arm, 0]);
       if (lip > 0) outer.push([arm, armT + lip], [arm - lipW, armT + lip], [arm - lipW, armT]);
       else outer.push([arm, armT]);
       outer.push([0, armT]);
       var deck = [];
       if (B.deck && armT >= DECK_DEPTH + 1.5) for (var da = offA + legT + 20; da <= arm - lipW - 8; da += 40) deck.push(da);
-      br = { outer: outer, tri: [[offA + legT, -leg], [zE, 0], [offA + legT, 0]], web: web, thick: bt, arm: arm, leg: leg, armT: armT, lip: lip, off: offA,
+      br = { outer: outer, tri: [[offA + legT, -leg + heel], [zE, 0], [offA + legT, 0]], heel: heel, legScrew: legScrew, legT: legT, web: web, thick: bt, arm: arm, leg: leg, armT: armT, lip: lip, off: offA,
         tab: { a1: pocket.depth - fit, len: pocket.len, w: pocket.tabW }, deck: deck, size: { a: arm, b: leg + armT + lip } };
       var bedW = (bed ? bed.max : maxLen) + 10;
       if (Math.max(br.size.a, br.size.b) > bedW || Math.min(br.size.a, br.size.b) > bedW) warnings.push('the bracket is ' + fmt(br.size.a) + ' x ' + fmt(br.size.b) + ' mm on its side - too big for the bed, shorten the arm or the leg');
     }
 
     return {
-      ok: true, spec: s, height: H, w: W, d: D, maxLen: maxLen, footTop: footTop, seams: seams, segs: segs,
+      ok: true, spec: s, height: H, w: W, d: D, maxLen: maxLen, footTop: footTop, base: base, foot: F.on ? { out: +F.out, w: +F.w, toe: +F.toe, h: footTop } : null, seams: seams, segs: segs,
       holeYs: ys, holeXs: xs, holeR: hr, onGrid: onGrid, lost: lost, bracket: br, pocket: pocket, rail: rail, plateTop: B.on && ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : null,
       shelfTop: br ? H + br.armT : null, warnings: warnings
     };
@@ -262,12 +287,13 @@
 
   /* ------------------------------------------------------------------ the solids */
 
-  function make(wasm, specIn) {
+  function make(wasm, specIn, opts) {
     var P = plan(specIn);
     if (!P.ok) return P;
     if (!wasm || !wasm.CrossSection || !wasm.Manifold) return { ok: false, reason: 'the solid kernel (Manifold) is not loaded' };
     var s = P.spec, CS = wasm.CrossSection, MF = wasm.Manifold, W = P.w, D = P.d, J = s.joint;
     var nk = +J.neck, tp = +J.tip, len = +J.len, cap = +J.cap, fit = Math.max(0, +J.fit || 0);
+    var only = opts && opts.only ? opts.only : null, wants = function (kind) { return !only || only === kind; };
     var bin = [];
     function k(o) { if (o) bin.push(o); return o; }
     function free() { for (var i = bin.length - 1; i >= 0; i--) { try { bin[i].delete(); } catch (e) { /* freed */ } } bin.length = 0; }
@@ -300,16 +326,19 @@
         cursor += size.x + GAP; total += vol;
       };
 
-      P.segs.forEach(function (g) {
+      if (P.foot && wants('foot')) {
+        var F = P.foot;
+        var prof = k(new CS([[[0, 0], [D + F.out, 0], [D + F.out, F.toe], [D, F.h], [0, F.h]]], 'Positive'));
+        /* extruded along the kernel's z, then turned so that runs across the wall: (a, b, c) -> (-c, b, a) */
+        var foot = k(k(k(prof.extrude(F.w)).rotate([0, -90, 0])).translate([F.w / 2, 0, 0]));
+        foot = k(foot.subtract(k(k(k(socketCS.translate([0, F.h])).extrude(D - cap + 1)).translate([0, 0, -1]))));
+        put(foot, 'Foot', 'foot');
+      }
+
+      if (wants('strip')) P.segs.forEach(function (g) {
         var L = g.len;
         var solid = k(k(CS.square([W, L], false)).translate([-W / 2, 0]).extrude(D));
         if (g.tongue) solid = k(solid.add(k(dove.extrude(D - cap - fit))));
-        if (g.foot) {
-          var F = s.foot, out = +F.out, toe = +F.toe, fw = +F.w;
-          var prof = k(new CS([[[0, 0], [D + out, 0], [D + out, toe], [D, toe + out], [0, toe + out]]], 'Positive'));
-          /* extruded along the kernel's z, then turned so that runs across the strip: (a, b, c) -> (-c, b, a) */
-          solid = k(solid.add(k(k(k(prof.extrude(fw)).rotate([0, -90, 0])).translate([fw / 2, 0, 0]))));
-        }
         var cuts = [];
         if (g.socket) cuts.push(k(k(k(socketCS.translate([0, L])).extrude(D - cap + 1)).translate([0, 0, -1])));
         var hd = +s.holes.depth;
@@ -327,7 +356,7 @@
         put(solid, g.label, 'strip');
       });
 
-      if (P.bracket) {
+      if (P.bracket && wants('bracket')) {
         var B = P.bracket, bt = B.thick;
         var shape = k(new CS([B.outer], 'Positive'));
         var win = k(k(new CS([B.tri], 'Positive')).offset(-B.web, 'Round', 2, 24));
@@ -336,12 +365,19 @@
         /* the tab under the lip, between the columns of screw points (it prints over support) */
         var tab = k(k(k(CS.square([B.tab.a1, B.tab.len + 1], false)).translate([0, -B.tab.len]).extrude(B.tab.w)).translate([0, 0, (bt - B.tab.w) / 2]));
         body = k(body.add(tab));
+        if (B.legScrew) {
+          var q2 = B.legScrew, alongX = function (h, r0, r1) { return k(k(MF.cylinder(h, r0, r1, HOLE_SEG)).rotate([0, 90, 0])); };
+          q2.xs.forEach(function (x) {
+            holes.push(k(alongX(B.legT + 2, q2.d / 2, q2.d / 2).translate([B.off - 1, q2.b, bt / 2 + x])));
+            if (q2.sink) { var cs = (q2.head - q2.d) / 2; holes.push(k(alongX(cs + 0.5, q2.d / 2, q2.head / 2 + 0.5).translate([B.off + B.legT - cs, q2.b, bt / 2 + x]))); }
+          });
+        }
         B.deck.forEach(function (a) { holes.push(k(alongY(DECK_DEPTH + 1, P.holeR).translate([a, B.armT - DECK_DEPTH, bt / 2]))); });
         if (holes.length) body = k(body.subtract(k(MF.union(holes))));
         put(body, 'Shelf bracket', 'bracket');
       }
 
-      if (P.rail) {
+      if (P.rail && wants('rail')) {
         var R = P.rail, zt = R.floor + fit;
         var rs = k(k(CS.square([R.len, R.h], false)).extrude(D));
         var ends = [k(k(k(railR.translate([R.len, R.h / 2])).extrude(D - zt)).translate([0, 0, zt])), k(k(k(railL.translate([0, R.h / 2])).extrude(D - zt)).translate([0, 0, zt]))];
@@ -349,15 +385,15 @@
         put(k(rs.rotate([180, 0, 0])), 'Header rail', 'rail');      // front face down: the dovetails are on the bed
       }
 
-      if (!parts.length) { free(); return { ok: false, reason: 'nothing was left to make' }; }
+      if (!parts.length) { free(); return { ok: false, reason: only ? 'that part is switched off' : 'nothing was left to make' }; }
       var nSeg = P.segs.length, pts = 0;
       P.segs.forEach(function (g) { pts += g.holes.length * P.holeXs.length; });
       var text = fmt(P.height) + ' mm strip, ' + (nSeg === 1 ? 'one piece' : nSeg + ' pieces (' + P.segs.map(function (g) { return fmt(g.printLen); }).join(' + ') + ' mm)') +
-        ', ' + pts + ' screw point' + (pts === 1 ? '' : 's') + (s.foot.on ? ', foot' : '') +
+        ', ' + pts + ' screw point' + (pts === 1 ? '' : 's') + (P.foot ? ', foot' : '') +
         (P.bracket ? ', bracket - shelf top ' + fmt(P.shelfTop) + ' mm up' : '') + (P.rail ? ', rail' : '') + ', ' + fmt(total / 1000) + ' cm³';
       var warnings = P.warnings.slice();
       free();
-      return { ok: true, parts: parts, info: { pieces: nSeg, screwPoints: pts, bracket: !!P.bracket, rail: !!P.rail, plateTop: P.plateTop, volume: total, shelfTop: P.shelfTop, seams: P.seams.slice() }, text: text, warnings: warnings, plan: P };
+      return { ok: true, parts: parts, info: { pieces: nSeg, screwPoints: pts, foot: !!P.foot, bracket: !!P.bracket, legScrews: P.bracket && P.bracket.legScrew ? P.bracket.legScrew.xs.length : 0, rail: !!P.rail, plateTop: P.plateTop, volume: total, shelfTop: P.shelfTop, seams: P.seams.slice() }, text: text, warnings: warnings, plan: P };
     } catch (err) {
       free();
       if (typeof process !== 'undefined' && process.env && process.env.WS_DEBUG) console.error(err);

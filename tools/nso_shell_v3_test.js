@@ -77,7 +77,7 @@ const GROUPS = [
   [['menu-gen', 'GENERATE'], ['menu-scale', 'SCALE'], ['menu-cut', 'CUT / CROP'], ['menu-punch', 'PUNCH'],
    ['menu-connect', 'DRAW'], ['menu-add', 'ADD'], ['menu-bit', 'SUBTRACT']],
   [['menu-shape', 'SHAPE'], ['menu-lathe', 'LATHE'], ['menu-router', 'ROUTER'], ['menu-text', 'TEXT'], ['menu-paint', 'PAINT'], ['menu-surface', 'SURFACE & EDGES'], ['menu-sculpt', 'SCULPT'],
-   ['menu-assemble', 'ASSEMBLE']],
+   ['menu-wallmount', 'WALL MOUNT'], ['menu-assemble', 'ASSEMBLE']],
   [['btn-microscope', 'G-SCOPE']],
   [['menu-fillfix', 'FILL & FIX'], ['menu-repair', 'CHECK & REPAIR']],
   [['btn-xray', 'X-RAY'], ['btn-watch', 'EYE'], ['btn-frame-view', '◎']]
@@ -468,7 +468,9 @@ withApp(async (page, logs) => {
       view.map(b => b.id + '@' + Math.round(b.x) + ',' + Math.round(b.y) + '/' + Math.round(b.w)).join(' ') + '; viewport bottom ' + geo._vp.bottom);
     check('the bottom stack is G-scope alone (Slice is the supports card\'s last section), pinned under Assemble, and Fill & fix follows it a group gap lower',
       stack.length === 1 && stack[0].id === 'btn-microscope' &&
-      Math.abs(repair.y - stack[0].b - 12) < 0.5 && stack[0].y - lastAbove.b >= 12 - 0.5,
+      /* With WALL MOUNT in the surface group (2026-12-13) the column is 19 slabs: at 800 px tall the free space above
+         G-scope is 6 px, not a full group gap. It is still clear of Assemble; from 806 px up the full 12 is back. */
+      Math.abs(repair.y - stack[0].b - 12) < 0.5 && stack[0].y - lastAbove.b >= 6 - 0.5,
       'assemble ends ' + Math.round(lastAbove.b) + ', ' + stack.map(b => b.id + ' ' + Math.round(b.y) + '..' + Math.round(b.b)).join(', ') + ', fill & fix ' + Math.round(repair.y));
     check('Fill & fix with Check & repair right under it, directly above the view row (a group gap), well below Assemble',
       col[3].map(b => b.id).join() === 'menu-fillfix,menu-repair' &&

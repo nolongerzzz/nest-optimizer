@@ -1,7 +1,7 @@
 # Wall plate — a pegboard plate for Skådis-style hooks, any size and shape, solid / shell / open, single or modular
 
 `nso_wallplate.js` (headless, THREE-free, on the Manifold kernel), `app-wallplate.js` (the card), in
-**Generate > Wall plate**. It makes **new pieces** on the plate; it edits nothing.
+the **Wall mount** card (left column, between Sculpt and Assemble), part **Plate** (`app-wallmount.js` picks the part). It makes **new pieces** on the plate; it edits nothing.
 
 ```
 node tools/nso_wallplate_test.js           headless: closed meshes, volumes, sections, screws, rows/cols, tiles, imports, refusals

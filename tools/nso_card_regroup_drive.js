@@ -72,18 +72,18 @@ withApp(async page => {
     const s = e.tagName === 'DETAILS' ? e.querySelector(':scope > summary') : e;
     return s && s.getBoundingClientRect().height > 0;
   }).map(e => (e.tagName === 'DETAILS' ? e.querySelector(':scope > summary') : e).textContent.trim().toUpperCase()));
-  const WANT = ['GENERATE', 'SCALE', 'CUT / CROP', 'PUNCH', 'DRAW', 'ADD', 'SUBTRACT', 'SHAPE', 'TEXT', 'PAINT', 'SURFACE & EDGES', 'SCULPT', 'ASSEMBLE', 'G-SCOPE', 'FILL & FIX', 'CHECK & REPAIR'];
+  const WANT = ['GENERATE', 'SCALE', 'CUT / CROP', 'PUNCH', 'DRAW', 'ADD', 'SUBTRACT', 'SHAPE', 'LATHE', 'ROUTER', 'TEXT', 'PAINT', 'SURFACE & EDGES', 'SCULPT', 'WALL MOUNT', 'ASSEMBLE', 'G-SCOPE', 'FILL & FIX', 'CHECK & REPAIR'];
   check('the column, top to bottom', col.join('|') === WANT.join('|'), col.join('|'));
   const gaps = await page.evaluate(() => {
     const r = id => document.querySelector('#' + id + ' > summary, #' + id + '.vp-bar-btn').getBoundingClientRect();
     return { genUnderImport: r('menu-gen').top - r('menu-import').bottom, scaleUnderGen: r('menu-scale').top - r('menu-gen').bottom,
-             punchUnderCut: r('menu-punch').top - r('menu-cut').bottom, asmUnderSculpt: r('menu-assemble').top - r('menu-sculpt').bottom,
+             punchUnderCut: r('menu-punch').top - r('menu-cut').bottom, asmUnderSculpt: r('menu-assemble').top - r('menu-wallmount').bottom, mountUnderSculpt: r('menu-wallmount').top - r('menu-sculpt').bottom,
              fixUnderScope: r('menu-fillfix').top - r('btn-microscope').bottom, repairUnderFix: r('menu-repair').top - r('menu-fillfix').bottom,
              colBottom: document.getElementById('btn-xray').getBoundingClientRect().bottom, vh: innerHeight };
   });
   check('GENERATE right under Import, SCALE right under it', gaps.genUnderImport > 0 && gaps.genUnderImport < 14 && gaps.scaleUnderGen >= 0 && gaps.scaleUnderGen < 8, JSON.stringify(gaps));
   check('PUNCH right under CUT (Crop takes no room)', gaps.punchUnderCut >= 0 && gaps.punchUnderCut < 8, String(gaps.punchUnderCut));
-  check('ASSEMBLE right under SCULPT', gaps.asmUnderSculpt >= 0 && gaps.asmUnderSculpt < 8, String(gaps.asmUnderSculpt));
+  check('WALL MOUNT right under SCULPT, ASSEMBLE right under it', gaps.mountUnderSculpt >= 0 && gaps.mountUnderSculpt < 8 && gaps.asmUnderSculpt >= 0 && gaps.asmUnderSculpt < 8, gaps.mountUnderSculpt + ' / ' + gaps.asmUnderSculpt);
   check('FILL & FIX under G-SCOPE, CHECK & REPAIR right under it', gaps.fixUnderScope > 0 && gaps.repairUnderFix >= 0 && gaps.repairUnderFix < 8, JSON.stringify(gaps));
   check('the column fits the window', gaps.colBottom <= gaps.vh, gaps.colBottom + ' / ' + gaps.vh);
   for (const vh of [800, 720]) {

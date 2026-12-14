@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=6f99333f" />
+  <link rel="stylesheet" href="styles.css?v=bc0287ea" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -2138,191 +2138,6 @@
               <p id="cs-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
-              <!-- Wall plate: a pegboard plate for Skådis-style hooks. Pick a shape (or import an SVG / DXF outline), a slot
-                   pattern, screws and a body (Solid, Shell = a face with walls behind, Open = walls and a honeycomb, no face);
-                   click a slot on the map to turn it off or on, click a screw to drop it, Shift+click to add one. Modular splits
-                   a plate bigger than the bed into tiles whose seams run down the middle of a row of slots. A translucent
-                   preview follows every change; Add to plate bakes it - NEW pieces, edits nothing, one Undo. nso_wallplate.js
-                   builds it (headless, tools/nso_wallplate_test.js), app-wallplate.js is this card. docs/WALL-PLATE.md. -->
-              <details class="vp-menu vp-wheel-menu vp-wallplate-menu" id="menu-wallplate">
-              <summary title="A pegboard plate for Skådis-style hooks: any size or shape, your slot pattern, screw holes, solid / shell / open body, and modular tiles for a wall bigger than the bed">Wall plate</summary>
-              <div class="vp-menu-body vp-wheel">
-              <span class="fx-sublabel">Shape</span>
-              <div class="fs-tiles" id="wp-shape-row" role="group" aria-label="Plate shape">
-                <button class="fs-tile" type="button" data-shape="rect" title="A rectangle."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rectangle</span></button>
-                <button class="fs-tile" type="button" data-shape="circle" title="A circle (an oval if Width and Height differ)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Circle</span></button>
-                <button class="fs-tile" type="button" data-shape="hex" title="A hexagon, Width across the corners."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hexagon</span></button>
-                <button class="fs-tile" type="button" data-shape="L" title="An L: a rectangle with its top-right corner taken out (Notch)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>L shape</span></button>
-                <button class="fs-tile" type="button" data-shape="outline" title="Your own outline, from an SVG or DXF file: the biggest closed shape in it, scaled to Width."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Import</span></button>
-              </div>
-              <input type="file" id="wp-import-file" accept=".svg,.dxf,image/svg+xml" style="display:none" aria-label="SVG or DXF outline">
-              <p class="cs-hint" id="wp-import-note" hidden></p>
-              <div class="fs-slider" title="Overall width, mm (an imported outline is scaled to it)"><label for="inp-wp-w">Width</label><input type="number" id="inp-wp-w" min="20" max="2000" step="1" value="250" aria-label="Width"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" id="wp-row-h" title="Overall height, mm"><label for="inp-wp-h">Height</label><input type="number" id="inp-wp-h" min="20" max="2000" step="1" value="220" aria-label="Height"><span class="fs-read" id="wp-h-read">mm</span></div>
-              <div class="fs-slider" id="wp-row-notchw" title="How wide the L's notch is, mm"><label for="inp-wp-notchw">Notch W</label><input type="number" id="inp-wp-notchw" min="1" max="2000" step="1" value="100" aria-label="Notch width"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" id="wp-row-notchh" title="How tall the L's notch is, mm"><label for="inp-wp-notchh">Notch H</label><input type="number" id="inp-wp-notchh" min="1" max="2000" step="1" value="80" aria-label="Notch height"><span class="fs-read">mm</span></div>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-clone" title="Corners seen from the front: rounded, or square">Corners
-                  <select id="sel-wp-corners" class="vp-select" aria-label="Corners"><option value="round" selected>round</option><option value="square">square</option></select></label>
-                <label class="vp-clone" title="Corner radius, mm">R <input type="number" id="inp-wp-cornerr" class="vp-num" min="0" max="200" step="0.5" value="2" aria-label="Corner radius"></label>
-                <label class="vp-clone" title="The front face's outside edge: a 0.5 mm round, or square">Edge
-                  <select id="sel-wp-edge" class="vp-select" aria-label="Front edge"><option value="square" selected>square</option><option value="round">round</option></select></label>
-              </div>
-              <div class="fs-slider" title="Plate thickness, mm (Skådis hooks are made for 5)"><label for="inp-wp-thick">Thick</label><input type="number" id="inp-wp-thick" min="1.5" max="30" step="0.5" value="5" aria-label="Thickness"><span class="fs-read">mm</span></div>
-              <span class="fx-sublabel">Body</span>
-              <div class="fs-tiles" id="wp-body-row" role="group" aria-label="Body">
-                <button class="fs-tile" type="button" data-body="solid" aria-pressed="true" title="Solid: the plate, full thickness. Strongest, most plastic."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Solid</span></button>
-                <button class="fs-tile" type="button" data-body="shell" aria-pressed="false" title="Shell: a solid face (the side you see), and only walls behind it - a rim round every slot, the edge and each screw."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Shell</span></button>
-                <button class="fs-tile" type="button" data-body="open" aria-pressed="false" title="Open: no face - the rims, and a honeycomb of ribs between them, full thickness."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Open</span></button>
-              </div>
-              <div class="fs-slider" id="wp-row-face" title="Shell: the solid face's thickness, mm"><label for="inp-wp-face">Face</label><input type="number" id="inp-wp-face" min="0.6" max="10" step="0.1" value="1" aria-label="Face"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" id="wp-row-rim" title="The walls round every slot, the edge and the screws, mm (1.7 is four lines of a 0.4 nozzle; 0.9 is two)"><label for="inp-wp-rim">Rim</label><input type="number" id="inp-wp-rim" min="0.8" max="10" step="0.1" value="1.7" aria-label="Rim"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" id="wp-row-cell" title="Open: the honeycomb's pitch, mm"><label for="inp-wp-cell">Cell</label><input type="number" id="inp-wp-cell" min="3" max="60" step="0.5" value="9" aria-label="Cell"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" id="wp-row-rib" title="Open: the honeycomb's rib, mm"><label for="inp-wp-rib">Rib</label><input type="number" id="inp-wp-rib" min="0.8" max="10" step="0.1" value="1.2" aria-label="Rib"><span class="fs-read">mm</span></div>
-              <span class="fx-sublabel">Slots</span>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-clone" title="A ready slot pattern; any change below makes it Custom">Pattern
-                  <select id="sel-wp-pattern" class="vp-select" aria-label="Slot pattern"><option value="skadense" selected>Skadense 10 x 20</option><option value="skadis">Skådis 40 x 20</option><option value="dense">Stagger 20 x 20</option><option value="custom">Custom</option><option value="none">No slots</option></select></label>
-                <label class="vp-clone" title="Grid: every row the same. Stagger: every other row half a pitch over.">Layout
-                  <select id="sel-wp-layout" class="vp-select" aria-label="Layout"><option value="grid" selected>grid</option><option value="stagger">stagger</option></select></label>
-              </div>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-clone" title="Slot width, mm">W <input type="number" id="inp-wp-sw" class="vp-num" min="0.8" max="50" step="0.1" value="5.1" aria-label="Slot width"></label>
-                <label class="vp-clone" title="Slot length (up the plate), mm">L <input type="number" id="inp-wp-sl" class="vp-num" min="0.8" max="100" step="0.1" value="15.1" aria-label="Slot length"></label>
-                <label class="vp-clone" title="Pitch across: slot centre to slot centre, mm">Across <input type="number" id="inp-wp-px" class="vp-num" min="1" max="200" step="0.5" value="10" aria-label="Pitch across"></label>
-                <label class="vp-clone" title="Pitch up: row to row, mm">Up <input type="number" id="inp-wp-py" class="vp-num" min="1" max="200" step="0.5" value="20" aria-label="Pitch up"></label>
-              </div>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-clone" title="How many rows to keep, from the middle out. Blank = every row that fits.">Rows <input type="number" id="inp-wp-rows" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Rows"></label>
-                <label class="vp-clone" title="How many columns to keep, from the middle out. Blank = every column that fits.">Cols <input type="number" id="inp-wp-cols" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Columns"></label>
-                <label class="vp-clone" title="Plastic kept between a slot and the edge, mm">Margin <input type="number" id="inp-wp-margin" class="vp-num" min="0" max="50" step="0.5" value="2" aria-label="Margin"></label>
-              </div>
-              <span class="fx-sublabel">Screws</span>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-clone" title="Where the screws go (on each tile, when Modular). Click a screw on the map to drop it; Shift+click to add one.">Place
-                  <select id="sel-wp-screws" class="vp-select" aria-label="Screws"><option value="corners" selected>4 corners</option><option value="sides">corners + sides</option><option value="none">none</option></select></label>
-                <label class="vp-clone" title="Screw hole, mm">Ø <input type="number" id="inp-wp-sd" class="vp-num" min="1" max="20" step="0.1" value="4.2" aria-label="Screw diameter"></label>
-                <label class="vp-clone" title="How far in from the edge, mm">Inset <input type="number" id="inp-wp-inset" class="vp-num" min="0" max="100" step="0.5" value="8" aria-label="Inset"></label>
-              </div>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-check" title="A 90° countersink on the front, for a flat-head screw"><input type="checkbox" id="chk-wp-csink" checked> Countersink</label>
-                <label class="vp-clone" title="Countersink (screw head) diameter, mm">Head <input type="number" id="inp-wp-head" class="vp-num" min="1" max="30" step="0.1" value="8.5" aria-label="Head diameter"></label>
-                <label class="vp-clone" title="Posts behind each screw, so the plate stands off the wall and hooks have room behind it, mm. 0 = flat on the wall.">Standoff <input type="number" id="inp-wp-standoff" class="vp-num" min="0" max="40" step="0.5" value="0" aria-label="Standoff"></label>
-              </div>
-              <span class="fx-sublabel">Modular</span>
-              <div class="vp-row vp-row-opts">
-                <label class="vp-check" title="Split the plate into tiles no bigger than the bed. Seams run down the middle of a row or column of slots, so a cut slot is whole again on the wall."><input type="checkbox" id="chk-wp-modular"> Tiles</label>
-                <label class="vp-clone" title="The bed the tiles must fit (5 mm spare each side)">Bed
-                  <select id="sel-wp-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
-                <label class="vp-clone" id="wp-tile-w" title="Largest tile, mm">W <input type="number" id="inp-wp-tilew" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile width"></label>
-                <label class="vp-clone" id="wp-tile-h" title="Largest tile, mm">H <input type="number" id="inp-wp-tileh" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile height"></label>
-              </div>
-              <div class="cs-editor-wrap" id="wp-map-wrap">
-                <div class="cs-editor-bar">
-                  <span class="cs-editor-title">Map <span id="wp-size" class="cs-size">—</span></span>
-                  <button id="btn-wp-reset" class="cs-mini" type="button" title="Turn every slot back on and put the screws back where Place puts them">Reset clicks</button>
-                </div>
-                <canvas id="wp-map" class="cs-editor" width="264" height="264" tabindex="0" aria-label="Plate map: click a slot to turn it off or on; click a screw to drop it; Shift+click to add a screw"></canvas>
-                <p class="cs-hint">Click a slot to turn it off / on. Click a screw to drop it; Shift+click to add one. Dashed lines are tile seams.</p>
-              </div>
-              <div class="vp-row vp-row-full">
-              <button id="btn-wp-add" class="btn btn-secondary" type="button"
-                title="Bake what the preview shows: the plate (or every tile) is added to the plate as pieces of their own, beside the selection. One Undo. Nothing is added until this is pressed. They print front face down.">Add to plate</button>
-              </div>
-              <p id="wp-readout" class="bend-readout" aria-live="polite">—</p>
-              </div>
-              </details>
-              <!-- Wall strips: printed uprights for the wall plates. A strip tapes to the wall (hook-and-loop on its flat back),
-                   stands on the desk or floor on a foot that takes the load, and is cut into pieces that fit the bed and lock
-                   end to end with a capped dovetail - no screw, once it is against the wall it cannot come apart. Two columns
-                   of pilot holes up the front take the wall plates' screws (Fit Wall plate sets them from that card's plate);
-                   a bracket hooks onto the top over the plates and carries a shelf; a header rail ties the tops together. A translucent preview follows every change; Add to plate bakes it - NEW
-                   pieces, edits nothing, one Undo. nso_wallstrip.js builds it (headless, tools/nso_wallstrip_test.js),
-                   app-wallstrip.js is this card. docs/WALL-STRIPS.md. -->
-              <details class="vp-menu vp-wheel-menu vp-wallplate-menu vp-wallstrip-menu" id="menu-wallstrip">
-              <summary title="Uprights for the wall plates: taped to the wall, standing on the desk on a foot, locked end to end without a screw, with screw points up the front, a hook-on shelf bracket over the plates and a header rail across the tops">Wall strips</summary>
-              <div class="vp-menu-body vp-wheel">
-              <div class="fs-slider" title="How tall the strip stands, from the desk (or floor) to its top end, mm. The shelf's top is the bracket's arm above that."><label for="inp-ws-height">Height</label><input type="number" id="inp-ws-height" min="40" max="3000" step="1" value="460" aria-label="Height"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" title="Across the wall, mm (40 takes a 1 1/2 in roll of hook-and-loop tape)"><label for="inp-ws-w">Width</label><input type="number" id="inp-ws-w" min="12" max="120" step="1" value="40" aria-label="Width"><span class="fs-read">mm</span></div>
-              <div class="fs-slider" title="Off the wall, mm: how far the plates stand out, and how much a screw has to bite into"><label for="inp-ws-d">Depth</label><input type="number" id="inp-ws-d" min="6" max="60" step="0.5" value="16" aria-label="Depth"><span class="fs-read">mm</span></div>
-              <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-clone" title="The strip is cut into pieces no longer than this bed takes (5 mm spare each end)">Bed
-                  <select id="sel-ws-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
-                <span id="ws-row-maxlen"><label class="vp-clone" title="Longest piece, mm">Longest <input type="number" id="inp-ws-maxlen" class="vp-num" min="60" max="1000" step="1" value="246" aria-label="Longest piece"></label></span>
-                <label class="vp-clone" title="How many strips (each with its bracket) Add to plate drops">Sets <input type="number" id="inp-ws-count" class="vp-num" min="1" max="12" step="1" value="1" aria-label="Sets"></label>
-              </div>
-              <span class="fx-sublabel">Joint</span>
-              <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-clone" title="The dovetail where it leaves the piece, mm">Neck <input type="number" id="inp-ws-neck" class="vp-num" min="4" max="100" step="0.5" value="14" aria-label="Neck"></label>
-                <label class="vp-clone" title="The dovetail at its wide end, mm">Tip <input type="number" id="inp-ws-tip" class="vp-num" min="5" max="110" step="0.5" value="20" aria-label="Tip"></label>
-                <label class="vp-clone" title="How long the dovetail is, mm">Long <input type="number" id="inp-ws-len" class="vp-num" min="4" max="40" step="0.5" value="8" aria-label="Dovetail length"></label>
-                <label class="vp-clone" title="The roof in front of the socket, mm: what stops a piece coming forward off the wall. It prints as a short bridge.">Cap <input type="number" id="inp-ws-cap" class="vp-num" min="1.2" max="20" step="0.2" value="3" aria-label="Cap"></label>
-                <label class="vp-clone" title="Clearance round the tongue, mm (0.2 slides together; less is tighter)">Fit <input type="number" id="inp-ws-fit" class="vp-num" min="0" max="1" step="0.05" value="0.2" aria-label="Fit"></label>
-              </div>
-              <span class="fx-sublabel">Screw points</span>
-              <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-check" title="Blind pilot holes up the front, for the wall plates' screws - or any screw"><input type="checkbox" id="chk-ws-holes" checked> Pilot holes</label>
-                <button id="btn-ws-fit" class="cs-mini" type="button" title="Read the Wall plate card's plate - its size and where its screws are - and set Pitch and Spread so it screws straight on, two plates meeting on one strip">Fit Wall plate</button>
-              </div>
-              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-holes">
-                <label class="vp-clone" title="Pilot hole, mm (3.4 for a 4 mm screw to cut its own thread)">Ø <input type="number" id="inp-ws-hd" class="vp-num" min="1" max="12" step="0.1" value="3.4" aria-label="Pilot diameter"></label>
-                <label class="vp-clone" title="Row to row up the strip, mm">Pitch <input type="number" id="inp-ws-pitch" class="vp-num" min="4" max="200" step="0.001" value="17" aria-label="Pitch"></label>
-                <label class="vp-clone" title="Between the two columns, mm (0 = one column down the middle)">Spread <input type="number" id="inp-ws-spread" class="vp-num" min="0" max="110" step="0.001" value="17" aria-label="Spread"></label>
-                <label class="vp-clone" title="How deep the pilot holes go, mm">Deep <input type="number" id="inp-ws-hdepth" class="vp-num" min="3" max="58" step="0.5" value="13" aria-label="Pilot depth"></label>
-              </div>
-              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-plate" title="The wall plate these strips carry. Fit Wall plate fills these in.">
-                <label class="vp-clone" title="The wall plate thickness, mm">Plate <input type="number" id="inp-ws-pthick" class="vp-num" min="0" max="30" step="0.5" value="5" aria-label="Plate thickness"></label>
-                <label class="vp-clone" title="The posts behind the plate, mm. Plate + Standoff is how far in front of the strip the bracket leg hangs.">Standoff <input type="number" id="inp-ws-pstand" class="vp-num" min="0" max="40" step="0.5" value="5" aria-label="Plate standoff"></label>
-                <label class="vp-clone" title="From the plate edge to its screws, mm. With a bracket the rows are counted down from the top so the plate top is level with the strip top.">Inset <input type="number" id="inp-ws-pinset" class="vp-num" min="0" max="60" step="0.5" value="8" aria-label="Screw inset"></label>
-              </div>
-              <p class="cs-hint" id="ws-fit-note" hidden></p>
-              <span class="fx-sublabel">Foot</span>
-              <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-check" title="A foot on the bottom piece: it stands on the desk and takes the load"><input type="checkbox" id="chk-ws-foot" checked> Foot</label>
-                <span id="ws-row-foot">
-                <label class="vp-clone" title="How far the toe comes forward of the strip, mm">Out <input type="number" id="inp-ws-fout" class="vp-num" min="5" max="200" step="1" value="40" aria-label="Foot out"></label>
-                <label class="vp-clone" title="How wide the foot is on the desk, mm">Wide <input type="number" id="inp-ws-fw" class="vp-num" min="12" max="250" step="1" value="60" aria-label="Foot width"></label>
-                <label class="vp-clone" title="How tall the toe is at its tip, mm">Toe <input type="number" id="inp-ws-ftoe" class="vp-num" min="2" max="60" step="0.5" value="8" aria-label="Toe"></label>
-                </span>
-              </div>
-              <span class="fx-sublabel">Shelf bracket</span>
-              <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-check" title="A bracket that hooks onto the strip's top end, over the wall plates, and carries a shelf. No screw: a tab under its lip drops into a pocket behind the strip's front. Its own piece; prints on its side, with support under the tab."><input type="checkbox" id="chk-ws-bracket" checked> Bracket</label>
-                <label class="vp-check" title="Pilot holes along the arm's top, every 40 mm, to screw a shelf board down"><input type="checkbox" id="chk-ws-deck" checked> Board holes</label>
-              </div>
-              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-bracket">
-                <label class="vp-clone" title="How far the arm reaches from the wall, mm">Arm <input type="number" id="inp-ws-arm" class="vp-num" min="60" max="600" step="1" value="240" aria-label="Arm"></label>
-                <label class="vp-clone" title="How far the leg hangs down in front of the plates, mm: longer is a deeper brace">Leg <input type="number" id="inp-ws-leg" class="vp-num" min="30" max="600" step="1" value="200" aria-label="Leg"></label>
-                <label class="vp-clone" title="The bracket across the wall, mm">Thick <input type="number" id="inp-ws-bthick" class="vp-num" min="8" max="120" step="1" value="24" aria-label="Bracket thickness"></label>
-              </div>
-              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-bracket2">
-                <label class="vp-clone" title="The arm top to bottom, mm">Arm T <input type="number" id="inp-ws-armt" class="vp-num" min="4" max="60" step="0.5" value="10" aria-label="Arm thickness"></label>
-                <label class="vp-clone" title="The brace, leg and arm round the window, mm">Web <input type="number" id="inp-ws-web" class="vp-num" min="3" max="600" step="0.5" value="8" aria-label="Web"></label>
-                <label class="vp-clone" title="A stop at the tip of the arm so the shelf cannot slide off, mm (0 = none)">Lip <input type="number" id="inp-ws-lip" class="vp-num" min="0" max="40" step="0.5" value="6" aria-label="Lip"></label>
-              </div>
-              <span class="fx-sublabel">Header rail</span>
-              <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-check" title="A rail across the wall between two strips, level with their tops, taped like them. Its dovetails drop into the strips' sides from the front: it holds their tops to the wall and stops them spreading. Prints front face down."><input type="checkbox" id="chk-ws-rail" checked> Rail</label>
-                <span id="ws-row-rail">
-                <label class="vp-clone" title="Strip to strip, centre to centre, mm (the plate width and its gap). The rail is this less the strip width.">Across <input type="number" id="inp-ws-across" class="vp-num" min="40" max="1000" step="0.001" value="251" aria-label="Across"></label>
-                <label class="vp-clone" title="How tall the rail is on the wall, mm (40 takes a 1 1/2 in tape)">High <input type="number" id="inp-ws-railh" class="vp-num" min="20" max="200" step="1" value="40" aria-label="Rail height"></label>
-                </span>
-              </div>
-              <div class="cs-editor-wrap" id="ws-map-wrap">
-                <div class="cs-editor-bar">
-                  <span class="cs-editor-title">Strip <span id="ws-size" class="cs-size">—</span></span>
-                  <button id="btn-ws-reset" class="cs-mini" type="button" title="Back to the default strip">Reset</button>
-                </div>
-                <canvas id="ws-map" class="cs-editor" width="264" height="264" aria-label="The strip from the side, as it stands against the wall, and from the front"></canvas>
-                <p class="cs-hint">Left: from the side, wall on the left, desk below. Right: from the front. Amber lines are the joints.</p>
-              </div>
-              <div class="vp-row vp-row-full">
-              <button id="btn-ws-add" class="btn btn-secondary" type="button"
-                title="Bake what the preview shows: every strip piece, the bracket and the rail, Sets times over, as pieces of their own beside the selection. One Undo. Nothing is added until this is pressed. Strip pieces print on their backs, the bracket on its side, the rail front face down.">Add to plate</button>
-              </div>
-              <p id="ws-readout" class="bend-readout" aria-live="polite">—</p>
-              </div>
-              </details>
               <!-- Fasteners: a threaded rod, a bolt (hex or socket head), a nut and a bolt + nut set. Pick one from the
                    tiles (drawn from nso_thread.js's own meshes by app-fasteners.js, the way the Stock tiles are), move the
                    sliders - a translucent preview sits on the plate where the piece will land and follows every change -
@@ -3964,6 +3779,211 @@
             <div class="vp-row vp-row-full"><p id="carve-readout" class="carve-readout">&mdash;</p></div>
             </div>
           </details>
+          <!-- WALL MOUNT: one card for everything that goes on the wall, a part at a time. Part picks what the fields below
+               set and what the preview and Add show: Plate (the pegboard plate for Skadis-style hooks - nso_wallplate.js,
+               app-wallplate.js, docs/WALL-PLATE.md) or a part of the strip system that carries plates without a screw in the
+               wall - Strip, Foot, Bracket, Rail (nso_wallstrip.js, app-wallstrip.js, docs/WALL-STRIPS.md). The two panels are
+               <details> with no summary shown: app-wallmount.js opens the one the picked part lives in, so each module's
+               own "am I open" (every <details> above it open) still holds. New wall-mount parts get a tile here. -->
+          <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-wallmount">
+            <summary class="vp-bar-btn" title="Wall-mounted parts: pegboard plates, and the strips, feet, shelf brackets and rails that carry them without a screw in the wall">Wall mount</summary>
+            <div class="vp-menu-body vp-wheel vp-wallmount">
+              <span class="fx-sublabel">Part</span>
+              <div class="fs-tiles" id="wm-part-row" role="group" aria-label="Wall mount part">
+                <button class="fs-tile" type="button" data-part="plate" title="A pegboard plate for Skådis-style hooks: any size or shape, your slot pattern, screw holes, solid / shell / open body, modular tiles"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Plate</span></button>
+                <button class="fs-tile" type="button" data-part="strip" title="An upright that tapes to the wall and takes a screw anywhere up its front; cut to bed-size pieces that lock end to end"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Strip</span></button>
+                <button class="fs-tile" type="button" data-part="foot" title="The foot a strip stands on: its own part, so it can be printed in TPU"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Foot</span></button>
+                <button class="fs-tile" type="button" data-part="bracket" title="A shelf bracket that hooks onto a strip over the plates"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bracket</span></button>
+                <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
+              </div>
+<details class="wm-panel vp-wallplate-menu" id="menu-wallplate">
+              <summary>Wall plate</summary>
+              <div class="wm-panel-body">
+              <span class="fx-sublabel">Shape</span>
+              <div class="fs-tiles" id="wp-shape-row" role="group" aria-label="Plate shape">
+                <button class="fs-tile" type="button" data-shape="rect" title="A rectangle."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rectangle</span></button>
+                <button class="fs-tile" type="button" data-shape="circle" title="A circle (an oval if Width and Height differ)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Circle</span></button>
+                <button class="fs-tile" type="button" data-shape="hex" title="A hexagon, Width across the corners."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hexagon</span></button>
+                <button class="fs-tile" type="button" data-shape="L" title="An L: a rectangle with its top-right corner taken out (Notch)."><canvas width="64" height="64" aria-hidden="true"></canvas><span>L shape</span></button>
+                <button class="fs-tile" type="button" data-shape="outline" title="Your own outline, from an SVG or DXF file: the biggest closed shape in it, scaled to Width."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Import</span></button>
+              </div>
+              <input type="file" id="wp-import-file" accept=".svg,.dxf,image/svg+xml" style="display:none" aria-label="SVG or DXF outline">
+              <p class="cs-hint" id="wp-import-note" hidden></p>
+              <div class="fs-slider" title="Overall width, mm (an imported outline is scaled to it)"><label for="inp-wp-w">Width</label><input type="number" id="inp-wp-w" min="20" max="2000" step="1" value="250" aria-label="Width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-h" title="Overall height, mm"><label for="inp-wp-h">Height</label><input type="number" id="inp-wp-h" min="20" max="2000" step="1" value="220" aria-label="Height"><span class="fs-read" id="wp-h-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-notchw" title="How wide the L's notch is, mm"><label for="inp-wp-notchw">Notch W</label><input type="number" id="inp-wp-notchw" min="1" max="2000" step="1" value="100" aria-label="Notch width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-notchh" title="How tall the L's notch is, mm"><label for="inp-wp-notchh">Notch H</label><input type="number" id="inp-wp-notchh" min="1" max="2000" step="1" value="80" aria-label="Notch height"><span class="fs-read">mm</span></div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Corners seen from the front: rounded, or square">Corners
+                  <select id="sel-wp-corners" class="vp-select" aria-label="Corners"><option value="round" selected>round</option><option value="square">square</option></select></label>
+                <label class="vp-clone" title="Corner radius, mm">R <input type="number" id="inp-wp-cornerr" class="vp-num" min="0" max="200" step="0.5" value="2" aria-label="Corner radius"></label>
+                <label class="vp-clone" title="The front face's outside edge: a 0.5 mm round, or square">Edge
+                  <select id="sel-wp-edge" class="vp-select" aria-label="Front edge"><option value="square" selected>square</option><option value="round">round</option></select></label>
+              </div>
+              <div class="fs-slider" title="Plate thickness, mm (Skådis hooks are made for 5)"><label for="inp-wp-thick">Thick</label><input type="number" id="inp-wp-thick" min="1.5" max="30" step="0.5" value="5" aria-label="Thickness"><span class="fs-read">mm</span></div>
+              <span class="fx-sublabel">Body</span>
+              <div class="fs-tiles" id="wp-body-row" role="group" aria-label="Body">
+                <button class="fs-tile" type="button" data-body="solid" aria-pressed="true" title="Solid: the plate, full thickness. Strongest, most plastic."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Solid</span></button>
+                <button class="fs-tile" type="button" data-body="shell" aria-pressed="false" title="Shell: a solid face (the side you see), and only walls behind it - a rim round every slot, the edge and each screw."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Shell</span></button>
+                <button class="fs-tile" type="button" data-body="open" aria-pressed="false" title="Open: no face - the rims, and a honeycomb of ribs between them, full thickness."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Open</span></button>
+              </div>
+              <div class="fs-slider" id="wp-row-face" title="Shell: the solid face's thickness, mm"><label for="inp-wp-face">Face</label><input type="number" id="inp-wp-face" min="0.6" max="10" step="0.1" value="1" aria-label="Face"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-rim" title="The walls round every slot, the edge and the screws, mm (1.7 is four lines of a 0.4 nozzle; 0.9 is two)"><label for="inp-wp-rim">Rim</label><input type="number" id="inp-wp-rim" min="0.8" max="10" step="0.1" value="1.7" aria-label="Rim"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-cell" title="Open: the honeycomb's pitch, mm"><label for="inp-wp-cell">Cell</label><input type="number" id="inp-wp-cell" min="3" max="60" step="0.5" value="9" aria-label="Cell"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" id="wp-row-rib" title="Open: the honeycomb's rib, mm"><label for="inp-wp-rib">Rib</label><input type="number" id="inp-wp-rib" min="0.8" max="10" step="0.1" value="1.2" aria-label="Rib"><span class="fs-read">mm</span></div>
+              <span class="fx-sublabel">Slots</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="A ready slot pattern; any change below makes it Custom">Pattern
+                  <select id="sel-wp-pattern" class="vp-select" aria-label="Slot pattern"><option value="skadense" selected>Skadense 10 x 20</option><option value="skadis">Skådis 40 x 20</option><option value="dense">Stagger 20 x 20</option><option value="custom">Custom</option><option value="none">No slots</option></select></label>
+                <label class="vp-clone" title="Grid: every row the same. Stagger: every other row half a pitch over.">Layout
+                  <select id="sel-wp-layout" class="vp-select" aria-label="Layout"><option value="grid" selected>grid</option><option value="stagger">stagger</option></select></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Slot width, mm">W <input type="number" id="inp-wp-sw" class="vp-num" min="0.8" max="50" step="0.1" value="5.1" aria-label="Slot width"></label>
+                <label class="vp-clone" title="Slot length (up the plate), mm">L <input type="number" id="inp-wp-sl" class="vp-num" min="0.8" max="100" step="0.1" value="15.1" aria-label="Slot length"></label>
+                <label class="vp-clone" title="Pitch across: slot centre to slot centre, mm">Across <input type="number" id="inp-wp-px" class="vp-num" min="1" max="200" step="0.5" value="10" aria-label="Pitch across"></label>
+                <label class="vp-clone" title="Pitch up: row to row, mm">Up <input type="number" id="inp-wp-py" class="vp-num" min="1" max="200" step="0.5" value="20" aria-label="Pitch up"></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="How many rows to keep, from the middle out. Blank = every row that fits.">Rows <input type="number" id="inp-wp-rows" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Rows"></label>
+                <label class="vp-clone" title="How many columns to keep, from the middle out. Blank = every column that fits.">Cols <input type="number" id="inp-wp-cols" class="vp-num" min="0" max="500" step="1" placeholder="all" aria-label="Columns"></label>
+                <label class="vp-clone" title="Plastic kept between a slot and the edge, mm">Margin <input type="number" id="inp-wp-margin" class="vp-num" min="0" max="50" step="0.5" value="2" aria-label="Margin"></label>
+              </div>
+              <span class="fx-sublabel">Screws</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-clone" title="Where the screws go (on each tile, when Modular). Click a screw on the map to drop it; Shift+click to add one.">Place
+                  <select id="sel-wp-screws" class="vp-select" aria-label="Screws"><option value="corners" selected>4 corners</option><option value="sides">corners + sides</option><option value="none">none</option></select></label>
+                <label class="vp-clone" title="Screw hole, mm">Ø <input type="number" id="inp-wp-sd" class="vp-num" min="1" max="20" step="0.1" value="4.2" aria-label="Screw diameter"></label>
+                <label class="vp-clone" title="How far in from the edge, mm">Inset <input type="number" id="inp-wp-inset" class="vp-num" min="0" max="100" step="0.5" value="8" aria-label="Inset"></label>
+              </div>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-check" title="A 90° countersink on the front, for a flat-head screw"><input type="checkbox" id="chk-wp-csink" checked> Countersink</label>
+                <label class="vp-clone" title="Countersink (screw head) diameter, mm">Head <input type="number" id="inp-wp-head" class="vp-num" min="1" max="30" step="0.1" value="8.5" aria-label="Head diameter"></label>
+                <label class="vp-clone" title="Posts behind each screw, so the plate stands off the wall and hooks have room behind it, mm. 0 = flat on the wall.">Standoff <input type="number" id="inp-wp-standoff" class="vp-num" min="0" max="40" step="0.5" value="0" aria-label="Standoff"></label>
+              </div>
+              <span class="fx-sublabel">Modular</span>
+              <div class="vp-row vp-row-opts">
+                <label class="vp-check" title="Split the plate into tiles no bigger than the bed. Seams run down the middle of a row or column of slots, so a cut slot is whole again on the wall."><input type="checkbox" id="chk-wp-modular"> Tiles</label>
+                <label class="vp-clone" title="The bed the tiles must fit (5 mm spare each side)">Bed
+                  <select id="sel-wp-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
+                <label class="vp-clone" id="wp-tile-w" title="Largest tile, mm">W <input type="number" id="inp-wp-tilew" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile width"></label>
+                <label class="vp-clone" id="wp-tile-h" title="Largest tile, mm">H <input type="number" id="inp-wp-tileh" class="vp-num" min="20" max="1000" step="1" value="246" aria-label="Tile height"></label>
+              </div>
+              <div class="cs-editor-wrap" id="wp-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Map <span id="wp-size" class="cs-size">—</span></span>
+                  <button id="btn-wp-reset" class="cs-mini" type="button" title="Turn every slot back on and put the screws back where Place puts them">Reset clicks</button>
+                </div>
+                <canvas id="wp-map" class="cs-editor" width="264" height="264" tabindex="0" aria-label="Plate map: click a slot to turn it off or on; click a screw to drop it; Shift+click to add a screw"></canvas>
+                <p class="cs-hint">Click a slot to turn it off / on. Click a screw to drop it; Shift+click to add one. Dashed lines are tile seams.</p>
+              </div>
+              <div class="vp-row vp-row-full">
+              <button id="btn-wp-add" class="btn btn-secondary" type="button"
+                title="Bake what the preview shows: the plate (or every tile) is added to the plate as pieces of their own, beside the selection. One Undo. Nothing is added until this is pressed. They print front face down.">Add to plate</button>
+              </div>
+              <p id="wp-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <details class="wm-panel vp-wallplate-menu vp-wallstrip-menu" id="menu-wallstrip">
+              <summary>Wall strips</summary>
+              <div class="wm-panel-body">
+              <div data-ws-part="strip">
+              <div class="fs-slider" title="How tall the strip stands, from the desk (or floor) to its top end, mm - the foot included when it stands on one. The shelf's top is the bracket's arm above that."><label for="inp-ws-height">Height</label><input type="number" id="inp-ws-height" min="40" max="3000" step="1" value="460" aria-label="Height"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" title="Across the wall, mm (40 takes a 1 1/2 in roll of hook-and-loop tape)"><label for="inp-ws-w">Width</label><input type="number" id="inp-ws-w" min="12" max="120" step="1" value="40" aria-label="Width"><span class="fs-read">mm</span></div>
+              <div class="fs-slider" title="Off the wall, mm: how far the plates stand out, and how much a screw has to bite into"><label for="inp-ws-d">Depth</label><input type="number" id="inp-ws-d" min="6" max="60" step="0.5" value="16" aria-label="Depth"><span class="fs-read">mm</span></div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="The strip is cut into pieces no longer than this bed takes (5 mm spare each end)">Bed
+                  <select id="sel-ws-bed" class="vp-select" aria-label="Bed"><option value="p1s" selected>P1S</option><option value="a1mini">A1 mini</option><option value="custom">custom</option></select></label>
+                <span id="ws-row-maxlen"><label class="vp-clone" title="Longest piece, mm">Longest <input type="number" id="inp-ws-maxlen" class="vp-num" min="60" max="1000" step="1" value="246" aria-label="Longest piece"></label></span>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-ends">
+                <label class="vp-check" title="A dovetail tab on the strip's bottom end, to plug into a foot or into another strip below. A strip that stands on a foot always has it. Off: a plain end, for a strip that hides behind a plate."><input type="checkbox" id="chk-ws-tab"> Tab below</label>
+                <label class="vp-check" title="A socket in the strip's top end, for another strip's tab. A strip that carries a bracket has the bracket's pocket there instead."><input type="checkbox" id="chk-ws-socket"> Socket above</label>
+              </div>
+              <span class="fx-sublabel">Joint</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="The dovetail where it leaves the piece, mm">Neck <input type="number" id="inp-ws-neck" class="vp-num" min="4" max="100" step="0.5" value="14" aria-label="Neck"></label>
+                <label class="vp-clone" title="The dovetail at its wide end, mm">Tip <input type="number" id="inp-ws-tip" class="vp-num" min="5" max="110" step="0.5" value="20" aria-label="Tip"></label>
+                <label class="vp-clone" title="How long the dovetail is, mm">Long <input type="number" id="inp-ws-len" class="vp-num" min="4" max="40" step="0.5" value="8" aria-label="Dovetail length"></label>
+                <label class="vp-clone" title="The roof in front of the socket, mm: what stops a piece coming forward off the wall. It prints as a short bridge.">Cap <input type="number" id="inp-ws-cap" class="vp-num" min="1.2" max="20" step="0.2" value="3" aria-label="Cap"></label>
+                <label class="vp-clone" title="Clearance round the tongue, mm (0.2 slides together; less is tighter)">Fit <input type="number" id="inp-ws-fit" class="vp-num" min="0" max="1" step="0.05" value="0.2" aria-label="Fit"></label>
+              </div>
+              <span class="fx-sublabel">Screw points</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="Blind pilot holes up the front, for the wall plates' screws - or any screw"><input type="checkbox" id="chk-ws-holes" checked> Pilot holes</label>
+                <button id="btn-ws-fit" class="cs-mini" type="button" title="Read the Plate part's plate - its size and where its screws are - and set Pitch and Spread so it screws straight on, two plates meeting on one strip">Fit the plate</button>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-holes">
+                <label class="vp-clone" title="Pilot hole, mm (3.4 for a 4 mm screw to cut its own thread)">Ø <input type="number" id="inp-ws-hd" class="vp-num" min="1" max="12" step="0.1" value="3.4" aria-label="Pilot diameter"></label>
+                <label class="vp-clone" title="Row to row up the strip, mm">Pitch <input type="number" id="inp-ws-pitch" class="vp-num" min="4" max="200" step="0.001" value="17" aria-label="Pitch"></label>
+                <label class="vp-clone" title="Between the two columns, mm (0 = one column down the middle)">Spread <input type="number" id="inp-ws-spread" class="vp-num" min="0" max="110" step="0.001" value="17" aria-label="Spread"></label>
+                <label class="vp-clone" title="How deep the pilot holes go, mm">Deep <input type="number" id="inp-ws-hdepth" class="vp-num" min="3" max="58" step="0.5" value="13" aria-label="Pilot depth"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-plate" title="The wall plate these strips carry. Fit the plate fills these in.">
+                <label class="vp-clone" title="The wall plate thickness, mm">Plate <input type="number" id="inp-ws-pthick" class="vp-num" min="0" max="30" step="0.5" value="5" aria-label="Plate thickness"></label>
+                <label class="vp-clone" title="The posts behind the plate, mm. Plate + Standoff is how far in front of the strip the bracket leg hangs.">Standoff <input type="number" id="inp-ws-pstand" class="vp-num" min="0" max="40" step="0.5" value="5" aria-label="Plate standoff"></label>
+                <label class="vp-clone" title="From the plate edge to its screws, mm. With a bracket the rows are counted down from the top so the plate top is level with the strip top.">Inset <input type="number" id="inp-ws-pinset" class="vp-num" min="0" max="60" step="0.5" value="8" aria-label="Screw inset"></label>
+                <label class="vp-clone" title="Between the plate top screws and its bottom screws, mm. The bracket heel takes the bottom ones.">Rows <input type="number" id="inp-ws-prows" class="vp-num" min="0" max="1000" step="0.001" value="204" aria-label="Plate screw rows"></label>
+              </div>
+              <p class="cs-hint" id="ws-fit-note" hidden></p>
+              </div>
+              <div data-ws-part="foot">
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="The strip stands on a foot: a part of its own that takes the load into the desk. The strip starts on top of it and plugs in with its tab."><input type="checkbox" id="chk-ws-foot" checked> Strips stand on a foot</label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-foot">
+                <label class="vp-clone" title="How far the toe comes forward of the strip, mm">Out <input type="number" id="inp-ws-fout" class="vp-num" min="5" max="200" step="1" value="40" aria-label="Foot out"></label>
+                <label class="vp-clone" title="How wide the foot is on the desk, mm">Wide <input type="number" id="inp-ws-fw" class="vp-num" min="12" max="250" step="1" value="60" aria-label="Foot width"></label>
+                <label class="vp-clone" title="How tall the toe is at its tip, mm. The foot is Toe + Out tall where the strip sits on it.">Toe <input type="number" id="inp-ws-ftoe" class="vp-num" min="2" max="60" step="0.5" value="8" aria-label="Toe"></label>
+              </div>
+              <p class="cs-hint">The foot is its own part: add it alone and print it in TPU to take up vibration. It has the same socket a strip has, so the strip's tab drops in from the wall side.</p>
+              </div>
+              <div data-ws-part="bracket">
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="A bracket that hooks onto the strip's top end, over the wall plates, and carries a shelf. A tab under its lip drops into a pocket behind the strip's front. Prints on its side, with support under the tab."><input type="checkbox" id="chk-ws-bracket" checked> Bracket</label>
+                <label class="vp-check" title="The leg runs on below the brace as a heel with a hole each side: the plates' own lower corner screws go through it into the strip, so the foot of the bracket is fixed too. Needs screws about 30 mm long there."><input type="checkbox" id="chk-ws-legscrews" checked> Heel screws</label>
+                <label class="vp-check" title="Pilot holes along the arm's top, every 40 mm, to screw a shelf board down"><input type="checkbox" id="chk-ws-deck" checked> Board holes</label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-bracket">
+                <label class="vp-clone" title="How far the arm reaches from the wall, mm">Arm <input type="number" id="inp-ws-arm" class="vp-num" min="60" max="600" step="1" value="240" aria-label="Arm"></label>
+                <label class="vp-clone" title="How far the leg hangs down in front of the plates, mm: longer is a deeper brace. 220 ends it at the lower screws of a 220 plate.">Leg <input type="number" id="inp-ws-leg" class="vp-num" min="30" max="600" step="0.5" value="220" aria-label="Leg"></label>
+                <label class="vp-clone" title="The bracket across the wall, mm">Thick <input type="number" id="inp-ws-bthick" class="vp-num" min="8" max="120" step="1" value="28" aria-label="Bracket thickness"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-bracket2">
+                <label class="vp-clone" title="The arm top to bottom, mm">Arm T <input type="number" id="inp-ws-armt" class="vp-num" min="4" max="60" step="0.5" value="10" aria-label="Arm thickness"></label>
+                <label class="vp-clone" title="The brace, leg and arm round the window, mm">Web <input type="number" id="inp-ws-web" class="vp-num" min="3" max="600" step="0.5" value="8" aria-label="Web"></label>
+                <label class="vp-clone" title="A stop at the tip of the arm so the shelf cannot slide off, mm (0 = none)">Lip <input type="number" id="inp-ws-lip" class="vp-num" min="0" max="40" step="0.5" value="6" aria-label="Lip"></label>
+              </div>
+              </div>
+              <div data-ws-part="rail">
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="A rail across the wall between two strips, level with their tops, taped like them. Its dovetails drop into the strips' sides from the front: it holds their tops to the wall and stops them spreading. Prints front face down."><input type="checkbox" id="chk-ws-rail" checked> Header rail</label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-rail">
+                <label class="vp-clone" title="Strip to strip, centre to centre, mm (the plate width and its gap). The rail is this less the strip width.">Across <input type="number" id="inp-ws-across" class="vp-num" min="40" max="1000" step="0.001" value="251" aria-label="Across"></label>
+                <label class="vp-clone" title="How tall the rail is on the wall, mm (40 takes a 1 1/2 in tape)">High <input type="number" id="inp-ws-railh" class="vp-num" min="20" max="200" step="1" value="40" aria-label="Rail height"></label>
+              </div>
+              </div>
+              <div class="cs-editor-wrap" id="ws-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Assembly <span id="ws-size" class="cs-size">—</span></span>
+                  <button id="btn-ws-reset" class="cs-mini" type="button" title="Back to the default strip, foot, bracket and rail">Reset</button>
+                </div>
+                <canvas id="ws-map" class="cs-editor" width="264" height="264" aria-label="The strip from the side, as it stands against the wall, and from the front"></canvas>
+                <p class="cs-hint">Left: from the side, wall on the left, desk below. Right: from the front. Amber lines are the joints. The part being set is lit.</p>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="How many Add drops">Count <input type="number" id="inp-ws-count" class="vp-num" min="1" max="12" step="1" value="1" aria-label="Count"></label>
+                <button id="btn-ws-add" class="btn btn-secondary" type="button"
+                  title="Bake the part the preview shows, Count times over, as pieces of their own beside the selection. One Undo. Nothing is added until this is pressed.">Add strip</button>
+                <button id="btn-ws-addset" class="btn btn-secondary" type="button"
+                  title="Bake the whole set - the strip's pieces and every part that is switched on - Count times over. One Undo.">Add set</button>
+              </div>
+              <p id="ws-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+            </div>
+          </details>
           <!-- ASSEMBLE: one card for putting one piece on another (docs/ASSEMBLE-EDITOR.md).
                It is the Join, Seat and Align cards merged. On top, Open editor: the pieces
                alone on a clear stage, click the face to attach, click where it goes, and a
@@ -4833,8 +4853,8 @@
   <script src="nso_thread.js?v=9cdaffce"></script>
   <script src="nso_fittings.js?v=b8b58426"></script>
   <script src="nso_custom_shape.js?v=f299015d"></script>
-  <script src="nso_wallplate.js?v=5b1c699e"></script>
-  <script src="nso_wallstrip.js?v=091e4f72"></script>
+  <script src="nso_wallplate.js?v=465ba3bf"></script>
+  <script src="nso_wallstrip.js?v=709bb75b"></script>
   <script src="app-tube-edge.js?v=e80faeca"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -4880,8 +4900,9 @@
   <script src="nso_thread_extend.js?v=0420cd94"></script>
   <script src="app-fittings.js?v=d1920e12"></script>
   <script src="app-custom-shape.js?v=a0016f27"></script>
-  <script src="app-wallplate.js?v=897d085b"></script>
-  <script src="app-wallstrip.js?v=86a63122"></script>
+  <script src="app-wallplate.js?v=ff052b24"></script>
+  <script src="app-wallstrip.js?v=f6fe8cef"></script>
+  <script src="app-wallmount.js?v=526474e1"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>

@@ -4456,9 +4456,10 @@ button.findings-go:hover .findings-title { text-decoration: underline; }
   padding-top: calc(var(--shell-group-gap) - var(--shell-col-gap));
   pointer-events: none;
 }
-/* A short window (under 760 high, the 900 x 720 fallback among them) tightens
-   the column so its last group still lands inside the viewport. */
-@media (max-height: 759px) {
+/* A short window (under 800 high, the 900 x 720 fallback among them) tightens
+   the column so its last group still lands inside the viewport. It was 760 until
+   WALL MOUNT made the column 19 slabs: full size they need 794 px of window. */
+@media (max-height: 799px) {
   :root {
     --shell-col-btn-h: 28px;
     --shell-col-gap: 2px;
@@ -5744,10 +5745,19 @@ body.sup-card-open #adjust-status { display: none; }
 .vp-wallplate-menu .vp-row-opts .vp-clone input[type="number"] { width: 48px; }
 .vp-wallplate-menu .fs-slider[hidden], .vp-wallplate-menu .vp-clone[hidden] { display: none; }
 #wp-map { cursor: pointer; }
-/* Wall strips (app-wallstrip.js) shares the Wall plate rows; its groups of fields hide as one. */
+/* Wall mount (app-wallmount.js): one card, a part picker, and the plate / strip panels - <details> whose summary is not shown;
+   the picker opens the one the part lives in. */
+.wm-panel { flex: 0 0 100%; min-width: 0; }
+.wm-panel > summary { display: none; }
+.wm-panel-body { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+.wm-panel-body > [data-ws-part] { display: contents; }
+.wm-panel-body > [data-ws-part][hidden] { display: none; }
 .vp-wallstrip-menu .vp-row[hidden] { display: none; }
-.vp-wallstrip-menu #ws-row-foot, .vp-wallstrip-menu #ws-row-maxlen, .vp-wallstrip-menu #ws-row-rail { display: contents; }
-.vp-wallstrip-menu #ws-row-foot[hidden], .vp-wallstrip-menu #ws-row-maxlen[hidden], .vp-wallstrip-menu #ws-row-rail[hidden] { display: none; }
+.vp-wallstrip-menu #ws-row-maxlen { display: contents; }
+.vp-wallstrip-menu #ws-row-maxlen[hidden] { display: none; }
+#wm-part-row { grid-template-columns: repeat(5, 1fr); }
+#wm-part-row .fs-tile canvas { width: 44px; height: 44px; }
+#wm-part-row .fs-tile span { font-size: 10px; }
 
 /* Lathe (app-lathe.js, docs/LATHE.md): a list of pulls - as many as you like - and the editor for the selected one. The slider rows
    are the Wheel's (.wh-slider) so the two read alike; the list is new. */
