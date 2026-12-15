@@ -746,3 +746,24 @@ to the generator, is not done; the report is the input to either.
 tinted pieces, plates 1 and 2 byte-identical; Overlay's outlines coincide; the nudge moves only the blue
 piece; Colours off and on again are exact; Clear compare empties the Compare plate; the measurement reads. `COMPARE_A` /
 `COMPARE_B` name two other `.gcode.3mf` files for it.
+
+## Colour by filament (the owner, 2026-12-14)
+
+"I'm unable to see colors in g-scope ... Color by filament in g-scope would be great."
+
+- **The Colour by box**, under the Features list's head on a slice: *Colour by line type* (the slicer's colours, as ever) or
+  *Colour by filament*. Kept for this browser (`nso.gscope.colourBy`).
+- **By filament**, every move is drawn in its filament's own colour, read from the file's `filament_colour` (a near-black lifted
+  to a dark grey so it reads on the dark view; the swatch keeps the true colour, ringed so white and black both show). Lines,
+  true-width beads, the Solid view, an isolated selection and Play's scrub all follow it.
+- **The list becomes the filaments**: a row a slot - swatch, number, preset name, grams (the header's `total filament weight`),
+  moves - each with its checkbox (`FIL_OFF`). Unticked, a filament's moves leave the view and Select, drag and Export leave them
+  too, as a line type's do (`lineOff`). Check all ticks every one; going back to line types shows every filament again.
+- **The layer slider marks each layer the filament changes on** (`F2`, ringed in the new filament's colour; two changes on one
+  layer read `Filament 1 -> 2 -> 1`); a click shows the print up to there, as the other marks do.
+- **The segment line** names the move's filament on a multi-filament file.
+
+A move's filament is the parser's (`nso-gcode-lines.js`): Bambu's first `M620 S<n>A` (the start block's load) is the slot the
+print starts in, then each `T<n>` (n < 255; `T255` unloads, `T1000` is the start block's own) - so it reads NSO's slices and
+Studio's alike. `meta.filaments` ({ slot, colour, name, grams, moves }) and `meta.toolChanges` carry it. Checked in
+`gscope:filament` on the 3-colour pyramid's Studio slice.

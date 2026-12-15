@@ -220,7 +220,7 @@ var NSO_MICROSCOPE = (function () {
         id: i,
         x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1,
         z: m.z, w: m.width, zi: zIndex(m.z),
-        feature: m.feature, obj: m.objectId, layer: m.layer,
+        feature: m.feature, obj: m.objectId, layer: m.layer, fil: m.filament || 0,
         mv: m
       };
     });
@@ -626,6 +626,42 @@ var NSO_MICROSCOPE = (function () {
   // the plate that was showing when the box was ticked. Travel opens off, as
   // it always has; a new slice opens with that default again.
   var FEATURE_OFF = new Set(['Travel']);
+  /* COLOUR BY FILAMENT (the owner, 2026-12-14: "Color by filament in g-scope would be great"): the Features list's Colour by box -
+     Line type (the slicer's colours, as ever) or Filament (each move in its filament's own colour, from the file's filament_colour; the
+     list then lists the filaments, each with its checkbox: FIL_OFF, the ones switched off). A move's filament is the parser's
+     (nso-gcode-lines.js: the tool changes). */
+  var COLOUR_BY = (function () { try { return localStorage.getItem('nso.gscope.colourBy') === 'filament' ? 'filament' : 'feature'; } catch (e) { return 'feature'; } })();
+  var FIL_OFF = new Set();
+  function filOf(x) { return x && x.filament != null ? x.filament : x && x.mv && x.mv.filament != null ? x.mv.filament : x && x.fil != null ? x.fil : 0; }
+  /** Is this move (or segment) off the view: its line type switched off, or its filament? */
+  function lineOff(x) { return FEATURE_OFF.has(x.feature) || (FIL_OFF.size > 0 && FIL_OFF.has(filOf(x))); }
+  /** The filaments of the document shown: [{ slot, colour, name, grams, moves }] (a toolpath's; none for a mesh) */
+  function docFilaments() { return doc && doc.kind === 'toolpath' && doc.parsed && doc.parsed.meta && doc.parsed.meta.filaments ? doc.parsed.meta.filaments : []; }
+  /** Segments drawn together: [{ feature, colour, segs }] - by line type, or (Colour by filament) by line type and filament */
+  function colourGroups(segs, colourOfFeature) {
+    var byFil = byFilament(), out = {}, order = [];
+    segs.forEach(function (s) {
+      if (byFil && FIL_OFF.has(s.fil)) return;
+      var k = byFil ? s.feature + '\u0001' + s.fil : s.feature;
+      if (!out[k]) { out[k] = { feature: s.feature, colour: byFil ? filDrawColour(s.fil) : colourOfFeature(s.feature), segs: [] }; order.push(k); }
+      out[k].segs.push(s);
+    });
+    return order.map(function (k) { return out[k]; });
+  }
+  function byFilament() { return COLOUR_BY === 'filament' && doc && doc.kind === 'toolpath' && docFilaments().length > 0; }
+  var FIL_FALLBACK = [0xf2f2f2, 0x3b82f6, 0xef4444, 0x22c55e, 0xeab308, 0xa855f7, 0xf97316, 0x14b8a6];
+  /** Filament k's own colour, as a number (the file's, else a stand-in by slot) */
+  function filColour(k) {
+    var f = docFilaments()[k], m = f && f.colour ? /^#?([0-9a-f]{6})/i.exec(f.colour) : null;
+    return m ? parseInt(m[1], 16) : FIL_FALLBACK[k % FIL_FALLBACK.length];
+  }
+  /* ...as drawn: a near-black lifted to a dark grey, so black beads stay readable on the dark view (the swatch keeps the true colour) */
+  function filDrawColour(k) {
+    var c = filColour(k), r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    if (lum >= 0.16) return c;
+    var t = (0.16 - lum) / 0.16, lift = function (v) { return Math.round(v + (0x3a - v) * t); };
+    return (lift(r) << 16) | (lift(g) << 8) | lift(b);
+  }
 
   var BED_GRID = 120;                 // a plate's smallest side, mm; a bigger plate read grows both
   var plateSide = BED_GRID;           // both plates' side now, mm, each centred on its own origin
@@ -1210,7 +1246,7 @@ var NSO_MICROSCOPE = (function () {
       var mv = [];
       items.forEach(function (o, i) {
         o.moves.forEach(function (m) {
-          if (!FEATURE_OFF.has(m.feature)) mv.push(items.length > 1 ? Object.assign({}, m, { index: m.index + i * 10000000 }) : m);
+          if (!lineOff(m)) mv.push(items.length > 1 ? Object.assign({}, m, { index: m.index + i * 10000000 }) : m);
         });
       });
       var built = mv.length ? window.NSOGcodeLines.buildLineGeometry(mv) : null;
@@ -1273,7 +1309,7 @@ var NSO_MICROSCOPE = (function () {
     var beads = !!(spec.moves && spec.moveIds && spec.trisPerMove &&
                    spec.moveIds.length * spec.trisPerMove * 9 === spec.positions.length);
     var geo = beads
-      ? beadGeometry(spec.positions, spec.moveIds, spec.trisPerMove, spec.moves.filter(function (m) { return !FEATURE_OFF.has(m.feature); }), at)
+      ? beadGeometry(spec.positions, spec.moveIds, spec.trisPerMove, spec.moves.filter(function (m) { return !lineOff(m); }), at)
       : keptGeometry(soupGeometry(viewPositions(spec.positions, at)));
     var n = doc && doc.kind === 'mesh' ? doc.objects.length : 0;
     var colour = beads ? 0xffffff : (doc && doc.kind === 'toolpath' ? OBJECT_COLORS[0] : colorForGroup(spec.name, n));
@@ -2635,26 +2671,35 @@ var NSO_MICROSCOPE = (function () {
       // The legend counts every move the file has; what is DRAWN is only the
       // moves inside the layer range and not cleared from view.
       doc.groups = byFeature;
+      var byFil = byFilament();
       Object.keys(byFeature).forEach(function (feature, gi) {
-        var segs = byFeature[feature].filter(function (s) { return !CLEARED.has(s.id) && inMainRange(s); });
-        var geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(segPositions(segs), 3));
-        var isTravel = feature === 'Travel';
-        var mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-          color: colorForGroup(feature, gi),
-          transparent: isTravel,
-          opacity: isTravel ? 0.35 : 1.0
-        }));
-        mesh.userData.feature = feature;
-        // Line i of this mesh is segs[i] - how a picked line finds its move.
-        mesh.userData.segs = segs;
-        indexLines(mesh);
-        v.overviewMeshes[feature] = mesh;
-        v.overviewGroup.add(mesh);
-        if (trueWidth && renderMode !== 'solid' && !isTravel) {
-          var rb = beadMesh(segs, colorForGroup(feature, gi));
-          if (rb) { rb.userData.feature = feature; v.overviewGroup.add(rb); }
-        }
+        var all = byFeature[feature].filter(function (s) { return !CLEARED.has(s.id) && inMainRange(s); });
+        /* Colour by filament: a mesh a filament within the line type, keyed "<line type>\u0001<slot>", in the filament's colour */
+        var parts = {};
+        if (byFil) all.forEach(function (s) { if (!FIL_OFF.has(s.fil)) (parts[s.fil] = parts[s.fil] || []).push(s); });
+        else parts[''] = all;
+        Object.keys(parts).forEach(function (pk) {
+          var segs = parts[pk], key = byFil ? feature + '\u0001' + pk : feature, col = byFil ? filDrawColour(+pk) : colorForGroup(feature, gi);
+          var geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(segPositions(segs), 3));
+          var isTravel = feature === 'Travel';
+          var mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+            color: col,
+            transparent: isTravel,
+            opacity: isTravel ? 0.35 : 1.0
+          }));
+          mesh.userData.feature = feature;
+          if (byFil) mesh.userData.fil = +pk;
+          // Line i of this mesh is segs[i] - how a picked line finds its move.
+          mesh.userData.segs = segs;
+          indexLines(mesh);
+          v.overviewMeshes[key] = mesh;
+          v.overviewGroup.add(mesh);
+          if (trueWidth && renderMode !== 'solid' && !isTravel) {
+            var rb = beadMesh(segs, col);
+            if (rb) { rb.userData.feature = feature; v.overviewGroup.add(rb); }
+          }
+        });
       });
       // Solid view: the same moves, swept. The line meshes stay in the scene
       // with their MATERIAL switched off - three.js still raycasts an object
@@ -2663,10 +2708,22 @@ var NSO_MICROSCOPE = (function () {
       if (renderMode === 'solid') {
         Object.keys(v.overviewMeshes).forEach(function (k) { v.overviewMeshes[k].material.visible = false; });
         var shownNow = doc.segments.filter(function (s) { return !CLEARED.has(s.id) && inMainRange(s); });
-        var sm = solidMeshes(shownNow, function (f) { return colorForGroup(f, Object.keys(byFeature).indexOf(f)); });
-        v.solidMeshes = sm.meshes;
-        v.solidBuilt = sm.built;
-        Object.keys(sm.meshes).forEach(function (k) { v.overviewGroup.add(sm.meshes[k]); });
+        if (byFil) {
+          /* each filament's moves swept on their own, in its colour */
+          var fg = {};
+          shownNow.forEach(function (s) { if (!FIL_OFF.has(s.fil)) (fg[s.fil] = fg[s.fil] || []).push(s); });
+          v.solidMeshes = {}; v.solidBuilt = null;
+          Object.keys(fg).forEach(function (k) {
+            var smf = solidMeshes(fg[k], function () { return filDrawColour(+k); });
+            Object.keys(smf.meshes).forEach(function (f) { v.solidMeshes[f + '\u0001' + k] = smf.meshes[f]; v.overviewGroup.add(smf.meshes[f]); });
+            v.solidBuilt = v.solidBuilt || smf.built;
+          });
+        } else {
+          var sm = solidMeshes(shownNow, function (f) { return colorForGroup(f, Object.keys(byFeature).indexOf(f)); });
+          v.solidMeshes = sm.meshes;
+          v.solidBuilt = sm.built;
+          Object.keys(sm.meshes).forEach(function (k) { v.overviewGroup.add(sm.meshes[k]); });
+        }
       }
       return;
     }
@@ -2713,7 +2770,7 @@ var NSO_MICROSCOPE = (function () {
   }
 
   /** What Display has switched off, as one string: a plate of bead pieces is drawn from it, and rebuilt when it changes. */
-  function featureSig() { return Array.from(FEATURE_OFF).sort().join('|'); }
+  function featureSig() { return Array.from(FEATURE_OFF).sort().join('|') + (FIL_OFF.size ? '#' + Array.from(FIL_OFF).sort().join(',') : ''); }
 
   // --- plate 2's pieces, built once -------------------------------------------
   //
@@ -2841,7 +2898,7 @@ var NSO_MICROSCOPE = (function () {
     if (e) dropPieceGeometry(o);
     var G = window.NSOGcodeLines, geo, beads = false;
     if (o.moves && o.moves.length && G && G.buildLineGeometry) {
-      var shown = o.moves.filter(function (m) { return !FEATURE_OFF.has(m.feature); });
+      var shown = o.moves.filter(function (m) { return !lineOff(m); });
       var built = G.buildLineGeometry(shown);
       geo = beadGeometry(built.positions, built.moveIds, built.trisPerMove, shown);
       beads = true;
@@ -3269,6 +3326,7 @@ var NSO_MICROSCOPE = (function () {
 
   /** Is this overview row switched off: a line type (slice) or a piece cleared from view (mesh)? */
   function rowOff(name) {
+    name = String(name).split('\u0001')[0];        /* a filament's mesh of a line type: "<line type>\u0001<slot>" */
     return doc && doc.kind === 'toolpath' ? FEATURE_OFF.has(name) : HIDDEN.has(name);
   }
 
@@ -3315,7 +3373,9 @@ var NSO_MICROSCOPE = (function () {
     var legend = $('ms-legend');
     if (!legend) return;
     legend.innerHTML = '';
+    syncColourBy();
     if (!doc) return;
+    if (byFilament()) { buildFilamentLegend(legend); return; }
     var rows = featureCounts();
     if (!rows.length) {
       var note = document.createElement('div');
@@ -3350,6 +3410,71 @@ var NSO_MICROSCOPE = (function () {
       item.appendChild(swatch); item.appendChild(label); item.appendChild(disp);
       legend.appendChild(item);
     });
+  }
+
+  /* The Colour by box: shown on a slice, set to what is used */
+  function syncColourBy() {
+    var sel = $('ms-colour-by'), title = $('ms-legend-title');
+    if (sel) {
+      sel.hidden = !(doc && doc.kind === 'toolpath');
+      sel.value = COLOUR_BY;
+      if (!sel.dataset.wired) {
+        sel.dataset.wired = '1';
+        sel.addEventListener('change', function () { setColourBy(sel.value); });
+      }
+    }
+    if (title) title.textContent = byFilament() ? 'Filaments' : 'Features';
+  }
+  function setColourBy(how) {
+    COLOUR_BY = how === 'filament' ? 'filament' : 'feature';
+    try { localStorage.setItem('nso.gscope.colourBy', COLOUR_BY); } catch (e) {}
+    if (COLOUR_BY === 'feature') FIL_OFF = new Set();      /* nothing hidden that the list no longer shows */
+    viewChanged();
+    rescopeSelection();
+    syncExportRow();
+    var fs = docFilaments();
+    if (COLOUR_BY === 'filament') say(fs.length > 1 ? fs.length + ' filaments: each move in its filament\'s colour' + (doc.parsed.meta.toolChanges.length ? ', ' + doc.parsed.meta.toolChanges.length + ' change' + (doc.parsed.meta.toolChanges.length === 1 ? '' : 's') + ' (the F marks on the layer slider)' : '') : 'One filament in this file');
+  }
+  /** The Filaments list: a row a filament - its swatch (the file's own colour), slot, name, grams, moves - and its checkbox */
+  function buildFilamentLegend(legend) {
+    var counts = {};
+    doc.segments.forEach(function (sg) { counts[sg.fil] = (counts[sg.fil] || 0) + 1; });
+    docFilaments().forEach(function (f, k) {
+      if (!counts[k]) return;
+      var off = FIL_OFF.has(k);
+      var item = document.createElement('div');
+      item.className = 'ms-legend-item' + (off ? ' dim' : '');
+      item.dataset.group = 'filament-' + k;
+      item.setAttribute('role', 'listitem');
+      var swatch = document.createElement('div');
+      swatch.className = 'ms-swatch ms-swatch-fil';
+      swatch.style.background = '#' + ('000000' + filColour(k).toString(16)).slice(-6);
+      var label = document.createElement('label');
+      label.className = 'ms-legend-label';
+      var nm = f.name ? f.name.replace(/\s*@.*$/, '') : '';
+      label.textContent = (k + 1) + (nm ? ' \u00b7 ' + nm : '') + (f.grams != null ? ' \u00b7 ' + f.grams.toFixed(2) + ' g' : '') + ' (' + counts[k] + ')';
+      label.title = (f.name || 'Filament ' + (k + 1)) + (f.colour ? ', ' + f.colour : '');
+      var disp = document.createElement('input');
+      disp.type = 'checkbox';
+      disp.className = 'ms-legend-display';
+      disp.id = 'ms-legend-fil-' + k;
+      disp.checked = !off;
+      disp.title = 'Show filament ' + (k + 1) + ' - checked, its moves are drawn, and Select, drag and Export take them; unchecked, they are not';
+      disp.setAttribute('aria-label', 'Show filament ' + (k + 1));
+      disp.addEventListener('change', function () { setFilamentDisplay(k, disp.checked); });
+      label.htmlFor = disp.id;
+      item.appendChild(swatch); item.appendChild(label); item.appendChild(disp);
+      legend.appendChild(item);
+    });
+  }
+  function setFilamentDisplay(k, on) {
+    if (!doc) return;
+    var wasOn = !FIL_OFF.has(k);
+    if (wasOn !== !!on) pushStep(function () { if (!doc || FIL_OFF.has(k) === !wasOn) return false; setFilamentDisplay(k, wasOn); return true; });
+    if (on) FIL_OFF.delete(k); else FIL_OFF.add(k);
+    viewChanged();
+    rescopeSelection();
+    syncExportRow();
   }
 
   function featureColor(name, i) {
@@ -3704,18 +3829,23 @@ var NSO_MICROSCOPE = (function () {
       var segs = currentSelection.filter(function (s) { return !CLEARED.has(s.id) && inMainRange(s); });
       if (renderMode === 'solid') {
         // A run the selection cuts is capped where the selection ends.
+        if (byFilament()) {
+          var fgd = {};
+          segs.forEach(function (s) { if (!FIL_OFF.has(s.fil)) (fgd[s.fil] = fgd[s.fil] || []).push(s); });
+          Object.keys(fgd).forEach(function (k) { var sdf = solidMeshes(fgd[k], function () { return filDrawColour(+k); }); Object.keys(sdf.meshes).forEach(function (f) { v.detailGroup.add(sdf.meshes[f]); }); });
+          return;
+        }
         var sd = solidMeshes(segs, colourOf);
         Object.keys(sd.meshes).forEach(function (k) { v.detailGroup.add(sd.meshes[k]); });
         return;
       }
-      var byFeature = {};
-      segs.forEach(function (s) { (byFeature[s.feature] = byFeature[s.feature] || []).push(s); });
-      Object.keys(byFeature).forEach(function (feature) {
-        var mesh = lineMesh(byFeature[feature], colourOf(feature), feature === 'Travel');
+      colourGroups(segs, colourOf).forEach(function (gr) {
+        var feature = gr.feature;
+        var mesh = lineMesh(gr.segs, gr.colour, feature === 'Travel');
         mesh.userData.feature = feature;
         v.detailGroup.add(mesh);
         if (trueWidth && feature !== 'Travel') {
-          var rb = beadMesh(byFeature[feature], colourOf(feature));
+          var rb = beadMesh(gr.segs, gr.colour);
           if (rb) { rb.userData.feature = feature; v.detailGroup.add(rb); }
         }
       });
@@ -4140,13 +4270,13 @@ var NSO_MICROSCOPE = (function () {
   }
 
   function segShown(s) {
-    return !FEATURE_OFF.has(s.feature) && !CLEARED.has(s.id) && inZRange(s);
+    return !lineOff(s) && !CLEARED.has(s.id) && inZRange(s);
   }
 
   function objectShown(o) {
     if (HIDDEN.has(o.name)) return false;
     // a plate 2 piece whose every line type is switched off is not drawn
-    if (o.moves && o.moves.length && o.moves.every(function (m) { return FEATURE_OFF.has(m.feature); })) return false;
+    if (o.moves && o.moves.length && o.moves.every(function (m) { return lineOff(m); })) return false;
     var band = zBandMm();
     if (!band || zRangeFull()) return true;
     return o.bounds.maxZ >= band[0] - 1e-6 && o.bounds.minZ <= band[1] + 1e-6;
@@ -4421,6 +4551,7 @@ var NSO_MICROSCOPE = (function () {
   function checkAll() {
     if (!doc) return;
     FEATURE_OFF = new Set();
+    FIL_OFF = new Set();
     viewChanged();
     rescopeSelection();
     syncExportRow();
@@ -4631,7 +4762,7 @@ var NSO_MICROSCOPE = (function () {
 
   function describeLine(s) {
     var m = s.mv;
-    return '<b>Move ' + (m.index + 1) + '</b> - ' + s.feature + ', layer ' + (s.layer + 1) +
+    return '<b>Move ' + (m.index + 1) + '</b> - ' + s.feature + (docFilaments().length > 1 ? ', filament ' + ((m.filament || 0) + 1) : '') + ', layer ' + (s.layer + 1) +
       ', Z ' + s.z.toFixed(3) + ' mm<br>' +
       m.width.toFixed(3) + ' mm wide x ' + m.height.toFixed(3) + ' mm tall, ' +
       m.length.toFixed(2) + ' mm long, ' + (m.angle * 180 / Math.PI).toFixed(1) + ' deg';
@@ -4796,7 +4927,7 @@ var NSO_MICROSCOPE = (function () {
 
   /** Bead number `bead` of a piece's drawn beads (the moves its line types leave on), picked. */
   function gapAddBead(mesh, bead) {
-    var o = mesh.userData.object, shown = o.moves.filter(function (m) { return !FEATURE_OFF.has(m.feature); });
+    var o = mesh.userData.object, shown = o.moves.filter(function (m) { return !lineOff(m); });
     var mv = shown[bead];
     if (!mv || mesh.geometry.attributes.position.count !== shown.length * 36) return false;
     gapAdd({ object: mesh, bead: bead, mv: mv });
@@ -5015,6 +5146,7 @@ var NSO_MICROSCOPE = (function () {
     if ((m = /K ([\d.]+)/.exec(e.text))) return 'K' + m[1];
     if ((m = /([\d.]+) mm\u00b3\/s/.exec(e.text))) return m[1];
     if ((m = /Retraction ([\d.]+) mm/.exec(e.text))) return m[1] + 'mm';
+    if (e.kind === 'filament') return 'F' + ((e.to || 0) + 1);
     return e.kind === 'pause' ? 'II' : '\u2022';
   }
   function zEvents() { return doc && doc.kind === 'toolpath' && doc.parsed && doc.parsed.events ? doc.parsed.events : []; }
@@ -5031,6 +5163,7 @@ var NSO_MICROSCOPE = (function () {
         b.type = 'button'; b.className = 'ms-zr-event ms-zr-event-' + e.kind; b.dataset.k = String(k); b.dataset.step = String(idx);
         b.style.bottom = (n > 1 ? idx / (n - 1) * 100 : 0) + '%';
         b.textContent = eventShort(e);
+        if (e.kind === 'filament') { var fc = '#' + ('000000' + filColour(e.to || 0).toString(16)).slice(-6); b.style.boxShadow = 'inset 0 0 0 2px ' + fc; }
         b.title = 'Layer ' + (idx + 1) + ' (z ' + (+e.z).toFixed(2) + ' mm): ' + e.text + '\n' + e.code + '\nClick: show the print up to this layer';
         b.setAttribute('aria-label', 'At layer ' + (idx + 1) + ': ' + e.text);
         host.appendChild(b);
@@ -5475,10 +5608,9 @@ var NSO_MICROSCOPE = (function () {
     scrubClear();
     var t = scrubTop();
     if (!t || !view || !t.list.length) return;
-    var keys = Object.keys(doc.groups || {}), byFeature = {}, grp = isolated ? view.detailGroup : view.overviewGroup;
-    t.list.slice(0, t.cut).forEach(function (s) { (byFeature[s.feature] = byFeature[s.feature] || []).push(s); });
-    Object.keys(byFeature).forEach(function (feature) {
-      var color = colorForGroup(feature, Math.max(0, keys.indexOf(feature))), travel = feature === 'Travel', segs = byFeature[feature];
+    var keys = Object.keys(doc.groups || {}), grp = isolated ? view.detailGroup : view.overviewGroup;
+    colourGroups(t.list.slice(0, t.cut), function (f) { return colorForGroup(f, Math.max(0, keys.indexOf(f))); }).forEach(function (gr) {
+      var feature = gr.feature, color = gr.colour, travel = feature === 'Travel', segs = gr.segs;
       var geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(segPositions(segs), 3));
       var mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: color, transparent: travel, opacity: travel ? 0.35 : 1.0 }));
@@ -5656,13 +5788,13 @@ var NSO_MICROSCOPE = (function () {
    */
   function actedOn(items) {
     if (!doc || doc.kind !== 'toolpath') return items;
-    return items.filter(function (sg) { return !FEATURE_OFF.has(sg.feature); });
+    return items.filter(function (sg) { return !lineOff(sg); });
   }
 
   /** A mesh object's triangles as drawn: a piece that is still a slice's beads, minus the unchecked line types. */
   function shownPositions(o) {
-    if (!o.moves || !o.moves.length || !o.moves.some(function (m) { return FEATURE_OFF.has(m.feature); })) return o.positions;
-    var keep = o.moves.filter(function (m) { return !FEATURE_OFF.has(m.feature); });
+    if (!o.moves || !o.moves.length || !o.moves.some(function (m) { return lineOff(m); })) return o.positions;
+    var keep = o.moves.filter(function (m) { return !lineOff(m); });
     return keep.length ? window.NSOGcodeLines.buildLineGeometry(keep).positions : new Float32Array(0);
   }
 
@@ -5796,7 +5928,7 @@ var NSO_MICROSCOPE = (function () {
   function solidOfTake() {
     var mv = [];
     currentSelection.forEach(function (o, i) {
-      (o.moves || []).forEach(function (m) { if (!FEATURE_OFF.has(m.feature)) mv.push(Object.assign({}, m, { index: m.index + i * 10000000 })); });
+      (o.moves || []).forEach(function (m) { if (!lineOff(m)) mv.push(Object.assign({}, m, { index: m.index + i * 10000000 })); });
     });
     if (!mv.length) return null;
     return window.NSOGcodeSolid.buildSolid(mv, { cache: new Map() });
@@ -6314,6 +6446,7 @@ var NSO_MICROSCOPE = (function () {
     HIDDEN = new Set();
     // a new slice opens with Travel off, as every one has; Display survives a plate flip, not a load
     if (doc.kind === 'toolpath') FEATURE_OFF = new Set(['Travel']);
+    FIL_OFF = new Set();
     CLEARED = new Set();
     lineCursor = -1;
     removeAllBalls();
@@ -6550,7 +6683,7 @@ var NSO_MICROSCOPE = (function () {
     var by = {}, tot = 0;
     for (var i = 0; i < moves.length; i++) {
       var m = moves[i];
-      if (!(m.e > 0) || FEATURE_OFF.has(m.feature)) continue;
+      if (!(m.e > 0) || lineOff(m)) continue;
       if (band && (m.z < band[0] - 1e-6 || m.z > band[1] + 1e-6)) continue;
       by[m.feature] = (by[m.feature] || 0) + m.e;
       tot += m.e;
@@ -7854,6 +7987,8 @@ var NSO_MICROSCOPE = (function () {
     hidden: function () { return doc && doc.kind === 'toolpath' ? Array.from(FEATURE_OFF) : (HIDDEN ? Array.from(HIDDEN) : []); },
     groups: function () { return doc ? Object.keys(doc.groups) : []; },
     getDoc: function () { return doc; },
+    _view: function () { return view; },                 /* checks (gscope:filament): the view's meshes */
+    _describeLine: function (s) { return describeLine(s); },
     shownPieces: function () { return doc && doc.kind === 'mesh' ? shownObjects().map(function (o) { return o.name; }) : []; },
     // --- the two plates (docs/GSCOPE.md) ---
     plate: function () { return plateName; },

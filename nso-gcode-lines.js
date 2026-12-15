@@ -266,6 +266,25 @@
       return { h: DEFAULT_LAYER_HEIGHT, src: 'fallback' };
     }
 
+    /* THE FILAMENT EACH MOVE PRINTS IN (G-scope's Colour by filament, the owner 2026-12-14): 0-based, from the tool changes - Bambu's
+       M620 S<n>A (the AMS loading slot n: the first one, in the start block, is the filament the print starts in) and T<n> (n < 255; T255
+       unloads, T1000 is the start block's own) - with the file's filament_colour, filament_settings_id and per-filament grams */
+    var tool = 0, toolSeen = false, filColours = null, filNames = null, filGrams = null, toolChanges = [];
+    function setTool(n, li) {
+      if (n === tool && toolSeen) return;
+      var was = tool;
+      tool = n; toolSeen = true;
+      if (!layers.length) return;                       /* the start block's load: where the print starts, not a change */
+      var lz = zHeightTag || z, last = toolChanges[toolChanges.length - 1];
+      toolChanges.push({ from: was, to: n, z: lz, layer: layers.length - 1, line: li + 1 });
+      if (last && last.layer === layers.length - 1 && last.ev) {
+        last.ev.text += ' \u2192 ' + (n + 1); last.ev.code += ' / T' + n; toolChanges[toolChanges.length - 1].ev = last.ev;
+      } else {
+        var ev = { kind: 'filament', text: 'Filament ' + (was + 1) + ' \u2192 ' + (n + 1), code: 'T' + n, z: lz, layer: layers.length - 1, line: li + 1, to: n };
+        toolChanges[toolChanges.length - 1].ev = ev;
+        events.push(ev);
+      }
+    }
     var curLine = 0;          // the 1-based G-code line being read (a move remembers it: G-scope's Play row shows it)
     function pushMove(x0, y0, x1, y1, atZ, dE) {
       var dx = x1 - x0, dy = y1 - y0;
@@ -290,7 +309,8 @@
         objectId: objectId,
         layer: lay.index,
         run: run,
-        line: curLine
+        line: curLine,
+        filament: tool
       });
       runOpen = true;
       heightSourceCount[hh.src]++;
@@ -339,6 +359,11 @@
       // ---- comment tags ----
       var m;
       if ((m = RE_FEATURE.exec(raw)) !== null) { feature = m[1]; continue; }
+      if (raw.charAt(0) === ';') {
+        if ((m = /^;\s*filament_colou?r\s*=\s*(.+)$/i.exec(raw))) { filColours = m[1].split(/[;,]/).map(function (c) { return c.trim().replace(/"/g, ''); }); continue; }
+        if ((m = /^;\s*filament_settings_id\s*=\s*(.+)$/i.exec(raw))) { filNames = m[1].split(/";"|;/).map(function (c) { return c.trim().replace(/^"|"$/g, ''); }); continue; }
+        if ((m = /^;\s*total filament weight \[g\]\s*:\s*(.+)$/i.exec(raw))) { filGrams = m[1].split(',').map(function (c) { return parseFloat(c); }); continue; }
+      }
       if (RE_WIPE_START.test(raw)) { inWipe = true; continue; }
       if (RE_WIPE_END.test(raw)) { inWipe = false; continue; }
       if ((m = RE_LAYER_HEIGHT.exec(raw)) !== null) { layerHeightTag = parseFloat(m[1]); continue; }
@@ -388,6 +413,11 @@
         if (g92.X !== undefined || g92.Y !== undefined || g92.Z !== undefined) breakRun('reposition');
         continue;
       }
+
+      var tm = /^\s*M620 S(\d+)A/i.exec(code);
+      if (tm) { if (!toolSeen && !moves.length) { tool = +tm[1]; toolSeen = true; } continue; }
+      tm = /^\s*T(\d+)\s*$/i.exec(code);
+      if (tm) { var tn = +tm[1]; if (tn < 255) setTool(tn, li); continue; }
 
       var gm = /^\s*G([0-3])(\D|$)/i.exec(code);
       if (!gm) continue;
@@ -506,7 +536,17 @@
         // file's own numbers. Checks assert this is false on a real slice.
         assumed: !filD || !sawEMode || heightSourceCount.fallback > 0,
         layerCount: kept.length,
-        moveCount: moves.length
+        moveCount: moves.length,
+        /* the filaments the moves print in, 0-based slot -> { colour, name, grams }; the changes, each { from, to, z, layer, line } */
+        filaments: (function () {
+          var used = {}, n = 0;
+          moves.forEach(function (mv) { used[mv.filament] = (used[mv.filament] || 0) + 1; if (mv.filament + 1 > n) n = mv.filament + 1; });
+          var out = [];
+          for (var k = 0; k < n; k++) out.push({ slot: k, colour: filColours && filColours[k] ? filColours[k] : null, name: filNames && filNames[k] ? filNames[k] : null,
+                                                 grams: filGrams && isFinite(filGrams[k]) ? filGrams[k] : null, moves: used[k] || 0 });
+          return out;
+        })(),
+        toolChanges: toolChanges.map(function (c) { return { from: c.from, to: c.to, z: c.z, layer: c.layer, line: c.line }; })
       },
       warnings: warnings
     };

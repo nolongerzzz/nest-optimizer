@@ -194,6 +194,7 @@
     "paint:test": "node tools/nso_paint_test.js",
     "paint:drive": "node tools/nso_paint_drive_check.mjs",
     "paint:filament": "node tools/nso_paint_filament_drive_check.mjs",
+    "gscope:filament": "node tools/nso_gscope_filament_check.mjs",
     "close:shots": "node tools/nso_close_shots.js tools/close-out",
     "bridge:test": "node tools/nso_bridge_test.js",
     "bridge:drive": "node tools/nso_bridge_drive_check.js",

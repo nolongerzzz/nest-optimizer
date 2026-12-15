@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=bc0287ea" />
+  <link rel="stylesheet" href="styles.css?v=0aedfd1d" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -4647,6 +4647,12 @@
               <button id="ms-legend-toggle" type="button" aria-expanded="true"
                       aria-controls="ms-legend" title="Minimize the list">&minus;</button>
             </div>
+            <!-- Colour by: the slicer's line types, or each move in its filament's colour (a multi-colour print's slots) -->
+            <select id="ms-colour-by" class="ms-colour-by" hidden aria-label="Colour by"
+                    title="Line type: each move in the slicer's colour for its line type. Filament: each move in its filament's own colour from the file, and the list lists the filaments - untick one to see what the other prints; the F marks on the layer slider are the filament changes.">
+              <option value="feature">Colour by line type</option>
+              <option value="filament">Colour by filament</option>
+            </select>
             <div id="ms-legend"></div>
           </div>
         </div>
@@ -4779,7 +4785,7 @@
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
-  <script src="nso-gcode-lines.js?v=d22aba2f"></script>
+  <script src="nso-gcode-lines.js?v=de90cb2b"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
   <script src="nso_slicer.js?v=f25dcf45"></script>
@@ -5001,7 +5007,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=045de5c8"></script>
+  <script src="app-microscope.js?v=26e27ba2"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

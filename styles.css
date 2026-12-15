@@ -3832,7 +3832,7 @@ button.ms-legend-btn:hover:not(:disabled) { color: var(--text, #fff); border-col
 button.ms-legend-btn:disabled { opacity: 0.4; cursor: default; }
 #ms-legend-float.collapsed button.ms-legend-btn { margin-bottom: 0; }
 #ms-legend-float.collapsed { width: auto; }
-#ms-legend-float.collapsed #ms-legend { display: none; }
+#ms-legend-float.collapsed #ms-legend, #ms-legend-float.collapsed #ms-colour-by { display: none; }
 #ms-legend-float.collapsed .ms-section-title,
 #ms-legend-float.collapsed button#ms-legend-toggle { margin-bottom: 0; }
 #ms-legend-float.collapsed button#ms-legend-toggle { margin-top: 0; }
@@ -5859,3 +5859,9 @@ body.sup-card-open #adjust-status { display: none; }
 .cal-test.cal-soon { opacity: 0.55; }
 /* a sub-heading inside a test's boxes (the Waves test's Floor) */
 .cal-test .cal-sub { grid-column: 1 / -1; margin: 8px 0 2px; font-weight: 600; opacity: 0.85; }
+/* G-scope's Colour by box (Line type / Filament) in the Features list's head, and a filament's swatch: its true colour, ringed so white
+   and black both read */
+select.ms-colour-by { display: block; font: inherit; font-size: 11px; padding: 1px 2px; width: 100%; margin: 0 0 6px 0; height: 22px; border-radius: 6px; background: rgba(255,255,255,0.06);
+  color: var(--text, #e6e6e6); border: 1px solid rgba(255,255,255,0.18); cursor: pointer; }
+select.ms-colour-by[hidden] { display: none; }
+.ms-swatch.ms-swatch-fil { border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,0.55), 0 0 0 2px rgba(0,0,0,0.6); }
