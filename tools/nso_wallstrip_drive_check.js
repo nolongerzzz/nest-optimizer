@@ -4,7 +4,7 @@
      WALLSTRIP_SHOTS=/some/dir node ...              also writes screenshots there
 
    1. WALL MOUNT is a button in the left column between SCULPT and ASSEMBLE; it is no longer in Generate. It opens on Plate
-      (the plate's panel and preview); five part tiles
+      (the plate's panel and preview); the part tiles
    2. picking a part shows that part's fields and previews that part alone: Strip 2 pieces, Foot 1, Bracket 1, Rail 1; the
       plate's panel shuts and its preview goes. Back on Plate the plate's preview returns
    3. the fields drive it: Foot off - the Foot part says so, the strip runs from the floor and Tab below is free to set;
@@ -47,7 +47,7 @@ withApp(async (page) => {
   });
   check('WALL MOUNT sits between SCULPT and ASSEMBLE', card.before === 'menu-sculpt' && card.after === 'menu-assemble' && card.label === 'Wall mount', JSON.stringify(card));
   check('it holds the plate and the strip parts; neither is in Generate any more', card.holds && !card.inGen);
-  check('five part tiles: plate, strip, foot, bracket, rail', card.tiles === 'plate,strip,foot,bracket,rail', card.tiles);
+  check('the part tiles start plate, strip, foot, bracket, rail', card.tiles.indexOf('plate,strip,foot,bracket,rail') === 0, card.tiles);
   await page.evaluate(() => { document.getElementById('menu-wallmount').open = true; });
   await page.waitForFunction(() => nsoWallPlate.state().ok, null, { timeout: 90000 });
   let v = await page.evaluate(() => ({ part: nsoWallMount.part(), plate: nsoWallPlate.state(), strip: nsoWallStrip.state().open, pressed: document.querySelector('#wm-part-row [aria-pressed="true"]').getAttribute('data-part') }));

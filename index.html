@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=b4749839" />
+  <link rel="stylesheet" href="styles.css?v=693f31ab" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -3795,7 +3795,8 @@
           <!-- WALL MOUNT: one card for everything that goes on the wall, a part at a time. Part picks what the fields below
                set and what the preview and Add show: Plate (the pegboard plate for Skadis-style hooks - nso_wallplate.js,
                app-wallplate.js, docs/WALL-PLATE.md) or a part of the strip system that carries plates without a screw in the
-               wall - Strip, Foot, Bracket, Rail (nso_wallstrip.js, app-wallstrip.js, docs/WALL-STRIPS.md). The two panels are
+               wall - Strip, Foot, Bracket, Rail (nso_wallstrip.js, app-wallstrip.js, docs/WALL-STRIPS.md) - or Hook, a part that hangs IN the plate
+               (nso_wallhook.js, app-wallhook.js, docs/WALL-HOOK.md). The panels are
                <details> with no summary shown: app-wallmount.js opens the one the picked part lives in, so each module's
                own "am I open" (every <details> above it open) still holds. New wall-mount parts get a tile here. -->
           <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-wallmount">
@@ -3808,6 +3809,7 @@
                 <button class="fs-tile" type="button" data-part="foot" title="The foot a strip stands on: its own part, so it can be printed in TPU"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Foot</span></button>
                 <button class="fs-tile" type="button" data-part="bracket" title="A shelf bracket that hooks onto a strip over the plates"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bracket</span></button>
                 <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
+                <button class="fs-tile" type="button" data-part="hook" title="A hook that drops into a slot of the locked plate and clicks in - and the fit test for every hang-on part"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hook</span></button>
               </div>
               <!-- The plate library: plates saved from the Plate part or measured off a .3mf, and the one that is LOCKED - the
                    pattern (slot size, pitch, screws, thickness) the strips fit and hang-on parts are made against.
@@ -4009,6 +4011,43 @@
                   title="Bake the whole set - the strip's pieces and every part that is switched on - Count times over. One Undo.">Add set</button>
               </div>
               <p id="ws-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <details class="wm-panel vp-wallplate-menu vp-wallhook-menu" id="menu-wallhook">
+              <summary>Hook</summary>
+              <div class="wm-panel-body">
+              <p class="cs-hint" id="wh-for">—</p>
+              <span class="fx-sublabel">In the slot</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="Clearance each side of the blade in the slot, and above the neck, mm. Less is tighter.">Fit <input type="number" id="inp-wh-fit" class="vp-num" min="0" max="1" step="0.05" value="0.2" aria-label="Fit"></label>
+                <label class="vp-clone" title="Clearance between the plate and the tab behind it, mm. Less grips the plate harder.">Grip <input type="number" id="inp-wh-grip" class="vp-num" min="0" max="1" step="0.05" value="0.2" aria-label="Grip"></label>
+                <label class="vp-clone" title="How far the hook drops once it is in, mm: the tab ends up this far lower than the neck. Longer holds more of the plate and leaves a shorter neck.">Catch <input type="number" id="inp-wh-catch" class="vp-num" min="2" max="30" step="0.25" value="5.5" aria-label="Catch"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="How thick the tab behind the plate is, mm. It has to fit in the room the posts leave.">Tab <input type="number" id="inp-wh-tab" class="vp-num" min="1.2" max="20" step="0.25" value="3" aria-label="Tab"></label>
+                <label class="vp-clone" title="The bump that snaps it in, mm of squeeze. On a shell plate it snaps under the wall round the slot; on a solid plate it rubs. 0 = none.">Click <input type="number" id="inp-wh-click" class="vp-num" min="0" max="1.5" step="0.05" value="0.3" aria-label="Click"></label>
+                <label class="vp-check" title="A plain peg in the next slot down the same column, so the hook cannot swing sideways"><input type="checkbox" id="chk-wh-two" checked> Second slot</label>
+              </div>
+              <span class="fx-sublabel">The hook</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="How far the arm comes out from the spine, mm">Reach <input type="number" id="inp-wh-reach" class="vp-num" min="2" max="300" step="1" value="25" aria-label="Reach"></label>
+                <label class="vp-clone" title="How far the end turns up, mm (0 = a straight peg)">Tip <input type="number" id="inp-wh-tip" class="vp-num" min="0" max="150" step="1" value="10" aria-label="Tip"></label>
+                <label class="vp-clone" title="The arm and tip, top to bottom, mm">Arm <input type="number" id="inp-wh-arm" class="vp-num" min="2" max="40" step="0.5" value="5" aria-label="Arm thickness"></label>
+                <label class="vp-clone" title="The bar that lies on the front of the plate, mm">Spine <input type="number" id="inp-wh-spine" class="vp-num" min="2" max="30" step="0.5" value="4" aria-label="Spine"></label>
+              </div>
+              <div class="cs-editor-wrap" id="wh-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Seated <span id="wh-size" class="cs-size">—</span></span>
+                  <button id="btn-wh-reset" class="cs-mini" type="button" title="Back to the default hook">Reset</button>
+                </div>
+                <canvas id="wh-map" class="cs-editor" width="264" height="264" aria-label="The hook from the side, seated in the plate"></canvas>
+                <p class="cs-hint">From the side: the wall on the left, the plate cut through its slots in grey, the hook in blue.</p>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="How many Add drops">Count <input type="number" id="inp-wh-count" class="vp-num" min="1" max="24" step="1" value="1" aria-label="Count"></label>
+                <button id="btn-wh-add" class="btn btn-secondary" type="button" title="Bake the hook the preview shows, Count times over, as pieces of their own beside the selection. One Undo.">Add hook</button>
+              </div>
+              <p id="wh-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
             </div>
@@ -4937,8 +4976,10 @@
   <script src="app-custom-shape.js?v=a0016f27"></script>
   <script src="app-wallplate.js?v=ff052b24"></script>
   <script src="app-wallstrip.js?v=2060ea76"></script>
-  <script src="nso_wallpattern.js?v=7fa2c5f6"></script>
-  <script src="app-wallmount.js?v=f87c2948"></script>
+  <script src="nso_wallpattern.js?v=8af78f4a"></script>
+  <script src="nso_wallhook.js?v=e7952e36"></script>
+  <script src="app-wallhook.js?v=744745a2"></script>
+  <script src="app-wallmount.js?v=fb3a8fe8"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>

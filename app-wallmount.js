@@ -1,9 +1,9 @@
 /* app-wallmount.js - the Wall mount card (left column, between Sculpt and Assemble): one card for every wall-mounted part.
 
    PART picks what is being set: Plate (the pegboard plate - app-wallplate.js) or a part of the strip system - Strip, Foot,
-   Bracket, Rail (app-wallstrip.js). The fields, the preview on the plate and Add all follow the picked part.
+   Bracket, Rail (app-wallstrip.js) - or Hook, which hangs in the plate (app-wallhook.js). The fields, the preview on the plate and Add all follow the picked part.
 
-   The two panels (#menu-wallplate, #menu-wallstrip) are <details> whose summary is not shown. This file opens the one the
+   The panels (#menu-wallplate, #menu-wallstrip, #menu-wallhook) are <details> whose summary is not shown. This file opens the one the
    picked part lives in and shuts the other, so each module's own test - every <details> above it open - still decides
    whether its preview shows. A NEW wall-mount part: a tile in #wm-part-row (index.html), an entry in PARTS here saying
    which panel holds it, and an icon in draw().
@@ -23,7 +23,8 @@
   function $(id) { return document.getElementById(id); }
   var STORE = 'nso.wallmount.part.v1';
   /* part -> the panel it lives in */
-  var PARTS = { plate: 'menu-wallplate', strip: 'menu-wallstrip', foot: 'menu-wallstrip', bracket: 'menu-wallstrip', rail: 'menu-wallstrip' };
+  var PARTS = { plate: 'menu-wallplate', strip: 'menu-wallstrip', foot: 'menu-wallstrip', bracket: 'menu-wallstrip', rail: 'menu-wallstrip', hook: 'menu-wallhook' };
+  var PANELS = ['menu-wallplate', 'menu-wallstrip', 'menu-wallhook'];
   var LIB = 'nso.wallmount.plates.v1';
   var S = { part: 'plate', plates: [], locked: '', note: '', bad: false };
   function WPt() { return typeof NSO_WallPattern !== 'undefined' ? NSO_WallPattern : null; }
@@ -32,8 +33,8 @@
     var row = $('wm-part-row');
     if (row) row.querySelectorAll('.fs-tile').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-part') === S.part ? 'true' : 'false'); });
     var want = PARTS[S.part];
-    ['menu-wallplate', 'menu-wallstrip'].forEach(function (id) { var d = $(id); if (d && d.open !== (id === want)) d.open = id === want; });
-    if (S.part !== 'plate' && window.nsoWallStrip && window.nsoWallStrip.setPart) window.nsoWallStrip.setPart(S.part);
+    PANELS.forEach(function (id) { var d = $(id); if (d && d.open !== (id === want)) d.open = id === want; });
+    if (want === 'menu-wallstrip' && window.nsoWallStrip && window.nsoWallStrip.setPart) window.nsoWallStrip.setPart(S.part);
   }
   function setPart(p) {
     if (!PARTS[p]) return S.part;
@@ -52,7 +53,11 @@
     } catch (e) { /* none */ }
     if (!S.plates.some(function (p) { return p.id === S.locked; })) S.locked = '';
   }
-  function saveLib() { try { localStorage.setItem(LIB, JSON.stringify({ plates: S.plates, locked: S.locked })); } catch (e) { /* private mode */ } }
+  function saveLib() {
+    try { localStorage.setItem(LIB, JSON.stringify({ plates: S.plates, locked: S.locked })); } catch (e) { /* private mode */ }
+    /* parts made to the locked plate (app-wallhook.js) remake themselves */
+    try { window.dispatchEvent(new Event('nso-wallmount-plate')); } catch (e) { /* no window events */ }
+  }
   function lockedPlate() { for (var i = 0; i < S.plates.length; i++) if (S.plates[i].id === S.locked) return S.plates[i]; return null; }
   function cardPattern() {
     var wp = window.nsoWallPlate, P = WPt();
@@ -176,6 +181,9 @@
       } else if (part === 'bracket') {
         poly([[8, 12], [56, 12], [56, 8], [58, 8], [58, 18], [50, 18], [22, 52], [16, 52], [16, 18], [8, 18]]);
         g.fillStyle = '#0b1220'; g.beginPath(); g.moveTo(22, 22); g.lineTo(42, 22); g.lineTo(22, 44); g.closePath(); g.fill();
+      } else if (part === 'hook') {
+        g.fillStyle = '#94a3b8'; g.fillRect(20, 4, 6, 14); g.fillRect(20, 30, 6, 30);
+        g.fillStyle = '#38bdf8'; g.fillRect(26, 14, 5, 40); g.fillRect(14, 18, 12, 8); g.fillRect(12, 18, 4, 14); g.fillRect(26, 48, 26, 6); g.fillRect(46, 36, 6, 18);
       } else if (part === 'rail') {
         box(6, 10, 10, 46); box(48, 10, 10, 46);
         g.fillStyle = '#7c6a2e'; box(16, 12, 32, 12);

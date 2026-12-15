@@ -12,7 +12,8 @@
    nso_wallplate.js makes it (plan x, y = mesh x, y; on the wall, from the front, left and right are the other way round) -
    origin at the plate's middle, slots standing up (long way along y):
      { w, h, thick,                       the plate
-       slot: { w, l },                    the slot's narrow width and its length
+       slot: { w, l, round },             the slot's narrow width and its length; round = its ends are half circles
+       collar,                            a shell plate's wall round each slot, behind the face (0 = solid behind the slot)
        px, py, layout,                    slot pitch across and up; 'grid' | 'stagger' (odd rows half a pitch over) | 'free'
        slots: [[x, y], ...],              every slot's middle
        screws: [[x, y], ...], screwD,     the screw holes and their bore (the narrowest it gets: under the countersink)
@@ -83,7 +84,9 @@
       loop.forEach(function (p) { if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; });
       var cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, rmin = Infinity, rmax = 0;
       loop.forEach(function (p) { var d = Math.hypot(p[0] - cx, p[1] - cy); if (d < rmin) rmin = d; if (d > rmax) rmax = d; });
-      out.push({ w: x1 - x0, h: y1 - y0, cx: cx, cy: cy, n: loop.length, round: rmax - rmin < 0.12 && loop.length >= 8 });
+      var area = 0;
+      for (var ai = 0; ai < loop.length; ai++) { var pa = loop[ai], pb = loop[(ai + 1) % loop.length]; area += pa[0] * pb[1] - pb[0] * pa[1]; }
+      out.push({ w: x1 - x0, h: y1 - y0, cx: cx, cy: cy, n: loop.length, area: Math.abs(area) / 2, round: rmax - rmin < 0.12 && loop.length >= 8 });
     }
     return out;
   }
@@ -142,7 +145,8 @@
     var screws = L.screws.filter(function (q) { return q.on && (!tile || q.tile === tile.i); }).map(function (q) { return [r3(q.x - cx), r3(q.y - cy)]; });
     if (s.shape && s.shape !== 'rect') notes.push('not a rectangle: w and h are its outline box');
     return { ok: true, pattern: finish({
-      w: r3(x1 - x0), h: r3(y1 - y0), thick: +s.thick, slot: { w: +s.holes.w, l: Math.max(+s.holes.l, +s.holes.w) }, slots: slots,
+      w: r3(x1 - x0), h: r3(y1 - y0), thick: +s.thick, slot: { w: +s.holes.w, l: Math.max(+s.holes.l, +s.holes.w), round: true }, slots: slots,
+      collar: s.body && s.body !== 'solid' ? +s.rim : 0,
       screws: screws, screwD: screws.length ? +s.screws.d : 0, standoff: screws.length ? Math.max(0, +s.screws.standoff || 0) : 0,
       postD: screws.length && +s.screws.standoff > 0 ? +s.screws.postD : 0, source: 'card', notes: notes }) };
   }
@@ -179,9 +183,10 @@
         if (Math.max(L.w, L.h) > small || Math.min(L.w, L.h) < 0.6) return;
         var hit = null;
         for (var j = 0; j < found.length && !hit; j++) if (Math.abs(found[j].cx - L.cx) < 0.15 && Math.abs(found[j].cy - L.cy) < 0.15) hit = found[j];
-        if (!hit) { hit = { cx: L.cx, cy: L.cy, seen: {}, w: Infinity, h: Infinity, round: false }; found.push(hit); }
+        if (!hit) { hit = { cx: L.cx, cy: L.cy, seen: {}, w: Infinity, h: Infinity, round: false, big: 0, fill: 1 }; found.push(hit); }
         hit.seen[si] = true;
-        if (L.w * L.h < hit.w * hit.h) { hit.w = L.w; hit.h = L.h; hit.round = L.round && Math.abs(L.w - L.h) < 0.15; }
+        if (Math.min(L.w, L.h) > hit.big) hit.big = Math.min(L.w, L.h);
+        if (L.w * L.h < hit.w * hit.h) { hit.w = L.w; hit.h = L.h; hit.round = L.round && Math.abs(L.w - L.h) < 0.15; hit.fill = L.area / (L.w * L.h); }
       });
     });
     var through = found.filter(function (h) { return Object.keys(h.seen).length === fr.length; });
@@ -197,7 +202,7 @@
     /* as the Plate part draws it - face down, from above: a mesh lying back down is looked at from below, which swaps
        left and right */
     var sx = backUp === false ? -1 : 1;
-    var slotsUV = slotHoles.map(function (h) { return { x: sx * (h.cx - uc), y: h.cy - vc, w: h.w, h: h.h }; });
+    var slotsUV = slotHoles.map(function (h) { return { x: sx * (h.cx - uc), y: h.cy - vc, w: h.w, h: h.h, fill: h.fill, wall: (h.big - Math.min(h.w, h.h)) / 2 }; });
     var screwsUV = roundHoles.map(function (h) { return { x: sx * (h.cx - uc), y: h.cy - vc, d: (h.w + h.h) / 2 }; });
     /* slots stand up: if most lie on their sides, turn the plate a quarter */
     var lying = slotsUV.filter(function (s) { return s.w > s.h + 0.2; }).length;
@@ -212,7 +217,8 @@
     if (main.length < slotsUV.length) notes.push((slotsUV.length - main.length) + ' other opening' + (slotsUV.length - main.length === 1 ? '' : 's') + ' of another size left out');
     var sd = mode(screwsUV.map(function (s) { return s.d; }), 0.05);
     var pattern = finish({
-      w: r2(W), h: r2(H), thick: r2(thick), slot: main.length ? { w: r2(sw), l: r2(sl) } : null,
+      w: r2(W), h: r2(H), thick: r2(thick), slot: main.length ? { w: r2(sw), l: r2(sl), round: mode(main.map(function (s) { return s.fill; }), 0.02) < 0.97 } : null,
+      collar: (function () { var c = main.length ? mode(main.map(function (s) { return s.wall; }), 0.05) : 0; return c > 0.3 ? r2(c) : 0; })(),
       slots: main.map(function (s) { return [r3(s.x), r3(s.y)]; }).sort(function (p, q3) { return p[1] - q3[1] || p[0] - q3[0]; }),
       screws: screwsUV.map(function (s) { return [r3(s.x), r3(s.y)]; }).sort(function (p, q3) { return p[1] - q3[1] || p[0] - q3[0]; }),
       screwD: sd ? r2(sd) : 0, standoff: r2(standoff), postD: postD, source: 'measured', notes: notes });
@@ -229,6 +235,7 @@
       (p.px && p.py ? ' every ' + fmt(p.px) + ' across and ' + fmt(p.py) + ' up' + (p.layout === 'stagger' ? ', staggered' : p.layout === 'free' ? ', not on one grid' : '') : '');
     if (p.screws.length) s += ', ' + p.screws.length + ' screws Ø' + fmt(p.screwD) + ' ' + fmt(p.across) + ' x ' + fmt(p.rows) + ' apart (' + fmt(p.inset) + ' in)';
     if (p.standoff > 0) s += ', ' + fmt(p.standoff) + ' mm posts';
+    if (p.collar > 0) s += ', hollow behind a ' + fmt(p.collar) + ' mm wall round each slot';
     return s;
   }
 
