@@ -15,7 +15,8 @@
    last change: the part as it prints - strip pieces and the foot on their backs, the bracket on its side, the rail front
    face down.
 
-   FIT THE PLATE reads the Plate part's own layout (window.nsoWallPlate) - its size and where its screws are - and sets the
+   FIT THE PLATE reads the locked plate's pattern - or, with none locked, the Plate part's own (window.nsoWallMount.pattern())
+   - its size and where its screws are - and sets the
    screw points' pitch and spread so that plate screws straight on, two plates meeting on one strip; the plate's thickness,
    standoff, inset and rows, and the rail's length, come with it.
 
@@ -260,21 +261,16 @@
   /* ================================================================ fit the wall plate */
 
   function fitPlate() {
-    var wp = window.nsoWallPlate, L = wp && wp.layout ? (wp.layout() || (typeof NSO_WallPlate !== 'undefined' ? NSO_WallPlate.layout(wp.spec()) : null)) : null;
-    if (!L || !L.ok) { S.fitNote = 'Fit: the Plate part has no plate to read - pick Plate and set it first.'; syncFields(); return { ok: false, reason: 'no plate' }; }
-    var tile = L.tiles[0], on = L.screws.filter(function (q) { return q.on && (L.tiles.length < 2 || q.tile === tile.i); });
-    var xs = on.map(function (q) { return q.x; }), ys = on.map(function (q) { return q.y; });
-    var f = WS().fitPlate({
-      rows: on.length ? Math.max.apply(null, ys) - Math.min.apply(null, ys) : 0,
-      inset: on.length ? Math.min(tile.x1 - Math.max.apply(null, xs), Math.min.apply(null, xs) - tile.x0) : 0,
-      w: tile.x1 - tile.x0, h: tile.y1 - tile.y0, gap: 1
-    });
+    /* the locked plate if there is one, else the Plate part as it stands (app-wallmount.js) */
+    var src = window.nsoWallMount && window.nsoWallMount.pattern ? window.nsoWallMount.pattern() : null, p = src && src.pattern;
+    if (!p) { S.fitNote = 'Fit: there is no plate to read - lock one, or pick Plate and set it first.'; syncFields(); return { ok: false, reason: 'no plate' }; }
+    var f = WS().fitPlate({ rows: p.rows, inset: p.inset, w: p.w, h: p.h, gap: 1 });
     if (!f.ok) { S.fitNote = 'Fit: ' + f.reason + '.'; syncFields(); return f; }
     S.spec.holes.on = true; S.spec.holes.pitch = f.pitch; S.spec.holes.spread = f.spread;
-    S.spec.plate.inset = f.inset; S.spec.plate.rows = f.rows; S.spec.plate.thick = +L.spec.thick || 0; S.spec.plate.standoff = Math.max(0, +L.spec.screws.standoff || 0);
+    S.spec.plate.inset = f.inset; S.spec.plate.rows = f.rows; S.spec.plate.thick = +p.thick || 0; S.spec.plate.standoff = Math.max(0, +p.standoff || 0);
     S.spec.rail.across = f.across;
     var fm = WS().fmt;
-    S.fitNote = 'Fits the ' + fm(f.w || tile.x1 - tile.x0) + ' x ' + fm(tile.y1 - tile.y0) + ' plate: stand the strips ' + fm(f.across) + ' mm apart, centre to centre, so two plates meet on each strip; plates stack every ' +
+    S.fitNote = 'Fits ' + (src.locked ? 'the locked plate, ' + src.name + ' (' : 'the ') + fm(p.w) + ' x ' + fm(p.h) + (src.locked ? ')' : ' plate') + ': stand the strips ' + fm(f.across) + ' mm apart, centre to centre, so two plates meet on each strip; plates stack every ' +
       fm(f.up) + ' mm up (' + fm(f.gapUp) + ' mm between them).';
     changed(true);
     return f;

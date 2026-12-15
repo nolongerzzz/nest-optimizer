@@ -8,7 +8,14 @@
    whether its preview shows. A NEW wall-mount part: a tile in #wm-part-row (index.html), an entry in PARTS here saying
    which panel holds it, and an icon in draw().
 
-   The picked part is kept in this browser (localStorage, a convenience). */
+   THE PLATE LIBRARY. A plate can be SAVED from the Plate part (its spec and its pattern) or IMPORTED from a .3mf of a
+   plate that already exists (nso-3mf-read.js reads the mesh, nso_wallpattern.js measures the slots, pitch, screws,
+   thickness and posts off it). One saved plate can be LOCKED: its pattern is then what window.nsoWallMount.pattern()
+   hands to every other part - the strips' Fit the plate today, hang-on parts as they come - whatever the Plate part is
+   set to meanwhile. Nothing locked: pattern() is the Plate part as it stands. Open in card puts a saved plate back into
+   the Plate part (a measured one through NSO_WallPattern.toSpec, which also says whether the card lays the same slots).
+
+   The picked part and the library are kept in this browser (localStorage, a convenience). */
 
 (function () {
   'use strict';
@@ -17,7 +24,9 @@
   var STORE = 'nso.wallmount.part.v1';
   /* part -> the panel it lives in */
   var PARTS = { plate: 'menu-wallplate', strip: 'menu-wallstrip', foot: 'menu-wallstrip', bracket: 'menu-wallstrip', rail: 'menu-wallstrip' };
-  var S = { part: 'plate' };
+  var LIB = 'nso.wallmount.plates.v1';
+  var S = { part: 'plate', plates: [], locked: '', note: '', bad: false };
+  function WPt() { return typeof NSO_WallPattern !== 'undefined' ? NSO_WallPattern : null; }
 
   function apply() {
     var row = $('wm-part-row');
@@ -32,6 +41,114 @@
     try { localStorage.setItem(STORE, p); } catch (e) { /* private mode */ }
     apply();
     return S.part;
+  }
+
+  /* ================================================================ the plate library */
+
+  function loadLib() {
+    try {
+      var j = JSON.parse(localStorage.getItem(LIB) || 'null');
+      if (j && Array.isArray(j.plates)) { S.plates = j.plates.filter(function (p) { return p && p.id && p.pattern; }); S.locked = j.locked || ''; }
+    } catch (e) { /* none */ }
+    if (!S.plates.some(function (p) { return p.id === S.locked; })) S.locked = '';
+  }
+  function saveLib() { try { localStorage.setItem(LIB, JSON.stringify({ plates: S.plates, locked: S.locked })); } catch (e) { /* private mode */ } }
+  function lockedPlate() { for (var i = 0; i < S.plates.length; i++) if (S.plates[i].id === S.locked) return S.plates[i]; return null; }
+  function cardPattern() {
+    var wp = window.nsoWallPlate, P = WPt();
+    if (!wp || !P || typeof NSO_WallPlate === 'undefined') return null;
+    var r = P.fromLayout(wp.layout() || NSO_WallPlate.layout(wp.spec()));
+    return r.ok ? r.pattern : null;
+  }
+  /* What every other part fits: the locked plate, or the Plate part as it stands. */
+  function pattern() {
+    var L = lockedPlate();
+    if (L) return { name: L.name, locked: true, pattern: L.pattern };
+    var p = cardPattern();
+    return p ? { name: null, locked: false, pattern: p } : null;
+  }
+  function freeName(base) {
+    var name = base, n = 2, taken = function (x) { return S.plates.some(function (p) { return p.name === x; }); };
+    while (taken(name)) name = base + ' ' + (n++);
+    return name;
+  }
+  function put(plate) {
+    plate.id = 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    S.plates.push(plate);
+    S.locked = plate.id;
+    saveLib();
+    return plate;
+  }
+  function syncLib() {
+    var sel = $('sel-wm-plate'), P = WPt();
+    if (sel) {
+      sel.innerHTML = '';
+      var none = document.createElement('option'); none.value = ''; none.textContent = 'None - follow the Plate part'; sel.appendChild(none);
+      S.plates.forEach(function (p) { var o = document.createElement('option'); o.value = p.id; o.textContent = p.name + (p.kind === 'measured' ? ' (measured)' : ''); sel.appendChild(o); });
+      sel.value = S.locked;
+    }
+    var L = lockedPlate(), note = $('wm-lock-note');
+    ['btn-wm-open', 'btn-wm-del'].forEach(function (id) { var b = $(id); if (b) b.disabled = !L; });
+    if (note) {
+      note.classList.toggle('is-bad', !!S.bad);
+      note.textContent = S.note ? S.note : L ? 'Locked: ' + L.name + ' - ' + (P ? P.describe(L.pattern) : '') + '.' + (L.pattern.notes && L.pattern.notes.length ? ' ' + L.pattern.notes.join('; ') + '.' : '') + ' Other parts are made to fit it.'
+        : 'No plate locked: parts follow the Plate part as it is set now.';
+    }
+  }
+  function tell(msg, bad) { S.note = msg || ''; S.bad = !!bad; syncLib(); return msg; }
+  function nameField() { var el = $('inp-wm-name'), v = el ? el.value.trim() : ''; if (el) el.value = ''; return v; }
+
+  function savePlate(name) {
+    var wp = window.nsoWallPlate, p = cardPattern();
+    if (!wp || !p) { tell('The Plate part has no plate to save.', true); return { ok: false, reason: 'no plate' }; }
+    if (!p.slots.length) { tell('The Plate part\'s plate has no slots to lock.', true); return { ok: false, reason: 'no slots' }; }
+    var plate = put({ name: freeName(name || 'Plate'), kind: 'card', spec: wp.spec(), pattern: p });
+    tell('');
+    return { ok: true, plate: plate };
+  }
+  /* bytes of a .3mf -> the biggest object in it, measured */
+  function importPlate(name, bytes) {
+    var P = WPt(), R = window.NSO3MFRead;
+    if (!P || !R) return Promise.resolve({ ok: false, reason: tell('The 3MF reader is not loaded.', true) });
+    tell('Reading ' + name + '…');
+    return R.parse3MF(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), { name: name }).then(function (res) {
+      var best = null;
+      res.objects.forEach(function (o) { if (o.positions && (!best || o.positions.length > best.positions.length)) best = o; });
+      if (!best) throw new Error('no mesh in the file');
+      var m = P.measure(best.positions);
+      if (!m.ok) { tell(name + ': ' + m.reason + '.', true); return { ok: false, reason: m.reason }; }
+      var base = String(name).replace(/\.3mf$/i, '').replace(/^.*[\\/]/, '');
+      var plate = put({ name: freeName(nameField() || base || 'Plate'), kind: 'measured', file: name, pattern: m.pattern });
+      tell('');
+      return { ok: true, plate: plate, objects: res.objects.length };
+    }).catch(function (err) { var why = err && err.message ? err.message : String(err); tell(name + ' could not be read: ' + why + '.', true); return { ok: false, reason: why }; });
+  }
+  function lock(id) {
+    S.locked = S.plates.some(function (p) { return p.id === id; }) ? id : '';
+    saveLib(); tell('');
+    return lockedPlate();
+  }
+  function removePlate(id) {
+    id = id || S.locked;
+    S.plates = S.plates.filter(function (p) { return p.id !== id; });
+    if (S.locked === id) S.locked = '';
+    saveLib(); tell('');
+  }
+  function openInCard(id) {
+    var plate = null, wp = window.nsoWallPlate, P = WPt();
+    S.plates.forEach(function (p) { if (p.id === (id || S.locked)) plate = p; });
+    if (!plate || !wp) return { ok: false, reason: 'no plate' };
+    var spec = plate.spec, msg = '';
+    if (!spec) {
+      var r = P.toSpec(plate.pattern, typeof NSO_WallPlate !== 'undefined' ? NSO_WallPlate : null);
+      if (!r.ok) { tell(plate.name + ': ' + r.reason + '.', true); return r; }
+      spec = r.spec;
+      msg = plate.name + ' opened in the Plate part: ' + (r.exact ? 'the card lays the same ' + plate.pattern.slots.length + ' slots and screws.' : 'close, not the same - ' + r.why + '.') + ' Body and edge are the card\'s own - a mesh does not say how it was built.';
+    }
+    wp.setSpec(spec);
+    setPart('plate');
+    tell(msg);
+    return { ok: true, spec: spec };
   }
 
   function draw() {
@@ -74,12 +191,31 @@
       var b = ev.target.closest('.fs-tile');
       if (b) setPart(b.getAttribute('data-part'));
     });
-    card.addEventListener('toggle', function () { if (card.open) { draw(); apply(); } });
+    card.addEventListener('toggle', function () { if (card.open) { draw(); apply(); syncLib(); } });
+    loadLib();
+    var on = function (id, ev, fn) { var el = $(id); if (el) el.addEventListener(ev, fn); };
+    on('sel-wm-plate', 'change', function () { lock($('sel-wm-plate').value); });
+    on('btn-wm-save', 'click', function () { savePlate(nameField()); });
+    on('btn-wm-del', 'click', function () { removePlate(); });
+    on('btn-wm-open', 'click', function () { openInCard(); });
+    on('btn-wm-import', 'click', function () { var f = $('file-wm-plate'); if (f) { f.value = ''; f.click(); } });
+    on('file-wm-plate', 'change', function () {
+      var f = $('file-wm-plate').files && $('file-wm-plate').files[0];
+      if (f) f.arrayBuffer().then(function (buf) { return importPlate(f.name, new Uint8Array(buf)); });
+    });
+    syncLib();
     draw();
     apply();
   }
 
-  window.nsoWallMount = { part: function () { return S.part; }, setPart: setPart, parts: function () { return Object.keys(PARTS); } };
+  window.nsoWallMount = {
+    part: function () { return S.part; }, setPart: setPart, parts: function () { return Object.keys(PARTS); },
+    /* the library, and the pattern every other part fits: { name, locked, pattern } (NSO_WallPattern's pattern) */
+    plates: function () { return JSON.parse(JSON.stringify(S.plates)); },
+    lockedPlate: function () { var L = lockedPlate(); return L ? JSON.parse(JSON.stringify(L)) : null; },
+    pattern: pattern, savePlate: savePlate, importPlate: importPlate, lock: lock, removePlate: removePlate, openInCard: openInCard,
+    note: function () { return S.note; }
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();

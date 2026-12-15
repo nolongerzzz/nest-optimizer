@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=0aedfd1d" />
+  <link rel="stylesheet" href="styles.css?v=b4749839" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -3809,6 +3809,22 @@
                 <button class="fs-tile" type="button" data-part="bracket" title="A shelf bracket that hooks onto a strip over the plates"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bracket</span></button>
                 <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
               </div>
+              <!-- The plate library: plates saved from the Plate part or measured off a .3mf, and the one that is LOCKED - the
+                   pattern (slot size, pitch, screws, thickness) the strips fit and hang-on parts are made against.
+                   nso_wallpattern.js measures and describes; app-wallmount.js keeps the library (localStorage). -->
+              <span class="fx-sublabel">Locked plate</span>
+              <div class="vp-row vp-row-full vp-row-opts" id="wm-lock-row">
+                <select id="sel-wm-plate" class="vp-select" aria-label="Locked plate" title="The plate every other part is made to fit. None: parts follow the Plate part as it is set right now."><option value="">None - follow the Plate part</option></select>
+                <button id="btn-wm-open" class="cs-mini" type="button" title="Put the locked plate back into the Plate part, to remake or change it">Open in card</button>
+                <button id="btn-wm-del" class="cs-mini" type="button" title="Take the locked plate out of the list">Delete</button>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="wm-save-row">
+                <input type="text" id="inp-wm-name" class="vp-num wm-name" maxlength="40" placeholder="Name" aria-label="Plate name" title="A name for the plate being saved or imported">
+                <button id="btn-wm-save" class="cs-mini" type="button" title="Save the plate the Plate part is set to, under this name, and lock it">Save card plate</button>
+                <button id="btn-wm-import" class="cs-mini" type="button" title="Read a plate out of a .3mf - one you have printed - measure its slots, pitch, screws and thickness off the mesh, save it and lock it">Import 3MF…</button>
+                <input type="file" id="file-wm-plate" accept=".3mf" hidden>
+              </div>
+              <p class="cs-hint" id="wm-lock-note" aria-live="polite">No plate locked: parts follow the Plate part as it is set now.</p>
 <details class="wm-panel vp-wallplate-menu" id="menu-wallplate">
               <summary>Wall plate</summary>
               <div class="wm-panel-body">
@@ -4920,8 +4936,9 @@
   <script src="app-fittings.js?v=d1920e12"></script>
   <script src="app-custom-shape.js?v=a0016f27"></script>
   <script src="app-wallplate.js?v=ff052b24"></script>
-  <script src="app-wallstrip.js?v=f6fe8cef"></script>
-  <script src="app-wallmount.js?v=526474e1"></script>
+  <script src="app-wallstrip.js?v=2060ea76"></script>
+  <script src="nso_wallpattern.js?v=7fa2c5f6"></script>
+  <script src="app-wallmount.js?v=f87c2948"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>

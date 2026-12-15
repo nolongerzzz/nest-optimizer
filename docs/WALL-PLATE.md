@@ -55,3 +55,34 @@ rebuilds 350 ms after the last change.
 - An imported outline is one closed loop: holes inside it in the file are ignored (the biggest shape wins).
 - The slot edges are not rounded (see above).
 - Open's honeycomb is cut by the rims, so cells next to a slot are partial.
+
+## The plate library and the locked plate
+
+Above the Plate part's fields, in the Wall mount card (`app-wallmount.js`, `nso_wallpattern.js`):
+
+| | |
+|---|---|
+| **Locked plate** | the list of saved plates. The one picked is LOCKED: its pattern is what every other part is made to fit. None: parts follow the Plate part as it is set right now |
+| **Save card plate** | saves the Plate part's plate (its spec and its pattern) under the typed name, and locks it |
+| **Import 3MF…** | reads a plate out of a `.3mf` - one that is already printed - MEASURES it off the mesh, saves it under the file's name (or the typed one) and locks it |
+| **Open in card** | puts the locked plate back into the Plate part. A measured plate goes through `toSpec`, and the note says whether the card lays the same slots; body and edge are the card's own |
+| **Delete** | takes the locked plate out of the list |
+
+A **pattern** is the numbers a hang-on part or a strip has to match: plate size and thickness, the slot's width and length,
+the pitch across and up and whether rows are staggered, every slot's middle, the screws (where, their bore, how far in), the
+posts. `window.nsoWallMount.pattern()` hands `{ name, locked, pattern }` to any part that needs it; the strips' Fit the plate
+reads it.
+
+**Measuring** (`NSO_WallPattern.measure(soup)`): thickness is the box's shortest side; the plate proper is the span its rim
+occupies (posts beyond it are the standoff, and mark the back); the mesh is cut at five heights and a hole counts only if it
+shows in all five, at the smallest size it has at any of them - so a countersink, a slot's collar or a shell's hollow do not
+widen it. Round holes are screws, the rest slots. It takes the plate however it lies in the file, and stands a plate whose
+slots lie sideways upright.
+
+A pattern's left and right are the Plate part's drawing's: the plate lying face down, seen from above. On the wall, from the
+front, that is mirrored - which only shows on a plate that is not symmetric.
+
+```
+node tools/nso_wallpattern_test.js          measured = drawn, every orientation, toSpec, a .3mf round trip, refusals
+node tools/nso_wallmount_drive_check.js     the library in the app: save, import, lock, Fit the plate, Open in card, delete, reload
+```

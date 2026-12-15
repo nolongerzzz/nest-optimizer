@@ -35,7 +35,7 @@ const setField = (page, id, v) => page.evaluate(([i, val]) => { const el = docum
 const shown = (page, part) => page.evaluate(p => [...document.querySelectorAll('#menu-wallstrip [data-ws-part]')].filter(el => !el.hidden).map(el => el.getAttribute('data-ws-part')).join() === p, part);
 
 withApp(async (page) => {
-  await page.evaluate(() => { try { ['nso.wallstrip.v3', 'nso.wallplate.v1', 'nso.wallmount.part.v1'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* none */ } });
+  await page.evaluate(() => { try { ['nso.wallstrip.v3', 'nso.wallplate.v1', 'nso.wallmount.part.v1', 'nso.wallmount.plates.v1'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* none */ } });
   await page.reload();
   await page.waitForFunction(() => window.nsoWallMount && window.nsoWallStrip && window.nsoWallPlate && typeof state !== 'undefined', null, { timeout: 90000 });
 
