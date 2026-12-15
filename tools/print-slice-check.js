@@ -1791,7 +1791,10 @@ async function main() {
       check('a change layer\'s walls are not slowed for the layer\'s time (8.6: F' + wallF('8.6') + ', the layer under it F' + wallF('8.4') + ')', wallF('8.6') > 2 * wallF('8.4'));
     }
     const bad = PRINT.withProjectFilaments({ config: p1sCfg, printer: p1sPrinter }, [{ name: 'x', file: 'not-open.3mf', soup, paint: pieces[0].paint }]);
-    check('a piece painted in three filaments whose project is not open is refused in words', !!bad.error && /not open/.test(bad.error), bad.error);
+    check('a piece painted in three filaments whose project is not open, and a card of one filament: refused in words (add filaments, or open the project)', !!bad.error && /Print card has 1/.test(bad.error) && /open the Studio project/.test(bad.error), bad.error);
+    /* PAINTED HERE (Paint filament, the owner 2026-12-14): the card's Filaments are the plate's when they are enough */
+    const okCard = PRINT.withProjectFilaments({ config: p1sCfg, printer: p1sPrinter }, [{ name: 'x', soup, paint: pieces[0].paint }], { extraFil: [{ filament: 'x', colour: '#000000' }, { filament: 'x', colour: '#ffffff' }] });
+    check('...with three on the card it slices with the card\'s (no project needed): cardPaint 3', !okCard.error && okCard.cardPaint === 3, JSON.stringify(okCard.error || okCard.cardPaint));
 
     // -------------------------------------------------------------------------
     // 5d. The prime tower: the same pyramid with the project's tower on, against Studio's slice of it (its tower's moves kept)

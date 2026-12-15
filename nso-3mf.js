@@ -361,7 +361,7 @@
       for (var t = 0; t < obj.triangles.length; t += 3) {
         out.push('     <triangle v1="' + obj.triangles[t] +
                  '" v2="' + obj.triangles[t + 1] +
-                 '" v3="' + obj.triangles[t + 2] + '"/>');
+                 '" v3="' + obj.triangles[t + 2] + '"' + paintAttr(obj, t / 3) + '/>');
       }
       out.push('    </triangles>');
       out.push('   </mesh>');
@@ -736,7 +736,7 @@
     for (var t = 0; t < obj.triangles.length; t += 3) {
       out.push('     <triangle v1="' + obj.triangles[t] +
                '" v2="' + obj.triangles[t + 1] +
-               '" v3="' + obj.triangles[t + 2] + '"/>');
+               '" v3="' + obj.triangles[t + 2] + '"' + paintAttr(obj, t / 3) + '/>');
     }
     out.push('    </triangles>');
     out.push('   </mesh>');
@@ -1029,6 +1029,12 @@
     });
   }
 
+  /* A triangle's filament colours, as Studio writes them (obj.paint: one code a written triangle, or null - nso_paint.js) */
+  function paintAttr(obj, i) {
+    var c = obj.paint && obj.paint[i];
+    return c && /^[0-9A-Fa-f]+$/.test(c) ? ' paint_color="' + c + '"' : '';
+  }
+
   /**
    * Collapse a flat triangle soup [x,y,z, x,y,z, ...] into indexed vertices.
    * Dedup key is the rounded coordinate triple, matching the 6 dp the XML
@@ -1038,6 +1044,7 @@
     var vertices = [];
     var triangles = [];
     var seen = new Map();
+    var src = [];
     for (var i = 0; i < flat.length; i += 3) {
       var x = flat[i], y = flat[i + 1], z = flat[i + 2];
       var key = num(x) + ',' + num(y) + ',' + num(z);
@@ -1053,9 +1060,9 @@
     var kept = [];
     for (var t = 0; t + 2 < triangles.length; t += 3) {
       var a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
-      if (a !== b && b !== c && a !== c) kept.push(a, b, c);
+      if (a !== b && b !== c && a !== c) { kept.push(a, b, c); src.push(t / 3); }
     }
-    return { vertices: vertices, triangles: kept };
+    return { vertices: vertices, triangles: kept, src: src };
   }
 
   return {

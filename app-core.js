@@ -889,6 +889,17 @@ function undoLastStepCore() {
       ' - the per-piece locks were never touched by it');
     return;
   }
+  /* Paint filament (app-mask.js): the piece's colours before the click, back as they were */
+  if (entry.type === 'paintReplace') {
+    const m = state.models.find(x => x.id === entry.modelId);
+    if (!m) { setStatus('Undo: piece no longer exists'); return; }
+    m.paint = entry.prevPaint || null;
+    if (m.paint) m.paint.rev = (m.paint.rev || 0) + 1;
+    if (entry.prevMask && typeof nsoMaskRestore === 'function') nsoMaskRestore(m, entry.prevMask);   /* Yellow -> filament took the yellow off */
+    updateUndoBtn();
+    setStatus('Undo: filament paint reverted on "' + m.name + '"');
+    return;
+  }
   if (entry.type === 'maskReplace') {
     const m = state.models.find(x => x.id === entry.modelId);
     if (!m) { setStatus('Undo: piece no longer exists'); return; }
@@ -5872,12 +5883,12 @@ function nsoIndexForExport(flat, model) {
       slot[k] = j;
     }
     if (ok) {
-      const triangles = [];
+      const triangles = [], src = [];
       for (let k = 0; k < slot.length; k += 3) {
         const a = slot[k], b = slot[k + 1], c = slot[k + 2];
-        if (a !== b && b !== c && a !== c) triangles.push(a, b, c);
+        if (a !== b && b !== c && a !== c) { triangles.push(a, b, c); src.push(k / 3); }
       }
-      return { vertices, triangles, kept: true };
+      return { vertices, triangles, kept: true, src };
     }
   }
   return window.NSO3MF.indexTriangleSoup(flat);
@@ -5926,6 +5937,10 @@ function buildPlacedObjects3MF() {
     // A piece's own slicer settings (the Supports card's: its sheet is a thin
     // wall) ride along as the object's override in model_settings.config.
     if (model && model.slicerSettings) out.settings = Object.assign({}, model.slicerSettings);
+    // Its filament colours (Paint filament, or a Studio project's paint), as Studio's paint_color on each triangle - while the
+    // paint still fits the piece's triangles (the soup keeps their order; mesh.src: each written triangle's soup index)
+    const pc = model && model.paint && window.NSO_Paint && window.NSO_Paint.fits(model.paint, flat.length) && mesh.src ? window.nsoPaintColorCodes(model.paint, mesh.src) : null;
+    if (pc) out.paint = pc;
     // ...and a part's own settings (the Print card's Object scope), as Studio's keys: Studio and Orca open
     // them as the object's own (their Objects tab); the wave keys ride along for the Unlayered slicer.
     const own = model && typeof window.nsoObjectConfigKeys === 'function' ? window.nsoObjectConfigKeys(model) : null;

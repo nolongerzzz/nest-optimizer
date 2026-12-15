@@ -1707,7 +1707,7 @@
    * the template stays. Returns assets with that config and `filamentOver` (the keys, for the file's CONFIG_BLOCK), or the assets as they
    * were; { error } when the paint uses a filament the project does not have.
    */
-  function withProjectFilaments(assets, pieces) {
+  function withProjectFilaments(assets, pieces, settings) {
     var P = lazy('nso_paint.js', 'NSO_Paint');
     var painted = (pieces || []).filter(function (p) { return p && p.paint && !p.support; });
     if (!painted.length || !P) return assets;
@@ -1715,7 +1715,14 @@
     painted.forEach(function (p) { P.filaments(p.paint).forEach(function (f) { if (f > most) most = f; }); if (!file && p.file) file = p.file; });
     if (most <= 1) return assets;
     var reg = root && root.nsoProjects, proj = file && reg && reg[file] ? reg[file].config : null;
-    if (!proj) return { error: 'This piece is painted in ' + most + ' filaments, but the Studio project it came from (its filament list) is not open: open the project file again.' };
+    /* PAINTED HERE (Paint filament, or a project whose filament list is not open): the Print card's Filaments are the plate's - the build
+       lists them as it lists a part's slot (expandFilaments) */
+    if (!proj) {
+      var st = settings || (function () { try { return readSettings(); } catch (e) { return null; } })(), nCard = 1 + ((st && st.extraFil) || []).length;
+      if (nCard >= most) return Object.assign({}, assets, { cardPaint: most });
+      return { error: 'This piece is painted in ' + most + ' filaments, but the Print card has ' + nCard + ' (Printer and filament > Filaments: + Add filament)' +
+               (file ? ' - or open the Studio project it came from again, for its own filament list.' : '.') };
+    }
     var listOf = function (v) { return Array.isArray(v) ? v : v == null ? [] : String(v).split(/[;,]/); };
     var n = listOf(proj.filament_colour).length;
     if (n < most) return { error: 'This piece is painted with filament ' + most + ', but its project has ' + n + ' filament' + (n === 1 ? '' : 's') + '.' };
@@ -1756,8 +1763,8 @@
       over = so.over; config = so.config;
       objectSliceOver(SL, PL, objects, assets, settings, so.o);
       /* THE CARD'S FILAMENTS: a part in another slot than the first - the plate's filaments written as Studio's project lists them */
-      if (!assets.filamentOver && objects.some(function (ob) { return ob.slot > 0; })) {
-        var nf = settings ? 1 + (settings.extraFil || []).length : 1, hi = 0;
+      if (!assets.filamentOver && (assets.cardPaint > 1 || objects.some(function (ob) { return ob.slot > 0; }))) {
+        var nf = settings ? 1 + (settings.extraFil || []).length : 1, hi = Math.max(0, (assets.cardPaint || 1) - 1);
         objects.forEach(function (ob) { if (ob.slot > hi) hi = ob.slot; });
         if (hi >= nf) throw new Error('A part prints in filament ' + (hi + 1) + ', but the card has ' + nf + ' filament' + (nf === 1 ? '' : 's') + ' (Printer and filament > Filaments).');
         if (/A1 mini/i.test(cfgRaw(config, 'printer_model') || '')) throw new Error('Filament changes on the A1 mini (its AMS lite) are not written yet - its change block is not matched to Studio\'s. The P1S is. A Studio slice of a two-colour plate on the A1 mini is what it needs.');
@@ -2183,6 +2190,43 @@
     return readRows();
   }
   /** The card's filaments after the first: [{ filament, colour }], as the rows hold them. */
+  /**
+   * THE CARD'S FILAMENTS FOR PAINT (app-mask.js Paint filament, the owner 2026-12-14): [{ colour, label }], slot 1 the card's own filament
+   * and colour, then each Filaments row - the choices Paint filament offers and the colours it shows the faces in.
+   */
+  /**
+   * A piece's paint as Studio's paint_color, one code a written triangle (src: each written triangle's index in the piece's soup). A
+   * triangle the reader turned (a mirrored part: its code is in the file's corner order, the other way round from the soup's) keeps a
+   * whole-triangle code as it is and gives up a split one - the colour it is mostly in - since the split would land mirrored.
+   */
+  root.nsoPaintColorCodes = function (paint, src) {
+    var P = root.NSO_Paint, own = function (i) { return paint.ext ? (paint.ext[i] || 1) : 1; };
+    var any = false, out = src.map(function (i) {
+      var c = paint.codes[i], ext = own(i), z = [0, 0, 0];
+      if (!c && ext <= 1) return null;
+      if (!c) { any = true; return P.leafCode(ext); }
+      var whole = null, leaves = 0, bad = P.decode(c, z, z, z, function (p, q, r, st) { leaves++; whole = st; }) < 0;
+      if (bad) return null;
+      if (paint.flip && paint.flip[i] && leaves > 1) {
+        var A = [0, 0, 0], B = [1, 0, 0], C = [0, 1, 0], area = {};
+        P.decode(c, A, B, C, function (p, q, r, st) { var a = Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); area[st] = (area[st] || 0) + a; });
+        var best = 0, top = -1; Object.keys(area).forEach(function (k) { if (area[k] > top) { top = area[k]; best = +k; } });
+        any = true; return best > 0 ? P.leafCode(best) : (ext > 1 ? P.leafCode(ext) : null);
+      }
+      /* state 0 of a part in another filament: Studio reads 0 as the object's - the part's own written out */
+      if (leaves === 1 && whole === 0) return ext > 1 ? (any = true, P.leafCode(ext)) : null;
+      any = true; return c;
+    });
+    return any ? out : null;
+  };
+  root.nsoCardFilaments = function () {
+    var src = $('slice-set-filament'), nameOf = function (id) {
+      if (src) for (var i = 0; i < src.options.length; i++) if (src.options[i].value === id) return src.options[i].textContent;
+      return id || 'filament';
+    };
+    var c1 = $('slice-set-colour1'), first = { colour: (c1 && c1.value) || '#f2f2f2', label: nameOf(src ? src.value : null) };
+    return [first].concat(readFilRows().map(function (f) { return { colour: f.colour, label: nameOf(f.filament) }; }));
+  };
   function readFilRows() {
     var out = [], list = $('slice-fil-list');
     if (list) [].forEach.call(list.querySelectorAll('.print-fil-row'), function (li) {
@@ -2920,7 +2964,7 @@
     mine.finish = ended;
     loadAssets(profile).then(function (assets) {
       if (mine.cancelled) return null;
-      assets = withProjectFilaments(assets, pieces);
+      assets = withProjectFilaments(assets, pieces, settings);
       if (assets.error) return { ok: false, reason: assets.error };
       var objects = pieceObjects(pieces, assets.printer.bed);
       var where = offBed(objects, assets.printer.bed);
@@ -3187,6 +3231,7 @@
         var flat = new Array(p.soup.length);
         for (var k = 0; k < p.soup.length; k += 3) { flat[k] = p.soup[k] + dx; flat[k + 1] = p.soup[k + 1] + dy; flat[k + 2] = p.soup[k + 2]; }
         var mesh = N3.indexTriangleSoup(flat), o = { name: p.name || ('piece_' + (i + 1)), vertices: mesh.vertices, triangles: mesh.triangles };
+        if (p.paint && root.NSO_Paint && root.NSO_Paint.fits(p.paint, p.soup.length)) o.paint = root.nsoPaintColorCodes(p.paint, mesh.src);   /* its colours, Studio's paint_color */
         if (p.settings) o.settings = Object.assign({}, p.settings);
         return o;
       });
@@ -3400,7 +3445,7 @@
     var profile = profileFor(plateId()), assets = profile && S.assets[profile.id];
     if (!assets) return null;
     var st = cleanSettings(settings || readSettings());
-    assets = withProjectFilaments(assets, pieces || (function () { try { return readPieces() || []; } catch (e) { return []; } })());
+    assets = withProjectFilaments(assets, pieces || (function () { try { return readPieces() || []; } catch (e) { return []; } })(), st);
     if (assets.error) return null;
     var config = assets.filamentOver ? assets.config : oneFilament(assets.config);
     config = withOverlay(config, configOverlay(config, st));

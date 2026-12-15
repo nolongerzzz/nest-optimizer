@@ -3536,6 +3536,19 @@
                 <option value="shell">Shell</option>
               </select>
             </div>
+            <div class="vp-row vp-row-skin vp-row-fil">
+              <button id="btn-mask-fil" class="btn btn-secondary btn-paint" type="button" aria-pressed="false"
+                      title="Click faces to print them in the filament chosen beside this button (the Print card's Filaments: Printer and filament &gt; Filaments). Click a face again to give it back to the piece's own. The slice changes filament where the colours meet; a project 3MF opens in Bambu Studio with the faces painted. Click this button again to stop.">Paint filament</button>
+              <select id="sel-mask-fil" class="vp-select" aria-label="Filament to paint" title="The filament Paint filament and Yellow to filament paint with - the Print card's Filaments (+ Add filament there for a second one).">
+                <option value="2">2</option>
+              </select>
+            </div>
+            <div class="vp-row vp-row-skin vp-row-fil">
+              <button id="btn-mask-fil-yellow" class="btn btn-secondary" type="button"
+                      title="Every yellow face (Paint Excluded) prints in the filament chosen above - for faces already marked yellow.">Yellow &rarr; filament</button>
+              <button id="btn-mask-fil-clear" class="btn btn-secondary" type="button"
+                      title="Every face back to the piece's own filament. Undo puts the colours back.">Clear colours</button>
+            </div>
             <div class="vp-row vp-row-skin vp-row-delete">
               <button id="btn-extract-sel" class="btn btn-secondary" type="button"
                       title="Copy the target face's region (pink, from Paint Selected) onto the plate as its own piece, ready to move, export or print on its own. The opposite of Delete painted: nothing is removed and the piece you painted is left exactly as it was. Stands down if the target is also painted excluded.">Extract selection</button>
@@ -4759,10 +4772,10 @@
   <script src="nso_exif.js?v=22458ef3"></script>
   <script src="nso_photoset.js?v=0974faf1"></script>
   <script src="nso-cooling-profiles.js"></script>
-  <script src="nso-3mf.js?v=239a4a8b"></script>
+  <script src="nso-3mf.js?v=c03db9ae"></script>
   <script src="nso-3mf-read.js?v=b2a69dd0"></script>
   <!-- Painted filament colours (Studio's paint_color): the decoder, headless. docs/MULTICOLOR.md. -->
-  <script src="nso_paint.js?v=f16517b3"></script>
+  <script src="nso_paint.js?v=2b3fcfcd"></script>
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
@@ -4786,12 +4799,12 @@
   <script src="nso-bounds.js?v=85e73836"></script>
   <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
   <script src="nso_nest.js?v=4cf50a09"></script>
-  <script src="app-core.js?v=fe3627d0"></script>
+  <script src="app-core.js?v=aca19e4a"></script>
   <script src="app-nest.js?v=1ee07cdc"></script>
   <!-- Clone's shape-aware fallback: fits a copy between the real outlines, turned if need be. -->
   <script src="app-clone-fit.js?v=23f4d883"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
-  <script src="app-paint-view.js?v=60c6dc2c"></script>
+  <script src="app-paint-view.js?v=fb44323d"></script>
   <!-- Up to six plates (beds): the active one is state.models / state.placed, the rest are kept beside it. docs/BEDS.md. -->
   <script src="app-beds.js?v=892fba5f"></script>
 
@@ -4949,7 +4962,7 @@
   <script src="app-raster.js?v=2f85efde"></script>
   <script src="app-relief.js?v=1b21822a"></script>
   <script src="app-mold.js?v=c7052190"></script>
-  <script src="app-mask.js?v=a218e5b2"></script>
+  <script src="app-mask.js?v=e3507665"></script>
   <script src="app-seat-grid.js?v=7e42f602"></script>
   <script src="app-paint-delete.js?v=e9d1ec70"></script>
   <script src="app-extract-sel.js?v=0590eee5"></script>
@@ -5020,7 +5033,7 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=8ee1410b"></script>
+  <script src="app-print.js?v=ce5f263e"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=3a14cb0f"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

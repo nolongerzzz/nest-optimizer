@@ -155,5 +155,17 @@
              colours: paint.colours.slice(), triangles: paint.triangles };
   }
 
-  return { decode: decode, make: make, fits: fits, eachLeaf: eachLeaf, filaments: filaments, overlay: overlay, colourOf: colourOf, clone: clone };
+  /**
+   * A whole triangle in one filament, as Studio writes it (NSO's own Paint filament, the owner, 2026-12-14): a leaf
+   * nibble - state << 2, states 3 and up as 'C' and the state less 3 before it (the code reads last character first).
+   * State 0 (the triangle's own filament): null, no code.
+   */
+  function leafCode(st) {
+    st = Math.round(st);
+    if (!(st > 0)) return null;
+    if (st > 18) st = 18;
+    return st < 3 ? (st << 2).toString(16).toUpperCase() : (st - 3).toString(16).toUpperCase() + 'C';
+  }
+
+  return { decode: decode, make: make, fits: fits, eachLeaf: eachLeaf, filaments: filaments, overlay: overlay, colourOf: colourOf, clone: clone, leafCode: leafCode };
 });

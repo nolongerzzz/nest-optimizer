@@ -48,9 +48,10 @@
     return out;
   }
 
-  function keyOf(geo) {
+  /* ...and the paint's own revision (Paint filament changes it in place, the owner's 2026-12-14 two-colour card) */
+  function keyOf(geo, model) {
     var pos = geo.attributes.position;
-    return geo.uuid + ':' + pos.version + ':' + pos.count + ':' + (geo.index ? geo.index.version : '-');
+    return geo.uuid + ':' + pos.version + ':' + pos.count + ':' + (geo.index ? geo.index.version : '-') + ':' + (model && model.paint ? (model.paint.rev || 0) : 0);
   }
 
   function overlayOf(mesh) {
@@ -79,7 +80,7 @@
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2
     });
     var o = new THREE.Mesh(g, m);
-    o.userData[KEY] = keyOf(mesh.geometry);
+    o.userData[KEY] = keyOf(mesh.geometry, model);
     o.userData.skipXray = true;
     o.renderOrder = mesh.renderOrder;
     return o;
@@ -96,7 +97,7 @@
       var model = modelFor(mesh);
       var have = overlayOf(mesh);
       if (!model || !model.paint) { if (have) drop(mesh); continue; }
-      var k = keyOf(mesh.geometry);
+      var k = keyOf(mesh.geometry, model);
       if (have && have.userData[KEY] === k) continue;
       if (have) drop(mesh);
       var o = build(mesh, model);

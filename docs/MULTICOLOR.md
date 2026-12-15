@@ -25,6 +25,28 @@ the first layer whose mid-height (8.5, 15.3, 21.5) is past each band's edge - an
 every layer prints whole in one filament, its infill too. With the prime tower on it
 is built on 108 of the 148 layers (Studio's 150).
 
+## Paint filament: colouring faces in NSO (the owner, 2026-12-14)
+
+"I have the lines I need printed in a second color painted here, but don't know how to setup a print to use two filament slots."
+
+1. **Print card > Printer and filament > Filaments**: `+ Filament` adds slot 2 (pick the filament and its colour). Slot 1 is
+   the card's own Filament row.
+2. **Paint > Paint filament**, with the filament chosen in the box beside it: click a face - every triangle of the piece on
+   that face's plane with its normal (the face the yellow and the pink name) prints in that filament; click it again to give
+   it back. **Yellow -> filament** does the same for every face already marked yellow (Paint Excluded) and takes the yellow
+   off them. **Clear colours** puts the whole piece back in its own filament. One Undo a click.
+3. Slice. The P1S slices it as it slices a painted Studio project (the colours on one layer, the changes, the purges, the
+   prime tower when the project's is on). The A1 mini refuses, as for a part in slot 2: its AMS lite change block is not
+   matched yet. **Export** writes a project 3MF with the faces painted (`paint_color`) and the card's filaments listed, so
+   Bambu Studio opens it coloured and slices it for either printer.
+
+It is written as Studio's own colour paint (`model.paint`: a whole-triangle leaf code, `NSO_Paint.leafCode`: state << 2, 3 and
+up as `C` with the state less 3 before it), so the view, the slicer and the planner take it unchanged. With no Studio project
+open for the piece, the card's Filaments are the plate's (`withProjectFilaments` -> `cardPaint`; `expandFilaments`), and a
+card with fewer filaments than the paint uses is refused in words. A face of a piece in another slot (the Object scope) is
+given back to that slot, not to 1. Checked in `paint:filament` (a ribbed card, its rib tops in filament 2: the colours drawn,
+a P1S slice changing to slot 2, the A1 mini's refusal, the project's `paint_color="8"` on the 10 rib-top triangles).
+
 ## The paint (`nso_paint.js`)
 
 Studio writes `paint_color` on each painted `<triangle>` (PrusaSlicer writes the same

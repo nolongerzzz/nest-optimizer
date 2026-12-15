@@ -589,7 +589,8 @@
      neither ever relabels itself into the other. */
   const LABELS = {
     exclude: { id: 'btn-mask-paint',  idle: 'Paint Excluded', live: 'Stop painting' },
-    select:  { id: 'btn-mask-select', idle: 'Paint Selected', live: 'Stop selecting' }
+    select:  { id: 'btn-mask-select', idle: 'Paint Selected', live: 'Stop selecting' },
+    filament: { id: 'btn-mask-fil',   idle: 'Paint filament', live: 'Stop filament' }
   };
   function setLabel() {
     Object.keys(LABELS).forEach(function (mode) {
@@ -690,6 +691,8 @@
     hudPaint();
     setStatus(mode === 'select'
       ? 'Paint Selected - click a face to make it the target (one face; a second click elsewhere moves it, on the same face clears it). Stop selecting when finished'
+      : mode === 'filament'
+      ? 'Paint filament - click a face to print it in ' + filLabel(filChosen()) + ' (the box beside the button); click it again to give it back to the piece\'s own. Stop filament when finished'
       : 'Paint Excluded - click a face to exclude it, click again to include. Stop painting when finished');
   }
   function exitPaint() {
@@ -859,11 +862,154 @@
     return true;
   };
 
+  /* ---- PAINT FILAMENT (the owner, 2026-12-14: "I have the lines I need printed in a second color painted here, but don't know how to
+     setup a print to use two filament slots") ----
+     A face clicked in this mode prints in the filament chosen in the box beside the button - one of the Print card's Filaments (Printer and
+     filament > Filaments: slot 1 the card's own, + Add filament for more). It is written as Studio's own colour paint (model.paint,
+     nso_paint.js: one leaf code a triangle), so everything already built for a painted Studio project takes it from here: the colours on
+     the piece (app-paint-view.js), the slicer splitting each layer by colour, the filament changes and the prime tower (docs/MULTICOLOR.md),
+     and a project 3MF Studio opens with the faces painted. The face is the one the yellow and the pink name (entryFromHit): every triangle
+     of the piece on its plane with its normal. A tool that rebuilds the piece's triangles drops the colours, as it drops a Studio paint. */
+  function filList() {
+    const f = (typeof window.nsoCardFilaments === 'function') ? window.nsoCardFilaments() : null;
+    return f && f.length ? f : [{ colour: '#f2f2f2', label: 'Filament 1' }];
+  }
+  function filLabel(n) {
+    const f = filList()[n - 1];
+    return 'filament ' + n + (f && f.label ? ' (' + f.label + ')' : '');
+  }
+  function filChosen() {
+    const el = document.getElementById('sel-mask-fil');
+    const v = el ? parseInt(el.value, 10) : NaN;
+    return v >= 1 ? v : Math.min(2, filList().length);
+  }
+  /* The box lists the card's filaments, each with its colour; filament 2 first chosen (the second colour is why anyone paints) */
+  function fillFilSelect() {
+    const el = document.getElementById('sel-mask-fil');
+    if (!el) return;
+    const list = filList(), was = parseInt(el.value, 10);
+    el.innerHTML = '';
+    list.forEach(function (f, i) {
+      const o = document.createElement('option');
+      o.value = String(i + 1);
+      o.textContent = (i + 1) + ': ' + (f.label || f.colour);
+      o.style.background = f.colour;
+      el.appendChild(o);
+    });
+    if (list.length < 2) {
+      const o = document.createElement('option');
+      o.value = '2'; o.disabled = true;
+      o.textContent = '2: add one on the Print card (Filaments)';
+      el.appendChild(o);
+    }
+    el.value = String(was >= 1 && was <= list.length ? was : Math.min(2, list.length));
+  }
+  /* The piece's own filament (its Object scope slot on the Print card), 1-based */
+  function ownFil(m) { return m && m.nsoSlot > 0 ? m.nsoSlot + 1 : 1; }
+  /* The piece's paint, made fresh (every triangle its own filament) when it has none that fits its triangles */
+  function paintFor(m) {
+    const P = window.NSO_Paint, n = m.rawTris.length / 9;
+    if (m.paint && P.fits(m.paint, m.rawTris.length)) return m.paint;
+    const own = ownFil(m), ext = own > 1 ? new Uint8Array(n).fill(own) : null;
+    return { codes: new Array(n).fill(null), flip: null, ext: ext, colours: [], triangles: n };
+  }
+  /* The raw triangles on a face entry: its normal, all three corners on its plane */
+  function trisOn(m, e) {
+    const r = m.rawTris, out = [];
+    for (let i = 0; i < r.length; i += 9) {
+      const ux = r[i+3]-r[i], uy = r[i+4]-r[i+1], uz = r[i+5]-r[i+2], vx = r[i+6]-r[i], vy = r[i+7]-r[i+1], vz = r[i+8]-r[i+2];
+      let x = uy*vz-uz*vy, y = uz*vx-ux*vz, z = ux*vy-uy*vx;
+      const L = Math.hypot(x, y, z);
+      if (!(L > 1e-12)) continue;
+      if ((x*e.n[0] + y*e.n[1] + z*e.n[2]) / L < 1 - N_TOL) continue;
+      let on = true;
+      for (let k = 0; k < 9 && on; k += 3) if (Math.abs(r[i+k]*e.n[0] + r[i+k+1]*e.n[1] + r[i+k+2]*e.n[2] - e.d) > D_TOL) on = false;
+      if (on) out.push(i / 9);
+    }
+    return out;
+  }
+  /* Set triangles to filament f (or the piece's own: null) - one undo step; returns how many changed */
+  function setFil(m, tris, f, words, prevMask) {
+    const P = window.NSO_Paint;
+    if (!P || !P.leafCode) { setStatus('Paint filament needs nso_paint.js - check console', true); return 0; }
+    const prev = m.paint ? P.clone(m.paint) : null;
+    if (prev) prev.rev = m.paint.rev || 0;
+    const paint = paintFor(m), own = ownFil(m), code = f && f !== own ? P.leafCode(f) : null;
+    let changed = 0;
+    tris.forEach(function (t) { if (paint.codes[t] !== code) { paint.codes[t] = code; changed++; } });
+    if (!changed) return 0;
+    paint.colours = filList().map(function (x) { return x.colour; });
+    const any = paint.codes.some(function (c) { return !!c; }) || (paint.ext && paint.ext.some(function (v) { return v > 1; }));
+    m.paint = any ? paint : null;
+    if (m.paint) m.paint.rev = (prev && prev.rev || 0) + 1;
+    if (typeof pushUndo === 'function') pushUndo({ type: 'paintReplace', modelId: m.id, prevPaint: prev, prevMask: prevMask || null });
+    if (typeof updateUndoBtn === 'function') updateUndoBtn();
+    const used = m.paint ? P.filaments(m.paint) : [own];
+    setStatus(words + ' - ' + changed + ' triangle' + (changed === 1 ? '' : 's') + '; "' + m.name + '" prints in ' +
+      (used.length > 1 ? used.length + ' filaments (' + used.join(', ') + ')' : 'filament ' + used[0]) +
+      (filList().length < Math.max.apply(null, used) ? ' - the Print card has ' + filList().length + ': add the rest under Printer and filament > Filaments' : ''));
+    return changed;
+  }
+  window.nsoMaskFilamentAt = function (m, mesh, hit) {
+    const r = entryFromHit(m, mesh, hit);
+    if (!r) return false;
+    const tris = trisOn(m, r.entry);
+    if (!tris.length) { setStatus('No triangles found on ' + r.name + ' - nothing changed', true); return false; }
+    const P = window.NSO_Paint, f = filChosen(), own = ownFil(m), code = f !== own ? P.leafCode(f) : null;
+    const cur = m.paint && P.fits(m.paint, m.rawTris.length) ? m.paint : null;
+    /* a second click on a face already in this filament gives it back to the piece's own */
+    const already = cur && tris.every(function (t) { return cur.codes[t] === code; }) && code !== null;
+    setFil(m, tris, already ? null : f, already ? 'Gave ' + r.name + ' back to filament ' + own : 'Painted ' + r.name + ' in ' + filLabel(f));
+    return true;
+  };
+  /* The yellow faces (Paint Excluded) in the chosen filament - for faces already marked with the yellow */
+  window.nsoMaskFilamentYellow = function (m) {
+    if (!m || !m.rawTris) { setStatus('Paint filament needs a raw piece - split, wrap or boolean it first', true); return 0; }
+    const mask = maskOf(m), f = filChosen();
+    if (!mask.exclude.length) { setStatus('No yellow faces on "' + m.name + '" - paint them with Paint Excluded first, or click faces with Paint filament', true); return 0; }
+    const seen = {}, tris = [];
+    mask.exclude.forEach(function (e) { trisOn(m, e).forEach(function (t) { if (!seen[t]) { seen[t] = 1; tris.push(t); } }); });
+    /* the yellow comes off what it marked, so the colour shows (one Undo puts both back) */
+    const prevMask = window.nsoMaskSnapshot(m), k = mask.exclude.length;
+    const n = setFil(m, tris, f, 'The ' + k + ' yellow face' + (k === 1 ? '' : 's') + ' in ' + filLabel(f) + ' (the yellow taken off them)', prevMask);
+    if (!n) { setStatus('The yellow faces already print in ' + filLabel(f) + ' - nothing changed'); return 0; }
+    mask.exclude = [];
+    repaint();
+    window.nsoMaskHudRefresh();
+    return n;
+  };
+  /* Every face back to the piece's own filament */
+  window.nsoMaskFilamentClear = function (m) {
+    if (!m || !m.paint) { setStatus('No filament paint on this piece'); return 0; }
+    const prev = window.NSO_Paint.clone(m.paint);
+    prev.rev = m.paint.rev || 0;
+    m.paint = null;
+    if (typeof pushUndo === 'function') pushUndo({ type: 'paintReplace', modelId: m.id, prevPaint: prev });
+    if (typeof updateUndoBtn === 'function') updateUndoBtn();
+    setStatus('Filament paint cleared on "' + m.name + '" - it prints in filament ' + ownFil(m) + ' (Undo puts the colours back)');
+    return 1;
+  };
+
   function bind() {
     const btn = document.getElementById('btn-mask-paint');
     if (btn && !btn._maskBound) { btn.addEventListener('click', function () { togglePaint('exclude'); }); btn._maskBound = true; }
     const sel = document.getElementById('btn-mask-select');
     if (sel && !sel._maskBound) { sel.addEventListener('click', function () { togglePaint('select'); }); sel._maskBound = true; }
+    const fil = document.getElementById('btn-mask-fil');
+    if (fil && !fil._maskBound) { fil.addEventListener('click', function () { fillFilSelect(); togglePaint('filament'); }); fil._maskBound = true; }
+    const filSel = document.getElementById('sel-mask-fil');
+    if (filSel && !filSel._maskBound) {
+      filSel.addEventListener('focus', fillFilSelect);
+      filSel.addEventListener('pointerdown', fillFilSelect);
+      filSel.addEventListener('change', function () { if (state.maskPaint === 'filament') enterPaint('filament'); });
+      filSel._maskBound = true;
+    }
+    const filY = document.getElementById('btn-mask-fil-yellow');
+    if (filY && !filY._maskBound) { filY.addEventListener('click', function () { fillFilSelect(); window.nsoMaskFilamentYellow(activeModel()); }); filY._maskBound = true; }
+    const filC = document.getElementById('btn-mask-fil-clear');
+    if (filC && !filC._maskBound) { filC.addEventListener('click', function () { window.nsoMaskFilamentClear(activeModel()); }); filC._maskBound = true; }
+    const menu = document.getElementById('menu-paint');
+    if (menu && !menu._filBound) { menu.addEventListener('toggle', fillFilSelect); menu._filBound = true; }
     // Clear paint takes both lists off the piece: every exclude and the target.
     const clr = document.getElementById('btn-mask-clear');
     if (clr && !clr._maskBound) {
@@ -902,6 +1048,7 @@
       const placed = state.placed[idx];
       const m = state.models.find(function (mm) { return mm.id === placed.sourceId; });
       if (state.maskPaint === 'select') window.nsoMaskSelectAt(m, placed.mesh, hit);
+      else if (state.maskPaint === 'filament') window.nsoMaskFilamentAt(m, placed.mesh, hit);
       else window.nsoMaskToggleAt(m, placed.mesh, hit);
     }, true);
   }
