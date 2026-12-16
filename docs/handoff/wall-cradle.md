@@ -29,4 +29,4 @@ bed face clean, middle and top face over air with their bed-side face trimmed `s
 thick, rail CH = 5 deep, two L keys KS/KD/KF/KL = 5/6/3/6). The comb drops in `slide` = KL + fit up the arm and slides down to lock;
 its pocket is `plan().comb.cuts` (t, h) / `cutPts` (a, b), extruded combT + 2 fit about T / 2. `armT` default 16 (14.25 needed).
 Gone: halves, spine, pegs, `plan().spine`. STORE `nso.wallcradle.v4`. The test puts the comb on (drop, slide, lock) then hangs it.
-
+2026-12-16: after a printed comb was tried in the AMS 2 Pro (the middle gap fit exactly, the outer ends tight): `endTrim` (1) off the first tooth's start and the last tooth's end, `lead` (1.5) chamfer on every tooth's top corners. `plan().comb.ribs` still reports where the ribs and end walls are.

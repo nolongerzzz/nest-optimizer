@@ -26,7 +26,7 @@
   var S = { spec: null, plan: null, src: null, last: null, ok: false, timer: 0, seq: 0, kernel: null };
   var NUMS = [['inp-wc-hooks', 'hooks'], ['inp-wc-span', 'span'], ['inp-wc-tilt', 'tilt'], ['inp-wc-standoff', 'standoff'], ['inp-wc-arm', 'arm'],
     ['inp-wc-armt', 'armT'], ['inp-wc-frame', 'frame'], ['inp-wc-web', 'web'], ['inp-wc-fin', 'rearFin'], ['inp-wc-lip', 'lip'],
-    ['inp-wc-combh', 'combH'], ['inp-wc-combt', 'combT'], ['inp-wc-supfit', 'supFit'], ['inp-wc-teeth', 'teeth'], ['inp-wc-combback', 'combBack'], ['inp-wc-pitch', 'pitch'], ['inp-wc-gap', 'gap'], ['inp-wc-combfit', 'combFit']];
+    ['inp-wc-combh', 'combH'], ['inp-wc-combt', 'combT'], ['inp-wc-endtrim', 'endTrim'], ['inp-wc-lead', 'lead'], ['inp-wc-supfit', 'supFit'], ['inp-wc-teeth', 'teeth'], ['inp-wc-combback', 'combBack'], ['inp-wc-pitch', 'pitch'], ['inp-wc-gap', 'gap'], ['inp-wc-combfit', 'combFit']];
 
   function load() { var sp = null; try { sp = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { sp = null; } S.spec = WC().merge(sp || {}); }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S.spec)); } catch (e) { /* private mode */ } }

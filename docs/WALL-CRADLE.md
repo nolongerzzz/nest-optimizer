@@ -44,6 +44,10 @@ comb is **Thick** (6) across, dead centre on the arm: a rail 5 deep in a channel
 **High** above it, each **Pitch** less **Gap** long (the gap is the room for a rib), the first rib **From top** (35) down
 the arm. Under the rail, two L-shaped keys whose feet point down the arm.
 
+**End trim** (1) comes off the outer end of the first tooth and of the last: on the AMS 2 Pro the end walls there were
+tighter than the ribs between (printed and tried, 2026-12-16). **Lead-in** (1.5) chamfers every top corner of the teeth so the
+ribs find their gaps as the box comes down, instead of having to be lowered exactly square.
+
 Putting it on: drop it straight into the channel 6.25 mm up the arm from home, then slide it down. The feet go under
 ledges in the arm (it cannot lift); the rail's front end and the keys' stems meet the ends of their pockets (it cannot go
 further down). The ribs push the teeth down the arm - into the lock - so with the box on it stays locked; it comes off

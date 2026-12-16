@@ -65,7 +65,7 @@ const SHOP = { w: 250, h: 220, thick: 5, edge: 'round', edgeR: 0.5, body: 'shell
   check('the middle column in the rows between: 23, 69, 115, 161 down', P.cols[1].rows.join() === '-23,-69,-115,-161');
   check('no rear fin and no lip', !P.polys.some(q => q.n === 'fin' || q.n === 'lip'));
   check('the arm starts 25 off the plate, 200 long at 18°: it falls 61.8 and reaches 215.2', near(P.R[0], 25, 1e-9) && near(P.fall, 200 * Math.sin(18 * Math.PI / 180), 1e-9) && near(P.reach, 25 + 200 * Math.cos(18 * Math.PI / 180), 1e-9));
-  check('two teeth 71 long from 37 and 112 down the arm; ribs at 35, 110, 185; two keys; it slides 6.25 to lock', P.comb.teeth.length === 2 && P.comb.len === 71 && P.comb.teeth[0].t0 === 37 && P.comb.teeth[1].t0 === 112 && P.comb.ribs.join() === '35,110,185' && P.comb.keys.length === 2 && near(P.comb.slide, 6.25, 1e-9), JSON.stringify(P.comb.ribs));
+  check('two teeth: 38 to 108 and 112 to 182 down the arm (the outer ends trimmed 1); ribs at 35, 110, 185; two keys; it slides 6.25 to lock', P.comb.teeth.length === 2 && P.comb.len === 71 && P.comb.teeth[0].t0 === 38 && P.comb.teeth[0].t1 === 108 && P.comb.teeth[1].t0 === 112 && P.comb.teeth[1].t1 === 182 && P.comb.ribs.join() === '35,110,185' && P.comb.keys.length === 2 && near(P.comb.slide, 6.25, 1e-9), JSON.stringify(P.comb.ribs));
   check('223 x 207 on the bed: inside 256, no warnings', P.size.a < 256 && P.size.b < 256 && P.warnings.length === 0, P.size.a.toFixed(1) + ' x ' + P.size.b.toFixed(1) + ' ' + P.warnings.join('; '));
 
   console.log('2. the solids');
@@ -131,6 +131,10 @@ const SHOP = { w: 250, h: 220, thick: 5, edge: 'round', edgeR: 0.5, body: 'shell
     const all = body.add(combOn(cr, 0, 0)), teeth = combOn(cr, 0, 0);
     check('between the teeth there is 4 mm: a 2 mm rib at 110 down the arm touches nothing', near(C.teeth[1].t0 - C.teeth[0].t1, 4, 1e-9) && hit(all, rib(110)) < 0.01, hit(all, rib(110)).toExponential(1));
     check('so do ribs at 35 and 185', hit(all, rib(35)) < 0.01 && hit(all, rib(185)) < 0.01);
+    check('the box\'s end walls: 1 mm clear of each outer end', hit(all, rib(36)) < 0.01 && hit(all, rib(184)) < 0.01 && hit(teeth, rib(38)) > 1 && hit(teeth, rib(182)) > 1);
+    /* the lead-in: a rib coming down 1 mm off its gap meets a chamfer, not a square top */
+    const ribAt = (t, hh) => { const p = at(t - 1, hh); return M.cube([2, 30, 50]).translate([0, 0, -5]).rotate([0, 0, -th]).translate([p[0], p[1], 0]); };
+    check('lowered 1 mm off its place, a rib at the top of a tooth meets the chamfer only', hit(teeth, ribAt(112, 11.6)) < 0.01 && hit(teeth, ribAt(112, 9)) > 0.5, hit(teeth, ribAt(112, 11.6)).toExponential(1));
     check('the same rib 2.5 mm off its place is in a tooth: the box cannot slide past', hit(teeth, rib(112.5)) > 5 && hit(teeth, rib(107.5)) > 5 && hit(teeth, rib(37.5)) > 5);
   }
 
@@ -150,6 +154,8 @@ const SHOP = { w: 250, h: 220, thick: 5, edge: 'round', edgeR: 0.5, body: 'shell
     check('three teeth need a 267 arm, and say so; at 267 it is over the bed, and says that', !t3.ok && /need an arm of 267 mm/.test(t3.reason) && t3b.ok && t3b.warnings.some(w => /over 256/.test(w)), (t3.reason || '') + ' | ' + t3b.warnings.join('; '));
     const wide = WC.plan({ pitch: 60, gap: 6 }, pat, {});
     check('Pitch 60, Gap 6: teeth 54 long', wide.ok && wide.comb.len === 54 && wide.comb.ribs.join() === '35,95,155');
+    const sq = WC.plan({ endTrim: 0, lead: 0 }, pat, {});
+    check('End trim 0, Lead-in 0: square teeth the full 71', sq.ok && sq.comb.teeth[0].t0 === 37 && sq.comb.teeth[1].t1 === 183 && sq.comb.teeth[0].pts.length === 4 && P.comb.teeth[0].pts.length === 6);
     const one1 = WC.plan({ teeth: 1 }, pat, {});
     check('one tooth still has two keys', one1.ok && one1.comb.keys.length === 2);
     const three = WC.plan({ hooks: 3 }, pat, {});

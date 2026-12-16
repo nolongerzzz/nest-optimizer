@@ -26,7 +26,9 @@
 
    THE COMB. The box's end wall has ribs running up it every `pitch` mm, the first `combBack` down the arm; a solid ridge
    cannot go up inside it. The comb is one flat piece `combT` thick, dead centre across the cradle: a RAIL that lies in a
-   channel along the top of the arm, TEETH standing `combH` above it between the ribs, and under the rail L-shaped KEYS
+   channel along the top of the arm, TEETH standing `combH` above it between the ribs (the outer ends of the first and last
+   trimmed `endTrim` - the box's end walls are tighter than its ribs - and every top corner chamfered `lead` so the ribs
+   find their gaps as the box comes down), and under the rail L-shaped KEYS
    whose feet point down the arm. It goes on like a hook into a slot: dropped straight into the channel `slide` mm up
    the arm from home, then slid DOWN the arm, where the feet go under ledges in the arm. The ribs push the teeth down
    the arm - into the lock, against the channel's end - so a loaded box keeps it locked; it comes off only slid back up
@@ -45,7 +47,7 @@
   function WHm() { return typeof NSO_WallHook !== 'undefined' ? NSO_WallHook : (typeof require === 'function' ? require('./nso_wallhook.js') : null); }
   function defaults() {
     return { hooks: 5, span: 0, tilt: 18, standoff: 25, arm: 200, armT: 16, frame: 8, web: 6, rearFin: 0, lip: 0,
-      comb: true, combH: 12, combT: 6, combBack: 35, pitch: 75, gap: 4, teeth: 2, combFit: 0.25, supFit: 0.1, make: 'pair', bed: 256 };
+      comb: true, combH: 12, combT: 6, combBack: 35, pitch: 75, gap: 4, teeth: 2, endTrim: 1, lead: 1.5, combFit: 0.25, supFit: 0.1, make: 'pair', bed: 256 };
   }
   function merge(spec) { var d = defaults(), s = spec || {}; Object.keys(s).forEach(function (k) { if (s[k] !== undefined && k in d) d[k] = s[k]; }); return d; }
   function fmt(x) { return String(Math.round(x * 100) / 100); }
@@ -129,9 +131,17 @@
       var r0 = cB + gap / 2 - 6, r1 = cB + nT * pitch - gap / 2 + 6;
       if (r0 - slide - cf < 2) return no('the first rib is too close to the arm\'s top end for the comb to slide on - From top must be ' + fmt(Math.ceil(cB + 2 - (r0 - slide - cf))) + ' or more');
       if (r1 + cf > arm - 2 + 1e-9) return no('the teeth run off the end of the arm: ' + nT + ' of them need an arm of ' + fmt(Math.ceil(r1 + cf + 2)) + ' mm - use fewer teeth or a longer arm');
+      var eT = Math.max(0, +s.endTrim || 0), ld = Math.max(0, +s.lead || 0);
+      if (eT > cL / 4) return no('the end trim is ' + fmt(cL / 4) + ' mm at most');
+      if (ld > cH / 2 || ld > cL / 4) return no('the lead-in is ' + fmt(Math.min(cH / 2, cL / 4)) + ' mm at most');
       var teeth = [], outline = [rect(r0, r1, -CH, 0)];
-      for (var ti = 0; ti < nT; ti++) { var t0 = cB + ti * pitch + gap / 2; teeth.push({ t0: t0, t1: t0 + cL }); outline.push(rect(t0, t0 + cL, -0.01, cH)); }
-      var keyMid = nT >= 2 ? teeth.map(function (q) { return (q.t0 + q.t1) / 2; }) : [teeth[0].t0 + cL * 0.25, teeth[0].t0 + cL * 0.75];
+      var tooth = function (a, b) { return ld > 0 ? [[a, -0.01], [b, -0.01], [b, cH - ld], [b - ld, cH], [a + ld, cH], [a, cH - ld]] : rect(a, b, -0.01, cH); };
+      for (var ti = 0; ti < nT; ti++) {
+        var t0 = cB + ti * pitch + gap / 2, t1 = t0 + cL;
+        teeth.push({ t0: t0 + (ti === 0 ? eT : 0), t1: t1 - (ti === nT - 1 ? eT : 0), mid: t0 + cL / 2 });
+      }
+      teeth.forEach(function (q) { outline.push(tooth(q.t0, q.t1)); });
+      var keyMid = nT >= 2 ? teeth.map(function (q) { return q.mid; }) : [teeth[0].mid - cL * 0.25, teeth[0].mid + cL * 0.25];
       var keys = keyMid.map(function (m) { return m - (KS + KL) / 2; });
       var cuts = [rect(r0 - slide - cf, r1 + cf, -CH - cf, 2)];
       keys.forEach(function (k0) {
@@ -139,10 +149,10 @@
         cuts.push(rect(k0 - KL - 2 * cf, k0 + KS + cf, -CH - KD - cf, -CH + 0.01), rect(k0 - KL - 2 * cf, k0 + KS + KL + cf, -CH - KD - cf, -CH - KD + KF + cf));
       });
       var map = function (pts) { return pts.map(function (q) { return at(q[0], q[1]); }); };
-      teeth.forEach(function (q) { q.pts = map(rect(q.t0, q.t1, 0, cH)); });
-      comb = { teeth: teeth, len: cL, h: cH, t: cT, pitch: pitch, gap: gap, fit: cf, slide: slide, r0: r0, r1: r1, keys: keys,
+      teeth.forEach(function (q) { q.pts = map(tooth(q.t0, q.t1)); });
+      comb = { teeth: teeth, len: cL, h: cH, t: cT, pitch: pitch, gap: gap, trim: eT, lead: ld, fit: cf, slide: slide, r0: r0, r1: r1, keys: keys,
         outline: outline, cuts: cuts, pts: outline.map(map), cutPts: cuts.map(map),
-        ribs: teeth.map(function (q) { return q.t0 - gap / 2; }).concat([teeth[nT - 1].t1 + gap / 2]) };
+        ribs: teeth.map(function (q, i) { return q.t0 - gap / 2 - (i === 0 ? eT : 0); }).concat([teeth[nT - 1].t1 + gap / 2 + eT]) };
     }
     var all = polys.concat(hooks).map(function (q) { return q.pts; });
     var lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
@@ -214,7 +224,7 @@
       var text = (sets === 2 ? 'A pair of cradles' : 'One cradle') + ', each one piece ' + fmt(T) + ' mm thick, ' + fmt(size.x) + ' x ' + fmt(size.y) + ' mm on the bed' + (C ? ', and its comb' : '') + ': ' +
         P.hookCount + ' hooks in ' + P.cols.length + ' columns of ' + fmt(p.slot.w) + ' x ' + fmt(p.slot.l) + ' slots (' + rows + '), the outer two ' + fmt(P.across) + ' mm apart; back ' + fmt(P.back) + ' mm tall; the box ' + fmt(P.spec.standoff) + ' mm off the plate and leaning ' +
         fmt(P.spec.tilt) + '° (its front ' + fmt(P.fall) + ' mm lower); ' + fmt(vol / 1000) + ' cm³ a cradle' +
-        (C ? '; a ' + fmt(C.t) + ' mm comb dead centre that drops into the arm and slides ' + fmt(C.slide) + ' mm down it to lock: ' + C.teeth.length + (C.teeth.length === 1 ? ' tooth ' : ' teeth ') + fmt(C.len) + ' long and ' + fmt(C.h) + ' tall between ribs ' + fmt(C.pitch) + ' mm apart, the first ' + fmt(C.ribs[0]) + ' mm down the arm' : '; no comb');
+        (C ? '; a ' + fmt(C.t) + ' mm comb dead centre that drops into the arm and slides ' + fmt(C.slide) + ' mm down it to lock: ' + C.teeth.length + (C.teeth.length === 1 ? ' tooth ' : ' teeth ') + fmt(C.len) + ' long and ' + fmt(C.h) + ' tall between ribs ' + fmt(C.pitch) + ' mm apart, the first ' + fmt(C.ribs[0]) + ' mm down the arm' + (C.trim > 0 ? ', the outer ends trimmed ' + fmt(C.trim) : '') + (C.lead > 0 ? ', a ' + fmt(C.lead) + ' mm lead-in on the tops' : '') : '; no comb');
       var warnings = P.warnings.slice();
       free();
       return { ok: true, parts: parts, info: { hooks: P.n, hookCount: P.hookCount, columns: P.cols.length, thick: T, across: P.across, reach: P.reach, back: P.back, fall: P.fall,
