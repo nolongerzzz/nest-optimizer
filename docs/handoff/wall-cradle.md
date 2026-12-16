@@ -21,3 +21,12 @@ field: `span` slot pitches between the edges' hooks + a blade (36.7 on a 32 stag
 to 0, `combBack` to 35. `plan().spine` = { body, teeth, hooks, mid, t, ... }; `plan().comb` is the spine when it has teeth, else null.
 STORE key `nso.wallcradle.v3`. The test puts the three pieces together (B un-mirrored and turned over) before hanging them.
 Not done: nothing locks the halves but pegs (glue); the spine's hooks reach the halves only through three pegs.
+
+### 2026-12-16 (later): back to one solid cradle, three columns of hooks, a slide-on comb (replaces the halves and spine)
+Asked for: one solid piece, a real third column of tabs, a more solid comb sliding onto the top; supports are fine if hidden.
+Two pieces a cradle: `Cradle` (kind 'cradle', T = span x px + blade, three hook columns `plan().cols` [{name, c0, c1, rows, over}]:
+bed face clean, middle and top face over air with their bed-side face trimmed `supFit`) and `Cradle comb` (kind 'comb', `combT`
+thick, rail CH = 5 deep, two L keys KS/KD/KF/KL = 5/6/3/6). The comb drops in `slide` = KL + fit up the arm and slides down to lock;
+its pocket is `plan().comb.cuts` (t, h) / `cutPts` (a, b), extruded combT + 2 fit about T / 2. `armT` default 16 (14.25 needed).
+Gone: halves, spine, pegs, `plan().spine`. STORE `nso.wallcradle.v4`. The test puts the comb on (drop, slide, lock) then hangs it.
+

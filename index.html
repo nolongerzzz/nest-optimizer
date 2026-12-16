@@ -3811,7 +3811,7 @@
                 <button class="fs-tile" type="button" data-part="bracket" title="A shelf bracket that hooks onto a strip over the plates"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bracket</span></button>
                 <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
                 <button class="fs-tile" type="button" data-part="hook" title="A hook that drops into a slot of the locked plate and clicks in - and the fit test for every hang-on part"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hook</span></button>
-                <button class="fs-tile" type="button" data-part="cradle" title="A tilted cradle that hangs in the plate slots and carries a filament changer leaning forward, with comb teeth that sit between the ribs of its end wall"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cradle</span></button>
+                <button class="fs-tile" type="button" data-part="cradle" title="A tilted cradle that hangs in the plate slots by three columns of hooks and carries a filament changer leaning forward, with a slide-on comb that sits between the ribs of its end wall"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cradle</span></button>
               </div>
               <!-- The plate library: plates saved from the Plate part or measured off a .3mf, and the one that is LOCKED - the
                    pattern (slot size, pitch, screws, thickness) the strips fit and hang-on parts are made against.
@@ -4057,10 +4057,11 @@
               <div class="wm-panel-body">
               <p class="cs-hint" id="wc-for">—</p>
               <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-clone" title="How many slots down each edge the cradle hangs in. 5 covers a 220 plate. The spine hooks the column between them.">Hooks <input type="number" id="inp-wc-hooks" class="vp-num" min="1" max="12" step="1" value="5" aria-label="Hooks"></label>
-                <label class="vp-clone" title="How many slot pitches apart the two edges' hooks are - it sets how thick the cradle is. 0 = the fewest that make it 30 mm or more (three columns of slots on a staggered plate).">Span <input type="number" id="inp-wc-span" class="vp-num" min="0" max="6" step="1" value="0" aria-label="Span"></label>
-                <label class="vp-clone" title="A cradle is two halves and a spine. A pair is two cradles, one under each end of the box.">Make
+                <label class="vp-clone" title="How many slots down each outer face the cradle hangs in. 5 covers a 220 plate. A third column of hooks goes down the middle.">Hooks <input type="number" id="inp-wc-hooks" class="vp-num" min="1" max="12" step="1" value="5" aria-label="Hooks"></label>
+                <label class="vp-clone" title="How many slot pitches apart the outer columns of hooks are - it sets how thick the cradle is. 0 = the fewest that make it 30 mm or more (36.7, three columns of slots, on a staggered plate).">Span <input type="number" id="inp-wc-span" class="vp-num" min="0" max="6" step="1" value="0" aria-label="Span"></label>
+                <label class="vp-clone" title="A cradle is two pieces, the cradle and its comb. A pair is two cradles, one under each end of the box.">Make
                   <select id="sel-wc-make" class="vp-select" aria-label="How many cradles"><option value="pair" selected>Pair</option><option value="one">One</option></select></label>
+                <label class="vp-clone" title="The hooks in the middle and on the top face print over air (support them - they are behind the plate). Their face over the support is trimmed this much, mm, so support scars do not tighten them in the slot.">Trim <input type="number" id="inp-wc-supfit" class="vp-num" min="0" max="1" step="0.05" value="0.1" aria-label="Support trim"></label>
               </div>
               <span class="fx-sublabel">The box</span>
               <div class="vp-row vp-row-full vp-row-opts">
@@ -4074,13 +4075,13 @@
               </div>
               <span class="fx-sublabel">Frame</span>
               <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-clone" title="The arm, top to bottom, mm">Arm T <input type="number" id="inp-wc-armt" class="vp-num" min="4" max="60" step="0.5" value="12" aria-label="Arm thickness"></label>
+                <label class="vp-clone" title="The arm, top to bottom, mm">Arm T <input type="number" id="inp-wc-armt" class="vp-num" min="4" max="60" step="0.5" value="16" aria-label="Arm thickness"></label>
                 <label class="vp-clone" title="The back, the bottom strut and the front post, mm">Frame <input type="number" id="inp-wc-frame" class="vp-num" min="3" max="40" step="0.5" value="8" aria-label="Frame"></label>
                 <label class="vp-clone" title="The diagonals between arm and strut, mm">Web <input type="number" id="inp-wc-web" class="vp-num" min="2" max="30" step="0.5" value="6" aria-label="Web"></label>
               </div>
               <span class="fx-sublabel">Comb</span>
               <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-check" title="Teeth on the spine that go up inside the box end wall, between its ribs. The ribs bear on the teeth ends, which is what keeps a leaning box from sliding. The spine is pinned dead centre of the cradle."><input type="checkbox" id="chk-wc-comb" checked> Comb on the spine</label>
+                <label class="vp-check" title="One piece dead centre on the arm: teeth that go up inside the box end wall, between its ribs. It drops into a channel and slides down the arm to lock; the ribs push it further into the lock."><input type="checkbox" id="chk-wc-comb" checked> Slide-on comb</label>
               </div>
               <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb">
                 <label class="vp-clone" title="How many teeth, one between each pair of ribs. Each needs Pitch of arm.">Teeth <input type="number" id="inp-wc-teeth" class="vp-num" min="1" max="8" step="1" value="2" aria-label="Teeth"></label>
@@ -4090,7 +4091,10 @@
               <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb2">
                 <label class="vp-clone" title="Where the first rib is, mm down the arm from its top end (where the box back corner sits)">From top <input type="number" id="inp-wc-combback" class="vp-num" min="0" max="300" step="0.5" value="35" aria-label="Comb start"></label>
                 <label class="vp-clone" title="How tall a tooth stands above the arm, mm">High <input type="number" id="inp-wc-combh" class="vp-num" min="1" max="60" step="0.5" value="12" aria-label="Comb height"></label>
-                <label class="vp-clone" title="Clearance round the spine in its pocket between the halves, mm">Fit <input type="number" id="inp-wc-combfit" class="vp-num" min="0" max="1" step="0.05" value="0.2" aria-label="Spine fit"></label>
+                <label class="vp-clone" title="How thick the comb is across the cradle, mm">Thick <input type="number" id="inp-wc-combt" class="vp-num" min="2" max="30" step="0.5" value="6" aria-label="Comb thickness"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb3">
+                <label class="vp-clone" title="Clearance round the comb in its channel, mm">Fit <input type="number" id="inp-wc-combfit" class="vp-num" min="0" max="1" step="0.05" value="0.25" aria-label="Comb fit"></label>
               </div>
               <div class="cs-editor-wrap" id="wc-map-wrap">
                 <div class="cs-editor-bar">
@@ -4098,10 +4102,10 @@
                   <button id="btn-wc-reset" class="cs-mini" type="button" title="Back to the default cradle">Reset</button>
                 </div>
                 <canvas id="wc-map" class="cs-editor" width="264" height="264" aria-label="The cradle from the side, hung on the plate"></canvas>
-                <p class="cs-hint">From the side: the wall on the left, the plate in grey, the halves in blue, the spine (its hooks, its rail dashed, its teeth) in amber, the pegs as dots.</p>
+                <p class="cs-hint">From the side: the wall on the left, the plate in grey, the cradle in blue (the middle hooks lighter), the comb's pocket dark, the comb in amber.</p>
               </div>
               <div class="vp-row vp-row-full">
-                <button id="btn-wc-add" class="btn btn-secondary" type="button" title="Bake what the preview shows - the halves and their spines - as pieces of their own beside the selection. One Undo.">Add cradle</button>
+                <button id="btn-wc-add" class="btn btn-secondary" type="button" title="Bake what the preview shows - the cradles and their combs - as pieces of their own beside the selection. One Undo.">Add cradle</button>
               </div>
               <p id="wc-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
@@ -5035,8 +5039,8 @@
   <script src="nso_wallpattern.js?v=8af78f4a"></script>
   <script src="nso_wallhook.js?v=e7952e36"></script>
   <script src="app-wallhook.js?v=744745a2"></script>
-  <script src="nso_wallcradle.js?v=a8e1f475"></script>
-  <script src="app-wallcradle.js?v=3e9da718"></script>
+  <script src="nso_wallcradle.js?v=4deaa796"></script>
+  <script src="app-wallcradle.js?v=67131e7d"></script>
   <script src="app-wallmount.js?v=6a5984d2"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
