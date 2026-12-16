@@ -35,7 +35,9 @@ from the build plate reach them; they are behind the plate, nothing shows). Thei
   **Front lip** are there if wanted (0 = none).
 - **Strut** along the bottom, **Post** at the front, **Web** diagonals between arm and strut: a truss.
 
-Hang it like a hook: held Catch high, straight in, then down - all the hooks at once. Each column's top hook clicks.
+Hang it like a hook: held Catch high, straight in, then down - all the hooks at once. Only the bed-face column's top hook
+clicks: with three clicks a printed cradle was hard to lift back off a light plate (2026-12-16). Fourteen hooks bind more
+than one: if it goes on tight, ease the Hook part (Fit, Grip, Click) - the cradle uses its settings.
 
 ## The comb
 
@@ -45,7 +47,8 @@ comb is **Thick** (6) across, dead centre on the arm: a rail 5 deep in a channel
 the arm. Under the rail, two L-shaped keys whose feet point down the arm.
 
 **End trim** (1) comes off the outer end of the first tooth and of the last: on the AMS 2 Pro the end walls there were
-tighter than the ribs between (printed and tried, 2026-12-16). **Lead-in** (1.5) chamfers every top corner of the teeth so the
+tighter than the ribs between (printed and tried, 2026-12-16): there is a small round just inside each end wall, where
+it meets the side wall, and the end teeth pinch on it. Trim past its radius. **Lead-in** (1.5) chamfers every top corner of the teeth so the
 ribs find their gaps as the box comes down, instead of having to be lowered exactly square.
 
 Putting it on: drop it straight into the channel 6.25 mm up the arm from home, then slide it down. The feet go under

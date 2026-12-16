@@ -17,7 +17,8 @@
 
    THE SIDE OUTLINE, a = mm out from the plate's front face, b = mm up from the bottom of the TOP slot it hangs in:
      the BACK lies on the plate, from just above the top slot down past the lowest hook
-     HOOKS, `hooks` down each outer column (every second row on a staggered plate), the Hook part's neck and tab
+     HOOKS, `hooks` down each outer column (every second row on a staggered plate), the Hook part's neck and tab; the click
+       only on the bed-face column's top hook (one click is enough to hold it; three made it hard to lift off a light plate)
      the DECK runs level from the back's top out to `standoff` (room for a lid and cables behind the box), then the ARM
        falls away forward at `tilt` degrees for `arm` mm - the box sits on it
      the STRUT runs level along the bottom, the POST stands at the front between strut and arm, and DIAGONALS zig-zag
@@ -113,7 +114,7 @@
     var cols = [{ name: 'bed face', c0: 0, c1: H.blade, rows: rowsEdge, over: false },
       { name: 'top face', c0: T - H.blade + sf, c1: T, rows: rowsEdge, over: true }];
     if (rowsMid.length) cols.splice(1, 0, { name: 'middle', c0: T / 2 - H.blade / 2 + sf, c1: T / 2 + H.blade / 2, rows: rowsMid, over: true });
-    cols.forEach(function (c) { c.polys = []; c.rows.forEach(function (o) { hookAt(o).forEach(function (q) { c.polys.push(q); }); }); });
+    cols.forEach(function (c) { c.click = !c.over; c.polys = []; c.rows.forEach(function (o) { hookAt(o).forEach(function (q) { c.polys.push(q); }); }); });
     var hooks = cols[0].polys.map(function (q) { return { n: 'hook', pts: q }; });
     var midHooks = rowsMid.length && rowsMid[0] !== 0 ? cols[1].polys.map(function (q) { return { n: 'hook', pts: q }; }) : [];
     if (!rowsMid.length) warnings.push('a span of ' + span + ' on a plain grid has no column of slots in the middle - two columns of hooks only (make Span even)');
@@ -194,7 +195,7 @@
       P.cols.forEach(function (c) {
         var hk = k(CS.union(c.polys.map(cs)));
         hk = k(k(hk.offset(-0.3, 'Round', 2, 12)).offset(0.3, 'Round', 2, 12));
-        if (P.bump) hk = k(hk.add(k(cs(P.bump).translate([0, c.rows[0]]))));
+        if (P.bump && c.click) hk = k(hk.add(k(cs(P.bump).translate([0, c.rows[0]]))));
         body = k(body.add(k(k(hk.extrude(c.c1 - c.c0)).translate([0, 0, c.c0]))));
       });
       if (C) {
