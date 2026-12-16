@@ -205,6 +205,7 @@ merging its list by hand. The list below is generated.
 - [UI cleanups - status panel, column menus on double-click, rotate screenshots (2026-10-13)](handoff/ui-cleanups-status-panel-column-menus-on-double-click-rotate.md)
 - [undo-dispose-seal - Seal -> Undo no longer leaks 2 geometries a cycle (2026-10-26)](handoff/undo-dispose-seal.md)
 - [undo-dispose-yaw - a pose bake's geometry is disposed when nothing reachable names it (2026-10-24)](handoff/undo-dispose-yaw.md)
+- [Vase mode - Studio's spiral vase on the Print card (2026-12-16)](handoff/vase-mode.md)
 - [Vertical stacking - Seat (support) from the bed, Align edges keeps the seat (2026-09-16)](handoff/vertical-stacking-seat-support-from-the-bed-align-edges-keeps.md)
 - [Wall mount: the Cradle part (a tilted carrier for a filament changer, on the plate's slots)](handoff/wall-cradle.md)
 - [Wall mount: the Hook part (the first hang-on part, and the slot fit test)](handoff/wall-hook.md)

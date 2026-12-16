@@ -273,3 +273,21 @@ from the filament's first fan layer, overhangs and bridges included; -1 as a par
 sends an M106 at each part change (`objectFan`, nso-print-planner.js). Per layer stays with the Fan test row / Cooling bands.
 
 Not yet: a filament (AMS slot) per object - next, with the plate's filament list on the card.
+
+## Vase mode (2026-12-16)
+
+The first row of **Strength**: **Vase mode (spiral, no seam)**, Studio's Spiral vase (`spiral_mode`). The part's bottom
+layers print as the Bottom shell rows set them; above them every layer is the outer wall alone, and the nozzle climbs
+steadily round it, a layer's height a loop, so the side is one continuous line with no seam, no retraction and no z hop.
+One wall, no infill and no top, whatever Wall loops, Sparse infill density and Top shell layers say: the file is written
+with `spiral_mode 1`, `wall_loops 1`, `sparse_infill_density 0%` and `top_shell_layers 0`, as Studio writes them, so
+Studio opening it shows the vase it was sliced as.
+
+- **One piece, one outline.** A layer with two islands or a hole prints as an ordinary layer and the spiral starts
+  again above it; a second piece on the plate (or supports) means every layer has a travel between them, so each
+  layer's loop still climbs but the layers no longer run straight on.
+- **No timelapse photo** on the spiral layers: the head going to the camera would leave the mark the spiral is there
+  to avoid.
+- The readout says how much of it ran as a spiral: `50 layers - ... - vase mode: 46 layers spiral`.
+
+The slicer's side is in docs/SLICER.md "Spiral vase"; held by `npm run print:slice` (5h).

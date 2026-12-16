@@ -338,6 +338,7 @@
       supportAngleDeg: 0,                  // Bambu's support_angle: the 'profile' stack's first layer turns this + 90
       seamOffOverhang: true,               // a wall loop cut by an overhang begins at a piece on the layer below, not at one hanging over air; false: where its seam fell
       seamAligned: true,                   // each wall loop starts at its most hidden corner, in line with the seams below (Studio's seam_position aligned); false: where its polygon began
+      spiralMode: false,                   // SPIRAL VASE (Studio's spiral_mode): the bottom shells, then one outer wall that climbs without a seam (sliceObjects' spiral pass)
       seamPosition: 'aligned',             // Studio's seam_position: 'aligned' (above), 'nearest' (the most hidden corner nearest the last loop's start, not lined up), 'back' (the rear-most corner), 'random'
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
@@ -638,6 +639,25 @@
     }
     var dropped = live.filter(Boolean).length;
     return { loops: loops, stitched: stitched, closed: closed, dropped: dropped };
+  }
+
+  /** A closed ring started at the point on it nearest q (put in when it falls between two of its points): the spiral vase's next loop
+   *  starts where the one below started, so the line runs straight on. */
+  function ringFrom(pts, q) {
+    var n = pts.length, best = Infinity, bi = 0, bp = pts[0];
+    for (var k = 0; k < n; k++) {
+      var a = pts[k], b = pts[(k + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+      var t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / l2)) : 0;
+      var px = a[0] + ex * t, py = a[1] + ey * t, d = (px - q[0]) * (px - q[0]) + (py - q[1]) * (py - q[1]);
+      if (d < best) { best = d; bi = k; bp = [px, py]; }
+    }
+    var out = [bp];
+    for (var j = 1; j <= n; j++) {
+      var p = pts[(bi + j) % n], l = out[out.length - 1];
+      if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 1e-6) out.push(p);
+    }
+    while (out.length > 1 && Math.hypot(out[out.length - 1][0] - bp[0], out[out.length - 1][1] - bp[1]) <= 1e-6) out.pop();
+    return out;
   }
 
   function signedArea(poly) {
@@ -3028,6 +3048,9 @@
 
   function sliceObjects(objects, opts, wasm) {
     var o = defaultsFor(opts && opts.nozzleMm, opts);
+    /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
+       profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
+    if (o.spiralMode) o = Object.assign({}, o, { wallLoops: 1, sparseDensity: 0, topShellLayers: 0, topShellThicknessMm: 0 });
     var t0 = Date.now();
     var objs = (objects || []).filter(function (ob) { return ob && ob.soup && ob.soup.length >= 9; });
     if (!objs.length) return { ok: false, reason: 'nothing to slice - no object has any triangles' };
@@ -4063,6 +4086,40 @@
           });
         });
       }
+      /* SPIRAL VASE (o.spiralMode; docs/SLICER.md "Spiral vase"). Above a part's bottom shells every layer whose section is one outline with no
+         hole is that outline's outer wall alone, one closed loop marked spiral: the planner lays it climbing from the layer below to its own
+         height, so the wall is one continuous line with no seam. Each loop starts at the point nearest where the one below started (it ends
+         there too), so the line runs straight on from layer to layer. The first such loop is spiralFirst: it starts on the flat bottom, its
+         flow growing from nothing as it climbs. A layer of two islands, or with a hole, is printed as an ordinary layer and the spiral starts
+         again over it. Not on a painted piece (its colours are walls of their own). */
+      if (o.spiralMode) perObject.forEach(function (P) {
+        if (P.role !== 'part' || P.colourOf) return;
+        var w = o.outerWallWidthMm, firstL = -1, dir = 0, prevStart = null, k;
+        for (k = 0; k < P.layers.length; k++) if (P.layers[k].paths.length) { firstL = k; break; }
+        if (firstL < 0) return;
+        /* the turn the part's own outer walls run */
+        P.layers.some(function (L) { return L.paths.some(function (p) { if (p.feature === 'Outer wall' && p.closed && !p.hole && p.pts.length > 2) { dir = signedArea(p.pts) >= 0 ? 1 : -1; return true; } return false; }); });
+        if (!dir) dir = 1;
+        var Bs = Math.max(1, B);
+        var spiralLayers = 0;
+        for (k = firstL + Bs; k < P.layers.length; k++) {
+          var L = P.layers[k], cs = P.S[L.index];
+          if (!cs || g.isEmpty(cs)) { prevStart = null; continue; }
+          var ring = g.polys(g.offset(cs, -w / 2));
+          if (ring.length !== 1 || ring[0].length < 3) { prevStart = null; continue; }
+          var pts = ring[0].map(function (q) { return [q[0], q[1]]; });
+          if ((signedArea(pts) >= 0 ? 1 : -1) !== dir) pts.reverse();
+          /* where it starts: on from the loop below, else where this layer's own outer wall had its seam */
+          var from = prevStart;
+          if (!from) L.paths.some(function (p) { if (p.feature === 'Outer wall' && p.closed && !p.hole && p.pts.length) { from = p.pts[0]; return true; } return false; });
+          if (from) pts = ringFrom(pts, from);
+          L.paths = [{ feature: 'Outer wall', width: w, closed: true, pts: pts, spiral: true, spiralFirst: !prevStart }];
+          L.spiral = true;
+          prevStart = pts[0];
+          spiralLayers++;
+        }
+        P.spiralLayers = spiralLayers;
+      });
       var linkMm = o.layerMm / Math.tan(th) + o.outerWallWidthMm;
       var withSupports = perObject.some(function (P) { return P.role === 'support'; });
       if (withSupports) typeSupports(g, perObject, planes, o, minOver);
@@ -4091,6 +4148,7 @@
             planes: P.npLayers && P.npLayers.length ? planes.concat(P.npLayers.map(function (L) { return { printZ: L.printZ, h: L.h, nonplanar: true }; })) : P.planes || null,
             nonplanar: P.np ? { layers: P.npLayers.length, zones: P.np.zones, mm2: +g.area(P.np.F).toFixed(1) } : undefined,
             key: P.key, hostKey: P.hostKey,       /* the caller's own: G-scope groups a support with the head it holds */
+            spiralLayers: P.spiralLayers || undefined,   /* spiral vase: how many of its layers are one climbing wall */
             partOver: P.partOver || undefined,    /* its own settings (the card's Object scope): the slicer options it was built with over the plate's */
             support: P.sheet || null,
             triangles: P.mesh.triangles, degenerate: P.mesh.degenerate,

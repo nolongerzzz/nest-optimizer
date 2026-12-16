@@ -1556,3 +1556,22 @@ layer's height at the ironing spacing), `ironing_spacing`, `ironing_inset`, `iro
 lines; -1: the profile's `ironing_direction`, Studio's 45°) and `ironing_angle_fixed` (the angle from the plate's X axis). After a layer's fill,
 the ironed area (shrunk by the inset) is covered again in close lines - feature `Ironing`. On a part with nonplanar layers the curved top's
 ironing is cut the same way and laid on the surface last, so a dome is ironed along its curve.
+
+## Spiral vase (`spiralMode`, 2026-12-16)
+
+Studio's `spiral_mode` (the Print card's **Vase mode**). `sliceObjects` forces one wall, no sparse infill and no top
+(`wallLoops 1`, `sparseDensity 0`, `topShellLayers 0`), then, after every part's layers are built, a pass over each
+part (not a painted one, not a support or brim) replaces every layer above its bottom shells (at least one) whose
+section is a single outline with no hole by one closed path: the section offset in by half the outer wall's width,
+`{ feature: 'Outer wall', spiral: true, spiralFirst }`, turned the way the part's own outer walls turn. Its start
+(`ringFrom`) is the point nearest where the loop below started, put into the ring between two of its points when it
+falls there, so the line runs straight on; the first loop starts at the seam the layer's own outer wall had. A layer
+that is not one hole-free outline keeps its ordinary paths and the next spiral loop is a `spiralFirst` again. The
+result's object carries `spiralLayers`.
+
+The planner (`layerItems`): a spiral path gets no seam gap and no scarf; its `dz` runs from `-h` at the start to `0`
+at the end by distance along the loop, so Z climbs from the layer below's height to its own. A `spiralFirst` loop sits
+on a flat layer: its flow (`ef`) grows from 0 to 1 with the gap under it. In `plan`, a layer whose only path is a
+spiral loop that is not the first (`vaseOn`) is run on from the layer before: that layer's last path does not
+retract or wipe, and the layer change has no z hop, no travel (or a step along the wall) and no timelapse hook.
+`stats.vase.layers` counts them.

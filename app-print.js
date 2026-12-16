@@ -166,6 +166,9 @@
                            /* TOP / BOTTOM SHELLS (Strength), Studio's four: the layers, and a thickness that adds layers to a count of one or more
                               (0 layers is none: the owner's TPU feet as pure 3D honeycomb - no walls, no shells) */
                            topLayers: 5, topThick: 1, botLayers: 3, botThick: 0,
+                           /* SPIRAL VASE (Studio's spiral_mode; docs/PRINT-CARD.md "Vase mode"): the bottom shells, then one outer wall that climbs
+                              in one line with no seam - no infill, no top, one wall, whatever those rows say */
+                           vase: false,
                            /* (the surfaces, their densities and paint penetration, the line widths: EXTRA_ROWS, filled in below) */
                            /* THE PROJECT (plateProject): a Studio project's own process changes, { file, keys }, when the plate's parts are its - every
                               key goes into the slice as the project has it (the rows show the ones they have); null: the printer profile alone */
@@ -725,6 +728,7 @@
       wallTransLen: pctOf(cfgRaw(config, 'wall_transition_length'), D0.wallTransLen), wallDist: numOf(cfgRaw(config, 'wall_distribution_count'), D0.wallDist),
       minWall: pctOf(cfgRaw(config, 'min_bead_width'), D0.minWall), minFeature: pctOf(cfgRaw(config, 'min_feature_size'), D0.minFeature),
       topLayers: o.topShellLayers, topThick: o.topShellThicknessMm, botLayers: o.bottomShellLayers, botThick: o.bottomShellThicknessMm,
+      vase: !!o.spiralMode,
       colour1: null, extraFil: [],
       project: null
     }, EXTRA_ROWS.reduce(function (m, R) { m[R.key] = extraFromConfig(config, R); return m; }, {}));
@@ -891,6 +895,7 @@
       supFirstGap: r2(n(s.supFirstGap, D.supFirstGap, 0, 3)),
       supBridge: r2(n(s.supBridge, D.supBridge, 0, 100)),
       supIndep: !(s.supIndep === false || s.supIndep === 'false' || s.supIndep === '0' || s.supIndep === 0),
+      vase: s.vase === true || s.vase === 'true' || s.vase === '1' || s.vase === 1,
       studioSupports: s.studioSupports === true,
       wallGen: s.wallGen === 'arachne' ? 'arachne' : 'classic',
       wallAngle: Math.round(n(s.wallAngle, D.wallAngle, 1, 59)),
@@ -976,6 +981,10 @@
     if (Math.abs(s.topThick - base.topThick) > 1e-6) out.top_shell_thickness = String(s.topThick);
     if (s.botLayers !== base.botLayers) out.bottom_shell_layers = String(s.botLayers);
     if (Math.abs(s.botThick - base.botThick) > 1e-6) out.bottom_shell_thickness = String(s.botThick);
+    /* SPIRAL VASE, as Studio writes it: spiral_mode, and the one wall, no infill and no top it forces (the slicer forces them too), so
+       Studio opening the file shows the vase it was sliced as */
+    if (s.vase !== !!base.vase) out.spiral_mode = s.vase ? '1' : '0';
+    if (s.vase) { out.wall_loops = '1'; out.sparse_infill_density = '0%'; out.top_shell_layers = '0'; out.top_shell_thickness = '0'; }
     /* FIRST LAYER and TOP SURFACE FLOW as Studio names them (its dev-mode Initial layer / Top surface flow ratio), so the file reads as
        Studio's would; the planner applies them either way */
     if (s.firstFlow != null && config.initial_layer_flow_ratio !== undefined) {
@@ -1807,7 +1816,7 @@
           ok: true, reason: '', bytes: out.bytes, features: Object.keys(seen), objects: labels.length,
           layerSeconds: out.plan.layers.map(function (l) { return l.printSeconds; }),                  // each layer's time as it prints (slowed, ramped)
           labels: labels.map(function (l) { return { id: l.id, name: l.name, index: l.index }; }),     // the gcode's OBJECT_ID of each object, in the order they were given
-          stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, waveTemp: st.waveTemp || null, nonplanar: st.nonplanar || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
+          stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, waveTemp: st.waveTemp || null, nonplanar: st.nonplanar || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, vase: st.vase || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
                    fanTest: st.fanTest || null, paTest: st.paTest || null, retractTest: st.retractTest || null, pressureAdvance: st.pressureAdvance != null ? st.pressureAdvance : null, objectFlow: st.objectFlow || null, firstLayerFlow: st.firstLayerFlow || null, topSurfaceFlow: st.topSurfaceFlow || null, objectTopFlow: st.objectTopFlow || null,
                    changes: st.changes ? st.changes.length : 0, tower: st.tower || null, towerNote: st.towerNote || null },
           tune: settings ? tuneWords(config, ex.hangSpeed) : null,                                                             // the bridge and retraction numbers it prints with
@@ -1912,6 +1921,7 @@
 
   /** The settings in a few words, for the readout: "0.12 mm layers, 3 walls, 20 % grid, support below 30°, brim auto". */
   function settingsWords(st) {
+    if (st.vase) return st.layer + ' mm layers, vase mode (one wall in a spiral, ' + st.botLayers + ' bottom layer' + (st.botLayers === 1 ? '' : 's') + '), brim ' + st.brim;
     return st.layer + ' mm layers, ' + st.walls + ' wall' + (st.walls === 1 ? '' : 's') + ', ' + st.density + ' % ' + (PATTERN_LABEL[st.pattern] || st.pattern) + (st.topSurf && st.topSurf !== 'monotonicline' ? ', ' + (PATTERN_LABEL[st.topSurf] || st.topSurf) + ' top' : '') +
       ', support below ' + st.angle + '°, ' + (st.raft > 0 ? 'raft ' + st.raft + ' layer' + (st.raft === 1 ? '' : 's') + ' (no brim)' : 'brim ' + st.brim);
   }
@@ -1928,6 +1938,8 @@
   /** The readout line: layers, estimated time, filament. */
   function describe(r) {
     var s = r.stats, out = s.layers + ' layers - ' + fmtTime(s.seconds) + ' - ' + s.grams.toFixed(1) + ' g filament';
+    /* VASE MODE: how much of it is the one climbing wall */
+    if (s.vase) out += ' - vase mode: ' + s.vase.layers + ' layer' + (s.vase.layers === 1 ? '' : 's') + ' spiral';
     /* MULTI-COLOUR (docs/MULTICOLOR.md): the changes, and the prime tower - where it went when the project's spot was under a piece */
     if (s.changes) {
       out += ' - ' + s.changes + ' filament change' + (s.changes === 1 ? '' : 's');
@@ -2023,12 +2035,14 @@
                  /* the wall generator and Arachne's levers (Quality) */
                  'slice-set-wall-gen', 'slice-set-wall-angle', 'slice-set-wall-filter', 'slice-set-wall-translen', 'slice-set-wall-dist', 'slice-set-min-wall', 'slice-set-min-feature',
                  /* the top / bottom shells (Strength) */
-                 'slice-set-top-layers', 'slice-set-top-thick', 'slice-set-bot-layers', 'slice-set-bot-thick']);
+                 'slice-set-top-layers', 'slice-set-top-thick', 'slice-set-bot-layers', 'slice-set-bot-thick', 'slice-set-vase']);
   /* the wall generator's rows: the row, and its name in the settings */
   var WALL_ROWS = [['slice-set-wall-gen', 'wallGen'], ['slice-set-wall-angle', 'wallAngle'], ['slice-set-wall-filter', 'wallFilter'], ['slice-set-wall-translen', 'wallTransLen'],
                    ['slice-set-wall-dist', 'wallDist'], ['slice-set-min-wall', 'minWall'], ['slice-set-min-feature', 'minFeature'],
                    /* ...and the shells' four rows, read and shown the same way */
-                   ['slice-set-top-layers', 'topLayers'], ['slice-set-top-thick', 'topThick'], ['slice-set-bot-layers', 'botLayers'], ['slice-set-bot-thick', 'botThick']];
+                   ['slice-set-top-layers', 'topLayers'], ['slice-set-top-thick', 'topThick'], ['slice-set-bot-layers', 'botLayers'], ['slice-set-bot-thick', 'botThick'],
+                   /* ...and Vase mode (Strength) */
+                   ['slice-set-vase', 'vase']];
   /** Arachne's six levers show under the generator only when it is Arachne (Classic has none of them). */
   function wallRows() {
     var sel = $('slice-set-wall-gen'), box = $('slice-arachne-rows');

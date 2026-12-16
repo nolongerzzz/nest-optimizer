@@ -239,7 +239,7 @@ async function main() {
         /* the wall generator: the template's classic, and Studio's Arachne defaults (docs/SLICER.md "Arachne") */
         wallGen: 'classic', wallAngle: 10, wallFilter: 25, wallTransLen: 100, wallDist: 1, minWall: 85, minFeature: 25,
         /* the shells: the template's 5 top (1 mm) and 3 bottom */
-        topLayers: 5, topThick: 1, botLayers: 3, botThick: 0, colour1: null, extraFil: [], project: null,
+        topLayers: 5, topThick: 1, botLayers: 3, botThick: 0, vase: false, colour1: null, extraFil: [], project: null,
         /* Studio's Strength and Line width rows (2026-11-24): the top in monotonic lines, the bottom monotonic, the solid infill rectilinear, both
            surfaces 100 %, paint 5 down and 3 up; the lines 0.42, the first layer 0.5, the inner wall and the sparse infill 0.45 */
         topSurf: 'monotonicline', topDens: 100, topPen: 5, botSurf: 'monotonic', botDens: 100, botPen: 3, solidSurf: 'zigzag',
@@ -2081,6 +2081,48 @@ async function main() {
     const spans = Object.keys(perOb).sort().map(k => Math.max(...perOb[k]) - Math.min(...perOb[k]));
     check('...each block its own (Calibrate\'s Elephant foot): 0 and 0.25 on one plate, their first layers ' + spans.map(v => v.toFixed(3)).join(' and ') + ' across',
       eb.r.ok && spans.length === 2 && Math.abs(Math.abs(spans[0] - spans[1]) - 0.5) < 0.01, JSON.stringify(spans));
+  }
+
+  section('5h. Vase mode (spiral, no seam): Studio\'s spiral_mode on the Strength section (docs/PRINT-CARD.md "Vase mode")');
+  // ===========================================================================
+  {
+    const base = PRINT.settingsFromConfig(tpl);
+    const vov = PRINT.configOverlay(tpl, Object.assign({}, base, { vase: true }));
+    check('Vase mode on is Studio\'s spiral_mode 1, with the one wall, no infill and no top it forces',
+      vov.spiral_mode === '1' && vov.wall_loops === '1' && vov.sparse_infill_density === '0%' && vov.top_shell_layers === '0' && vov.top_shell_thickness === '0', JSON.stringify(vov));
+    check('...the planner hands the engine spiralMode, and a template without it reads as off',
+      PL.engineOptions(PRINT.withOverlay(tpl, vov)).over.spiralMode === true && PL.engineOptions(tpl).over.spiralMode === false && base.vase === false &&
+        PRINT.settingsFromConfig(PRINT.withOverlay(tpl, vov)).vase === true);
+    /* a cylinder 40 mm across and 10 mm tall, in the middle of the A1 mini's bed */
+    const cyl = (cx, cy, r, h, n) => {
+      const t = [];
+      for (let i = 0; i < n; i++) {
+        const a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n, p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+        t.push(cx, cy, 0, p1[0], p1[1], 0, p0[0], p0[1], 0, cx, cy, h, p0[0], p0[1], h, p1[0], p1[1], h,
+               p0[0], p0[1], 0, p1[0], p1[1], 0, p1[0], p1[1], h, p0[0], p0[1], 0, p1[0], p1[1], h, p0[0], p0[1], h);
+      }
+      return new Float32Array(t);
+    };
+    const vb = await PRINT.build([{ name: 'vase', soup: cyl(90, 90, 20, 10, 96), sourceId: 1, support: false, nonSolid: false }], { config: tpl, printer: a1 },
+      { settings: Object.assign({}, base, { vase: true }) });
+    check('a cylinder in vase mode slices: 50 layers, the 3 bottom ones, one to climb off them, 46 run straight on as a spiral',
+      vb.ok && vb.stats.layers === 50 && vb.stats.vase && vb.stats.vase.layers === 46 && /vase mode: 46 layers spiral/.test(PRINT.describe(vb)), vb.ok ? JSON.stringify(vb.stats.vase) + ' ' + PRINT.describe(vb) : vb.reason);
+    if (vb.ok) {
+      const vz = L.R.openZip(vb.bytes);
+      const g = L.text(await vz.read('Metadata/plate_1.gcode')).split('\n');
+      const cl = g.reduce((a, l, i) => (l.startsWith('; CHANGE_LAYER') && a.push(i), a), []);
+      const endAt = g.findIndex(l => /close powerlost/.test(l));
+      const body = g.slice(cl[4], endAt);                                   /* from the first spiral layer's end on */
+      const zs = body.filter(l => /^G1 /.test(l) && / Z[\d.]/.test(l)).map(l => +/ Z([\d.]+)/.exec(l)[1]);
+      check('...from the first loop on: no retraction, no z hop, no wipe, no timelapse photo between layers - and Z only ever goes up, to the top',
+        body.every(l => !/^G1 E-/.test(l) && !/^G3 /.test(l) && !/WIPE_START/.test(l) && !/M971/.test(l)) && zs.length > 1000 && zs.every((z, i) => !i || z >= zs[i - 1] - 1e-9) && Math.abs(zs[zs.length - 1] - 10) < 1e-6,
+        zs.length + ' Z moves, last ' + zs[zs.length - 1]);
+      const feats = new Set(g.filter(l => l.startsWith('; FEATURE: ')).map(l => l.slice(11)));
+      check('...one wall above the bottom: no sparse infill and no top surface', !feats.has('Sparse infill') && !feats.has('Top surface') && feats.has('Outer wall'), JSON.stringify([...feats]));
+      const ln = g.slice(cl[4], cl[5]).filter(l => /^G1 X[\d.]+ Y[\d.]+ Z[\d.]+ E[\d.]/.test(l));
+      const zOf = l => +/ Z([\d.]+)/.exec(l)[1];
+      check('...a spiral layer climbs its whole height (0.2) round the loop, starting where the last one ended', ln.length > 50 && Math.abs(zOf(ln[ln.length - 1]) - zOf(ln[0]) - 0.2) < 0.01, ln.length ? zOf(ln[0]) + ' -> ' + zOf(ln[ln.length - 1]) : 'no lines');
+    }
   }
 
   section('5b. The slice worker\'s load: the files in a global with no DOM and no module');
