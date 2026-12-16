@@ -764,6 +764,25 @@ var NSO_BEDS = (function () {
     framePlateHome();
     syncButtons();
   }
+  /* CLONE OVERFLOW (2026-12-16, the owner: "No more room? Clone gets called? Add a plate, and put the clone on the new
+     plate."). The active bed has no spot for a w x d clone: the next bed after it with a free spot becomes active, else a
+     new bed is added and made active. Returns { index, added } on the bed that is now active, or { error } in words
+     (six plates full, or the app is busy). The clone itself is made by app-core.js on the bed this leaves active. */
+  function cloneOverflow(w, d) {
+    ensure();
+    var why = busyReason();
+    if (why) return { error: why };
+    for (var i = active + 1; i < beds.length; i++) {
+      if (spotOn(holder(beds[i]), w, d)) { swap(i); return { index: i, added: false }; }
+    }
+    if (beds.length >= MAX_BEDS) return { error: 'six plates is the most' };
+    beds.push(newBed());
+    swap(beds.length - 1);
+    framePlateHome();
+    syncButtons();
+    return { index: beds.length - 1, added: true };
+  }
+
   /* A 3MF's piece onto the bed its file puts it on (app-core.js bambuPlates3MF). */
   function seatOn(model, i) { return carry(model, i); }
 
@@ -847,7 +866,7 @@ var NSO_BEDS = (function () {
     layoutBox: layoutBox, frameView: frameView, layoutReach: layoutReach, offsetOf: offsetOf, bedAt: bedAt,
     pickBed: pickBed, notePress: notePress, releasePress: releasePress, activateUnder: activateUnder,
     dropTarget: dropTarget, busyReason: busyReason, stashedRoots: stashedRoots, info: info,
-    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
+    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, cloneOverflow: cloneOverflow, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
   };
 })();
 if (typeof window !== 'undefined') window.NSO_BEDS = NSO_BEDS;

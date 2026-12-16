@@ -2634,16 +2634,18 @@ function cloneSelectedModel(opts) {
      clone starts a new row in front of or behind it (in the same order:
      nearest first). Only pieces in a row's depth band set its edges, so a
      piece in another row does not push clones away. A clone NEVER hangs
-     off the plate: when no spot fits, that clone is not made and the status
-     line says how many did not fit. */
+     off the plate: when no spot fits, the clone goes to the next plate with
+     room, or a plate is added for it (NSO_BEDS.cloneOverflow); only when
+     that cannot be done (six plates, or a piece bigger than the plate) is it
+     not made, and the status line says how many did not fit. */
   const plate = (typeof getCurrentPlate === 'function' && getCurrentPlate()) || { w: 180, d: 180 };
   const halfW = src.size.x / 2, halfD = src.size.z / 2;
   /* Anchor on the ORIGINAL piece, not the selection: after a clone the
      selection moves to the clone, and anchoring on it made later rows
      drift toward one edge. */
   const origPlaced = state.placed.find(p => p.name === src.name.replace(/-copy\d+$/i, '')) || srcPlaced;
-  const homeX = origPlaced ? origPlaced.x : 0;
-  const homeZ = origPlaced ? origPlaced.z : rowZ;
+  let homeX = origPlaced ? origPlaced.x : 0;
+  let homeZ = origPlaced ? origPlaced.z : rowZ;
   const rowStep = src.size.z + gap;
   const fitsPlate = (x, z) => Math.abs(x) + halfW <= plate.w / 2 + 0.01
     && Math.abs(z) + halfD <= plate.d / 2 + 0.01;
@@ -2690,12 +2692,60 @@ function cloneSelectedModel(opts) {
     const g = Number(document.getElementById('gap')?.value);
     if (g >= 0 && isFinite(g) && document.getElementById('gap')) fitGap = Math.min(g, gap);
   }
+  /* The clones made on the active bed so far get their one Undo entry there
+     (each bed has its own Undo line), and the first of them is selected. */
+  let made = 0, overflowed = false, overflowWhy = '';
+  const bedsUsed = [];
+  function flushBed() {
+    if (!newIds.length) return;
+    made += newIds.length;
+    if (window.NSO_BEDS) bedsUsed.push(window.NSO_BEDS.activeNumber());
+    /* The undo entry records the editId as it was BEFORE the selection moves,
+       so it must be pushed first - it is what Undo puts back. */
+    pushUndo({ type: 'addModels', ids: newIds.slice(), editId: state.editId, cutT: state.cutT });
+    /* SELECT THE CLONE THROUGH THE APP'S ONE SELECTION PATH.
+       This used to set state.editId = newIds[0] behind selectPlaced's back,
+       which left the two halves of "what is selected" naming different
+       pieces: the Edit card, the model list and every getActiveModel() tool
+       followed the clone, while the red outline in the viewport - and
+       state.selectedIndex, which the pose buttons and Attach read - stayed on
+       the ORIGINAL. Measured: five tools in a row acted on a piece the user
+       could not see was selected. selectPlaced moves both, and clears the
+       outline it is taking the selection away from. */
+    if (firstPlaced != null && firstPlaced >= 0 && typeof selectPlaced === 'function') {
+      selectPlaced(firstPlaced);
+    } else {
+      state.editId = newIds[0];
+    }
+    newIds.length = 0;
+    firstPlaced = null;
+  }
+  /* A piece that fits an empty plate never runs out of room: another plate takes it. */
+  const fitsEmptyPlate = fitsPlate(0, 0);
   for (let i = 0; i < n; i++) {
     let spot = nextSpot();
     if (!spot && typeof window.nsoCloneFitter === 'function') {
       if (fitter === undefined) fitter = window.nsoCloneFitter(src, plate, fitGap) || null;
       const s2 = fitter && fitter.find({ x: homeX, z: homeZ });
       if (s2) { fitter.occupy(s2); spot = s2; spot.fit = true; shapeFits++; }
+    }
+    if (!spot && overflowed && window.NSO_BEDS && window.NSO_BEDS.spotOn) {
+      /* a plate that already had pieces: its first box-shaped free spot */
+      const s3 = window.NSO_BEDS.spotOn(window.NSO_BEDS.activeIndex(), src.size.x, src.size.z);
+      if (s3) spot = { x: s3.x, z: s3.z };
+    }
+    if (!spot && fitsEmptyPlate && window.NSO_BEDS && typeof window.NSO_BEDS.cloneOverflow === 'function') {
+      /* NO ROOM HERE: the next plate with room, or a new plate (the owner, 2026-12-16). */
+      flushBed();
+      const r = window.NSO_BEDS.cloneOverflow(src.size.x, src.size.z);
+      if (r && !r.error) {
+        overflowed = true;
+        homeX = 0; homeZ = 0;        // an empty plate takes the clone at its centre
+        fitter = undefined;          // the fitter was built on the plate left behind
+        i--;                         // this clone is still to be made, on the plate now active
+        continue;
+      }
+      overflowWhy = r && r.error ? r.error : '';
     }
     if (!spot) { noRoom = n - i; break; }
     const geo = src.geometry.clone();
@@ -2739,35 +2789,25 @@ function cloneSelectedModel(opts) {
     }
     if (entry && firstPlaced === null) firstPlaced = state.placed.indexOf(entry);
   }
-  if (newIds.length) {
-    /* The undo entry records the editId as it was BEFORE the selection moves,
-       so it must be pushed first - it is what Undo puts back. */
-    pushUndo({ type: 'addModels', ids: newIds.slice(), editId: state.editId, cutT: state.cutT });
-    /* SELECT THE CLONE THROUGH THE APP'S ONE SELECTION PATH.
-       This used to set state.editId = newIds[0] behind selectPlaced's back,
-       which left the two halves of "what is selected" naming different
-       pieces: the Edit card, the model list and every getActiveModel() tool
-       followed the clone, while the red outline in the viewport - and
-       state.selectedIndex, which the pose buttons and Attach read - stayed on
-       the ORIGINAL. Measured: five tools in a row acted on a piece the user
-       could not see was selected. selectPlaced moves both, and clears the
-       outline it is taking the selection away from. */
-    if (firstPlaced != null && firstPlaced >= 0 && typeof selectPlaced === 'function') {
-      selectPlaced(firstPlaced);
-    } else {
-      state.editId = newIds[0];
-    }
-  }
+  flushBed();
   renderModelList();
   updateOptimizeButton();
   updateEditSize();
   updateUndoBtn();
+  const where = overflowed && bedsUsed.length
+    ? ' onto Plate' + (bedsUsed.length > 1 ? 's ' + bedsUsed.join(', ') : ' ' + bedsUsed[0])
+      + ' (no room left on the plate it was on)'
+    : '';
   if (noRoom) {
-    setStatus((newIds.length ? 'Cloned ' + newIds.length + ' x ' + baseName + '; ' : '')
-      + 'no room on the plate for ' + noRoom + (newIds.length ? ' more' : ' clone' + (noRoom > 1 ? 's' : '')), true);
+    const why = overflowWhy ? ' - ' + overflowWhy
+      : (!fitsEmptyPlate ? ' - the piece is bigger than the plate' : '');
+    setStatus((made ? 'Cloned ' + made + ' x ' + baseName + where + '; ' : '')
+      + 'no room on the plate for ' + noRoom + (made ? ' more' : ' clone' + (noRoom > 1 ? 's' : '')) + why, true);
+  } else if (overflowed) {
+    setStatus('Cloned ' + made + ' x ' + baseName + where + ' - Undo on each plate takes back its own clones');
   } else {
-    setStatus('Cloned ' + newIds.length + ' x ' + baseName
-      + (shapeFits ? (shapeFits === newIds.length ? ' into the gaps between pieces' : ' (' + shapeFits + ' fitted into the gaps)') : ' next to the piece'));
+    setStatus('Cloned ' + made + ' x ' + baseName
+      + (shapeFits ? (shapeFits === made ? ' into the gaps between pieces' : ' (' + shapeFits + ' fitted into the gaps)') : ' next to the piece'));
   }
 }
 

@@ -153,15 +153,23 @@ withApp(async (page, logs) => {
     for (let i = 0; i < fp.length; i++) for (let j = i + 1; j < fp.length; j++) if (footprintsOverlap(fp[i], fp[j], 0.02)) hit = true;
     const off = fp.some(f => f.minx < -pl.w / 2 - 0.01 || f.maxx > pl.w / 2 + 0.01 || f.minz < -pl.d / 2 - 0.01 || f.maxz > pl.d / 2 + 0.01);
     const st = document.getElementById('status').textContent;
-    const made = state.models.length;
-    return { hit, off, st, made };
+    /* a clone with no room left goes to the next plate (app-beds.js cloneOverflow): count every plate's models */
+    const made = window.NSO_BEDS ? NSO_BEDS.info().reduce((s, b) => s + b.models, 0) : state.models.length;
+    return { hit, off, st, made, beds: window.NSO_BEDS ? NSO_BEDS.count() : 1 };
   });
   const made3 = press3.made - m1[0];
   check('the Clone button still reads the box: three asked, each made or refused out loud, none off the plate or on a piece',
     !press3.off && !press3.hit && made3 >= 1 && made3 <= 3 && (made3 === 3 || new RegExp('no room on the plate for ' + (3 - made3) + ' more').test(press3.st)),
     made3 + ' made, "' + press3.st + '"');
   check('...more than the row rule alone would give (it had room for one)', made3 > 1, made3 + ' made');
-  await N(() => { document.getElementById('clone-count').value = '1'; undoLast(); undoLast(); });
+  check('...all three made: what found no room on Plate 1 went onto a plate of its own', made3 === 3 && (press3.beds === 1 || /onto Plate/.test(press3.st)),
+    made3 + ' made on ' + press3.beds + ' plate(s), "' + press3.st + '"');
+  await N(() => {
+    document.getElementById('clone-count').value = '1';
+    while (window.NSO_BEDS && NSO_BEDS.count() > 1) { NSO_BEDS.activate(NSO_BEDS.count() - 1); NSO_BEDS.deleteActive(); }
+    if (window.NSO_BEDS) NSO_BEDS.activate(0);
+    undoLast(); undoLast();
+  });
 
   console.log('\n=== 4. Mirror across X ===');
   await N(() => window.__c.reset());
