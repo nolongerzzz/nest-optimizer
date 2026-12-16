@@ -31,12 +31,12 @@ withApp(async (page) => {
 
   console.log('1. the Hook part');
   const tiles = await page.evaluate(() => [...document.querySelectorAll('#wm-part-row .fs-tile')].map(b => b.getAttribute('data-part')).join());
-  check('six part tiles, Hook last', tiles === 'plate,strip,foot,bracket,rail,hook', tiles);
+  check('Hook is the sixth part tile', tiles.split(',')[5] === 'hook', tiles);
   await page.click('#wm-part-row [data-part="hook"]');
   await ready(page);
   let st = await ST(page);
-  const open = await page.evaluate(() => ['menu-wallplate', 'menu-wallstrip', 'menu-wallhook'].map(id => document.getElementById(id).open).join());
-  check('its panel alone is open, one piece previewed', open === 'false,false,true' && st.open && st.ok && st.ghosts === 1, open + ' ' + (st.last.text || st.last.reason));
+  const open = await page.evaluate(() => [...document.querySelectorAll('#menu-wallmount .wm-panel')].filter(d => d.open).map(d => d.id).join());
+  check('its panel alone is open, one piece previewed', open === 'menu-wallhook' && st.open && st.ok && st.ghosts === 1, open + ' ' + (st.last.text || st.last.reason));
   check('made for the Plate part (nothing locked): its solid plate, so a 4.7 blade and a click that rubs', st.source && st.source.locked === false && Math.abs(st.last.info.blade - 4.7) < 1e-9 && st.last.info.click === 'rub' && /Plate part as it is set now/.test(await page.evaluate(() => document.getElementById('wh-for').textContent)), JSON.stringify(st.last.info));
   check('the plate\'s and strips\' previews are not showing', await page.evaluate(() => nsoWallPlate.state().ghosts === 0 && nsoWallStrip.state().ghosts === 0));
 

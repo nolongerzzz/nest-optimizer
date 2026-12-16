@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=693f31ab" />
+  <link rel="stylesheet" href="styles.css?v=79b313b8" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -3796,7 +3796,8 @@
                set and what the preview and Add show: Plate (the pegboard plate for Skadis-style hooks - nso_wallplate.js,
                app-wallplate.js, docs/WALL-PLATE.md) or a part of the strip system that carries plates without a screw in the
                wall - Strip, Foot, Bracket, Rail (nso_wallstrip.js, app-wallstrip.js, docs/WALL-STRIPS.md) - or Hook, a part that hangs IN the plate
-               (nso_wallhook.js, app-wallhook.js, docs/WALL-HOOK.md). The panels are
+               (nso_wallhook.js, app-wallhook.js, docs/WALL-HOOK.md), and Cradle, a tilted carrier on the same hooks
+               (nso_wallcradle.js, app-wallcradle.js, docs/WALL-CRADLE.md). The panels are
                <details> with no summary shown: app-wallmount.js opens the one the picked part lives in, so each module's
                own "am I open" (every <details> above it open) still holds. New wall-mount parts get a tile here. -->
           <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-wallmount">
@@ -3810,6 +3811,7 @@
                 <button class="fs-tile" type="button" data-part="bracket" title="A shelf bracket that hooks onto a strip over the plates"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bracket</span></button>
                 <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
                 <button class="fs-tile" type="button" data-part="hook" title="A hook that drops into a slot of the locked plate and clicks in - and the fit test for every hang-on part"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hook</span></button>
+                <button class="fs-tile" type="button" data-part="cradle" title="A tilted cradle that hangs in the plate slots and carries a filament changer leaning forward, with a comb that slides to meet its end wall"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cradle</span></button>
               </div>
               <!-- The plate library: plates saved from the Plate part or measured off a .3mf, and the one that is LOCKED - the
                    pattern (slot size, pitch, screws, thickness) the strips fit and hang-on parts are made against.
@@ -4048,6 +4050,60 @@
                 <button id="btn-wh-add" class="btn btn-secondary" type="button" title="Bake the hook the preview shows, Count times over, as pieces of their own beside the selection. One Undo.">Add hook</button>
               </div>
               <p id="wh-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <details class="wm-panel vp-wallplate-menu vp-wallcradle-menu" id="menu-wallcradle">
+              <summary>Cradle</summary>
+              <div class="wm-panel-body">
+              <p class="cs-hint" id="wc-for">—</p>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="How many slots down one column the cradle hangs in. 5 covers a 220 plate.">Hooks <input type="number" id="inp-wc-hooks" class="vp-num" min="1" max="12" step="1" value="5" aria-label="Hooks"></label>
+                <label class="vp-clone" title="The cradle across the wall, mm">Thick <input type="number" id="inp-wc-thick" class="vp-num" min="9" max="150" step="1" value="50" aria-label="Cradle thickness"></label>
+                <label class="vp-clone" title="A pair is a left and a right (mirror images), one under each end of the box">Make
+                  <select id="sel-wc-side" class="vp-select" aria-label="Which cradles"><option value="pair" selected>Pair</option><option value="right">Right</option><option value="left">Left</option></select></label>
+              </div>
+              <span class="fx-sublabel">The box</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="How far the box leans forward, degrees">Tilt <input type="number" id="inp-wc-tilt" class="vp-num" min="0" max="45" step="1" value="18" aria-label="Tilt"></label>
+                <label class="vp-clone" title="From the plate front to the box back corner, mm: room for a lid and cables behind it">Stand-off <input type="number" id="inp-wc-standoff" class="vp-num" min="3" max="200" step="1" value="25" aria-label="Stand-off"></label>
+                <label class="vp-clone" title="How long the sloping arm is, mm">Arm <input type="number" id="inp-wc-arm" class="vp-num" min="40" max="400" step="1" value="200" aria-label="Arm"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="A stop behind the box, square to the arm, mm tall (0 = none)">Rear fin <input type="number" id="inp-wc-fin" class="vp-num" min="0" max="80" step="1" value="15" aria-label="Rear fin"></label>
+                <label class="vp-clone" title="A stop at the arm lower end, mm tall (0 = none)">Front lip <input type="number" id="inp-wc-lip" class="vp-num" min="0" max="60" step="1" value="0" aria-label="Front lip"></label>
+              </div>
+              <span class="fx-sublabel">Frame</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="The arm, top to bottom, mm">Arm T <input type="number" id="inp-wc-armt" class="vp-num" min="4" max="60" step="0.5" value="12" aria-label="Arm thickness"></label>
+                <label class="vp-clone" title="The back, the bottom strut and the front post, mm">Frame <input type="number" id="inp-wc-frame" class="vp-num" min="3" max="40" step="0.5" value="8" aria-label="Frame"></label>
+                <label class="vp-clone" title="The diagonals between arm and strut, mm">Web <input type="number" id="inp-wc-web" class="vp-num" min="2" max="30" step="0.5" value="6" aria-label="Web"></label>
+              </div>
+              <span class="fx-sublabel">Comb</span>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="A ridge that goes up inside the box end wall. Its own piece: it slides across the arm in two dovetail tracks, so it can meet the wall wherever the cradle hangs."><input type="checkbox" id="chk-wc-comb" checked> Sliding comb</label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb">
+                <label class="vp-clone" title="How tall the comb stands above the arm, mm">High <input type="number" id="inp-wc-combh" class="vp-num" min="2" max="60" step="0.5" value="12" aria-label="Comb height"></label>
+                <label class="vp-clone" title="How thick the comb is, mm">Thick <input type="number" id="inp-wc-combt" class="vp-num" min="1.2" max="30" step="0.25" value="4" aria-label="Comb thickness"></label>
+                <label class="vp-clone" title="How long the comb is along the arm, mm">Long <input type="number" id="inp-wc-comblen" class="vp-num" min="21" max="400" step="1" value="180" aria-label="Comb length"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb2">
+                <label class="vp-clone" title="How far down the arm the comb starts, mm">From top <input type="number" id="inp-wc-combback" class="vp-num" min="0" max="300" step="1" value="10" aria-label="Comb start"></label>
+                <label class="vp-clone" title="How long the comb keels are across the cradle, mm. Thick less Keel is how far the comb can slide.">Keel <input type="number" id="inp-wc-keel" class="vp-num" min="6" max="150" step="1" value="24" aria-label="Keel"></label>
+                <label class="vp-clone" title="Clearance round the keels in their tracks, mm. Snug, so the comb stays where it is put.">Fit <input type="number" id="inp-wc-combfit" class="vp-num" min="0" max="1" step="0.05" value="0.1" aria-label="Comb fit"></label>
+              </div>
+              <div class="cs-editor-wrap" id="wc-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Hung <span id="wc-size" class="cs-size">—</span></span>
+                  <button id="btn-wc-reset" class="cs-mini" type="button" title="Back to the default cradle">Reset</button>
+                </div>
+                <canvas id="wc-map" class="cs-editor" width="264" height="264" aria-label="The cradle from the side, hung on the plate"></canvas>
+                <p class="cs-hint">From the side: the wall on the left, the plate in grey, the cradle in blue, the comb in amber.</p>
+              </div>
+              <div class="vp-row vp-row-full">
+                <button id="btn-wc-add" class="btn btn-secondary" type="button" title="Bake what the preview shows - the cradles and their combs - as pieces of their own beside the selection. One Undo.">Add cradle</button>
+              </div>
+              <p id="wc-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
             </div>
@@ -4979,7 +5035,9 @@
   <script src="nso_wallpattern.js?v=8af78f4a"></script>
   <script src="nso_wallhook.js?v=e7952e36"></script>
   <script src="app-wallhook.js?v=744745a2"></script>
-  <script src="app-wallmount.js?v=fb3a8fe8"></script>
+  <script src="nso_wallcradle.js?v=6e21947a"></script>
+  <script src="app-wallcradle.js?v=f0ad7baf"></script>
+  <script src="app-wallmount.js?v=6a5984d2"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>
