@@ -87,6 +87,11 @@ withApp(async (page, logs) => {
   check('the wall floor comes back from the canonical module in the page',
     ui.floor === 0.42, String(ui.floor));
 
+  /* ONE PLATE. This suite throws ball after ball onto the one A1 Mini plate and reads them all from it; a ball with no
+     room would go onto a plate of its own (app-beds.js spill, checked in tools/nso_ctx_menu_drive.js and the wall-mount
+     drives), which is not what this suite is about. */
+  await page.evaluate(() => { NSO_BEDS.spill = () => ({ moved: 0, stuck: 0, plates: [] }); });
+
   console.log('\n=== 1b. the start: an empty plate, nothing typed, nothing selected ===');
   const ids = () => page.evaluate(() => state.placed.map(p => p.name));
   const startState = await page.evaluate(() => ({ placed: state.placed.length, session: !!NSO_wheelSession }));

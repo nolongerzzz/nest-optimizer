@@ -150,7 +150,10 @@
       if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
       if (typeof updateEditSize === 'function') updateEditSize();
       if (typeof updateAdjustUI === 'function') updateAdjustUI();
-      say('Dropped ' + names.length + ' pieces (' + names.join(', ') + ') - ' + r.text + '.' + (onBed ? '' : ' They do not all fit one plate - some sit past the edge (+ plate adds a bed).'), !onBed);
+      /* what found no room here goes onto the next plate with room, a plate added if need be (app-core.js nsoSpillToPlates) */
+      var sp = typeof nsoSpillToPlates === 'function' ? nsoSpillToPlates(ids) : null;
+      if (sp && sp.moved) onBed = !sp.stuck;
+      say('Dropped ' + names.length + ' pieces (' + names.join(', ') + ') - ' + r.text + '.' + (sp && sp.moved ? sp.note : (onBed ? '' : ' They do not all fit one plate - some sit past the edge (+ plate adds a bed).')), !onBed);
       if (isOpen()) refresh();
       return { ok: true, modelIds: ids, names: names, info: r.info };
     }).catch(function (err) { say('Cradle: ' + (err && err.message ? err.message : err), true); return { ok: false, reason: String(err) }; });

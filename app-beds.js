@@ -783,6 +783,92 @@ var NSO_BEDS = (function () {
     return { index: beds.length - 1, added: true };
   }
 
+  /* GENERATED PIECES THAT FOUND NO ROOM (2026-12-16, the owner: a wall mount "landed mostly off the one plate I was
+     working on. I had to add two plates, just to start working with the fresh pieces"). A generator places its new pieces
+     with nsoFreeSpot, which parks what does not fit past the plate's edge. spill(ids) takes each of those pieces (models
+     ids, just made on the active bed, their addModels Undo entry the last on its line) to the next bed with room, adding
+     beds as needed, up to six. Each bed that takes some gets its own addModels Undo entry for them, and they leave the
+     active bed's entry. A piece bigger than the plate, or with six beds full, stays where it was put.
+     The bed left active is the one the generator ran on when any of its pieces stayed there, else the first that took
+     some. Returns { moved, stuck, plates: [numbers that took pieces] }. */
+  function spill(ids) {
+    ensure();
+    var res = { moved: 0, stuck: 0, plates: [] };
+    var want = {}; (ids || []).forEach(function (id) { want[id] = true; });
+    var pl = plate(), E = 0.01;
+    var fpOf = function (p) { return typeof placedFootprint === 'function' ? placedFootprint(p) : null; };
+    var off = state.placed.filter(function (p) {
+      if (!p || p.sourceId == null || !want[p.sourceId]) return false;
+      var f = fpOf(p);
+      return f && (f.minx < -pl.w / 2 - E || f.maxx > pl.w / 2 + E || f.minz < -pl.d / 2 - E || f.maxz > pl.d / 2 + E);
+    });
+    if (!off.length) return res;
+    var fits = off.filter(function (p) { var f = fpOf(p); return f.maxx - f.minx <= pl.w + E && f.maxz - f.minz <= pl.d + E; });
+    res.stuck = off.length - fits.length;
+    if (!fits.length || busyReason() || typeof nsoFreeSpot !== 'function') { res.stuck = off.length; return res; }
+
+    var home = active, grew = false, byBed = {};
+    var recs = fits.map(function (p) {
+      return { p: p, m: state.models.find(function (x) { return x.id === p.sourceId; }) || null, x: p.x, z: p.z };
+    });
+    var moving = {}; recs.forEach(function (r) { moving[r.p.sourceId] = true; });
+    var top = state.undoStack[state.undoStack.length - 1];
+    if (typeof clearSelectionOutline === 'function') clearSelectionOutline();
+    recs.forEach(function (r) { takeOff(beds[home], r.p, r.m); });
+
+    var cur = home + 1, back = [];
+    recs.forEach(function (r) {
+      for (;;) {
+        if (cur >= beds.length) {
+          if (beds.length >= MAX_BEDS) { back.push(r); return; }
+          beds.push(newBed()); grew = true;
+        }
+        if (active !== cur) swap(cur, { teardown: false });
+        putOn(r.p, r.m, state.placed.length, state.models.length);
+        var at = nsoFreeSpot(r.p, { x: 0, z: 0 });
+        if (at.onBed) {
+          if (typeof applyPlacedXZ === 'function') applyPlacedXZ(r.p, at.x, at.z);
+          else { r.p.x = at.x; r.p.z = at.z; r.p.mesh.position.x = at.x; r.p.mesh.position.z = at.z; }
+          if (typeof nsoInvalidatePlacedBounds === 'function') nsoInvalidatePlacedBounds(r.p);
+          (byBed[cur] = byBed[cur] || []).push(r.p.sourceId);
+          res.moved++;
+          return;
+        }
+        takeOff(beds[cur], r.p, r.m);
+        cur++;
+      }
+    });
+    /* each bed that took pieces: one Undo entry for them, on its own line */
+    Object.keys(byBed).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) {
+      if (active !== i) swap(i, { teardown: false });
+      pushUndo({ type: 'addModels', ids: byBed[i].slice(), editId: null, cutT: state.cutT });
+      res.plates.push(i + 1);
+    });
+    /* six beds full: what is left goes back where the generator put it */
+    if (back.length) {
+      if (active !== home) swap(home, { teardown: false });
+      back.forEach(function (r) {
+        delete moving[r.p.sourceId];
+        r.p.x = r.x; r.p.z = r.z; r.p.mesh.position.x = r.x; r.p.mesh.position.z = r.z;
+        putOn(r.p, r.m, state.placed.length, state.models.length);
+      });
+      res.stuck += back.length;
+    }
+    /* the generator's own Undo entry keeps only what stayed on its bed */
+    var H = active === home ? state : beds[home];
+    var stack = H.undoStack || [];
+    if (top && top.type === 'addModels' && stack[stack.length - 1] === top) {
+      top.ids = (top.ids || []).filter(function (id) { return !moving[id]; });
+      if (!top.ids.length) stack.pop();
+    }
+    var stayed = (H.placed || []).some(function (p) { return p && want[p.sourceId]; });
+    var end = stayed || !res.plates.length ? home : res.plates[0] - 1;
+    if (active !== end) swap(end, { teardown: false });
+    if (grew) framePlateHome();
+    syncButtons();
+    return res;
+  }
+
   /* A 3MF's piece onto the bed its file puts it on (app-core.js bambuPlates3MF). */
   function seatOn(model, i) { return carry(model, i); }
 
@@ -866,7 +952,7 @@ var NSO_BEDS = (function () {
     layoutBox: layoutBox, frameView: frameView, layoutReach: layoutReach, offsetOf: offsetOf, bedAt: bedAt,
     pickBed: pickBed, notePress: notePress, releasePress: releasePress, activateUnder: activateUnder,
     dropTarget: dropTarget, busyReason: busyReason, stashedRoots: stashedRoots, info: info,
-    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, cloneOverflow: cloneOverflow, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
+    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, cloneOverflow: cloneOverflow, spill: spill, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
   };
 })();
 if (typeof window !== 'undefined') window.NSO_BEDS = NSO_BEDS;

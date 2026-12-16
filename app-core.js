@@ -3675,6 +3675,41 @@ function nsoFreeSpot(entry, near) {
   return { x: Math.max(maxx, plate.w / 2) + GAP - self.minx, z: 0, onBed: false };
 }
 
+/* GENERATED PIECES ONTO MORE PLATES (2026-12-16). A generator calls this once its
+   new pieces are placed (nsoFreeSpot) and its addModels Undo entry pushed: every one
+   of them that sits past the plate's edge goes onto the next plate with room, a
+   plate added when needed (app-beds.js spill). Then the first of them on the plate
+   left active is selected. Returns { moved, stuck, plates, note }: note is the words
+   for the status line ('' when nothing moved), and stuck counts the pieces still past
+   the edge (bigger than the plate, or six plates full). */
+function nsoSpillToPlates(ids) {
+  const B = typeof NSO_BEDS !== 'undefined' ? NSO_BEDS : null;
+  const want = new Set(ids || []);
+  const res = (B && B.spill) ? B.spill(ids) : { moved: 0, stuck: 0, plates: [] };
+  if (!res.moved && B && B.spill) {
+    /* nothing moved: count what is past the edge, for the generator's own warning */
+    const pl = (typeof getCurrentPlate === 'function' && getCurrentPlate()) || { w: 180, d: 180 };
+    res.stuck = state.placed.filter(p => {
+      if (!p || !want.has(p.sourceId)) return false;
+      const f = placedFootprint(p);
+      return f.minx < -pl.w / 2 - 0.01 || f.maxx > pl.w / 2 + 0.01 || f.minz < -pl.d / 2 - 0.01 || f.maxz > pl.d / 2 + 0.01;
+    }).length;
+  }
+  if (res.moved) {
+    const i = state.placed.findIndex(p => p && want.has(p.sourceId));
+    if (i >= 0 && typeof selectPlaced === 'function') selectPlaced(i);
+    renderModelList(); updateOptimizeButton(); updateEditSize();
+    if (typeof updateAdjustUI === 'function') updateAdjustUI();
+    updateUndoBtn();
+  }
+  res.note = res.moved
+    ? ' ' + res.moved + ' did not fit this plate - on Plate' + (res.plates.length > 1 ? 's ' + res.plates.join(', ') : ' ' + res.plates[0])
+      + ' (Plate ' + NSO_BEDS.activeNumber() + ' is active; Undo on each plate takes back its own).'
+    : '';
+  if (res.stuck) res.note += ' ' + res.stuck + ' still sit' + (res.stuck > 1 ? '' : 's') + ' past the plate edge (bigger than the plate, or six plates full).';
+  return res;
+}
+
 function footprintsOverlap(a, b, pad) {
   const g = pad == null ? 0.02 : pad;
   const ox = Math.min(a.maxx, b.maxx) - Math.max(a.minx, b.minx);

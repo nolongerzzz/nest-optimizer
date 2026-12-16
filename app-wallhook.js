@@ -153,7 +153,10 @@
       if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
       if (typeof updateEditSize === 'function') updateEditSize();
       if (typeof updateAdjustUI === 'function') updateAdjustUI();
-      say('Dropped ' + (names.length === 1 ? names[0] : names.length + ' hooks (' + names[0] + ' to ' + names[names.length - 1] + ')') + ' - ' + r.text + '.' + (onBed ? '' : ' The plate has no free room left - some sit past the edge (+ plate adds a bed).'), !onBed);
+      /* what found no room here goes onto the next plate with room, a plate added if need be (app-core.js nsoSpillToPlates) */
+      var sp = typeof nsoSpillToPlates === 'function' ? nsoSpillToPlates(ids) : null;
+      if (sp && sp.moved) onBed = !sp.stuck;
+      say('Dropped ' + (names.length === 1 ? names[0] : names.length + ' hooks (' + names[0] + ' to ' + names[names.length - 1] + ')') + ' - ' + r.text + '.' + (sp && sp.moved ? sp.note : (onBed ? '' : ' The plate has no free room left - some sit past the edge (+ plate adds a bed).')), !onBed);
       if (isOpen()) refresh();
       return { ok: true, modelIds: ids, names: names, info: r.info };
     }).catch(function (err) { say('Hook: ' + (err && err.message ? err.message : err), true); return { ok: false, reason: String(err) }; });

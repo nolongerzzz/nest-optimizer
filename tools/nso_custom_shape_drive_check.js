@@ -219,12 +219,15 @@ withApp(async (page, logs) => {
   const undoA = await page.evaluate(() => state.undoStack.length);
   await page.click('#btn-cs-add');
   await settle(page);
-  const two = await page.evaluate(() => state.models.filter(Boolean).map(m => m.name));
-  check('Add to plate drops both: "custom tray 1" and "custom lid 1"', two.length === 2 && two.includes('custom tray 1') && two.includes('custom lid 1'), JSON.stringify(two));
-  check('as one Undo', (await page.evaluate(() => state.undoStack.length)) === undoA + 1);
+  /* what found no room on this plate went onto Plate 2 (app-beds.js spill): count every plate's pieces */
+  const two = await page.evaluate(() => ({ here: state.models.filter(Boolean).map(m => m.name), all: NSO_BEDS.info().reduce((n, b) => n + b.models, 0),
+    beds: NSO_BEDS.count(), st: document.getElementById('status').textContent }));
+  check('Add to plate drops both: "custom tray 1" and "custom lid 1" (one that has no room here on Plate 2)', two.all === 2 && two.here.includes('custom tray 1') &&
+        (two.here.includes('custom lid 1') || (two.beds === 2 && /on Plate 2/.test(two.st))), JSON.stringify(two));
+  check('as one Undo on this plate', (await page.evaluate(() => state.undoStack.length)) === undoA + 1);
   await page.click('#btn-undo');
   await settle(page);
-  check('which takes both off', (await page.evaluate(() => state.models.filter(Boolean).length)) === 0);
+  check('which takes off what is on this plate', (await page.evaluate(() => state.models.filter(Boolean).length)) === 0);
   await click(page, '#cs-mode-row [data-mode="solid"]');
   await settle(page);
   const solidOff = await page.evaluate(() => ({ inLip: document.querySelector('#cs-lip-row [data-lip="in"]').disabled, lid: document.querySelector('#cs-lid-row [data-lid="with"]').disabled }));
@@ -365,12 +368,13 @@ withApp(async (page, logs) => {
       A += Math.abs((t[i + 3] - t[i]) * (t[i + 7] - t[i + 1]) - (t[i + 6] - t[i]) * (t[i + 4] - t[i + 1])) / 2;
     return { h: hi - lo, A };
   });
-  check('Add to plate: the riser and its two drawers, one Undo', bakedR.ok && bakedR.names.length === 3 && (await page.evaluate(() => state.undoStack.length)) === undoR + 1 &&
-        (await page.evaluate(() => state.models.filter(Boolean).length)) === n0 + 3, JSON.stringify(bakedR));
+  const allR = await page.evaluate(() => NSO_BEDS.info().reduce((n, b) => n + b.models, 0));
+  check('Add to plate: the riser and its two drawers (those with no room beside it on the next plate), one Undo here', bakedR.ok && bakedR.names.length === 3 &&
+        (await page.evaluate(() => state.undoStack.length)) === undoR + 1 && allR >= n0 + 3, JSON.stringify(bakedR) + ' ' + allR);
   check('the riser lies top down: its whole top on the plate', Math.abs(onPlate.h - 100) < 0.01 && onPlate.A > 254 * 178 - 4 * (1 - Math.PI / 4) * 36 - 5, JSON.stringify(onPlate));
   await page.click('#btn-undo');
   await settle(page);
-  check('the app\'s Undo takes all three off', (await page.evaluate(() => state.models.filter(Boolean).length)) === n0);
+  check('the app\'s Undo takes off what is on this plate', (await page.evaluate(() => state.models.filter(Boolean).every(m => !/^riser /.test(m.name)))));
   await page.evaluate(() => { const sp = nsoCustomShape.spec(); sp.sides.forEach(s => { s.leg = false; }); nsoCustomShape.setSpec(sp); });
   st = await riserNow();
   check('no legs: refused in words, no ghost, Add off', !st.ok && st.ghosts === 0 && /at least one leg/.test(await page.evaluate(() => document.getElementById('cs-readout').textContent)) &&

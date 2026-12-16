@@ -2909,11 +2909,14 @@ function NSO_wheelDrop(soup) {
   if (entry && typeof applyPlacedXZ === 'function') applyPlacedXZ(entry, at.x, at.z);
   var idx = entry ? state.placed.indexOf(entry) : -1;
   if (idx >= 0 && typeof selectPlaced === 'function') selectPlaced(idx);
+  /* no room here: onto the next plate with room, a plate added if need be (app-core.js nsoSpillToPlates) */
+  var sp = typeof nsoSpillToPlates === 'function' ? nsoSpillToPlates([id]) : null;
+  if (sp && sp.moved) { idx = state.selectedIndex; at = { x: at.x, z: at.z, onBed: !sp.stuck }; }
   if (typeof renderModelList === 'function') renderModelList();
   if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
   if (typeof updateEditSize === 'function') updateEditSize();
   if (typeof updateAdjustUI === 'function') updateAdjustUI();
-  return { ok: true, model: made, modelId: id, name: name, onBed: at.onBed !== false };
+  return { ok: true, model: made, modelId: id, name: name, onBed: at.onBed !== false, spillNote: sp && sp.moved ? sp.note : '' };
 }
 
 /* BALL: a new piece on the plate and a fresh session on it. Needs no selected
@@ -2938,7 +2941,8 @@ function NSO_wheelThrow(opts, head) {
   NSO_wheelOutline(d.model, b.piece);     // the ball was selected on its way in, before it wore its own lines
   var line = NSO_wheelStatus(b.piece, 'Dropped ' + d.name + ' - ' + (b.ball || head || 'Ball'));
   if (b.notes.length) line += ' - ' + b.notes.join('; ');
-  if (!d.onBed) line += ' - the plate has no free room left, it sits past the edge';
+  if (d.spillNote) line += ' -' + d.spillNote;
+  else if (!d.onBed) line += ' - the plate has no free room left, it sits past the edge';
   NSO_wheelSay(line, !d.onBed);
   NSO_wheelUiRefresh();
   return { ok: true, piece: b.piece, reason: b.ball, recipe: recipe, notes: b.notes, modelId: d.modelId, name: d.name };

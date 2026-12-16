@@ -399,9 +399,13 @@
       if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
       if (typeof updateEditSize === 'function') updateEditSize();
       if (typeof updateAdjustUI === 'function') updateAdjustUI();
+      /* what found no room here goes onto the next plate with room, a plate added if need be (app-core.js nsoSpillToPlates) */
+      var sp = typeof nsoSpillToPlates === 'function' ? nsoSpillToPlates(ids) : null;
+      if (sp && sp.moved) onBed = !sp.stuck;
       var txt = 'Dropped ' + (names.length > 2 ? names.length + ' tiles (' + names[0] + ' to ' + names[names.length - 1] + ')' : names.join(' and ')) + ' - ' + r.text + (beside ? ', beside ' + beside : '') + '.';
       if (r.warnings.length) txt += ' ' + r.warnings.join('; ') + '.';
-      if (!onBed) txt += ' The plate has no free room left - some sit past the edge (+ plate adds a bed).';
+      if (sp && sp.moved) txt += sp.note;
+      else if (!onBed) txt += ' The plate has no free room left - some sit past the edge (+ plate adds a bed).';
       say(txt, !onBed);
       if (isOpen()) refresh();
       return { ok: true, modelIds: ids, names: names, info: r.info };

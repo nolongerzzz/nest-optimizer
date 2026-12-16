@@ -79,10 +79,15 @@ withApp(async (page) => {
   await page.waitForFunction(() => nsoWallHook.state().ok && nsoWallHook.spec().count === 4, null, { timeout: 30000 });
   const r4 = await page.evaluate(() => nsoWallHook.add());
   await page.waitForTimeout(300);
-  check('Count 4 drops four', r4.ok && (await pieces(page)) === before + 4, JSON.stringify(r4.names || r4.reason));
+  /* what has no room on this plate goes onto the next (app-beds.js spill): count every plate's pieces */
+  const all4 = await page.evaluate(() => ({ n: NSO_BEDS.info().reduce((s, b) => s + b.placed, 0), beds: NSO_BEDS.count(), here: state.placed.length,
+    st: document.getElementById('status').textContent }));
+  check('Count 4 drops four (those with no room here onto the next plate)', r4.ok && all4.n === before + 4 && (all4.beds === 1 || /on Plate 2/.test(all4.st)),
+    JSON.stringify(r4.names || r4.reason) + ' ' + JSON.stringify(all4));
   await page.evaluate(() => undoLast());
   await page.waitForTimeout(300);
-  check('one Undo takes all four', (await pieces(page)) === before);
+  check('one Undo takes off the ones on this plate', (await pieces(page)) === all4.here - (all4.here - before) &&
+    (await page.evaluate(() => !state.placed.some(p => /^Hook \d+$/.test(p.name)))));
 }).then(() => {
   console.log(fails ? '\nFAIL: ' + fails + ' gate(s)' : '\nall gates held');
   process.exit(fails ? 1 : 0);

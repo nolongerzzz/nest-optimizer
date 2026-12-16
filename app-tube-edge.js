@@ -1480,11 +1480,14 @@ function NSO_teSqAdd() {
   if (entry && typeof applyPlacedXZ === 'function') applyPlacedXZ(entry, at.x, at.z);
   var idx = entry ? state.placed.indexOf(entry) : -1;
   if (idx >= 0 && typeof selectPlaced === 'function') selectPlaced(idx);
+  /* no room here: onto the next plate with room, a plate added if need be (app-core.js nsoSpillToPlates) */
+  var sp = typeof nsoSpillToPlates === 'function' ? nsoSpillToPlates([id]) : null;
+  if (sp && sp.moved) { idx = state.selectedIndex; at = { x: at.x, z: at.z, onBed: !sp.stuck }; }
   if (typeof renderModelList === 'function') renderModelList();
   if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
   if (typeof updateEditSize === 'function') updateEditSize();
   if (typeof updateAdjustUI === 'function') updateAdjustUI();
-  say('Added ' + name + ' - ' + mk.reason + (at.onBed ? '' : '. The plate has no free room left - it sits past the edge.'), !at.onBed);
+  say('Added ' + name + ' - ' + mk.reason + (sp && sp.moved ? '.' + sp.note : (at.onBed ? '' : '. The plate has no free room left - it sits past the edge.')), !at.onBed);
   NSO_teUI().point = null;
   NSO_teLoad();
   return { ok: true, modelId: id, name: name };

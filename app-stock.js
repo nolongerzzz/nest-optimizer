@@ -311,6 +311,9 @@
 
     var idx = entry ? state.placed.indexOf(entry) : -1;
     if (idx >= 0 && typeof selectPlaced === 'function') selectPlaced(idx);
+    /* no room here: onto the next plate with room, a plate added if need be (app-core.js nsoSpillToPlates) */
+    var sp = typeof nsoSpillToPlates === 'function' ? nsoSpillToPlates([id]) : null;
+    if (sp && sp.moved) { idx = state.selectedIndex; at = { x: at.x, z: at.z, onBed: !sp.stuck }; }
     if (typeof renderModelList === 'function') renderModelList();
     if (typeof updateOptimizeButton === 'function') updateOptimizeButton();
     if (typeof updateEditSize === 'function') updateEditSize();
@@ -322,7 +325,8 @@
     if (NSO_Stock.FLAT_LINES && NSO_Stock.FLAT_LINES.indexOf(shape) >= 0) {
       txt += ' Scale its height to raise it into a wall.';
     }
-    if (!at.onBed) txt += ' The plate has no free room left - it sits past the edge.';
+    if (sp && sp.moved) txt += sp.note;
+    else if (!at.onBed) txt += ' The plate has no free room left - it sits past the edge.';
     if (s.warnings && s.warnings.length) txt += ' ' + s.warnings.join('; ');
     say(txt, !at.onBed);
 
