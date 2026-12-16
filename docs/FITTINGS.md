@@ -1,4 +1,4 @@
-# Fittings — a slip-on Cap and a 2- or 3-way Splitter
+# Fittings — a slip-on Cap, a Rubber plug and a 2- or 3-way Splitter
 
 `nso_fittings.js` (headless, THREE-free), `app-fittings.js` (the card), in
 **Gen+ > Fittings**. Both make a **new piece** on the plate, selected, beside
@@ -39,6 +39,35 @@ no tube selected; a closed end or a non-round one (the reader's words and
 *"A cap fits the open, round end of a tube."*); a wall that **leans** more than
 2° at the end (a flare or taper: a cap slips over a straight pipe); a wall or
 end under the nozzle-safety floor; a negative Fit; a Deep of 0.
+
+## Rubber plug — a push-in bung, printed in TPU
+
+**Rubber plug** tile. It closes the open end of a cylinder from the inside: a
+head that stops on the end, and a body a little bigger than the hole that
+grips it. Needs nothing selected — type the hole's Ø — or select a tube and
+press **Ø from tube** (its bore into Hole Ø, its outside into Head Ø).
+
+| style | |
+|---|---|
+| **Tapered** | a stopper: hole + 2 × Squeeze at the head, narrowing to under the hole at the tip; wedges at whatever depth it meets |
+| **Ribbed** (default) | barbed fins on a core: a 45° back face and a long ramp toward the tip — easy in, hard out |
+| **Wavy** | rounded rings (a cosine) like moulded O-rings — the same push in as out, for a plug you take out again |
+
+| | |
+|---|---|
+| **Hole Ø** | the hole it goes in |
+| **Squeeze** | radial interference, default **0.5 mm** (a firm push in TPU 95A) |
+| **Deep** | how far it goes in; follows 0.9 × the hole (8 to 30) until moved |
+| **Head** / **Head Ø** | the flange, default 2 mm × (hole + 4); thickness 0 = no head |
+| **Hollow Ø** | a bore up from the head, a 45° cone at its top; makes it softer to squeeze. 0 = solid |
+
+One solid of revolution, head down on the bed: no face leans out past 45°, so
+it prints without support (tested). Radii are on the apothem, as the cap's
+are, so the facets' flats give the squeeze. Refused in words: no hole, a
+negative squeeze or one over a quarter of the hole, a head under 1 mm wider
+than the hole, a hollow that leaves under 0.8 mm of wall, a depth with no room
+for one rib or ring (with the depth that would fit), a hole too small for the
+style.
 
 ## Splitter — one trunk into 2 or 3 branches
 

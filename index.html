@@ -1836,7 +1836,7 @@
                    edits nothing, one Undo. nso_fittings.js and nso_thread.js build them (headless, tools/nso_fittings_test.js,
                    tools/nso_thread_test.js), app-fittings.js is this card, app-piece-preview.js the preview. docs/FITTINGS.md, docs/THREADS.md. -->
               <details class="vp-menu vp-wheel-menu vp-fittings-menu" id="menu-fittings">
-              <summary title="A slip-on pipe cap or a threaded end for the selected tube, threaded nipples, couplers, adapters, plugs and caps, and a 2- or 3-way splitter (plain or with threaded ends). Pick one, adjust it live on the plate, then add it - each a piece of its own">Fittings</summary>
+              <summary title="A slip-on pipe cap or a threaded end for the selected tube, a push-in rubber plug (TPU), threaded nipples, couplers, adapters, plugs and caps, and a 2- or 3-way splitter (plain or with threaded ends). Pick one, adjust it live on the plate, then add it - each a piece of its own">Fittings</summary>
               <div class="vp-menu-body vp-wheel">
               <div class="fs-tiles" id="fx-kind-row" role="group" aria-label="What to make">
                 <button class="fs-tile" type="button" data-kind="cap" aria-pressed="true" title="Slip-on cap: an open cup that fits over the end of the selected tube (bore = its Ø + the Fit, walls and closed end = the tube's own wall), closed end down. Needs a tube selected to size it; until then the preview is a generic one."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cap</span></button>
@@ -1849,6 +1849,15 @@
                 <button class="fs-tile" type="button" data-kind="adapter" aria-pressed="false" title="Adapter: male Thread below, female Thread 2 above (the same size when Thread 2 is left on "same")."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Adapter</span></button>
                 <button class="fs-tile" type="button" data-kind="plug" aria-pressed="false" title="Plug: a male thread and a hex head, solid - it closes a female thread."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Plug</span></button>
                 <button class="fs-tile" type="button" data-kind="screwcap" aria-pressed="false" title="Screw cap: a female thread and a closed end - it closes a male thread. (The slip-on Cap fits over a plain tube.)"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Screw cap</span></button>
+                <button class="fs-tile" type="button" data-kind="bung" aria-pressed="false" title="Rubber plug (a bung): a push-in plug to print in TPU that closes the open end of a cylinder from the inside - a head that stops on the end, and a body a little bigger than the hole (the Squeeze) that grips it. Tapered, ribbed or wavy. Type the hole's Ø, or select a tube and press 'Ø from tube'."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rubber plug</span></button>
+              </div>
+              <div class="fx-sub" id="fx-bstyle-wrap" hidden>
+              <span class="fx-sublabel">Plug style</span>
+              <div class="fs-tiles fs-ends" id="fx-bstyle-row" role="group" aria-label="Rubber plug style">
+                <button class="fs-tile" type="button" data-bstyle="taper" aria-pressed="false" title="Tapered: a stopper - the Squeeze over the hole at the head, narrowing to under the hole at the tip. It wedges in at whatever depth it meets; the simplest and the most forgiving of an odd hole."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Tapered</span></button>
+                <button class="fs-tile" type="button" data-bstyle="ribs" aria-pressed="true" title="Ribbed: barbed fins on a core - a long ramp toward the tip and a 45-degree back face. Easy in, hard out: for a plug that stays put."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Ribbed</span></button>
+                <button class="fs-tile" type="button" data-bstyle="wavy" aria-pressed="false" title="Wavy: rounded rings, like O-rings moulded on. The same push in as out - for a plug you take out again."><canvas width="64" height="64" aria-hidden="true"></canvas><span>Wavy</span></button>
+              </div>
               </div>
               <div class="fx-sub" id="fx-ends-row" hidden>
               <span class="fx-sublabel">Trunk end</span>
@@ -1874,6 +1883,24 @@
               <div class="fs-slider" id="fx-row-depth" title="Cap and tube-end sleeve: how far the tube goes in, mm. It starts at 0.75 x the tube's Ø (8 to 30) until moved.">
                 <label for="inp-fx-depth-slider">Deep</label><input type="number" id="inp-fx-depth" min="2" max="60" step="0.5" value="15" aria-label="Deep"><span id="fx-depth-read" class="fs-read">15 mm</span>
                 <input type="range" id="inp-fx-depth-slider" min="2" max="60" step="0.5" value="15"></div>
+              <div class="fs-slider" id="fx-row-bdia" title="Rubber plug: the Ø of the hole it goes into (a tube's bore, a table leg's inside), mm. 'Ø from tube' reads it off the selected tube.">
+                <label for="inp-fx-bdia-slider">Hole Ø</label><input type="number" id="inp-fx-bdia" min="3" max="150" step="0.1" value="16" aria-label="Hole Ø"><span id="fx-bdia-read" class="fs-read">16 mm</span>
+                <input type="range" id="inp-fx-bdia-slider" min="3" max="100" step="0.1" value="16"></div>
+              <div class="fs-slider" id="fx-row-bsq" title="Rubber plug: how much bigger than the hole the plug is, all round (radial), mm - the grip. 0.5 is a firm push in TPU 95A; less for a stiffer TPU or a hollow-less plug, more for a soft one.">
+                <label for="inp-fx-bsq-slider">Squeeze</label><input type="number" id="inp-fx-bsq" min="0" max="3" step="0.05" value="0.5" aria-label="Squeeze"><span id="fx-bsq-read" class="fs-read">0.5 mm</span>
+                <input type="range" id="inp-fx-bsq-slider" min="0" max="2" step="0.05" value="0.5"></div>
+              <div class="fs-slider" id="fx-row-blen" title="Rubber plug: how far it goes into the hole, mm. It starts at 0.9 x the hole's Ø (8 to 30) until moved.">
+                <label for="inp-fx-blen-slider">Deep</label><input type="number" id="inp-fx-blen" min="2" max="80" step="0.5" value="14.5" aria-label="Plug depth"><span id="fx-blen-read" class="fs-read">14.5 mm</span>
+                <input type="range" id="inp-fx-blen-slider" min="2" max="60" step="0.5" value="14.5"></div>
+              <div class="fs-slider" id="fx-row-bhead" title="Rubber plug: the head's thickness, mm - the flange that stops on the cylinder's end and is what you pull on. 0: no head, the whole plug goes in.">
+                <label for="inp-fx-bhead-slider">Head</label><input type="number" id="inp-fx-bhead" min="0" max="15" step="0.1" value="2" aria-label="Head thickness"><span id="fx-bhead-read" class="fs-read">2 mm</span>
+                <input type="range" id="inp-fx-bhead-slider" min="0" max="10" step="0.1" value="2"></div>
+              <div class="fs-slider" id="fx-row-bhod" title="Rubber plug: the head's Ø, mm. It starts 4 mm over the hole until moved; 'Ø from tube' sets it to the tube's outside, flush.">
+                <label for="inp-fx-bhod-slider">Head Ø</label><input type="number" id="inp-fx-bhod" min="4" max="160" step="0.1" value="20" aria-label="Head Ø"><span id="fx-bhod-read" class="fs-read">20 mm</span>
+                <input type="range" id="inp-fx-bhod-slider" min="4" max="110" step="0.1" value="20"></div>
+              <div class="fs-slider" id="fx-row-bhollow" title="Rubber plug: a hole up the middle from the head, mm (0: solid). It makes the plug softer to squeeze in - a cone at its top, so it prints without support.">
+                <label for="inp-fx-bhollow-slider">Hollow Ø</label><input type="number" id="inp-fx-bhollow" min="0" max="140" step="0.1" value="0" aria-label="Hollow Ø"><span id="fx-bhollow-read" class="fs-read">0 mm</span>
+                <input type="range" id="inp-fx-bhollow-slider" min="0" max="90" step="0.1" value="0"></div>
               <div class="fs-slider" id="fx-row-od" title="Splitter: the trunk's outside Ø, mm. 'Ø from tube' copies the selected tube's.">
                 <label for="inp-fx-od-slider">Ø</label><input type="number" id="inp-fx-od" min="4" max="80" step="0.5" value="20" aria-label="Ø"><span id="fx-od-read" class="fs-read">20 mm</span>
                 <input type="range" id="inp-fx-od-slider" min="4" max="80" step="0.5" value="20"></div>
@@ -1894,7 +1921,7 @@
                 <input type="range" id="inp-fx-branch-slider" min="5" max="150" step="1" value="30"></div>
               <div class="vp-row vp-row-full" id="fx-row-fromtube">
               <button id="btn-fx-fromtube" class="btn btn-secondary" type="button"
-                title="Copy the selected tube's outside Ø and wall into the splitter's Ø and Wall, so the splitter's trunk matches that pipe.">Ø from tube</button>
+                title="Splitter: copy the selected tube's outside Ø and wall into Ø and Wall, so the trunk matches that pipe. Rubber plug: its bore into Hole Ø and its outside into Head Ø.">Ø from tube</button>
               </div>
               <div class="vp-row vp-row-opts" id="fx-row-threads">
               <label class="vp-clone" title="The thread: for a threaded end, a threaded fitting, and the splitter's ends. G is BSP parallel (seals with tape or a washer), NPT is tapered 1:16, M is metric.">Thread

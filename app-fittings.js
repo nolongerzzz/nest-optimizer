@@ -1,5 +1,5 @@
 /* app-fittings.js - the Fittings card (Gen+ > Fittings): a slip-on Cap, a threaded End for the selected tube, a Nipple, Coupler,
-   Adapter, Plug and Screw cap, and a 2- or 3-way Splitter (plain or with threaded ends) - picked from tiles, adjusted with sliders
+   Adapter, Plug and Screw cap, a push-in Rubber plug (TPU bung: tapered, ribbed or wavy), and a 2- or 3-way Splitter (plain or with threaded ends) - picked from tiles, adjusted with sliders
    against a LIVE PREVIEW on the plate, and baked by Add to plate. Each puts a NEW piece on the plate, selected, beside whatever was
    selected - it edits nothing. The geometry is nso_fittings.js and nso_thread.js (headless, tools/nso_fittings_test.js,
    tools/nso_thread_test.js); what is here is what only the app can do: draw the tiles, read the selected tube, resolve the numbers, show
@@ -118,15 +118,17 @@
   var SPLIT = { split2: 2, split3: 3 };
   var TUBE_KINDS = ['cap', 'tubemale', 'tubefemale'];
   var THREAD_KINDS = ['tubemale', 'tubefemale', 'nipple', 'coupler', 'adapter', 'plug', 'screwcap'];
-  var KINDS = ['cap', 'tubemale', 'tubefemale', 'split2', 'split3', 'nipple', 'coupler', 'adapter', 'plug', 'screwcap'];
+  var KINDS = ['cap', 'tubemale', 'tubefemale', 'split2', 'split3', 'nipple', 'coupler', 'adapter', 'plug', 'screwcap', 'bung'];
   var NAME = { cap: 'Cap', tubemale: 'Tube end (male)', tubefemale: 'Tube end (female)', split2: '2-way splitter', split3: '3-way splitter',
-               nipple: 'Nipple', coupler: 'Coupler', adapter: 'Adapter', plug: 'Plug', screwcap: 'Screw cap' };
+               nipple: 'Nipple', coupler: 'Coupler', adapter: 'Adapter', plug: 'Plug', screwcap: 'Screw cap', bung: 'Rubber plug' };
+  var BSTYLES = ['taper', 'ribs', 'wavy'];
   /* the numbers: box id, and what it was moved off (touched) - Deep, Branch Ø and T length follow what they depend on until moved */
   var FIELDS = {
     gap: 'inp-fx-gap', depth: 'inp-fx-depth', od: 'inp-fx-od', wall: 'inp-fx-wall', bod: 'inp-fx-bod',
-    angle: 'inp-fx-angle', trunk: 'inp-fx-trunk', branch: 'inp-fx-branch', tlen: 'inp-fx-tlen', tfit: 'inp-fx-tfit'
+    angle: 'inp-fx-angle', trunk: 'inp-fx-trunk', branch: 'inp-fx-branch', tlen: 'inp-fx-tlen', tfit: 'inp-fx-tfit',
+    bdia: 'inp-fx-bdia', bsq: 'inp-fx-bsq', blen: 'inp-fx-blen', bhead: 'inp-fx-bhead', bhod: 'inp-fx-bhod', bhollow: 'inp-fx-bhollow'
   };
-  var S = { kind: 'cap', trunkEnd: 'plain', branchEnd: 'plain', touched: {}, tiles: false, ok: false, busy: false, last: null,
+  var S = { kind: 'cap', bstyle: 'ribs', trunkEnd: 'plain', branchEnd: 'plain', touched: {}, tiles: false, ok: false, busy: false, last: null,
             tubeSoup: null, tubeKey: '', tubeVal: null, selKey: '', seq: 0, want: null, running: false, done: null };
 
   function menu() { return $('menu-fittings'); }
@@ -164,6 +166,11 @@
     if (!S.touched.tlen) setField('tlen', autoTlen());
     if (!S.touched.bod) { var b = autoBod(); if (b != null) setField('bod', b); }
     if (!S.touched.depth && tubeOd) setField('depth', haveFx() ? NSO_Fittings.capDepthFor(tubeOd) : 15);
+    var bd = num(FIELDS.bdia);
+    if (bd > 0) {
+      if (!S.touched.blen && haveFx()) setField('blen', NSO_Fittings.bungDepthFor(bd));
+      if (!S.touched.bhod) setField('bhod', bd + 4);
+    }
   }
   function touch(name) { S.touched[name] = true; }
 
@@ -205,9 +212,22 @@
     return o;
   }
 
+  /* the rubber plug's options, from the card: a number left untouched (Deep, Head Ø) goes to the engine as its own default */
+  function bungOpts() {
+    return { style: S.bstyle, bore: num(FIELDS.bdia), squeeze: num(FIELDS.bsq), depth: S.touched.blen ? num(FIELDS.blen) : null, head: num(FIELDS.bhead),
+             headOd: S.touched.bhod ? num(FIELDS.bhod) : null, hollow: num(FIELDS.bhollow) };
+  }
+
   /* a kind that needs no kernel: { ok, items: [{ label, soup, reason }], text, generic } or { ok: false, reason } */
   function buildSync(kind) {
     var one = function (label, r) { return r.ok ? { ok: true, items: [{ label: label, soup: r.soup, reason: r.reason, info: r.info }], text: r.reason } : { ok: false, reason: r.reason }; };
+    if (kind === 'bung') {
+      if (!haveFx()) return { ok: false, reason: 'Fittings needs nso_fittings.js' };
+      syncAuto(null);
+      var rb;
+      try { rb = NSO_Fittings.bung(bungOpts()); } catch (e) { rb = { ok: false, reason: (e && e.message) || String(e) }; }
+      return one('rubber plug', rb);
+    }
     if (TUBE_KINDS.indexOf(kind) >= 0) {
       if (!haveFx() || (kind !== 'cap' && !haveTh())) return { ok: false, reason: kind === 'cap' ? 'Fittings needs nso_fittings.js' : 'Fittings needs nso_thread.js' };
       var t = tubeInfo(kind === 'cap' ? 'cap' : 'sleeve'), generic = false;
@@ -252,7 +272,7 @@
   function setAdd(on) { var b = $('btn-fx-add'); if (b) b.disabled = !on; S.ok = !!on; }
   /* a refusal: the preview goes, Add to plate goes off, and the reason is said in red, headed with what it is for ("2-way: ...", "Cap: ...") */
   var HEAD = { cap: 'Cap', tubemale: 'Tube end (male)', tubefemale: 'Tube end (female)', split2: '2-way', split3: '3-way', nipple: 'Nipple', coupler: 'Coupler',
-               adapter: 'Adapter', plug: 'Plug', screwcap: 'Screw cap' };
+               adapter: 'Adapter', plug: 'Plug', screwcap: 'Screw cap', bung: 'Rubber plug' };
   function fail(reason) { ghostClear(); setAdd(false); S.last = null; readout(HEAD[S.kind] + ': ' + reason, true); }
   function show(b, key) {
     ghostShow(b.items);
@@ -260,7 +280,7 @@
     setAdd(!b.generic);
     readout((b.generic ? 'Preview for a generic Ø20 × 2 tube (select a tube to size it) - ' : 'Preview - ') + b.text);
   }
-  function currentKey() { return S.kind + '|' + selKey() + '|' + val('sel-fx-end') + '|' + S.trunkEnd + '|' + S.branchEnd + '|' + val('sel-fx-tsize') + '|' + val('sel-fx-tsize2') + '|' +
+  function currentKey() { return S.kind + '|' + S.bstyle + '|' + selKey() + '|' + val('sel-fx-end') + '|' + S.trunkEnd + '|' + S.branchEnd + '|' + val('sel-fx-tsize') + '|' + val('sel-fx-tsize2') + '|' +
                           Object.keys(FIELDS).map(function (k) { return val(FIELDS[k]); }).join(',') + '|' + JSON.stringify(S.touched); }
 
   /* the preview, now. A splitter's is async; the others are instant. */
@@ -319,8 +339,13 @@
       threads: thr || endsOn, tsize2: k === 'adapter' || (split && S.branchEnd !== 'plain'), tlen: thr || endsOn,
       tfit: k === 'tubefemale' || k === 'coupler' || k === 'adapter' || k === 'screwcap' || (split && anyFemale)
     };
+    var bung = k === 'bung';
+    ['bdia', 'bsq', 'blen', 'bhead', 'bhod', 'bhollow'].forEach(function (n) { on[n] = bung; });
+    on.fromtube = split || bung;
     Object.keys(on).forEach(function (n) { var el = $('fx-row-' + n); if (el) el.hidden = !on[n]; });
     var ends = $('fx-ends-row'); if (ends) ends.hidden = !split;
+    var bs = $('fx-bstyle-wrap'); if (bs) bs.hidden = !bung;
+    document.querySelectorAll('#fx-bstyle-row [data-bstyle]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-bstyle') === S.bstyle ? 'true' : 'false'); });
     document.querySelectorAll('#fx-kind-row [data-kind]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-kind') === k ? 'true' : 'false'); });
     document.querySelectorAll('#fx-trunkend-row [data-end]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-end') === S.trunkEnd ? 'true' : 'false'); });
     document.querySelectorAll('#fx-branchend-row [data-end]').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-end') === S.branchEnd ? 'true' : 'false'); });
@@ -328,6 +353,12 @@
   function selectKind(kind) {
     if (KINDS.indexOf(kind) < 0) return false;
     S.kind = kind; S.last = null;
+    syncRows(); refresh();
+    return true;
+  }
+  function selectStyle(style) {
+    if (BSTYLES.indexOf(style) < 0) return false;
+    S.bstyle = style; S.last = null;
     syncRows(); refresh();
     return true;
   }
@@ -379,6 +410,14 @@
     var rd = (typeof NSO_tubeEdgeRead === 'function') ? NSO_tubeEdgeRead(m.rawTris, { point: capEndPoint(m) }) : { ok: false, reason: 'nso_tube_edge.js is not loaded' };
     if (!rd.ok) { readout('Ø from tube: ' + rd.reason, true); return { ok: false, reason: rd.reason }; }
     var e = rd.end;
+    if (S.kind === 'bung') {
+      var hole = 2 * e.Ro - 2 * e.wallMm;
+      setField('bdia', hole); setField('bhod', 2 * e.Ro);
+      S.touched.bdia = true; S.touched.bhod = true; S.touched.blen = false; S.last = null;
+      if (isOpen()) refresh();
+      else readout('Hole Ø' + hole.toFixed(2) + ', head Ø' + (2 * e.Ro).toFixed(2) + ' mm - from the selected tube.');
+      return { ok: true, hole: hole, od: 2 * e.Ro };
+    }
     setField('od', 2 * e.Ro); setField('wall', e.wallMm);
     S.touched.od = true; S.touched.wall = true; S.touched.bod = false; S.last = null;
     if (isSplit() && isOpen()) refresh();
@@ -413,6 +452,9 @@
       case 'adapter': return { soup: fit('adapter', { size2: 'G3/4' }), view: { yaw: 0.62, elev: 0.6 } };
       case 'plug': return { soup: fit('plug'), view: { yaw: 0.62, elev: 0.5 } };
       case 'screwcap': return { soup: fit('cap'), view: { yaw: 0.62, elev: 0.8 } };
+      case 'bung': return { soup: F.bung({ bore: 16, style: 'ribs', hollow: 6 }).soup, view: { yaw: 0.62, elev: 0.25 } };
+      case 'bstyle-taper': case 'bstyle-ribs': case 'bstyle-wavy':
+        return { soup: F.bung({ bore: 16, style: id.slice(7) }).soup, view: { yaw: 0.62, elev: 0.15 } };
       case 'end-plain': return { soup: tube(10, 2, 14), view: { yaw: 0.62, elev: 0.75 } };
       case 'end-male': return { soup: T.sleeve({ tubeOd: 20, tubeWall: 2, size: 'G1/2', end: 'male', depth: 4 }).soup, view: { yaw: 0.62, elev: 0.5 } };
       case 'end-female': return { soup: T.sleeve({ tubeOd: 20, tubeWall: 2, size: 'G1/2', end: 'female', depth: 4 }).soup, view: { yaw: 0.62, elev: 0.8 } };
@@ -428,7 +470,7 @@
     document.querySelectorAll('#menu-fittings .fs-tile').forEach(function (b) {
       var c = b.querySelector('canvas');
       if (!c) return;
-      var id = b.getAttribute('data-kind') || ('end-' + b.getAttribute('data-end')), art;
+      var id = b.getAttribute('data-kind') || (b.getAttribute('data-bstyle') ? 'bstyle-' + b.getAttribute('data-bstyle') : 'end-' + b.getAttribute('data-end')), art;
       try { art = tileArt(id); } catch (e) { art = null; }
       if (art && paint(c, art.soup, art.tint, art.view)) { c.setAttribute('data-drawn', '1'); done++; }
     });
@@ -442,6 +484,7 @@
     if (!m || m.dataset.nsoWired === '1') return;
     m.dataset.nsoWired = '1';
     document.querySelectorAll('#fx-kind-row [data-kind]').forEach(function (b) { b.addEventListener('click', function () { selectKind(b.getAttribute('data-kind')); }); });
+    document.querySelectorAll('#fx-bstyle-row [data-bstyle]').forEach(function (b) { b.addEventListener('click', function () { selectStyle(b.getAttribute('data-bstyle')); }); });
     document.querySelectorAll('#fx-trunkend-row [data-end]').forEach(function (b) { b.addEventListener('click', function () { selectEnd('t', b.getAttribute('data-end')); }); });
     document.querySelectorAll('#fx-branchend-row [data-end]').forEach(function (b) { b.addEventListener('click', function () { selectEnd('b', b.getAttribute('data-end')); }); });
     ['sel-fx-end', 'sel-fx-tsize', 'sel-fx-tsize2'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('change', function () { S.last = null; refresh(); }); });
@@ -478,6 +521,7 @@
     if (haveFx()) { setField('gap', NSO_Fittings.DEFAULTS.gap); setField('od', NSO_Fittings.DEFAULTS.od); setField('wall', NSO_Fittings.DEFAULTS.wall);
                     setField('angle', NSO_Fittings.DEFAULTS.angle); setField('trunk', NSO_Fittings.DEFAULTS.trunkLen); setField('branch', NSO_Fittings.DEFAULTS.branchLen); }
     if (haveTh()) setField('tfit', NSO_Thread.DEFAULTS.fit);
+    if (haveFx()) { setField('bsq', NSO_Fittings.BUNG.squeeze); setField('bhead', NSO_Fittings.BUNG.head); }
     syncAuto(20);
     syncRows();
     if (isOpen()) { drawTiles(); refresh(); }
@@ -488,6 +532,7 @@
     cap: function () { return bake('cap'); },
     splitter: function (ways) { return bake(ways === 3 ? 'split3' : 'split2'); },
     tubeEnd: function (end) { return bake(end === 'female' ? 'tubefemale' : 'tubemale'); },
+    bung: function (style) { if (style) selectStyle(style); return bake('bung'); }, style: selectStyle,
     threaded: function (kind) { return bake({ nipple: 'nipple', coupler: 'coupler', adapter: 'adapter', plug: 'plug', cap: 'screwcap' }[kind] || kind); },
     fromTube: fromTube, busy: function () { return S.busy; },
     add: bake, select: selectKind, end: selectEnd, preview: refresh, drawTiles: drawTiles,
@@ -495,7 +540,7 @@
     addPiece: addPiece, spotFor: spotFor,
     state: function () {
       var g = PV() ? PV().state() : { owner: null, count: 0, ghost: [] }, mine = g.owner === 'fittings';
-      return { kind: S.kind, trunkEnd: S.trunkEnd, branchEnd: S.branchEnd, ghosts: mine ? g.count : 0, ghost: mine ? g.ghost : [], ok: S.ok, busy: S.busy, open: isOpen(), tiles: S.tiles,
+      return { kind: S.kind, bstyle: S.bstyle, trunkEnd: S.trunkEnd, branchEnd: S.branchEnd, ghosts: mine ? g.count : 0, ghost: mine ? g.ghost : [], ok: S.ok, busy: S.busy, open: isOpen(), tiles: S.tiles,
                touched: Object.assign({}, S.touched), generic: !!(S.last && S.last.generic) };
     }
   };

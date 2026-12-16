@@ -1,4 +1,4 @@
-/* nso_fittings.js - Fittings: a slip-on pipe cap and a 2- or 3-way splitter, each a piece of its own.
+/* nso_fittings.js - Fittings: a slip-on pipe cap, a push-in rubber plug (bung) and a 2- or 3-way splitter, each a piece of its own.
 
    Headless: no DOM, no THREE, no app state. Loads as a classic script (window.NSO_Fittings) and as a
    Node module; tools/nso_fittings_test.js drives it, app-fittings.js is the card on it.
@@ -191,6 +191,107 @@
     var r = th.sleeve(o);
     r.read = t.read; r.end = t.end;
     return r;
+  }
+
+  /* ================================================================ BUNG */
+
+  /* A push-in plug (a bung) for TPU: it closes the open end of a cylinder from the inside. Head down on the bed, the body up - it
+     prints without support (every face that leans out leans at 45 degrees or less). Three styles:
+       taper   a stopper: Ø hole + 2 x squeeze at the head, narrowing to under the hole at the tip - it wedges at whatever depth it meets
+       ribs    barbed fins on a core, each one a 45-degree back face and a long ramp toward the tip: easy in, hard out
+       wavy    rounded rings (a cosine), like O-rings moulded on - gentler, the same both ways
+     The head is a flange that stops on the cylinder's end (Head Ø, Head thick; 0 thick = no head, the whole plug goes in). A Hollow
+     Ø bores it from the head up, a cone at the top so it prints, leaving it soft enough to squeeze. Radii are laid out on the
+     apothem, as the cap's are, so the flats of the facets give the squeeze, not the corners. */
+  var BUNG = { squeeze: 0.5, head: 2, headExtra: 4, land: 0.4, minWall: 0.8, styles: ['taper', 'ribs', 'wavy'] };
+  function bungDepthFor(d) { return Math.round(Math.min(30, Math.max(8, 0.9 * d)) * 2) / 2; }
+
+  /* opts: { bore (the hole's Ø, mm), style, squeeze (radial, mm), depth (how far it goes in), head (flange thickness, 0 = none),
+     headOd, hollow (Ø, 0 = solid), segments, nozzle }. Returns { ok, reason, soup, info }. */
+  function bung(opts) {
+    opts = opts || {};
+    var res = { ok: false, reason: '' };
+    var rv = revolver();
+    if (!rv) { res.reason = 'nso_stock.js must be loaded - the plug is a solid of revolution and uses its revolve'; return res; }
+    var nozzle = nozzleOf(opts), floor = floorFor(nozzle);
+    if (floor == null) { res.reason = NEED_FLOOR; return res; }
+    var style = opts.style || 'ribs';
+    if (BUNG.styles.indexOf(style) < 0) { res.reason = 'a plug is tapered, ribbed or wavy'; return res; }
+    var D = num(opts.bore), s = num(opts.squeeze), L = num(opts.depth), Hh = num(opts.head), Dh = num(opts.headOd), Dc = num(opts.hollow);
+    var n = Math.max(24, Math.round(num(opts.segments) || DEFAULTS.segments));
+    if (!(D > 0)) { res.reason = 'enter the hole\'s Ø in mm, more than 0'; return res; }
+    if (s == null) s = BUNG.squeeze;
+    if (s < 0) { res.reason = 'a squeeze of ' + fmt(s) + ' mm is refused - it is how much bigger than the hole the plug is, all round, 0 or more'; return res; }
+    if (s > 0.25 * D) { res.reason = 'a squeeze of ' + fmt(s) + ' mm is more than a quarter of the hole\'s Ø - it would not go in; ' + fmt(0.25 * D) + ' mm at most'; return res; }
+    if (L == null) L = bungDepthFor(D);
+    if (!(L > 0)) { res.reason = 'the depth it goes in must be more than 0'; return res; }
+    if (Hh == null) Hh = BUNG.head;
+    if (Hh < 0) { res.reason = 'the head\'s thickness is 0 (no head) or more'; return res; }
+    if (Dh == null) Dh = D + BUNG.headExtra;
+    if (Hh > 0) {
+      if (Hh < floor - 1e-9) { res.reason = 'a ' + fmt(Hh) + ' mm head is under the nozzle-safety floor of ' + fmt(floor) + ' mm - make it thicker, or 0 for no head'; return res; }
+      if (!(Dh >= D + 1 - 1e-9)) { res.reason = 'the head (Ø' + fmt(Dh) + ') must be at least 1 mm wider than the hole (Ø' + fmt(D) + ') to stop on the end - or set its thickness to 0 for no head'; return res; }
+    }
+    if (Dc == null) Dc = 0;
+    if (Dc < 0) { res.reason = 'the hollow is 0 (solid) or a Ø in mm'; return res; }
+    var R = D / 2, rh = Dc / 2, wallMin = Math.max(floor, BUNG.minWall);
+    var d = Math.min(1.5, Math.max(0.8, 0.06 * D));                         // the core sits this far inside the hole: the ribs' and rings' reach
+    var c = Math.min(0.8, 0.15 * D);                          // the tip's chamfer, a lead-in
+    var zt = Hh + L, loop = [], body = [];
+    function at(z, r) { body.push({ z: z, r: r }); }
+    var info = { kind: 'bung', style: style, holeMm: D, squeezeMm: s, depthMm: L, headMm: Hh, headOdMm: Hh > 0 ? Dh : 0, hollowMm: Dc, segments: n, floorMm: floor };
+    var coreMin, words;
+    if (style === 'taper') {
+      var Rt = R - Math.max(0.6, 0.08 * D);                    // under the hole at the tip, so it starts in by hand
+      if (L <= c + 0.5) { res.reason = 'a ' + fmt(L, 1) + ' mm plug is too short to taper - ' + fmt(c + 0.5, 1) + ' mm at least'; return res; }
+      at(Hh, R + s); at(zt - c, Rt); at(zt, Rt - c);
+      coreMin = Rt - c;
+      info.wideMm = 2 * (R + s); info.tipMm = 2 * Rt;
+      words = 'tapered Ø' + fmt(2 * (R + s)) + ' to Ø' + fmt(2 * Rt);
+    } else {
+      var rc = R - d, h = s + d, p, k, i;
+      if (style === 'ribs') p = 2.5 * h + BUNG.land;          // 45° up (h), a land, a 1.5h ramp down toward the tip
+      else p = Math.max(Math.PI * h, 2 * h + 0.6);             // a cosine of amplitude h: its steepest is pi h / p, held to 45°
+      var count = Math.floor((L - c - 0.4) / p + 1e-9);
+      if (count < 1) { res.reason = 'a ' + fmt(L, 1) + ' mm plug has no room for one ' + (style === 'ribs' ? 'rib' : 'ring') + ' of ' + fmt(p, 1) + ' mm - make it at least ' + fmt(Math.ceil((p + c + 0.4) * 10) / 10, 1) + ' mm deep'; return res; }
+      var z0 = Hh;
+      at(z0, rc);
+      for (k = 0; k < count; k++) {
+        var zb = z0 + k * p;
+        if (style === 'ribs') { at(zb + h, R + s); at(zb + h + BUNG.land, R + s); at(zb + p, rc); }
+        else for (i = 1; i <= 16; i++) { var t = i / 16; at(zb + t * p, rc + h * (1 - Math.cos(2 * Math.PI * t)) / 2); }
+      }
+      at(zt - c, rc); at(zt, rc - c);
+      coreMin = rc - c;
+      info.coreMm = 2 * rc; info.outsideMm = 2 * (R + s); info.count = count; info.pitchMm = p;
+      words = count + ' ' + (style === 'ribs' ? 'barbed rib' : 'rounded ring') + (count === 1 ? '' : 's') + ' Ø' + fmt(2 * (R + s)) + ' on a Ø' + fmt(2 * rc) + ' core';
+    }
+    if (coreMin < wallMin - 1e-9) { res.reason = 'a Ø' + fmt(D) + ' hole is too small for a ' + style + ' plug - its tip would be under ' + fmt(2 * wallMin) + ' mm across'; return res; }
+    var apex = 0, coneLo = 0;
+    if (rh > 0) {
+      if (coreMin - rh < wallMin - 1e-9) {
+        res.reason = 'a Ø' + fmt(Dc) + ' hollow leaves under ' + fmt(wallMin) + ' mm of wall at the plug\'s narrowest (Ø' + fmt(2 * coreMin) + ') - Ø' + fmt(Math.max(0, 2 * (coreMin - wallMin))) + ' at most';
+        return res;
+      }
+      apex = zt - Math.max(1.2, 2 * floor); coneLo = apex - rh;
+      if (coneLo < 0.5) { res.reason = 'the plug is too short for a Ø' + fmt(Dc) + ' hollow - make it deeper or the hollow narrower'; return res; }
+    }
+    var kk = 1 / Math.cos(Math.PI / n);                       // the apothem: a flat of the n-gon is where the radius says
+    var first = rh > 0 ? { z: 0, r: rh * kk } : { z: 0, r: 0 };
+    loop.push(first);
+    if (Hh > 0) { loop.push({ z: 0, r: Dh / 2 * kk }); loop.push({ z: Hh, r: Dh / 2 * kk }); }
+    else body[0] = { z: 0, r: body[0].r };
+    body.forEach(function (q) { loop.push({ z: q.z, r: q.r * kk }); });
+    loop.push({ z: zt, r: 0 });
+    if (rh > 0) { loop.push({ z: apex, r: 0 }); loop.push({ z: coneLo, r: rh * kk }); loop.push({ z: 0, r: rh * kk }); }
+    res.soup = rv.revolve(loop, n);
+    res.ok = true;
+    info.heightMm = zt;
+    res.info = info;
+    res.reason = 'Rubber plug for a Ø' + fmt(D) + ' hole: ' + words + ' (' + fmt(s) + ' mm squeeze), ' + fmt(L, 1) + ' mm in' +
+      (Hh > 0 ? ', a Ø' + fmt(Dh) + ' × ' + fmt(Hh, 1) + ' mm head' : ', no head') + (rh > 0 ? ', hollow Ø' + fmt(Dc) : ', solid') +
+      ' - ' + fmt(zt, 1) + ' mm tall, head down. Print in TPU';
+    return res;
   }
 
   /* ================================================================ SPLITTER */
@@ -435,7 +536,7 @@
     return s;
   }
 
-  var API = { DEFAULTS: DEFAULTS, cap: cap, capFromTube: capFromTube, threadEndFromTube: threadEndFromTube, readTube: readTube, capDepthFor: capDepthFor, splitterSize: splitterSize, splitter: splitter };
+  var API = { DEFAULTS: DEFAULTS, BUNG: BUNG, bung: bung, bungDepthFor: bungDepthFor, cap: cap, capFromTube: capFromTube, threadEndFromTube: threadEndFromTube, readTube: readTube, capDepthFor: capDepthFor, splitterSize: splitterSize, splitter: splitter };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   if (root) root.NSO_Fittings = API;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : null));

@@ -280,6 +280,60 @@ function polyTube(n, rOut, rIn, h) {
     check('...and the 38.5 mm it names is made', fix.ok, fix.reason);
     if (fix.ok) closed('2-way at 12° with the 38.5 mm branches it asked for', fix.soup, -2);
   }
+  console.log('\n=== 5b. the Rubber plug (bung): a push-in TPU plug, three styles ===');
+  {
+    // the steepest downward-facing face above the bed: TPU wants none past 45° from vertical
+    const worstOverhang = soup => {
+      let worst = 0;
+      for (let o = 0; o < soup.length; o += 9) {
+        const zmax = Math.max(soup[o + 2], soup[o + 5], soup[o + 8]);
+        if (zmax < 1e-6) continue;                                             // the bed face
+        const e1 = [soup[o + 3] - soup[o], soup[o + 4] - soup[o + 1], soup[o + 5] - soup[o + 2]], e2 = [soup[o + 6] - soup[o], soup[o + 7] - soup[o + 1], soup[o + 8] - soup[o + 2]];
+        const nx = e1[1] * e2[2] - e1[2] * e2[1], ny = e1[2] * e2[0] - e1[0] * e2[2], nz = e1[0] * e2[1] - e1[1] * e2[0], L = Math.hypot(nx, ny, nz);
+        if (L < 1e-12) continue;
+        if (nz / L < 0) worst = Math.max(worst, Math.asin(Math.min(1, -nz / L)) * 180 / Math.PI);  // 90 = flat ceiling, 45 = the limit
+      }
+      return worst;
+    };
+    for (const style of ['taper', 'ribs', 'wavy']) {
+      for (const o of [{ bore: 16 }, { bore: 16, hollow: 6 }, { bore: 16, head: 0 }, { bore: 8 }, { bore: 40, hollow: 20, squeeze: 0.8 }]) {
+        const r = F.bung(Object.assign({ style }, o)), tag = style + ' plug ' + JSON.stringify(o);
+        check(tag + ': made', r.ok, r.reason);
+        if (!r.ok) continue;
+        closed(tag, r.soup, 2);
+        const I = r.info, n = I.segments, flat = Math.PI / n, R = o.bore / 2, s = o.squeeze == null ? 0.5 : o.squeeze;
+        // the widest the body gets above the head, on a flat: the hole's radius + the squeeze
+        let widest = 0;
+        for (let z = I.headMm + 0.05; z < I.heightMm - 0.05; z += 0.05) {
+          const h = rayHits(r.soup, [200 * Math.cos(flat), 200 * Math.sin(flat), z], [-Math.cos(flat), -Math.sin(flat), 0]);
+          if (h.length) widest = Math.max(widest, 200 - h[0]);
+        }
+        check(tag + ': the body grips by the squeeze - widest r ' + f3(widest) + ' = ' + R + ' + ' + s, near(widest, R + s, 0.02), f3(widest));
+        const bb = bbox(r.soup);
+        check(tag + ': head down on z = 0, ' + f3(bb.hi[2]) + ' mm tall = head + depth', near(bb.lo[2], 0, 1e-6) && near(bb.hi[2], I.headMm + I.depthMm, 1e-4));
+        if (I.headMm > 0) {
+          const hh = rayHits(r.soup, [200 * Math.cos(flat), 200 * Math.sin(flat), I.headMm / 2], [-Math.cos(flat), -Math.sin(flat), 0]);
+          check(tag + ': the head is Ø' + f3(I.headOdMm) + ' on its flats', near(200 - hh[0], I.headOdMm / 2, 1e-3), f3(200 - hh[0]));
+        }
+        const up = rayHits(r.soup, [0.01, 0.01, -5], [0, 0, 1]).map(d => d - 5);
+        if (o.hollow) check(tag + ': hollow from the bed up, closed at the top (the axis ray enters at ' + f3(up[0]) + ')', up.length === 2 && up[0] > I.headMm && up[0] < I.heightMm - 1, up.map(f3).join(' / '));
+        else check(tag + ': solid up the axis', up.length === 2 && near(up[0], 0, 1e-6), up.map(f3).join(' / '));
+        const ov = worstOverhang(r.soup);
+        check(tag + ': prints without support - no face leans out past 45° (worst ' + ov.toFixed(1) + '°)', ov <= 45.5);
+      }
+    }
+    check('default depth: 0.9 × the hole, 8 to 30 mm (Ø6 -> 8, Ø16 -> 14.5, Ø50 -> 30)', F.bungDepthFor(6) === 8 && F.bungDepthFor(16) === 14.5 && F.bungDepthFor(50) === 30);
+    const rib = F.bung({ bore: 16, style: 'ribs' });
+    check('a Ø16 ribbed plug has 3 ribs at its default depth', rib.ok && rib.info.count === 3, rib.reason);
+    const no = (tag, o, re) => { const r = F.bung(o); console.log('   ' + r.reason); check('refused: ' + tag, !r.ok && !r.soup && re.test(r.reason), r.reason); };
+    no('no hole', { style: 'ribs' }, /^enter the hole's Ø in mm, more than 0$/);
+    no('an unknown style', { bore: 16, style: 'cork' }, /^a plug is tapered, ribbed or wavy$/);
+    no('a negative squeeze', { bore: 16, squeeze: -0.2 }, /^a squeeze of -0\.20 mm is refused/);
+    no('a head no wider than the hole', { bore: 16, headOd: 16.5 }, /^the head \(Ø16\.50\) must be at least 1 mm wider than the hole/);
+    no('a hollow that leaves no wall', { bore: 16, style: 'ribs', hollow: 12 }, /^a Ø12\.00 hollow leaves under 0\.80 mm of wall/);
+    no('too short for one rib', { bore: 16, style: 'ribs', depth: 3 }, /^a 3\.0 mm plug has no room for one rib/);
+    no('a hole too small', { bore: 2, style: 'wavy' }, /too small|no room/);
+  }
   console.log('\n=== 6. time ===');
   {
     const t0 = Date.now(), r = await F.splitter({ ways: 3 }, wasm), ms = Date.now() - t0;

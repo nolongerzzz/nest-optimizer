@@ -85,8 +85,8 @@ withApp(async (page, logs) => {
              sliders: nums.every(n => el('inp-fx-' + n) && el('inp-fx-' + n + '-slider') && el('fx-' + n + '-read') && el('inp-fx-' + n + '-slider').dataset.nsoLive === '1'),
              ghostsBefore: nsoFittings.state().ghosts, tsize: el('sel-fx-tsize').value };
   });
-  check('Fittings is in Gen+: 10 kind tiles, 3 + 3 end tiles, Add to plate, and a box + slider + read-out for Fit, Deep, Ø, Wall, Branch Ø, Angle, Trunk, Branch, T length, T fit - each bound live',
-    pre.menu && pre.inGen && pre.add && pre.kinds === 10 && pre.tends === 3 && pre.bends === 3 && pre.sliders && pre.tsize === 'G1/2', JSON.stringify(pre));
+  check('Fittings is in Gen+: 11 kind tiles, 3 + 3 end tiles, Add to plate, and a box + slider + read-out for Fit, Deep, Ø, Wall, Branch Ø, Angle, Trunk, Branch, T length, T fit - each bound live',
+    pre.menu && pre.inGen && pre.add && pre.kinds === 11 && pre.tends === 3 && pre.bends === 3 && pre.sliders && pre.tsize === 'G1/2', JSON.stringify(pre));
   check('the menu is closed: no preview yet', pre.ghostsBefore === 0);
   await page.evaluate(() => { state.editId = null; state.selectedIndex = -1; });
   const u0 = await undoDepth(page), n0 = (await pieces(page)).length;
@@ -95,11 +95,12 @@ withApp(async (page, logs) => {
   const tiles = await page.evaluate(() => Array.from(document.querySelectorAll('#menu-fittings .fs-tile')).map(b => {
     const c = b.querySelector('canvas'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     let lit = 0, h = 0; for (let i = 0; i < d.length; i += 4) { if (Math.abs(d[i] - 0x14) + Math.abs(d[i + 1] - 0x17) + Math.abs(d[i + 2] - 0x1c) > 24) lit++; h = (h * 31 + d[i] + 7 * d[i + 1] + 13 * d[i + 2]) | 0; }
-    return { id: (b.getAttribute('data-kind') || 'end-' + b.getAttribute('data-end')) + (b.closest('#fx-branchend-row') ? '-b' : ''), drawn: c.getAttribute('data-drawn'), lit, h };
+    return { id: (b.getAttribute('data-kind') || (b.getAttribute('data-bstyle') ? 'bstyle-' + b.getAttribute('data-bstyle') : 'end-' + b.getAttribute('data-end'))) + (b.closest('#fx-branchend-row') ? '-b' : ''), drawn: c.getAttribute('data-drawn'), lit, h };
   }));
-  check('all 16 tiles are drawn (a picture, not a blank: well over 100 lit pixels of 4096 each)', tiles.length === 16 && tiles.every(t => t.drawn === '1' && t.lit > 100), JSON.stringify(tiles.map(t => t.id + ':' + t.lit)));
-  const kindTiles = tiles.filter(t => !/^end-/.test(t.id));
-  check('the ten kinds are ten different pictures (Cap, Tube end male / female, 2- / 3-way, Nipple, Coupler, Adapter, Plug, Screw cap)', new Set(kindTiles.map(t => t.h)).size === 10);
+  check('all 20 tiles are drawn (a picture, not a blank: well over 100 lit pixels of 4096 each)', tiles.length === 20 && tiles.every(t => t.drawn === '1' && t.lit > 100), JSON.stringify(tiles.map(t => t.id + ':' + t.lit)));
+  const kindTiles = tiles.filter(t => !/^(end|bstyle)-/.test(t.id));
+  check('the eleven kinds are eleven different pictures (Cap, Tube end male / female, 2- / 3-way, Nipple, Coupler, Adapter, Plug, Screw cap, Rubber plug)', new Set(kindTiles.map(t => t.h)).size === 11);
+  check('the three plug styles (tapered, ribbed, wavy) are three different pictures', new Set(tiles.filter(t => /^bstyle-/.test(t.id)).map(t => t.h)).size === 3);
   check('the three end types (plain, male, female) are three different pictures', new Set(tiles.filter(t => /^end-/.test(t.id) && !/-b$/.test(t.id)).map(t => t.h)).size === 3);
 
   console.log('\n=== 2. no tube selected: a GENERIC Cap preview, labelled, Add to plate off ===');
@@ -306,6 +307,40 @@ withApp(async (page, logs) => {
   await until(page, s => !s.busy && s.ghosts === 1 && s.ok);
   rd = await readout(page);
   check('Ø from tube: Ø20 and wall 1.6 from the Ø20 / 1.6 tube, and the splitter previewed from them (branches ¾ of it: Ø15.00, bore Ø11.80)', fo.box === '20' && fw.box === '1.6' && /Ø20\.00 trunk \(bore Ø16\.80\) into 2 × Ø15\.00 branches \(bore Ø11\.80\).*wall 1\.60 throughout/.test(rd.text), rd.text.slice(0, 140));
+
+  console.log('\n=== 5d. the Rubber plug: three styles, sized by hand or from the tube, no tube needed ===');
+  await page.evaluate(() => { state.editId = null; state.selectedIndex = -1; });
+  await readyKind(page, 'bung');
+  let bst = await FX(page);
+  rd = await readout(page);
+  check('the Rubber plug tile shows its rows (Hole Ø .. Hollow Ø, the style tiles) and puts the splitter\'s away; Ribbed by default; a preview with nothing selected, Add on',
+    bst.bstyle === 'ribs' && bst.ghosts === 1 && bst.ok && (await shown(page, 'fx-row-bdia')) && (await shown(page, 'fx-row-bhollow')) && (await shown(page, 'fx-bstyle-wrap')) && !(await shown(page, 'fx-row-angle')) &&
+    /^Preview - Rubber plug for a Ø16\.00 hole: 3 barbed ribs Ø17\.00/.test(rd.text), rd.text.slice(0, 140));
+  for (const [style, re] of [['taper', /tapered Ø17\.00 to/], ['wavy', /2 rounded rings Ø17\.00/], ['ribs', /3 barbed ribs/]]) {
+    await click(page, '#fx-bstyle-row [data-bstyle="' + style + '"]');
+    await until(page, (s, k) => s.bstyle === k && s.ghosts === 1, style);
+    rd = await readout(page);
+    check('style ' + style + ': previewed', re.test(rd.text), rd.text.slice(0, 120));
+  }
+  await slide(page, 'bdia', 25);
+  await until(page, s => s.ghosts === 1);
+  rd = await readout(page);
+  check('Hole Ø 25: Deep and Head Ø follow it (22.5 in, head Ø29)', /Ø25\.00 hole.*22\.5 mm in, a Ø29\.00 × 2\.0 mm head/.test(rd.text), rd.text.slice(0, 160));
+  await slide(page, 'bhollow', 30);
+  await frames(page, 4);
+  rd = await readout(page);
+  check('a hollow too wide: refused in red, Add off', rd.bad && /^Rubber plug: a Ø30\.00 hollow leaves under/.test(rd.text) && (await addOff(page)), rd.text.slice(0, 120));
+  await slide(page, 'bhollow', 8);
+  await until(page, s => s.ghosts === 1 && s.ok);
+  const nP = (await pieces(page)).length;
+  const bk = await page.evaluate(() => nsoFittings.add());
+  check('Add to plate: "rubber plug 1" dropped, with nothing selected', bk.ok && bk.name === 'rubber plug 1' && (await pieces(page)).length === nP + 1, bk.reason);
+  await selectModel(page, tubeId);
+  await click(page, '#btn-fx-fromtube');
+  await page.waitForFunction(() => document.getElementById('inp-fx-bdia').value === '16.8', null, { timeout: 15000 });
+  await until(page, s => s.ghosts === 1);
+  rd = await readout(page);
+  check('Ø from tube on the plug: the Ø20 / 1.6 tube\'s bore (Ø16.8) into Hole Ø and its outside (Ø20) into Head Ø', /Ø16\.80 hole.*a Ø20\.00 × 2\.0 mm head/.test(rd.text), rd.text.slice(0, 160));
 
   console.log('\n=== 6. the preview is a scene helper; the menu closing; one card at a time; the API ===');
   await page.evaluate(() => { document.getElementById('menu-fittings').open = false; });
