@@ -1462,7 +1462,7 @@ function NSO_teSqAdd() {
   if (!mk.ok) { say('Square tube not added: ' + mk.reason, true); NSO_teReadout('Add square tube: ' + mk.reason, true); return mk; }
   if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function') { say('Square tubes needs the viewport', true); return { ok: false }; }
   var top = 0;
-  (state.models || []).forEach(function (q) { var h = /^square tube (\d+)$/.exec((q && q.name) || ''); if (h) top = Math.max(top, +h[1]); });
+  (typeof nsoAllModels === 'function' ? nsoAllModels() : (state.models || [])).forEach(function (q) { var h = /^square tube (\d+)$/.exec((q && q.name) || ''); if (h) top = Math.max(top, +h[1]); });
   var name = 'square tube ' + (top + 1), editBefore = state.editId, cutBefore = state.cutT;
   var g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(mk.soup), 3));

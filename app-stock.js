@@ -225,7 +225,7 @@
   function nextName(shape) {
     var top = 0;
     var re = new RegExp('^(?:' + allShapes().join('|') + ') (\\d+)$');
-    (state.models || []).forEach(function (m) {
+    (typeof nsoAllModels === 'function' ? nsoAllModels() : (state.models || [])).forEach(function (m) {
       var hit = m && re.exec(m.name || '');
       if (hit) top = Math.max(top, parseInt(hit[1], 10));
     });

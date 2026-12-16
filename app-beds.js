@@ -869,6 +869,14 @@ var NSO_BEDS = (function () {
     return res;
   }
 
+  /* Every bed's models, the active bed's first: what a new piece's number is counted over (app-core.js nsoAllModels),
+     so "Cradle 3" on Plate 2 is not a second "Cradle 1". */
+  function allModels() {
+    var out = (state.models || []).slice();
+    beds.forEach(function (b, i) { if (i !== active && b.models) out = out.concat(b.models); });
+    return out;
+  }
+
   /* A 3MF's piece onto the bed its file puts it on (app-core.js bambuPlates3MF). */
   function seatOn(model, i) { return carry(model, i); }
 
@@ -952,7 +960,7 @@ var NSO_BEDS = (function () {
     layoutBox: layoutBox, frameView: frameView, layoutReach: layoutReach, offsetOf: offsetOf, bedAt: bedAt,
     pickBed: pickBed, notePress: notePress, releasePress: releasePress, activateUnder: activateUnder,
     dropTarget: dropTarget, busyReason: busyReason, stashedRoots: stashedRoots, info: info,
-    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, cloneOverflow: cloneOverflow, spill: spill, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
+    importBase: importBase, importDone: importDone, seatOn: seatOn, seat: seat, cloneOverflow: cloneOverflow, spill: spill, allModels: allModels, spotOn: function (i, w, d) { ensure(); return beds[i] ? spotOn(holder(beds[i]), w, d) : null; }
   };
 })();
 if (typeof window !== 'undefined') window.NSO_BEDS = NSO_BEDS;

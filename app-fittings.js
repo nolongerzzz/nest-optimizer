@@ -49,7 +49,7 @@
   /* "cap 1", "splitter 2": the label and the next number up from the highest the plate's pieces carry, so an Undo hands its number back. */
   function nextName(label) {
     var top = 0, re = new RegExp('^' + label.replace(/[-+./()]/g, '\\$&') + ' (\\d+)$');
-    (state.models || []).forEach(function (m) {
+    (typeof nsoAllModels === 'function' ? nsoAllModels() : (state.models || [])).forEach(function (m) {
       var hit = m && re.exec(m.name || '');
       if (hit) top = Math.max(top, parseInt(hit[1], 10));
     });

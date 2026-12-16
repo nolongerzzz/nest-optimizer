@@ -2875,7 +2875,7 @@ function NSO_wheelSelect(m) {
 
 function NSO_wheelNextName() {
   var top = 0;
-  ((typeof state !== 'undefined' && state.models) || []).forEach(function (m) {
+  ((typeof nsoAllModels === 'function' ? nsoAllModels() : (typeof state !== 'undefined' && state.models)) || []).forEach(function (m) {
     var hit = m && /^Wheel (\d+)$/.exec(m.name || '');
     if (hit) top = Math.max(top, parseInt(hit[1], 10));
   });

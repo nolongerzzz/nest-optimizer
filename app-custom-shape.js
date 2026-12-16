@@ -740,7 +740,7 @@
 
   function nextName(label) {
     var top = 0, re = new RegExp('^' + label + ' (\\d+)$');
-    (state.models || []).forEach(function (m) { var hitN = m && re.exec(m.name || ''); if (hitN) top = Math.max(top, parseInt(hitN[1], 10)); });
+    (typeof nsoAllModels === 'function' ? nsoAllModels() : (state.models || [])).forEach(function (m) { var hitN = m && re.exec(m.name || ''); if (hitN) top = Math.max(top, parseInt(hitN[1], 10)); });
     return label + ' ' + (top + 1);
   }
   function wantedSpot(made) {

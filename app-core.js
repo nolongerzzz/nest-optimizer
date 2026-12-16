@@ -2676,7 +2676,7 @@ function cloneSelectedModel(opts) {
   const baseName = src.name.replace(/-copy\d+$/i, '');
   const copyRe = new RegExp('^' + baseName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-copy(\\d+)$', 'i');
   let copyNum = 0;
-  state.models.forEach(m => {
+  nsoAllModels().forEach(m => {
     const mm = copyRe.exec(m.name || '');
     if (mm) copyNum = Math.max(copyNum, Number(mm[1]));
   });
@@ -3682,6 +3682,12 @@ function nsoFreeSpot(entry, near) {
    left active is selected. Returns { moved, stuck, plates, note }: note is the words
    for the status line ('' when nothing moved), and stuck counts the pieces still past
    the edge (bigger than the plate, or six plates full). */
+/* The models on every plate, not only the active one's: a generator or Clone numbers its new piece over these, so a
+   piece made on Plate 2 does not take a name a piece on Plate 1 already has. */
+function nsoAllModels() {
+  return (typeof NSO_BEDS !== 'undefined' && NSO_BEDS.allModels) ? NSO_BEDS.allModels() : (state.models || []);
+}
+
 function nsoSpillToPlates(ids) {
   const B = typeof NSO_BEDS !== 'undefined' ? NSO_BEDS : null;
   const want = new Set(ids || []);
