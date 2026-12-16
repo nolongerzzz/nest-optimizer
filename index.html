@@ -3811,7 +3811,7 @@
                 <button class="fs-tile" type="button" data-part="bracket" title="A shelf bracket that hooks onto a strip over the plates"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bracket</span></button>
                 <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
                 <button class="fs-tile" type="button" data-part="hook" title="A hook that drops into a slot of the locked plate and clicks in - and the fit test for every hang-on part"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hook</span></button>
-                <button class="fs-tile" type="button" data-part="cradle" title="A tilted cradle that hangs in the plate slots and carries a filament changer leaning forward, with a comb that slides to meet its end wall"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cradle</span></button>
+                <button class="fs-tile" type="button" data-part="cradle" title="A tilted cradle that hangs in the plate slots and carries a filament changer leaning forward, with comb teeth that sit between the ribs of its end wall"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cradle</span></button>
               </div>
               <!-- The plate library: plates saved from the Plate part or measured off a .3mf, and the one that is LOCKED - the
                    pattern (slot size, pitch, screws, thickness) the strips fit and hang-on parts are made against.
@@ -4080,17 +4080,21 @@
               </div>
               <span class="fx-sublabel">Comb</span>
               <div class="vp-row vp-row-full vp-row-opts">
-                <label class="vp-check" title="A ridge that goes up inside the box end wall. Its own piece: it slides across the arm in two dovetail tracks, so it can meet the wall wherever the cradle hangs."><input type="checkbox" id="chk-wc-comb" checked> Sliding comb</label>
+                <label class="vp-check" title="Teeth that go up inside the box end wall, between its ribs. The ribs bear on the teeth ends, which is what keeps a leaning box from sliding. Each tooth is its own piece and slides across the arm in a dovetail track, so it can meet the wall wherever the cradle hangs."><input type="checkbox" id="chk-wc-comb" checked> Sliding comb</label>
               </div>
               <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb">
-                <label class="vp-clone" title="How tall the comb stands above the arm, mm">High <input type="number" id="inp-wc-combh" class="vp-num" min="2" max="60" step="0.5" value="12" aria-label="Comb height"></label>
-                <label class="vp-clone" title="How thick the comb is, mm">Thick <input type="number" id="inp-wc-combt" class="vp-num" min="1.2" max="30" step="0.25" value="4" aria-label="Comb thickness"></label>
-                <label class="vp-clone" title="How long the comb is along the arm, mm">Long <input type="number" id="inp-wc-comblen" class="vp-num" min="21" max="400" step="1" value="180" aria-label="Comb length"></label>
+                <label class="vp-clone" title="How many teeth, one between each pair of ribs. Each needs Pitch of arm.">Teeth <input type="number" id="inp-wc-teeth" class="vp-num" min="1" max="8" step="1" value="2" aria-label="Teeth"></label>
+                <label class="vp-clone" title="Rib to rib along the box end wall, mm">Pitch <input type="number" id="inp-wc-pitch" class="vp-num" min="20" max="300" step="0.5" value="75" aria-label="Rib pitch"></label>
+                <label class="vp-clone" title="The room left for each rib, mm: a tooth is Pitch less Gap long">Gap <input type="number" id="inp-wc-gap" class="vp-num" min="0" max="40" step="0.5" value="4" aria-label="Rib gap"></label>
               </div>
               <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb2">
-                <label class="vp-clone" title="How far down the arm the comb starts, mm">From top <input type="number" id="inp-wc-combback" class="vp-num" min="0" max="300" step="1" value="10" aria-label="Comb start"></label>
-                <label class="vp-clone" title="How long the comb keels are across the cradle, mm. Thick less Keel is how far the comb can slide.">Keel <input type="number" id="inp-wc-keel" class="vp-num" min="6" max="150" step="1" value="24" aria-label="Keel"></label>
-                <label class="vp-clone" title="Clearance round the keels in their tracks, mm. Snug, so the comb stays where it is put.">Fit <input type="number" id="inp-wc-combfit" class="vp-num" min="0" max="1" step="0.05" value="0.1" aria-label="Comb fit"></label>
+                <label class="vp-clone" title="Where the first rib (or the box corner the first tooth starts after) is, mm down the arm from the rear fin">From top <input type="number" id="inp-wc-combback" class="vp-num" min="0" max="300" step="0.5" value="20" aria-label="Comb start"></label>
+                <label class="vp-clone" title="How tall a tooth stands above the arm, mm">High <input type="number" id="inp-wc-combh" class="vp-num" min="2" max="60" step="0.5" value="12" aria-label="Comb height"></label>
+                <label class="vp-clone" title="How thick a tooth is, mm">Thick <input type="number" id="inp-wc-combt" class="vp-num" min="1.2" max="30" step="0.25" value="4" aria-label="Comb thickness"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts" id="wc-row-comb3">
+                <label class="vp-clone" title="How long a tooth keel is across the cradle, mm. Thick less Keel is how far a tooth can slide.">Keel <input type="number" id="inp-wc-keel" class="vp-num" min="6" max="150" step="1" value="24" aria-label="Keel"></label>
+                <label class="vp-clone" title="Clearance round a keel in its track, mm. Snug, so the tooth stays where it is put.">Fit <input type="number" id="inp-wc-combfit" class="vp-num" min="0" max="1" step="0.05" value="0.1" aria-label="Comb fit"></label>
               </div>
               <div class="cs-editor-wrap" id="wc-map-wrap">
                 <div class="cs-editor-bar">
@@ -4098,10 +4102,10 @@
                   <button id="btn-wc-reset" class="cs-mini" type="button" title="Back to the default cradle">Reset</button>
                 </div>
                 <canvas id="wc-map" class="cs-editor" width="264" height="264" aria-label="The cradle from the side, hung on the plate"></canvas>
-                <p class="cs-hint">From the side: the wall on the left, the plate in grey, the cradle in blue, the comb in amber.</p>
+                <p class="cs-hint">From the side: the wall on the left, the plate in grey, the cradle in blue, the comb teeth in amber.</p>
               </div>
               <div class="vp-row vp-row-full">
-                <button id="btn-wc-add" class="btn btn-secondary" type="button" title="Bake what the preview shows - the cradles and their combs - as pieces of their own beside the selection. One Undo.">Add cradle</button>
+                <button id="btn-wc-add" class="btn btn-secondary" type="button" title="Bake what the preview shows - the cradles and their comb teeth - as pieces of their own beside the selection. One Undo.">Add cradle</button>
               </div>
               <p id="wc-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
@@ -5035,8 +5039,8 @@
   <script src="nso_wallpattern.js?v=8af78f4a"></script>
   <script src="nso_wallhook.js?v=e7952e36"></script>
   <script src="app-wallhook.js?v=744745a2"></script>
-  <script src="nso_wallcradle.js?v=6e21947a"></script>
-  <script src="app-wallcradle.js?v=f0ad7baf"></script>
+  <script src="nso_wallcradle.js?v=b5339878"></script>
+  <script src="app-wallcradle.js?v=862fd96a"></script>
   <script src="app-wallmount.js?v=6a5984d2"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>

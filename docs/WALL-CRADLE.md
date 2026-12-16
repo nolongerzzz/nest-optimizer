@@ -1,4 +1,4 @@
-# Wall cradle — a tilted carrier that hangs in a wall plate's slots, with a sliding comb
+# Wall cradle — a tilted carrier that hangs in a wall plate's slots, with sliding comb teeth
 
 `nso_wallcradle.js` (headless, on the Manifold kernel), `app-wallcradle.js` (the panel), the **Cradle** part of the **Wall
 mount** card. Two cradles, a left and a right, hang in the plate under the ends of a box - a filament changer - and hold it
@@ -15,9 +15,9 @@ node tools/nso_wallcradle_drive_check.js    the Cradle part in the app: a pair p
 | | |
 |---|---|
 | **Cradle right / left** | one piece each, **Thick** across the wall, printed lying on its **outer face**. Mirror images |
-| **Cradle comb** | one per cradle: a ridge on two dovetail keels. Printed on its outer face. One design fits both sides (turned end for end) |
+| **Cradle tooth** | `Teeth` per cradle, all alike: a short ridge on one dovetail keel. Printed on its outer face |
 
-Nothing needs support: the cradle is one outline with its hooks on the bed face; the comb is its ridge and two short posts.
+Nothing needs support: the cradle is one outline with its hooks on the bed face; a tooth is its ridge and one short post.
 
 ## The cradle, from the side
 
@@ -33,11 +33,19 @@ Hang it like a hook: held Catch high, straight in, then down - all the hooks at 
 
 ## The comb
 
-A ridge **High** x **Thick** x **Long**, starting **From top** down the arm, that goes up inside the box's end wall. It
-stands on two dovetail keels **Keel** long; the arm has two dovetail tracks across its top (10 wide at the top, 15 at the
-bottom, 4.5 deep - they are in the outline, so they print as plain walls). The comb slides in from either side and can sit
-anywhere across the cradle: travel = Thick − Keel. That is what lets it meet the box's wall wherever the plate's slot
-columns put the cradle. **Fit** is snug (0.1) so it stays put; nothing else locks it.
+The box's end wall has ribs running up it (on an AMS 2 Pro about every 75 mm); a solid ridge cannot go up inside it. The
+comb is a row of **Teeth**, each its own piece: a ridge **High** x **Thick** that fits between two ribs - **Pitch** less
+**Gap** long, the gap being the room left for a rib - on one dovetail keel. The first rib (or the corner the first tooth
+starts after) is **From top** down the arm. The ribs bear on the teeth's ends: that is what keeps a leaning box from
+sliding down the arm.
+
+The arm has one dovetail track across its top per tooth (10 wide at the top, 15 at the bottom, 4.5 deep - they are in the
+outline, so they print as plain walls). A tooth slides in from either side and can sit anywhere across the cradle: travel =
+Thick − **Keel**. That is what lets it meet the box's wall wherever the plate's slot columns put the cradle. **Fit** is snug
+(0.1) so it stays put; nothing else locks it. If the ribs turn out closer or wider than set, only the teeth are reprinted -
+unless Pitch moves a track by more than a tooth can absorb.
+
+Each tooth needs Pitch of arm: two fit the default 200 arm; three need 243, which is over a 256 bed with an 18° tilt.
 
 ## Load
 
@@ -46,7 +54,7 @@ All of it goes into the **plate**, between its corner screws - not straight into
 
 ## Known limits
 
-- The comb is held across the cradle by its fit alone.
+- A tooth is held across the cradle by its fit alone.
 - One column of hooks, on the outer face. The cradle's inner part only leans on the plate.
-- The box's own shape is not modelled: Arm, the fins and the comb are set by hand.
+- The box's own shape is not modelled: Arm, the fins and the comb's pitch are set by hand.
 - As long as the arm reaches and as tall as the back: the defaults are 223 x 223 on the bed - a P1S, not an A1 mini.

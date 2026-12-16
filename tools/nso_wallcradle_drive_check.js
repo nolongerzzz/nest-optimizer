@@ -2,12 +2,12 @@
 /* The Cradle part of the Wall mount card, in the real app (tools/nso_app_harness.js):
      node tools/nso_wallcradle_drive_check.js        exit 0 = every gate held
 
-   1. Cradle is the seventh part tile; picking it opens its panel alone and previews a pair: two cradles and two combs
+   1. Cradle is the seventh part tile; picking it opens its panel alone and previews a pair: two cradles and four comb teeth
    2. it is made for the locked plate, with the Hook part's fit: a tighter Fit on the Hook part gives the cradle a thicker
       blade
-   3. the fields drive it: Make Right is one cradle and one comb; Sliding comb off hides its rows and leaves the cradle
-      alone; a comb longer than the arm is refused in words
-   4. Add cradle drops the four pieces - cradles 50 tall on their outer faces, combs 24 - and one Undo takes them away */
+   3. the fields drive it: Make Right is one cradle and its two teeth; Sliding comb off hides its rows and leaves the cradle
+      alone; a third tooth does not fit the arm and is refused in words
+   4. Add cradle drops the six pieces - cradles 50 tall on their outer faces, teeth 24 - and one Undo takes them away */
 'use strict';
 
 const { withApp } = require('./nso_app_harness');
@@ -23,7 +23,7 @@ const setField = (page, id, v) => page.evaluate(([i, val]) => { const el = docum
 const pieces = page => page.evaluate(() => state.placed.length);
 
 withApp(async (page) => {
-  await page.evaluate(() => { try { ['nso.wallcradle.v1', 'nso.wallhook.v1', 'nso.wallstrip.v3', 'nso.wallplate.v1', 'nso.wallmount.part.v1', 'nso.wallmount.plates.v1'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* none */ } });
+  await page.evaluate(() => { try { ['nso.wallcradle.v2', 'nso.wallhook.v1', 'nso.wallstrip.v3', 'nso.wallplate.v1', 'nso.wallmount.part.v1', 'nso.wallmount.plates.v1'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* none */ } });
   await page.reload();
   await page.waitForFunction(() => window.nsoWallMount && window.nsoWallCradle && window.nsoWallHook && window.nsoWallPlate && typeof state !== 'undefined', null, { timeout: 90000 });
   await page.evaluate(() => { document.getElementById('menu-wallmount').open = true; });
@@ -38,7 +38,7 @@ withApp(async (page) => {
   await settled(page, () => nsoWallCradle.state().ok);
   let st = await ST(page);
   const open = await page.evaluate(() => ['menu-wallplate', 'menu-wallstrip', 'menu-wallhook', 'menu-wallcradle'].map(id => document.getElementById(id).open).join());
-  check('its panel alone is open; a pair previewed: two cradles and two combs', open === 'false,false,false,true' && st.ghosts === 4 && st.last.info.cradles === 2 && st.last.info.pieces === 4, open + ' ' + st.ghosts);
+  check('its panel alone is open; a pair previewed: two cradles and four teeth', open === 'false,false,false,true' && st.ghosts === 6 && st.last.info.cradles === 2 && st.last.info.teeth === 2 && st.last.info.pieces === 6, open + ' ' + st.ghosts);
   check('5 hooks, 50 thick, leaning 18°', st.last.info.hooks === 5 && st.last.info.thick === 50 && /leaning 18°/.test(st.last.text), st.last.text);
 
   console.log('2. the locked plate and the Hook part\'s fit');
@@ -52,27 +52,27 @@ withApp(async (page) => {
 
   console.log('3. the fields');
   await setField(page, 'sel-wc-side', 'right');
-  await settled(page, () => nsoWallCradle.state().ok && nsoWallCradle.state().last.info.pieces === 2);
-  check('Make Right: one cradle and one comb', (await ST(page)).last.info.cradles === 1);
+  await settled(page, () => nsoWallCradle.state().ok && nsoWallCradle.state().last.info.pieces === 3);
+  check('Make Right: one cradle and its two teeth', (await ST(page)).last.info.cradles === 1);
   await setField(page, 'chk-wc-comb', false);
   await settled(page, () => nsoWallCradle.state().ok && nsoWallCradle.state().last.info.pieces === 1);
-  check('Sliding comb off: the cradle alone, the comb\'s rows hidden', await page.evaluate(() => document.getElementById('wc-row-comb').hidden && document.getElementById('wc-row-comb2').hidden && nsoWallCradle.plan().tracks.length === 0));
+  check('Sliding comb off: the cradle alone, the comb\'s rows hidden', await page.evaluate(() => document.getElementById('wc-row-comb').hidden && document.getElementById('wc-row-comb2').hidden && document.getElementById('wc-row-comb3').hidden && nsoWallCradle.plan().tracks.length === 0));
   await setField(page, 'chk-wc-comb', true);
-  await setField(page, 'inp-wc-comblen', '300');
-  await settled(page, () => /runs off the end of the arm/.test(document.getElementById('wc-readout').textContent));
-  check('a comb longer than the arm is refused in words, Add is off', await page.evaluate(() => document.getElementById('btn-wc-add').disabled && document.getElementById('wc-readout').classList.contains('is-bad')));
+  await setField(page, 'inp-wc-teeth', '3');
+  await settled(page, () => /need an arm of 243 mm/.test(document.getElementById('wc-readout').textContent));
+  check('a third tooth needs a 243 arm: refused in words, Add is off', await page.evaluate(() => document.getElementById('btn-wc-add').disabled && document.getElementById('wc-readout').classList.contains('is-bad')));
   await page.click('#btn-wc-reset');
-  await settled(page, () => nsoWallCradle.state().ok && nsoWallCradle.state().last.info.pieces === 4);
+  await settled(page, () => nsoWallCradle.state().ok && nsoWallCradle.state().last.info.pieces === 6);
 
   console.log('4. Add cradle, Undo');
   const before = await pieces(page);
   await page.click('#btn-wc-add');
-  await page.waitForFunction(n => state.placed.length === n + 4, before, { timeout: 60000 });
-  const made = await page.evaluate(() => state.models.slice(-4).map(m => ({ name: m.name, y: +(m.size.y).toFixed(2) })));
-  check('four pieces: Cradle right 1 and Cradle left 1, 50 tall; two combs, 24 tall', made.map(m => m.name).join() === 'Cradle right 1,Cradle left 1,Cradle comb 1,Cradle comb 2' && made.map(m => m.y).join() === '50,50,24,24', JSON.stringify(made));
+  await page.waitForFunction(n => state.placed.length === n + 6, before, { timeout: 60000 });
+  const made = await page.evaluate(() => state.models.slice(-6).map(m => ({ name: m.name, y: +(m.size.y).toFixed(2) })));
+  check('six pieces: Cradle right 1 and Cradle left 1, 50 tall; Cradle tooth 1 to 4, 24 tall', made.map(m => m.name).join() === 'Cradle right 1,Cradle left 1,Cradle tooth 1,Cradle tooth 2,Cradle tooth 3,Cradle tooth 4' && made.map(m => m.y).join() === '50,50,24,24,24,24', JSON.stringify(made));
   await page.evaluate(() => undoLast());
   await page.waitForTimeout(300);
-  check('one Undo takes all four', (await pieces(page)) === before);
+  check('one Undo takes all six', (await pieces(page)) === before);
 }).then(() => {
   console.log(fails ? '\nFAIL: ' + fails + ' gate(s)' : '\nall gates held');
   process.exit(fails ? 1 : 0);

@@ -20,12 +20,15 @@
        between arm and strut (a truss: it prints on its side, so the openings cost nothing)
      the REAR FIN stands square to the arm at its top end, behind the box; the FRONT LIP (0 = none) at its lower end
 
-   THE COMB is its own small piece: a ridge `combH` tall, `combT` thick and `combLen` long that goes up inside the box's end
-   wall, standing on two dovetail KEELS. The arm has two dovetail TRACKS cut across its top (they are part of the outline, so
-   they print as plain walls): the comb slides in from either side of the cradle and can sit anywhere across its thickness -
-   so it meets the box's wall wherever the plate's slots happened to put the cradle. It prints lying on its outer face, no
-   supports; one comb fits a left cradle or a right one (turned end for end). With the comb its own piece the cradle is a
-   plain outline with hooks on its bed face: nothing on it overhangs.
+   THE COMB is a row of TEETH, each its own small piece. The box's end wall has ribs running up it every `pitch` mm; a solid
+   ridge cannot go up inside it. A tooth is a ridge `combH` tall and `combT` thick that fits BETWEEN two ribs (pitch less
+   `gap`, the room left for a rib), standing on one dovetail KEEL. The first tooth starts `combBack` down the arm, past the
+   box's corner. The ribs bear on the teeth's ends: that is what keeps a leaning box from sliding down the arm.
+   The arm has one dovetail TRACK across its top per tooth (they are part of the outline, so they print as plain walls): a
+   tooth slides in from either side of the cradle and can sit anywhere across its thickness - so it meets the box's wall
+   wherever the plate's slots happened to put the cradle. Teeth print lying on their outer faces, no supports, and are all
+   alike; if the ribs turn out a little closer or wider, only the teeth are reprinted. With the comb in pieces the cradle is
+   a plain outline with hooks on its bed face: nothing on it overhangs.
 
    LOAD: the hooks carry the weight in the slots (their necks) and the top hooks hold the pull (their tabs); the back's foot
    pushes on the plate. All of it goes into the PLATE, between its corner screws - not straight into a strip. */
@@ -36,7 +39,7 @@
   function WHm() { return typeof NSO_WallHook !== 'undefined' ? NSO_WallHook : (typeof require === 'function' ? require('./nso_wallhook.js') : null); }
   function defaults() {
     return { hooks: 5, thick: 50, tilt: 18, standoff: 25, arm: 200, armT: 12, frame: 8, web: 6, rearFin: 15, lip: 0,
-      comb: true, combH: 12, combT: 4, combLen: 180, combBack: 10, keel: 24, combFit: 0.1, side: 'pair', bed: 256 };
+      comb: true, combH: 12, combT: 4, combBack: 20, pitch: 75, gap: 4, teeth: 2, keel: 24, combFit: 0.1, side: 'pair', bed: 256 };
   }
   function merge(spec) { var d = defaults(), s = spec || {}; Object.keys(s).forEach(function (k) { if (s[k] !== undefined && k in d) d[k] = s[k]; }); return d; }
   function fmt(x) { return String(Math.round(x * 100) / 100); }
@@ -94,22 +97,28 @@
       hooks.push({ n: 'neck', pts: [[-g - 0.01, o + seat], [0.01, o + seat], [0.01, o + seat + neck], [-g - 0.01, o + seat + neck]] });
       hooks.push({ n: 'tab', pts: [[-g - tabT, o + seat - katch], [-g, o + seat - katch], [-g, o + seat + neck], [-g - tabT, o + seat + neck]] });
     }
-    /* the comb, and the tracks its keels slide in: dovetails across the arm's top, KW0 wide at the top, KW1 at the bottom, KD deep */
-    var comb = null, tracks = [], cH = +s.combH, cT = +s.combT, cL = +s.combLen, cB = +s.combBack, keel = +s.keel, cf = Math.max(0, +s.combFit || 0);
+    /* the comb's teeth, and the track each one's keel slides in: a dovetail across the arm's top, KW0 wide at the top, KW1
+       at the bottom, KD deep */
+    var comb = null, tracks = [], cH = +s.combH, cT = +s.combT, cB = +s.combBack, pitch = +s.pitch, gap = +s.gap, nT = Math.round(+s.teeth), keel = +s.keel, cf = Math.max(0, +s.combFit || 0);
     var KW0 = 10, KW1 = 15, KD = 4.5;
-    if (s.comb && cH > 0 && cL > 0) {
+    if (s.comb && cH > 0 && nT > 0) {
+      var cL = pitch - gap;
+      if (nT > 8) return no('8 teeth at most');
       if (!(cT >= 1.2)) return no('the comb must be 1.2 mm or more thick');
-      if (!(cL >= KW1 + 6)) return no('the comb must be ' + fmt(KW1 + 6) + ' mm or more long');
-      if (cB < 0 || cB + cL > arm + 1e-9) return no('the comb runs off the end of the arm - shorten it or start it further back');
+      if (!(gap >= 0)) return no('the gap for a rib cannot be less than 0');
+      if (!(cL >= KW1 + 6)) return no('a tooth must be ' + fmt(KW1 + 6) + ' mm or more long - widen the pitch or narrow the gap');
+      if (cB < 0 || cB + nT * pitch - gap / 2 > arm + 1e-9) return no('the teeth run off the end of the arm: ' + nT + ' of them need an arm of ' + fmt(Math.ceil(cB + nT * pitch - gap / 2)) + ' mm - use fewer teeth or a longer arm');
       if (!(keel >= cT + 4) || keel > T) return no('the keel must be longer than the comb is thick by 4 mm, and no longer than the cradle is thick');
       if (!(armT >= KD + 4)) return no('the arm must be ' + fmt(KD + 4) + ' mm or more to take the comb\'s tracks');
-      var ks = cL >= 2 * KW1 + 30 ? [cB + KW1 / 2 + 8, cB + cL - KW1 / 2 - 8] : [cB + cL / 2];
-      ks.forEach(function (tk) {
+      var teeth = [];
+      for (var ti = 0; ti < nT; ti++) {
+        var t0 = cB + ti * pitch + gap / 2, t1 = t0 + cL, tk = (t0 + t1) / 2;
+        teeth.push({ t0: t0, t1: t1, tk: tk, pts: [at(t0, 0), at(t1, 0), at(t1, cH), at(t0, cH)] });
         /* the track in the frame's outline: the keel's dovetail grown by the fit, open at the arm's top */
         tracks.push([at(tk - KW1 / 2 - cf, -KD - cf), at(tk + KW1 / 2 + cf, -KD - cf), at(tk + KW0 / 2 + cf, 0.6), at(tk - KW0 / 2 - cf, 0.6)]);
-      });
-      comb = { len: cL, h: cH, t: cT, keel: keel, keels: ks.map(function (tk) { return tk - cB; }), kw0: KW0, kw1: KW1, kd: KD, back: cB,
-        pts: [at(cB, 0), at(cB + cL, 0), at(cB + cL, cH), at(cB, cH)], travel: T - keel };
+      }
+      comb = { teeth: teeth, len: cL, h: cH, t: cT, keel: keel, kw0: KW0, kw1: KW1, kd: KD, pitch: pitch, gap: gap, travel: T - keel,
+        ribs: teeth.map(function (q) { return q.t0 - gap / 2; }).concat([teeth[nT - 1].t1 + gap / 2]) };
     }
     var all = polys.concat(hooks).map(function (q) { return q.pts; });
     var lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
@@ -168,25 +177,25 @@
       if (want !== 'left') put(right, 'Cradle right', 'right');
       if (want !== 'right') put(left, 'Cradle left', 'left');
       if (P.comb) {
-        /* the comb, lying on its outer face: the ridge (t along, h up) `t` thick, its keels standing `keel` tall */
-        var C = P.comb, rail = k(cs([[0, 0], [C.len, 0], [C.len, C.h], [0, C.h]]).extrude(C.t));
-        var kp = k(CS.union(C.keels.map(function (tk) { return cs([[tk - C.kw1 / 2, -C.kd], [tk + C.kw1 / 2, -C.kd], [tk + C.kw0 / 2, 0.5], [tk - C.kw0 / 2, 0.5]]); })));
+        /* a tooth, lying on its outer face: the ridge (t along, h up) `t` thick, its one keel standing `keel` tall */
+        var C = P.comb, rail = k(cs([[0, 0], [C.len, 0], [C.len, C.h], [0, C.h]]).extrude(C.t)), mid = C.len / 2;
+        var kp = cs([[mid - C.kw1 / 2, -C.kd], [mid + C.kw1 / 2, -C.kd], [mid + C.kw0 / 2, 0.5], [mid - C.kw0 / 2, 0.5]]);
         var cm = k(k(rail.add(k(kp.extrude(C.keel)))).simplify(1e-4)), cb = cm.boundingBox();
         cm = k(cm.translate([-cb.min[0], -cb.min[1], -cb.min[2]]));
         var csize = { x: cb.max[0] - cb.min[0], y: cb.max[1] - cb.min[1], z: cb.max[2] - cb.min[2] }, cvol = cm.volume();
-        for (var ci = 0; ci < (want === 'pair' ? 2 : 1); ci++) {
+        for (var ci = 0; ci < C.teeth.length * (want === 'pair' ? 2 : 1); ci++) {
           var cc = k(cm.translate([cursor, 0, 0]));
-          parts.push({ label: 'Cradle comb', kind: 'comb', side: null, soup: soupOf(cc.getMesh()), size: csize, volume: cvol, origin: [cb.min[0], cb.min[1]], shift: cursor });
+          parts.push({ label: 'Cradle tooth', kind: 'comb', side: null, soup: soupOf(cc.getMesh()), size: csize, volume: cvol, origin: [cb.min[0], cb.min[1]], shift: cursor });
           cursor += csize.x + 6;
         }
       }
       var nCr = parts.filter(function (q) { return q.kind === 'cradle'; }).length;
       var p = P.pattern, text = (nCr === 2 ? 'A pair of cradles' : 'One cradle (' + parts[0].side + ')') + ': ' + fmt(T) + ' mm thick, ' + fmt(size.x) + ' x ' + fmt(size.y) + ' mm on the bed, ' +
         P.n + ' hook' + (P.n === 1 ? '' : 's') + (P.n > 1 ? ' every ' + fmt(P.col) + ' mm' : '') + ' in ' + fmt(p.slot.w) + ' x ' + fmt(p.slot.l) + ' slots, back ' + fmt(P.back) + ' mm tall, the box ' + fmt(P.spec.standoff) + ' mm off the plate and leaning ' +
-        fmt(P.spec.tilt) + '° (its front ' + fmt(P.fall) + ' mm lower), ' + fmt(vol / 1000) + ' cm³ each' + (P.comb ? '; a comb ' + fmt(P.comb.len) + ' long and ' + fmt(P.comb.h) + ' tall slides across each on two keels, ' + fmt(P.comb.travel) + ' mm of travel' : '');
+        fmt(P.spec.tilt) + '° (its front ' + fmt(P.fall) + ' mm lower), ' + fmt(vol / 1000) + ' cm³ each' + (P.comb ? '; ' + P.comb.teeth.length + ' comb ' + (P.comb.teeth.length === 1 ? 'tooth' : 'teeth') + ' each, ' + fmt(P.comb.len) + ' long and ' + fmt(P.comb.h) + ' tall, between ribs ' + fmt(P.comb.pitch) + ' mm apart starting ' + fmt(P.comb.ribs[0]) + ' mm down the arm; each slides across on a keel, ' + fmt(P.comb.travel) + ' mm of travel' : '');
       var warnings = P.warnings.slice();
       free();
-      return { ok: true, parts: parts, info: { hooks: P.n, thick: T, reach: P.reach, back: P.back, fall: P.fall, comb: !!P.comb, volume: vol, cradles: nCr, pieces: parts.length }, text: text, warnings: warnings, plan: P };
+      return { ok: true, parts: parts, info: { hooks: P.n, thick: T, reach: P.reach, back: P.back, fall: P.fall, comb: !!P.comb, teeth: P.comb ? P.comb.teeth.length : 0, volume: vol, cradles: nCr, pieces: parts.length }, text: text, warnings: warnings, plan: P };
     } catch (err) {
       free();
       if (typeof process !== 'undefined' && process.env && process.env.WS_DEBUG) console.error(err);

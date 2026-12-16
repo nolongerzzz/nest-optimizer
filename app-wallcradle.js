@@ -1,13 +1,13 @@
 /* app-wallcradle.js - the Cradle part of the Wall mount card (app-wallmount.js picks the part): a tilted cradle that hangs in
-   the wall plate's slots and carries a box - a filament changer - leaning forward, with a comb that slides across its top
-   to meet the box's end wall. Made to the plate's PATTERN (window.nsoWallMount.pattern()) and to the Hook part's fit
+   the wall plate's slots and carries a box - a filament changer - leaning forward, with a comb of separate teeth that sit
+   between the ribs of the box's end wall and slide across the cradle's top to meet it. Made to the plate's PATTERN (window.nsoWallMount.pattern()) and to the Hook part's fit
    (window.nsoWallHook.spec(): the same neck, tab, catch and click). The geometry is nso_wallcradle.js (headless,
    tools/nso_wallcradle_test.js hangs it in a plate and slides the comb); here are the fields, the drawing, the live preview
    (app-piece-preview.js) and the bake. docs/WALL-CRADLE.md.
 
    THE DRAWING is NSO_WallCradle.plan - no kernel: the cradle from the side, hung, with the plate cut through its slots in
-   grey, the wall behind, the comb in amber. THE PREVIEW is the pieces as they print: cradles on their outer faces, combs
-   on theirs.
+   grey, the wall behind, the comb's teeth in amber. THE PREVIEW is the pieces as they print: cradles on their outer faces,
+   teeth on theirs.
 
    The spec is kept in this browser (localStorage, a convenience). PAINT SCOPE: NONE - new pieces only; the selected piece
    is read for its footprint, to stand the new ones beside it. See docs/HANDOFF.md, "Scoping". */
@@ -21,11 +21,11 @@
   function PV() { return window.nsoPiecePreview; }
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
-  var STORE = 'nso.wallcradle.v1', OWNER = 'wallcradle', BESIDE_GAP = 6;
+  var STORE = 'nso.wallcradle.v2', OWNER = 'wallcradle', BESIDE_GAP = 6;
   var S = { spec: null, plan: null, src: null, last: null, ok: false, timer: 0, seq: 0, kernel: null };
   var NUMS = [['inp-wc-hooks', 'hooks'], ['inp-wc-thick', 'thick'], ['inp-wc-tilt', 'tilt'], ['inp-wc-standoff', 'standoff'], ['inp-wc-arm', 'arm'],
     ['inp-wc-armt', 'armT'], ['inp-wc-frame', 'frame'], ['inp-wc-web', 'web'], ['inp-wc-fin', 'rearFin'], ['inp-wc-lip', 'lip'],
-    ['inp-wc-combh', 'combH'], ['inp-wc-combt', 'combT'], ['inp-wc-comblen', 'combLen'], ['inp-wc-combback', 'combBack'], ['inp-wc-keel', 'keel'], ['inp-wc-combfit', 'combFit']];
+    ['inp-wc-combh', 'combH'], ['inp-wc-combt', 'combT'], ['inp-wc-teeth', 'teeth'], ['inp-wc-combback', 'combBack'], ['inp-wc-pitch', 'pitch'], ['inp-wc-gap', 'gap'], ['inp-wc-keel', 'keel'], ['inp-wc-combfit', 'combFit']];
 
   function load() { var sp = null; try { sp = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { sp = null; } S.spec = WC().merge(sp || {}); }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S.spec)); } catch (e) { /* private mode */ } }
@@ -33,7 +33,7 @@
     NUMS.forEach(function (f) { var el = $(f[0]); if (el && document.activeElement !== el) el.value = S.spec[f[1]]; });
     var c = $('chk-wc-comb'); if (c) c.checked = !!S.spec.comb;
     var sd = $('sel-wc-side'); if (sd && document.activeElement !== sd) sd.value = S.spec.side;
-    ['wc-row-comb', 'wc-row-comb2'].forEach(function (id) { var el = $(id); if (el) el.hidden = !S.spec.comb; });
+    ['wc-row-comb', 'wc-row-comb2', 'wc-row-comb3'].forEach(function (id) { var el = $(id); if (el) el.hidden = !S.spec.comb; });
   }
   function readFields() {
     NUMS.forEach(function (f) { var el = $(f[0]), v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) S.spec[f[1]] = v; });
@@ -89,7 +89,7 @@
     if (!P || !P.ok) return;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     var p = P.pattern, T = +p.thick, L = +p.slot.l, back = T + (+p.standoff > 0 ? +p.standoff : 5);
-    var combTop = P.comb ? Math.max.apply(null, P.comb.pts.map(function (q) { return q[1]; })) : P.bounds.b1;
+    var combTop = P.comb ? Math.max.apply(null, P.comb.teeth[0].pts.map(function (q) { return q[1]; })) : P.bounds.b1;
     var a0 = -back - 6, a1 = P.bounds.a1 + 6, b0 = P.bounds.b0 - 8, b1 = Math.max(P.bounds.b1, combTop) + 8;
     var pad = 8, k = Math.min((w - 2 * pad) / (a1 - a0), (h - 2 * pad) / (b1 - b0));
     var ox = pad + (w - 2 * pad - (a1 - a0) * k) / 2 - a0 * k, oy = h - pad - (h - 2 * pad - (b1 - b0) * k) / 2 + b0 * k;
@@ -106,7 +106,7 @@
     P.hooks.forEach(function (q) { poly(q.pts); });
     if (P.bump) poly(P.bump);
     g.fillStyle = '#0b1220'; P.tracks.forEach(poly);
-    if (P.comb) { g.fillStyle = '#f59e0b'; poly(P.comb.pts); P.tracks.forEach(poly); }
+    if (P.comb) { g.fillStyle = '#f59e0b'; P.comb.teeth.forEach(function (q) { poly(q.pts); }); P.tracks.forEach(poly); }
     var sz = $('wc-size'); if (sz) sz.textContent = WC().fmt(P.size.a) + ' × ' + WC().fmt(P.size.b) + ' mm · ' + P.n + ' hooks';
   }
 
