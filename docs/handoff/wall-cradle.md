@@ -10,3 +10,14 @@ can put them back in their own frame. Load goes into the plate, not a strip.
 Gates: `npm run wallcradle` (testSteps: hung in a plate mesh - five hooks clear going in and seated, held; the comb clear across its
 travel and held by its dovetails), `npm run wallcradle:drive` (driveSteps). Paint scope: none.
 Not done: the box (AMS 2 Pro) is not modelled - arm length, fins and comb are fields; no lock on the comb beyond its fit.
+
+### 2026-12-16: two halves and a centre spine (replaces the one-piece cradle and its sliding teeth)
+Asked for: hooks on both edges (one edge hung lopsided), the comb dead centre in a lengthwise track, no lip behind the box, first
+rib at 35. A cradle is now THREE flat pieces: `Cradle half A` / `Cradle half B` (mirror images, each on its outer face with its hooks
+on the bed; A has five pegs, B the sockets) and `Cradle spine` (a blade-thick plate in a pocket between the halves: a back strip with
+hooks in the MIDDLE slot column, a rail RAIL = 8 deep along deck and arm, the comb's teeth above the arm). Thickness is no longer a
+field: `span` slot pitches between the edges' hooks + a blade (36.7 on a 32 stagger; 0 = auto). `make: 'pair' | 'one'` replaces
+`side` (no left / right any more). Gone: `thick`, `keel`, `combT`, `side`, `P.tracks`, the `Cradle tooth` pieces. `rearFin` defaults
+to 0, `combBack` to 35. `plan().spine` = { body, teeth, hooks, mid, t, ... }; `plan().comb` is the spine when it has teeth, else null.
+STORE key `nso.wallcradle.v3`. The test puts the three pieces together (B un-mirrored and turned over) before hanging them.
+Not done: nothing locks the halves but pegs (glue); the spine's hooks reach the halves only through three pegs.
