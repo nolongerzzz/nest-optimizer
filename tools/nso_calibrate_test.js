@@ -680,6 +680,11 @@ async function main() {
         bands.map(b => b.value).join() === '60,110,160' && bands[0].held == null && cap > 110 && cap < 160 && marks === 3 && /held at \d+ mm\/s/.test(sl.g) &&
         one('0 ' + feat) === 60 && one('1 ' + feat) === 110 && one('2 ' + feat) === cap && one('0 ' + other) != null && one('0 ' + other) === one('1 ' + other) && one('1 ' + other) === one('2 ' + other),
         JSON.stringify([bands, Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, [...v]]))]));
+      /* G-scope's slider flags (nso-gcode-lines.js eventOf): a flag at each band, its speed, the held one said */
+      const GL = require(path.join(ROOT, 'nso-gcode-lines.js')), ev = GL.parseGcode(sl.g).events.filter(e => e.kind === 'speed');
+      check(id + ': G-scope flags each band on the slider - ' + ev.map(e => e.text).join(' | '),
+        ev.length === 3 && /^(Outer wall|Inner walls) at 60 mm\/s/.test(ev[0].text) && / 110 mm\/s/.test(ev[1].text) && /held at \d+ mm\/s/.test(ev[2].text) &&
+        ev[1].z > ev[0].z && ev[2].z > ev[1].z, JSON.stringify(ev));
     }
     /* FUZZY SKIN (nso_slicer.js fuzzySkinPass; the fuzzy card's blocks): a block's own fuzzy skin roughens its outer wall - points about the
        point distance apart, pushed off the face by up to the thickness - from the second layer; the plain one beside it keeps four corners */

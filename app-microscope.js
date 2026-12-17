@@ -5106,6 +5106,7 @@ var NSO_MICROSCOPE = (function () {
     if ((m = /K ([\d.]+)/.exec(e.text))) return 'K' + m[1];
     if ((m = /([\d.]+) mm\u00b3\/s/.exec(e.text))) return m[1];
     if ((m = /Retraction ([\d.]+) mm/.exec(e.text))) return m[1] + 'mm';
+    if ((m = /wall.? at (\d+) mm\/s/.exec(e.text))) return m[1];
     if (e.kind === 'filament') return 'F' + ((e.to || 0) + 1);
     return e.kind === 'pause' ? 'II' : '\u2022';
   }

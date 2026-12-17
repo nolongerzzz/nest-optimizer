@@ -162,6 +162,8 @@
     if ((m = /^; NSO flow test: ([\d.]+) mm3\/s.*needs (\d+) mm\/s, past the printer's (\d+)/.exec(t)))
       return { kind: 'flow', text: m[1] + ' mm\u00b3/s would need ' + m[2] + ' mm/s, past the printer\'s ' + m[3] + ' - it prints slower, not a test', code: t };
     if ((m = /^; NSO flow test: ([\d.]+) mm3\/s/.exec(t))) return { kind: 'flow', text: 'Every line at ' + m[1] + ' mm\u00b3/s (max flow band)', code: t };
+    if ((m = /^; NSO (outer|inner) wall speed test: (\d+) mm\/s(?:.*held at (\d+) mm\/s)?/.exec(t)))
+      return { kind: 'speed', text: (m[1] === 'outer' ? 'Outer wall' : 'Inner walls') + ' at ' + m[2] + ' mm/s (wall speed band)' + (m[3] ? ', held at ' + m[3] + ' mm/s by the printer\'s top speed or the filament\'s max flow' : ''), code: t };
     if ((m = /^; NSO retraction test: ([\d.]+) mm/.exec(t))) return { kind: 'retract', text: 'Retraction ' + m[1] + ' mm (retraction band)', code: t };
     if ((m = /^; NSO bridge temperature: (\d+) (.*)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C ' + m[2], code: t };
     if ((m = /^; NSO wave temperature: (\d+) (.*)/.exec(t))) return { kind: 'temp', text: 'Nozzle to ' + m[1] + ' \u00b0C ' + m[2], code: t };
