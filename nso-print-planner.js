@@ -436,6 +436,8 @@
       ironingAngleDeg: num(config, 'ironing_angle', -1),
       ironingAngleFixed: num(config, 'ironing_angle_fixed', 0) === 1,
       ironingDirectionDeg: raw(config, 'ironing_direction') != null && raw(config, 'ironing_direction') !== '' ? num(config, 'ironing_direction', 0) : null,
+      /* spiral vase (nso_slicer.js: one wall, no infill or top, the outer wall climbing over the bottom shells): Studio's spiral_mode */
+      spiralMode: num(config, 'spiral_mode', 0) === 1,
       nonplanarLayers: num(config, 'nonplanar_layers', 0) === 1,
       nonplanarMaxAngleDeg: num(config, 'nonplanar_max_angle', 12),
       nonplanarMaxHeightMm: num(config, 'nonplanar_max_height', 5),
@@ -998,9 +1000,9 @@
         var loop = null;
         /* THE SCARF JOINT (scarfLoop): a wall loop that takes one is laid low-to-high over its seam and closed over it again - no seam gap;
            the wipe goes on round the loop from where it stops. Not on the first layer: there is no layer under it to start low over. */
-        var scarf = p.closed && !first && !ringNoWipe ? scarfLoop(ring, p.feature, !!p.hole, L.h || plane.h, p.width, S.scarf, S.retract.seamGapMm) : null;
+        var scarf = p.closed && !first && !ringNoWipe && !p.spiral ? scarfLoop(ring, p.feature, !!p.hole, L.h || plane.h, p.width, S.scarf, S.retract.seamGapMm) : null;
         if (scarf) { pts = scarf.pts; loop = scarf.tail; }
-        else if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe) {
+        else if (p.closed && p.feature !== 'Brim' && S.retract.seamGapMm > 0 && !ringNoWipe && !p.spiral) {
           var full = pathLength(pts);
           if (full > 4 * S.retract.seamGapMm) { loop = pts; pts = trimEnd(pts, S.retract.seamGapMm); }
         }
@@ -1038,6 +1040,17 @@
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
         };
         if (scarf) { item.dz = scarf.dz; item.ef = scarf.ef; }
+        /* A SPIRAL VASE LOOP (the slicer's path.spiral): the whole loop climbs, Z by the distance along it, from the layer below's height at its
+           start to this layer's at its end - where the next layer's loop starts. The first (path.spiralFirst) starts on the flat bottom: its
+           plastic grows from nothing to a full bead with the gap under it. No seam gap, no scarf: there is no seam. */
+        if (p.spiral) {
+          var hS = L.h || plane.h, cumS = cumOf(pts), totS = cumS[cumS.length - 1];
+          if (totS > 0) {
+            item.dz = cumS.map(function (d) { return (d / totS - 1) * hS; });
+            if (p.spiralFirst) item.ef = cumS.map(function (d) { return d / totS; });
+            item.spiral = true;
+          }
+        }
         /* A CURVED LINE (the slicer's nonplanar layers: path.zs, each point's own height): its heights against the layer's (its highest point), and
            no faster than the Z axis keeps up with - S.np.zFrac of machine_max_speed_z over the line's steepest step - nor than S.np.speed */
         if (p.zs && p.zs.length === pts.length) {
@@ -3082,6 +3095,20 @@
       for (var rb = rampOf.length - 2; rb >= 1; rb--) rampOf[rb] = Math.min(rampOf[rb], rampOf[rb + 1] * (1 + speedRamp));
       rampStat = { pct: +(speedRamp * 100).toFixed(1), layers: 0 };
     }
+    /* SPIRAL VASE: the layers that run straight on from the one below - one object on the layer, its one path a spiral loop that is not the
+       first (that one starts after an ordinary layer change). Into such a layer there is no wipe, retraction, z hop or timelapse photo: the
+       head is already where the loop starts, at the height it starts from */
+    var vaseOn = printing.map(function (li0) {
+      var n0 = 0, on = false;
+      res.objects.forEach(function (ob) {
+        var L0 = ob.layers && ob.layers[li0];
+        if (!L0 || !L0.paths || !L0.paths.length) return;
+        n0++;
+        on = L0.paths.length === 1 && !!L0.paths[0].spiral && !L0.paths[0].spiralFirst;
+      });
+      return n0 === 1 && on;
+    });
+    var vaseStat = { layers: 0 };
     for (var pj = 0; pj < printing.length; pj++) {
       var li = printing[pj];
       var pl = res.planes[li];
@@ -3100,8 +3127,10 @@
       }
       if (pillarObj >= 0 && !MC) items = items.filter(function (it) { return it.obj === pillarObj; }).concat(items.filter(function (it) { return it.obj !== pillarObj; }));
       var endPos = planTravels(items, S, startPos, first ? true : R.onLayerChange);
-      items[items.length - 1].retractAfter = lastLayer ? true : R.onLayerChange;
-      var hookAt = hookAtStart ? -2 : !flags.timelapse ? -1 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
+      var vaseHere = vaseOn[pj], vaseNext = !lastLayer && vaseOn[pj + 1];
+      items[items.length - 1].retractAfter = lastLayer ? true : vaseNext ? false : R.onLayerChange;
+      /* (a spiral layer, or the one a spiral runs on from: no photo - it would leave the mark on the wall the spiral is there to avoid) */
+      var hookAt = vaseHere || vaseNext ? -3 : hookAtStart ? -2 : !flags.timelapse ? -1 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
       if (hookAt >= 0) items[hookAt].retractAfter = true;
       if (MC) for (var kc = 1; kc < items.length; kc++) if (items[kc].slot !== items[kc - 1].slot) items[kc - 1].retractAfter = true;
       /* the layer's filament changes, timed (their moves, as the cooling counts the layer's) */
@@ -3241,7 +3270,7 @@
       } else {
         flushRetract();
         closeObject();
-        if (st.coolWait) { coolWaitOff(st.coolWait, items[0] && items[0].obj === pillarObj ? items[0].pts[0] : null); st.coolWait = null; }
+        if (st.coolWait) { if (!vaseHere) coolWaitOff(st.coolWait, items[0] && items[0].obj === pillarObj ? items[0].pts[0] : null); st.coolWait = null; }
         if (ifaceAt[pj]) {
           var ib = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
           items.forEach(function (it) { it.pts.forEach(function (q) { if (q[0] < ib.x0) ib.x0 = q[0]; if (q[0] > ib.x1) ib.x1 = q[0]; if (q[1] < ib.y0) ib.y0 = q[1]; if (q[1] > ib.y1) ib.y1 = q[1]; }); });
@@ -3389,7 +3418,12 @@
         var tFirst = first;
         var prev = k ? items[k - 1] : null;
         // ----- the boundary and the travel to this path
-        if (k === 0 && hookAtStart) {
+        if (k === 0 && vaseHere && !st.retracted && st.x != null) {
+          /* a spiral layer: on from where the loop below ended (the same point, or a step along the wall to the nearest on this layer's) */
+          openObject(it.obj);
+          if (Math.hypot(pt[0] - st.x, pt[1] - st.y) > 1e-3) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]));
+          vaseStat.layers++;
+        } else if (k === 0 && hookAtStart && hookAt !== -3) {
           /* STUDIO'S CORE-XY LAYER CHANGE (the P1S): lift - on the first layer straight up from the bed, after it the spiral - then the
              timelapse, then a filament change if the layer starts on another, then the object, the travel (its F dropped when the lift's is
              in force, as Studio's cooling buffer drops it) and down to the layer */
@@ -3711,6 +3745,8 @@
         tower: TW ? { x: TW.x, y: TW.y, width: TW.W, depth: TW.D, box: [TW.box.x0, TW.box.y0, TW.box.x1, TW.box.y1], layers: TW.last + 1, moved: TW.moved } : null,
         towerNote: towerNote,
         pauses: pauseStat.length ? pauseStat : null,
+        /* spiral vase: how many layers ran straight on from the one below (no hop, no retraction) */
+        vase: vaseStat.layers ? { layers: vaseStat.layers } : null,
         flowTest: flowTest ? flowBands : null,
         fanTest: fanTest ? fanBands : null,                    // [{ value (%), fromZ, toZ, layerFrom }]
         paTest: paTest ? paBands : null,
