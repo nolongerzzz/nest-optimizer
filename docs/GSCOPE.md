@@ -462,7 +462,7 @@ always:
 |---|---|
 | SELECT › Piece | a click / drag in the view (the default) |
 | SELECT › Feature | the Features list: what is checked is what a click, Isolate, a drag and Export take |
-| SELECT › Line | hovering a move of a slice reads it out in SELECTION / SEGMENT INFO ("Move N - feature, layer, Z, width x height, length, angle"); isolating one move is dropped (`pickLine` / `stepLine` stay in the API) |
+| SELECT › Line | gone (2026-12-17, item 17): the SELECTION / SEGMENT INFO box and the hover read-out are removed; `pickLine` / `stepLine` stay in the API |
 | SELECT › Layer | the slider (one step is one layer) + TAKE BAND |
 | SELECT › Region | the REGION row, both sides (item 7) |
 | VIEW › Normal / Slice view | the switch |
@@ -554,6 +554,10 @@ in reverse order, a skipped step, a line type's check and an isolate).
 
 ## 15. PLAY: a layer, in real time (round 3c; real time 2026-12-05)
 
+> **Changed 2026-12-17 (item 17):** the folded `▸ PLAY` row is gone. Play is now the
+> **toolpath bar** under the view, shown for every slice; what follows still describes
+> the timeline, the motions and the readout it plays.
+
 **What the user sees.** One more folded row on the Slice side, `▸ PLAY`, under
 Measure; shut it shows nothing and draws nothing. Opened, it plays **the slider's
 top layer** (one step is one layer) the way Bambu Studio's horizontal move slider
@@ -616,6 +620,9 @@ verifier are the next rounds; Play is the layer they will be drawn and checked o
 
 ## 16. The slider's top handle, between layers (round 3d)
 
+> **Changed 2026-12-17 (item 17):** the layer slider is whole layers again; the part
+> layer (`zr.part`) is set by the toolpath bar, not by dragging the top handle.
+
 **What the user sees.** Drag the **top handle** of the layer slider on a slice and the
 piece is printed as the handle goes up: every layer under it whole, the layer it stands
 in drawn **up to the nozzle** (the moves the handle has passed, in print order), a nozzle
@@ -651,6 +658,40 @@ it glides along the move the handle stands in.
 
 **Not here yet.** The bottom handle is by layers; scrubbing a piece through the Play
 row's speed (a piece-long Play button) is the next small step.
+
+## 17. Preview mode, the toolpath bar, Print settings, no hover highlight (the owner, 2026-12-17)
+
+**Preview mode.** The Print card's **Preview** (`#btn-sup-slice`) opens G-scope in a
+limited mode (`previewInGscope()` passes `preview: true`; G-scope's own Slice switch does
+not). The `ms-preview` class on `#microscope` hides the main card, BACK, CLEAR, the
+corner Export, the slice readout and the badges; only the active plate is shown. What
+stays: the view, the Features list, the layer slider, the toolpath bar, Print settings
+and the **Preview card** (`#ms-preview-card`): the file name, print time / filament /
+layers, **Export .gcode.3mf** (the card's `exportFile`, refused if the slice is stale),
+**Back to Print card** (closes G-scope, opens the card scrolled to it) and **All
+G-scope tools** (leaves preview mode in place). Opening G-scope from the rail, or
+importing a file, is the full toolset as before. API: `setPreviewMode(on)`,
+`previewMode()`.
+
+**The toolpath bar** (`#ms-mv`, first in the readouts row, every toolpath doc): ◀ ·
+Play · ▶ · a scrubber across the top layer's time · speed (0.05x - 100x) · a two-line
+readout. It sets `zr.part` (`playSeekTime` → `setZRange(lo, hi, t/T)`), so the top
+layer is drawn up to the nozzle while the **layer slider stays whole layers** (its
+handles no longer stop mid-layer, its label shows no %). A new layer starts the bar at
+its end (the whole layer). `syncBar()` keeps it in step with the slider and the doc.
+
+**Print settings** (`#ms-settings`, top right, foldable): what the file was sliced with,
+from its own G-code - the HEADER_BLOCK (time, filament length / weight, layers) and the
+CONFIG_BLOCK (`; key = value`), which `nso-gcode-lines.js` now returns as `header` and
+`config`. Groups: Printer (model, nozzle, plate), Filament (each slot used, swatch,
+nozzle / bed temps), Slice (process, layer heights, walls, shells, infill, seam, and
+vase / fuzzy / ironing when on), Supports and adhesion. `settingsModel(doc)`, API
+`printSettings()`. Works the same for the app's slices and Bambu files.
+
+**Hover.** Nothing is outlined or tinted on hover any more (no cyan); the cursor still
+shows what a click would take, and REGION's armed box keeps a faint grey wire. Click to
+isolate is unchanged. The SELECTION / SEGMENT INFO box is removed (`hoverLine` is a
+no-op).
 
 ## Checks
 

@@ -270,6 +270,9 @@
        M620 S<n>A (the AMS loading slot n: the first one, in the start block, is the filament the print starts in) and T<n> (n < 255; T255
        unloads, T1000 is the start block's own) - with the file's filament_colour, filament_settings_id and per-filament grams */
     var tool = 0, toolSeen = false, filColours = null, filNames = null, filGrams = null, toolChanges = [];
+    // What the file says about itself, for G-scope's Print settings (2026-12-17): the slicer's HEADER_BLOCK ("; key: value" -
+    // print time, filament length and weight, layer count) and every "; key = value" of its CONFIG_BLOCK, as written.
+    var header = {}, config = {}, inHeader = false;
     function setTool(n, li) {
       if (n === tool && toolSeen) return;
       var was = tool;
@@ -360,6 +363,11 @@
       var m;
       if ((m = RE_FEATURE.exec(raw)) !== null) { feature = m[1]; continue; }
       if (raw.charAt(0) === ';') {
+        if (inHeader) {
+          if (/HEADER_BLOCK_END/.test(raw)) inHeader = false;
+          else if ((m = /^;\s*([^:=]+?)\s*:\s*(.*)$/.exec(raw))) header[m[1].toLowerCase()] = m[2].trim();
+        } else if (/^;\s*HEADER_BLOCK_START/.test(raw)) inHeader = true;
+        else if ((m = /^; ([a-z][a-z0-9_]*) = (.*)$/.exec(raw))) config[m[1]] = m[2];
         if ((m = /^;\s*filament_colou?r\s*=\s*(.+)$/i.exec(raw))) { filColours = m[1].split(/[;,]/).map(function (c) { return c.trim().replace(/"/g, ''); }); continue; }
         if ((m = /^;\s*filament_settings_id\s*=\s*(.+)$/i.exec(raw))) { filNames = m[1].split(/";"|;/).map(function (c) { return c.trim().replace(/^"|"$/g, ''); }); continue; }
         if ((m = /^;\s*total filament weight \[g\]\s*:\s*(.+)$/i.exec(raw))) { filGrams = m[1].split(',').map(function (c) { return parseFloat(c); }); continue; }
@@ -520,6 +528,8 @@
       events: events,
       moves: moves,
       motions: motions,
+      header: header,
+      config: config,
       layers: kept,
       features: features,
       meta: {

@@ -127,22 +127,8 @@ var NSO_MICROSCOPE = (function () {
     if (el) el.innerHTML = html;
   }
 
-  /**
-   * Line's readout (it was SELECT > Line's): the move under the pointer, on a
-   * slice, read out in SELECTION / SEGMENT INFO while it is hovered - in any
-   * mode; off it, the box says what it said before. Nothing is picked.
-   */
-  function hoverLine(seg) {
-    var el = $('ms-info');
-    if (seg && doc && doc.kind === 'toolpath' && seg.mv) {
-      if (infoLine === seg) return;
-      infoLine = seg;
-      if (el) el.innerHTML = describeLine(seg);
-    } else if (infoLine != null) {
-      infoLine = null;
-      if (el) el.innerHTML = infoBase;
-    }
-  }
+  /* The hovered move's readout lived in SELECTION / SEGMENT INFO, a box the owner had no use for (2026-12-17): gone with it. */
+  function hoverLine() {}
 
   function baseName(n) {
     return String(n).replace(/\.gcode\.3mf$/i, '').replace(/\.(stl|3mf)$/i, '');
@@ -714,7 +700,8 @@ var NSO_MICROSCOPE = (function () {
   var PLATE_LABEL = { lens: 'Plate 1', take: 'Plate 2', p3: 'Plate 3', p4: 'Plate 4', p5: 'Plate 5', p6: 'Plate 6', cmp: 'Compare' };
   function pn(name) { return PLATES.indexOf(name) >= 0 ? name : 'lens'; }
   /** The plates standing: 1 and 2 always; 3 to 6 and Compare's while they hold something (or are the active one). */
-  function livePlates() { return PLATES.filter(function (n) { return n === 'lens' || n === 'take' || n === plateName || !!plateDoc(n); }); }
+  function livePlates() { if (previewMode && plateName) return [plateName];       // preview: the previewed plate alone (2026-12-17)
+    return PLATES.filter(function (n) { return n === 'lens' || n === 'take' || n === plateName || !!plateDoc(n); }); }
   /** Where plate `name` stands, left to right among the plates standing (a plate not standing: where it would stand). */
   function slotOf(name) {
     var live = livePlates(), i = live.indexOf(name);
@@ -988,7 +975,8 @@ var NSO_MICROSCOPE = (function () {
     zr = null;
     mode = 'piece';
     clearSteps();
-    if (playOpen) { playRunSet(false); playClear(); playKey = ''; playMoves = []; }
+    if (playRunning) playRunSet(false);
+    playClear(); playKey = ''; playMoves = [];
     playFollow = false; scrubKept = null; layerIndex = null;
     scrubClear();
   }
@@ -1765,7 +1753,7 @@ var NSO_MICROSCOPE = (function () {
 
   // --- hover: an outline of what a click would take ---------------------------
 
-  var HOVER_COLOR = 0x38bdf8;
+  var HOVER_COLOR = 0xc8d0da;           // REGION's box wire only: the hover outlines no piece (2026-12-17)
   var hoverKey = '';
   var hoverTgt = null;     // what the outline stands for
 
@@ -1794,42 +1782,12 @@ var NSO_MICROSCOPE = (function () {
     hoverKey = key;
     hoverTgt = tgt;
     var g = view.hoverGroup;
+    /* NO OUTLINE ON THE PIECES (the owner, 2026-12-17: "stop highlighting in cyan when I hover ... when you hover and try to
+       scroll in, all you see is bold cyan"): the pointer says a click takes something; the pieces stay as they are drawn.
+       REGION's box still shows where a click would drop it, as a faint wire. */
     var mat = function () {
-      return new THREE.LineBasicMaterial({ color: HOVER_COLOR, depthTest: false, transparent: true, opacity: 0.95 });
+      return new THREE.LineBasicMaterial({ color: HOVER_COLOR, depthTest: false, transparent: true, opacity: 0.35 });
     };
-    if (doc.kind === 'toolpath' && tgt.items.length) {
-      var segs = tgt.items;
-      if (segs.length <= HIGHLIGHT_PRISM_CAP) {
-        var pm = prismMesh(segs, HOVER_COLOR);
-        pm.material.depthTest = false; pm.material.transparent = true; pm.material.opacity = 0.7;
-        pm.renderOrder = 8;
-        g.add(pm);
-      } else {
-        var lg = new THREE.BufferGeometry();
-        lg.setAttribute('position', new THREE.BufferAttribute(segPositions(segs), 3));
-        var ls = new THREE.LineSegments(lg, mat());
-        ls.renderOrder = 8;
-        g.add(ls);
-      }
-    } else if (doc.kind !== 'toolpath') {
-      tgt.items.forEach(function (o) {
-        var m = view.overviewMeshes[o.name];
-        if (!m || !m.visible) return;
-        var h = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({
-          color: HOVER_COLOR, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false
-        }));
-        h.position.copy(m.position);
-        h.renderOrder = 8;
-        h.userData.sharedGeometry = true;
-        g.add(h);
-        var kept = pieceEdges(o);
-        var edges = new THREE.LineSegments(kept || new THREE.EdgesGeometry(m.geometry, 30), mat());
-        if (kept) edges.userData.sharedGeometry = true;
-        edges.position.copy(m.position);
-        edges.renderOrder = 8;
-        g.add(edges);
-      });
-    }
     if (tgt.box) {
       // what a click would drop: the box, as a wire
       var b = tgt.box;
@@ -5080,11 +5038,12 @@ var NSO_MICROSCOPE = (function () {
     if (!box) return;
     var n = zr ? zr.n : 0;
     box.hidden = !(doc && n > 1);
-    if (box.hidden) return;
+    if (box.hidden) { syncBar(); return; }
     var pct = function (i) { return (n > 1 ? (i / (n - 1)) * 100 : 0); };
     // the top handle, part way up a layer, stands where the pointer put it
-    var partWay = zr.part < 1, hiPct = partWay && zr.t != null ? zr.t * 100 : pct(zr.hi);
-    var hiText = stepLabel(zr.hi) + (partWay ? ' - ' + Math.floor(zr.part * 100) + '%' : '');
+    // whole layers only: how far along the top layer is the toolpath bar's to say (2026-12-17)
+    var partWay = false, hiPct = pct(zr.hi);
+    var hiText = stepLabel(zr.hi);
     var lo = $('ms-zr-lo'), hi = $('ms-zr-hi'), fill = $('ms-zr-fill');
     if (lo) { lo.style.bottom = pct(zr.lo) + '%'; lo.setAttribute('aria-valuenow', String(zr.lo)); lo.setAttribute('aria-valuemax', String(n - 1)); lo.setAttribute('aria-valuetext', stepLabel(zr.lo)); }
     if (hi) { hi.style.bottom = hiPct + '%'; hi.setAttribute('aria-valuenow', String(zr.hi)); hi.setAttribute('aria-valuemax', String(n - 1)); hi.setAttribute('aria-valuetext', hiText); }
@@ -5098,6 +5057,7 @@ var NSO_MICROSCOPE = (function () {
         : (zAt(zr.hi) - zAt(zr.lo)).toFixed(1) + ' mm';
     }
     syncZStops(n);
+    syncBar();
   }
 
   /**
@@ -5248,8 +5208,7 @@ var NSO_MICROSCOPE = (function () {
       // A press on bare track moves the nearer handle there.
       var at = stepFromY(e.clientY), nearLo = Math.abs(at - zr.lo) <= Math.abs(at - zr.hi);
       if (nearLo) setZRange(at, zr.hi);
-      else if (doc && doc.kind === 'toolpath') setZHead(fracFromY(e.clientY));
-      else setZRange(zr.lo, at);
+      else setZRange(zr.lo, at);                  // whole layers: the toolpath bar goes along a layer (2026-12-17)
       begin(e, nearLo ? 'lo' : 'hi');
     });
     window.addEventListener('pointermove', function (e) {
@@ -5257,7 +5216,7 @@ var NSO_MICROSCOPE = (function () {
       var at = stepFromY(e.clientY);
       if (drag.which === 'lo') setZRange(Math.min(at, zr.hi), zr.hi, zr.part, zr.t);
       else if (drag.which === 'hi') {
-        if (doc && doc.kind === 'toolpath') setZHead(fracFromY(e.clientY)); else setZRange(zr.lo, Math.max(at, zr.lo));
+        setZRange(zr.lo, Math.max(at, zr.lo));
       } else {
         var width = drag.hi - drag.lo;
         var lo = Math.max(0, Math.min(zr.n - 1 - width, drag.lo + (at - drag.start)));
@@ -5495,12 +5454,9 @@ var NSO_MICROSCOPE = (function () {
     playGroup = null;
   }
 
-  function playDraw() {
-    playClear();
-    if (!playOpen || !view || !doc || !playMoves.length) return;
-    playGroup = timelineGroup(playTimeline(playMoves), playT);
-    view.scene.add(playGroup);
-  }
+  /* Play draws nothing of its own since the toolpath bar (2026-12-17): it moves the bar, and the part-drawn top layer
+     (drawScrub) draws the nozzle and its trail. */
+  function playDraw() { playClear(); }
 
   /**
    * The nozzle at time `t` of timeline `tl`: the moves up to it in bright lines that
@@ -5632,33 +5588,35 @@ var NSO_MICROSCOPE = (function () {
   function playReadout() {
     var el = $('ms-play-read');
     if (!el) return;
-    if (!doc || doc.kind !== 'toolpath') { el.textContent = 'A slice plays: flip the switch to Slice.'; return; }
+    if (!doc || doc.kind !== 'toolpath') { el.textContent = '\u2014'; return; }
     if (!playMoves.length) { el.textContent = 'No moves on this layer.'; return; }
     var tl = playTimeline(playMoves), a = playMoves[0];
-    var l1 = 'Layer ' + (a.layer + 1) + ', Z ' + a.z.toFixed(2) + ' - move ' + playPos + ' of ' + playMoves.length;
-    var clock = fmtSecs(playT) + ' of ' + fmtSecs(tl.T) + ' (feed rates, no acceleration)' + (tl.motions ? '' : ' - this parse has no travels or retractions');
+    var head = 'Layer ' + (a.layer + 1) + ', Z ' + a.z.toFixed(2) + ' - move ' + playPos + ' of ' + playMoves.length + ' - ' +
+      fmtSecs(playT) + ' of ' + fmtSecs(tl.T) + (tl.motions ? '' : ' (no travels or retractions in this parse)');
     var k = tlItemAt(tl, playT);
-    if (k < 0) { el.textContent = l1 + '\nAt the start: press Play, or drag the scrubber.\n' + clock; return; }
+    if (playT >= tl.T - 1e-9) { el.textContent = head + '\nThe whole layer. Drag the bar, or press Play, to see it printed.'; return; }
+    if (k < 0) { el.textContent = head + '\nAt the start of the layer.'; return; }
     var it = tl.items[k], mms = it.f > 0 ? it.f / 60 : PLAY_FALLBACK_MMS[it.kind], what;
     var at = ' - X ' + it.x1.toFixed(2) + ' Y ' + it.y1.toFixed(2);
-    var line = it.line ? ', G-code line ' + it.line : '';
+    var line = it.line ? ', line ' + it.line : '';
     if (it.kind === 'print') what = it.seg.feature + at + ', ' + it.seg.mv.length.toFixed(2) + ' mm at ' + mms.toFixed(0) + ' mm/s' + line;
     else if (it.kind === 'retract' || it.kind === 'unretract') what = PLAY_KIND_NAME[it.kind] + ' ' + Math.abs(it.e).toFixed(2) + ' mm of filament at ' + mms.toFixed(0) + ' mm/s' + line;
     else if (it.kind === 'wipe') what = 'Wipe' + at + ', ' + it.len.toFixed(2) + ' mm' + (it.e < 0 ? ', retracting ' + (-it.e).toFixed(2) + ' mm' : '') + line;
     else if (it.kind === 'zmove') what = (it.z1 > it.z0 ? 'Z hop up ' : 'Z down ') + Math.abs(it.z1 - it.z0).toFixed(2) + ' mm to Z ' + it.z1.toFixed(2) + line;
-    else if (it.kind === 'jump') what = 'Jump ' + it.len.toFixed(1) + ' mm (moves between are not on this view: isolated, cleared or at another Z)';
-    else what = 'Travel' + at + ', ' + it.len.toFixed(1) + ' mm at ' + mms.toFixed(0) + ' mm/s' + (playGroup && playGroup.userData.retracted ? ', retracted' : '') + line;
-    el.textContent = l1 + '\n' + what + '\n' + clock;
+    else if (it.kind === 'jump') what = 'Jump ' + it.len.toFixed(1) + ' mm (the moves between are not in view: isolated, cleared or at another Z)';
+    else what = 'Travel' + at + ', ' + it.len.toFixed(1) + ' mm at ' + mms.toFixed(0) + ' mm/s' + (scrubHead && scrubHead.userData.retracted ? ', retracted' : '') + line;
+    el.textContent = head + '\n' + what;
   }
 
-  /** The playhead to time `t` (seconds into the layer). */
+  /** The bar to time `t` (seconds into the top layer): the layer drawn up to there, the nozzle where it is. */
   function playSeekTime(t) {
-    var tl = playTimeline(playMoves);
-    playT = Math.max(0, Math.min(tl.T, Number(t) || 0));
-    playPos = tlMovesAt(tl, playT);
-    var sc = $('ms-play-scrub'), v = Math.round(playT * 100);
-    if (sc && Number(sc.value) !== v) sc.value = String(v);
-    playDraw(); playReadout();
+    if (!doc || doc.kind !== 'toolpath' || !zr) return 0;
+    syncBar();
+    var tl = playTimeline(playMoves), at = Math.max(0, Math.min(tl.T, Number(t) || 0));
+    var part = tl.T > 0 ? at / tl.T : 1;
+    setZRange(zr.lo, zr.hi, part >= 1 - 1e-9 ? 1 : part);    // syncZRangeUI -> syncBar reads it back
+    playT = at; playPos = tlMovesAt(tl, playT);
+    syncBar();
     return playT;
   }
 
@@ -5686,7 +5644,8 @@ var NSO_MICROSCOPE = (function () {
   }
 
   function playRunSet(on) {
-    on = !!on && playOpen && playMoves.length > 0;
+    if (on) syncBar();
+    on = !!on && playMoves.length > 0;
     if (on && playT >= playTimeline(playMoves).T - 1e-9) playSeekTime(0);
     if (playRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(playRaf);
     playRaf = 0; playRunning = on; playLast = 0;
@@ -5704,35 +5663,33 @@ var NSO_MICROSCOPE = (function () {
     if (playT >= playTimeline(playMoves).T - 1e-9) playRunSet(false);
   }
 
-  /** Follow the slider and the plate: a new layer shows the whole layer (nothing hidden) until Play is pressed. */
-  function syncPlay() {
-    if (!playOpen) return;
-    var t = playLayerMoves(), top = scrubTop();
-    if (t.same && !top && !playFollow) return;
-    if (!t.same) {
-      if (playRunning) playRunSet(false);
-      playMoves = t.list; playKey = t.key;
-      var sc = $('ms-play-scrub');
-      if (sc) { sc.max = String(Math.round(playTimeline(playMoves).T * 100)); sc.disabled = !playMoves.length; }
-    }
-    // the slider's top handle part way up the layer: the nozzle is where it stands
-    if (top) { if (playRunning) playRunSet(false); playFollow = true; playSeekTime(Math.max(0, Math.min(1, zr.part)) * playTimeline(playMoves).T); }
-    else { playFollow = false; playSeekTime(playTimeline(playMoves).T); }
-  }
-
-  function setPlayOpen(on) {
-    on = !!on;
-    if (on && !playOpen) pushStep(function () { if (!playOpen) return false; setPlayOpen(false); return true; });
-    playOpen = on;
-    var box = $('ms-play'), b = $('ms-play-toggle');
+  /**
+   * THE TOOLPATH BAR (2026-12-17): what it shows follows the layer slider's top layer - the bar at the end is the whole
+   * layer; along it, the layer is drawn up to there. A new layer (the slider moved, an isolation, a plate) stops Play and
+   * starts the bar at the layer's end.
+   */
+  function syncBar() {
+    var box = $('ms-mv'), on = !!(doc && doc.kind === 'toolpath' && zr);
     if (box) box.hidden = !on;
-    if (b) b.setAttribute('aria-expanded', String(on));
-    if (!on) {
-      playRunSet(false); playClear(); playKey = ''; playMoves = []; playT = 0; playPos = 0;
-      var rd = $('ms-play-read'); if (rd) rd.textContent = '\u2014';
-      return;
+    if (!on) { if (playRunning) playRunSet(false); playKey = ''; playMoves = []; playT = 0; playPos = 0; return; }
+    var t = playLayerMoves();
+    if (!t.same) { if (playRunning) playRunSet(false); playMoves = t.list; playKey = t.key; }
+    var tl = playTimeline(playMoves);
+    playT = zr.part < 1 ? zr.part * tl.T : tl.T;
+    playPos = tlMovesAt(tl, playT);
+    var sc = $('ms-play-scrub');
+    if (sc) {
+      sc.max = String(Math.round(tl.T * 100)); sc.disabled = !playMoves.length;
+      var v = Math.round(playT * 100);
+      if (Number(sc.value) !== v) sc.value = String(v);
     }
-    playKey = ''; syncPlay();
+    playReadout();
+  }
+  function syncPlay() { syncBar(); }
+  /** Kept for the API: Play has no row to open since the bar (2026-12-17) - shut, the bar goes back to the whole layer. */
+  function setPlayOpen(on) {
+    if (!on && doc && doc.kind === 'toolpath' && zr) { if (playRunning) playRunSet(false); playSeekTime(Infinity); }
+    else syncBar();
   }
 
   function syncTakeBand() {
@@ -6203,18 +6160,176 @@ var NSO_MICROSCOPE = (function () {
     return out;
   }
 
+  // --- PRINT SETTINGS: what the file was sliced with (2026-12-17) ---------------------------------------------------
+  //
+  // Read from the file itself - its HEADER_BLOCK (time, filament length and weight, layer count) and its CONFIG_BLOCK
+  // (`; key = value`), which a Bambu Studio slice and an NSO slice both write - so it is the truth about the file on the
+  // plate, whatever made it. The parser keeps both (parsed.header, parsed.config).
+
+  function escHtml(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  /** A config value's list: "a";"b" and 220,220 alike. */
+  function cfgList(v) {
+    if (v == null) return [];
+    v = String(v);
+    return v.split(v.indexOf(';') >= 0 ? ';' : ',').map(function (x) { return x.trim().replace(/^"|"$/g, ''); });
+  }
+  var BED_TEMP_KEY = { 'Textured PEI Plate': 'textured_plate_temp', 'Cool Plate': 'cool_plate_temp', 'High Temp Plate': 'hot_plate_temp',
+                       'Engineering Plate': 'eng_plate_temp', 'Supertack Plate': 'supertack_plate_temp' };
+  var BED_NAME = { 'Textured PEI Plate': 'Textured PEI', 'Cool Plate': 'Cool Plate', 'High Temp Plate': 'Smooth PEI / High Temp',
+                   'Engineering Plate': 'Engineering', 'Supertack Plate': 'Cool Plate SuperTack' };
+  var BRIM_NAME = { auto_brim: 'Auto', no_brim: 'None', outer_only: 'Outer', inner_only: 'Inner', outer_and_inner: 'Outer and inner', brim_ears: 'Ears' };
+
+  /** What `d` was sliced with: { head: {...}, groups: [[title, [[label, html]]]] }, or null when the file does not say. */
+  var settingsKept = new WeakMap();
+  function settingsModel(d) {
+    if (!d || d.kind !== 'toolpath' || !d.parsed) return null;
+    if (settingsKept.has(d)) return settingsKept.get(d);
+    var P = d.parsed, c = P.config || {}, h = P.header || {}, out = null;
+    if (Object.keys(c).length || Object.keys(h).length) {
+      var num = function (v) { var n = parseFloat(v); return isFinite(n) ? n : null; };
+      var sum = function (v) { var t = 0, any = false; cfgList(v).forEach(function (x) { var n = num(x); if (n != null) { t += n; any = true; } }); return any ? t : null; };
+      var times = String(h['model printing time'] || ''), total = /total estimated time:\s*(.+)$/.exec(times);
+      var head = { time: total ? total[1].trim() : (times.split(';')[0] || '').trim() || null, model: times ? times.split(';')[0].trim() : null,
+                   grams: sum(h['total filament weight [g]']), mm: sum(h['total filament length [mm]']),
+                   layers: num(h['total layer number']) || (P.layers ? P.layers.length : null) };
+      var g = [], row = function (rows, label, val) { if (val != null && val !== '') rows.push([label, val]); };
+      var bed = c.curr_bed_type || '';
+      // printer
+      var pr = [];
+      row(pr, 'Printer', c.printer_model ? escHtml(c.printer_model) : null);
+      row(pr, 'Nozzle', c.nozzle_diameter ? escHtml(cfgList(c.nozzle_diameter)[0]) + ' mm' : null);
+      row(pr, 'Plate', bed ? escHtml(BED_NAME[bed] || bed) : null);
+      if (pr.length) g.push(['Printer', pr]);
+      // filament: the slots the moves print in
+      var used = (P.meta && P.meta.filaments || []).filter(function (f) { return f.moves > 0; }).map(function (f) { return f.slot; });
+      if (!used.length) used = [0];
+      var names = cfgList(c.filament_settings_id), types = cfgList(c.filament_type), cols = cfgList(c.filament_colour);
+      var noz = cfgList(c.nozzle_temperature), bedT = cfgList(c[BED_TEMP_KEY[bed]]);
+      var fr = [];
+      used.forEach(function (k) {
+        var nm = (names[k] || types[k] || 'Filament ' + (k + 1)).replace(/\s*@.*$/, '');
+        var sw = cols[k] && /^#[0-9a-f]{3,8}$/i.test(cols[k]) ? '<span class="ms-set-swatch" style="background:' + cols[k] + '"></span>' : '';
+        var temps = [noz[k] ? noz[k] + ' \u00b0C nozzle' : null, bedT[k] ? bedT[k] + ' \u00b0C bed' : null].filter(Boolean).join(', ');
+        row(fr, used.length > 1 ? 'Slot ' + (k + 1) : 'Filament', sw + escHtml(nm) + (types[k] && nm.indexOf(types[k]) < 0 ? ' (' + escHtml(types[k]) + ')' : '') +
+          (temps ? '<br><span class="ms-set-dim">' + temps + '</span>' : ''));
+      });
+      if (fr.length) g.push(['Filament', fr]);
+      // the slice
+      var sl = [];
+      row(sl, 'Quality', c.print_settings_id ? escHtml(String(c.print_settings_id).replace(/\s*@.*$/, '')) : null);
+      if (c.layer_height) row(sl, 'Layer height', escHtml(c.layer_height) + ' mm' + (c.initial_layer_print_height && c.initial_layer_print_height !== c.layer_height ? ', first ' + escHtml(c.initial_layer_print_height) + ' mm' : ''));
+      row(sl, 'Walls', c.wall_loops ? escHtml(c.wall_loops) : null);
+      if (c.top_shell_layers || c.bottom_shell_layers) row(sl, 'Top / bottom', escHtml(c.top_shell_layers || '-') + ' / ' + escHtml(c.bottom_shell_layers || '-') + ' layers');
+      if (c.sparse_infill_density) row(sl, 'Infill', escHtml(c.sparse_infill_density) + (c.sparse_infill_pattern ? ' ' + escHtml(String(c.sparse_infill_pattern).replace(/_/g, ' ')) : ''));
+      row(sl, 'Seam', c.seam_position ? escHtml(c.seam_position) : null);
+      if (c.spiral_mode === '1') row(sl, 'Vase mode', 'On');
+      if (c.fuzzy_skin && c.fuzzy_skin !== 'none') row(sl, 'Fuzzy skin', escHtml(c.fuzzy_skin));
+      if (c.ironing_type && c.ironing_type !== 'no ironing') row(sl, 'Ironing', escHtml(c.ironing_type));
+      if (sl.length) g.push(['Slice', sl]);
+      // supports and adhesion
+      var su = [];
+      if (c.enable_support != null) row(su, 'Supports', c.enable_support === '1' ? escHtml(String(c.support_type || 'on').replace(/\(auto\)/, ' (auto)')) : 'Off');
+      row(su, 'Brim', c.brim_type ? escHtml(BRIM_NAME[c.brim_type] || c.brim_type) : null);
+      if (num(c.raft_layers) > 0) row(su, 'Raft', escHtml(c.raft_layers) + ' layers');
+      if (c.enable_prime_tower === '1') row(su, 'Prime tower', 'On');
+      if (su.length) g.push(['Supports and adhesion', su]);
+      out = { head: head, groups: g };
+    }
+    settingsKept.set(d, out);
+    return out;
+  }
+
+  /** "33m 55s - 21.53 g - 7.10 m - 136 layers", as html. */
+  function settingsHeadHtml(m) {
+    var h = m.head, bits = [];
+    if (h.time) bits.push('<b>' + escHtml(h.time) + '</b>');
+    if (h.grams != null) bits.push(h.grams.toFixed(h.grams < 10 ? 2 : 1) + ' g');
+    if (h.mm != null) bits.push((h.mm / 1000).toFixed(2) + ' m');
+    if (h.layers) bits.push(h.layers + ' layers');
+    return bits.join(' &middot; ');
+  }
+
+  var settingsShut = false;
+  function syncSettings() {
+    var box = $('ms-settings'), body = $('ms-settings-body');
+    if (!box || !body) return;
+    var on = !!(doc && doc.kind === 'toolpath');
+    box.hidden = !on;
+    if (!on) return;
+    var m = settingsModel(doc), key = doc.name + '|' + (m ? 1 : 0);
+    body.hidden = settingsShut;
+    var tg = $('ms-settings-toggle');
+    if (tg) { tg.setAttribute('aria-expanded', String(!settingsShut)); tg.innerHTML = settingsShut ? '+' : '&minus;'; tg.title = settingsShut ? 'Show the settings' : 'Minimize the settings'; }
+    if (body.dataset.key === key && body.dataset.doc === String(docSerial(doc))) return;
+    body.dataset.key = key; body.dataset.doc = String(docSerial(doc));
+    if (!m) { body.innerHTML = '<p class="ms-note">This file does not say what it was sliced with.</p>'; return; }
+    body.innerHTML = '<div class="ms-set-head">' + settingsHeadHtml(m) + '</div>' + m.groups.map(function (gr) {
+      return '<div class="ms-set-group"><div class="ms-set-title">' + escHtml(gr[0]) + '</div><dl class="ms-set-list">' +
+        gr[1].map(function (r) { return '<dt>' + escHtml(r[0]) + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl></div>';
+    }).join('');
+    syncPreviewCard();
+  }
+  var docSerials = new WeakMap(), docSerialNext = 1;
+  function docSerial(d) { if (!docSerials.has(d)) docSerials.set(d, docSerialNext++); return docSerials.get(d); }
+
+  // --- PREVIEW mode (2026-12-17) ------------------------------------------------------------------------------------
+  //
+  // The Print card's Preview opens G-scope in it: the fresh slice to look over before it is exported - the settings, the
+  // print time and filament, the Features list, the layer slider and the toolpath bar - with Export and Back to Print card,
+  // and nothing for taking it apart. Only the previewed plate stands. G-scope's rail button, an import, G-scope's own Slice
+  // switch and "All G-scope tools" are the full tools.
+
+  var previewMode = false;
+  function setPreviewMode(on) {
+    on = !!on;
+    var was = previewMode;
+    previewMode = on;
+    var panel = $('microscope');
+    if (panel) panel.classList.toggle('ms-preview', on);
+    var card = $('ms-preview-card');
+    if (card) card.hidden = !on;
+    if (on && mode !== 'piece') setMode('piece');
+    syncPreviewCard();
+    if (was !== on && view && doc) { placePlates(); drawDirty = true; }
+    if (watchCardPut) watchCardPut();
+    return previewMode;
+  }
+  function syncPreviewCard() {
+    if (!previewMode) return;
+    var f = $('ms-pv-file'), hd = $('ms-pv-head'), m = settingsModel(doc);
+    if (f) f.textContent = doc ? doc.name : '\u2014';
+    if (hd) hd.innerHTML = m ? settingsHeadHtml(m) : '';
+    var ex = $('ms-pv-export'), P = window.NSO_Print && window.NSO_Print.card;
+    if (ex) ex.disabled = !(P && P.fresh && P.fresh() && P.exportFile);
+  }
+  function previewExport() {
+    var P = window.NSO_Print && window.NSO_Print.card;
+    if (!P || !P.fresh || !P.fresh()) { say('The plate changed since this slice - Back to Print card and slice it again.', true); return; }
+    P.exportFile();
+  }
+  function previewBack() {
+    close();
+    var menu = document.getElementById('menu-supports');
+    if (menu) {
+      menu.open = true;
+      if (menu.scrollIntoView) menu.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  function previewTools() {
+    setPreviewMode(false);
+    if (view && doc) frame();
+  }
+
   function syncHeader() {
     // The legend groups on whatever the FILE has. A slice has features; a plain
     // mesh has build objects. Naming the section after the wrong one would say
     // a plain STL has features, which is the thing this route must not claim.
-    var legendTitle = $('ms-legend-title'), infoTitle = $('ms-info-title');
+    syncSettings();
+    var legendTitle = $('ms-legend-title');
     var isPath = !!(doc && doc.kind === 'toolpath');
     if (legendTitle) {
       // One list: the slicer's line types, each with a Display check.
       legendTitle.textContent = 'Features';
-    }
-    if (infoTitle) {
-      infoTitle.textContent = 'Selection / ' + (isPath || !doc ? 'segment' : 'part') + ' info';
     }
     var sub = $('ms-sub');
     if (!sub) return;
@@ -6519,6 +6634,7 @@ var NSO_MICROSCOPE = (function () {
    */
   var keptPlate = null;           // the plate that was showing when G-scope was put away with its plates kept
   function close() {
+    setPreviewMode(false);
     cancelPull();
     if (cmpPick) comparePickCancel(true);
     var panel = $('microscope');
@@ -7612,16 +7728,20 @@ var NSO_MICROSCOPE = (function () {
   }
 
   /** The card's bottom edge, from the top of the panel, as --ms-card-bottom (the left wall stays under it). */
+  var watchCardPut = null;
   function watchCard() {
     var card = $('ms-main-card'), panel = $('microscope');
     if (!card || !panel || card.dataset.watched === '1') return;
     card.dataset.watched = '1';
+    var pv = $('ms-preview-card');
     var put = function () {
-      var cr = card.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+      var c = pv && !pv.hidden && pv.offsetParent ? pv : card;       // preview mode: its own card (2026-12-17)
+      var cr = c.getBoundingClientRect(), pr = panel.getBoundingClientRect();
       if (!cr.height) return;                                // the panel is shut
       panel.style.setProperty('--ms-card-bottom', Math.round(cr.bottom - pr.top) + 'px');
     };
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(put).observe(card);
+    watchCardPut = put;
+    if (typeof ResizeObserver !== 'undefined') { new ResizeObserver(put).observe(card); if (pv) new ResizeObserver(put).observe(pv); }
     put();
   }
 
@@ -7633,6 +7753,7 @@ var NSO_MICROSCOPE = (function () {
     // ▾ Read plate is how you go back to the plate from one.
     bind('btn-microscope', 'click', function () {
       if (isOpen()) { close(); return; }
+      setPreviewMode(false);                       // the rail button is the full tools
       // The plates a close kept, as they were left (plate 1 read again when it is the main plate's read)
       if (resumeKept()) return;
       // Nothing kept: the imported file if one is loaded, else the plate read again.
@@ -7643,6 +7764,10 @@ var NSO_MICROSCOPE = (function () {
       if (!lensDoc()) openPicker();
     });
     bind('ms-btn-take-clear', 'click', function () { clearPlates(); });
+    bind('ms-pv-export', 'click', previewExport);
+    bind('ms-pv-back', 'click', previewBack);
+    bind('ms-pv-tools', 'click', previewTools);
+    bind('ms-settings-toggle', 'click', function () { settingsShut = !settingsShut; syncSettings(); });
     bind('ms-btn-frame', 'click', function () { if (buildWorld()) frame(); });
     bind('ms-btn-take-export-plate', 'click', exportTakeToPlate);
     bind('ms-btn-take-export-stl', 'click', exportTakeAsSTL);
@@ -7676,7 +7801,6 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-measure-toggle', 'click', function () { setMeasureOpen(!measureOpen); });
     bind('ms-measure-layers-toggle', 'click', function () { setMeasureLayers(!measureLayersOpen); });
     bind('ms-measure-copy', 'click', function () { copyMeasure(); });
-    bind('ms-play-toggle', 'click', function () { setPlayOpen(!playOpen); });
     bind('ms-play-run', 'click', function () { playRunSet(!playRunning); });
     bind('ms-play-prev', 'click', function () { playRunSet(false); playStep(-1); });
     bind('ms-play-next', 'click', function () { playRunSet(false); playStep(1); });
@@ -7773,6 +7897,7 @@ var NSO_MICROSCOPE = (function () {
    * through; what leaves the view does so through Export, by choice.
    */
   function openFile(filename, arrayBuffer, opts) {
+    setPreviewMode(!!(opts && opts.preview));      // the Print card's Preview: preview mode; any other way in: the full tools
     openPanel();
     toBedPlate(opts);
     return load(filename, arrayBuffer).then(function (d) {
@@ -7785,8 +7910,13 @@ var NSO_MICROSCOPE = (function () {
     mount: mount,
     open: openPanel,
     openFile: openFile,
+    /** Preview mode (2026-12-17): on with the Print card's Preview, off with every other way in. */
+    setPreviewMode: setPreviewMode,
+    previewMode: function () { return previewMode; },
+    /** What the file on the active plate was sliced with, as G-scope's Print settings shows it, or null. */
+    printSettings: function () { var m = settingsModel(doc); return m ? JSON.parse(JSON.stringify(m)) : null; },
     /** A slice the app made (the plate's one slice, for the Slice switch): opened as a file is, but not the IMPORTED file - it is the plate's. */
-    openSlice: function (filename, arrayBuffer, opts) { openPanel(); toBedPlate(opts); return loadFile(filename, arrayBuffer); },
+    openSlice: function (filename, arrayBuffer, opts) { setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts); return loadFile(filename, arrayBuffer); },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));
     },

@@ -21,7 +21,7 @@ There is one now. The card kept its file and its ids (`sup-*`, `slice-set-*`), s
 | Max flow | `#slice-set-max-flow`, beside Quality (it was under Printer and filament): the filament's own when empty - on a big part it is what sets the time |
 | Supports | the **Supports** tick (`#sup-on`), under Max flow: on, Slice builds them first; off, the plate is sliced bare |
 | **Slice** | `#btn-sup-all`: the one button that makes the plate's slice (section 2) |
-| **Preview** | `#btn-sup-slice`: opens that slice in G-scope |
+| **Preview** | `#btn-sup-slice`: opens that slice in G-scope's preview mode (docs/GSCOPE.md item 17: settings, time, layers, Export, Back to Print card) |
 | **Export** | `#btn-slice-export`: saves it as `.gcode.3mf` |
 | **Send to printer** | `#btn-slice-send`, under Save as: **desktop app only** (hidden on the web). Hands the fresh slice's file to the app, which picks the printer, asks before anything moves, uploads and starts it ([DESKTOP.md](DESKTOP.md)) |
 | **Printers...** | `#btn-slice-printers`, beside Send to printer: **desktop app only**. Opens the Printers window. Under the two, `#slice-printer-line` says what each printer is doing ("testmini: printing, 42 %, 18 min left") |

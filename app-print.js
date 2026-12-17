@@ -3145,6 +3145,9 @@
        lands on G-scope's plate N, so plate 1's preview stays when plate 2's opens - two support runs side by side, ready for Compare.
        One bed: the active G-scope plate, as ever. */
     var B = root.NSO_BEDS, where = B && B.count && B.count() > 1 ? { plate: B.activeNumber() } : undefined;
+    /* PREVIEW MODE (2026-12-17): the Print card's Preview opens G-scope for looking over the slice before it goes out; G-scope's
+       own Slice switch (asSlice) is the full tools */
+    if (!asSlice) where = Object.assign({}, where || {}, { preview: true });
     var opened = (asSlice ? MS.openSlice : MS.openFile)(f.name, f.bytes.slice().buffer, where);
     // G-scope's Export card then offers this slice (exportSlice): the document carries what it was made from
     if (opened && opened.then) opened.then(function (d) {

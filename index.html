@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=79b313b8" />
+  <link rel="stylesheet" href="styles.css?v=abaf9c29" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -4667,6 +4667,35 @@
         <button id="ms-close" type="button" class="vp-bar-btn">Close</button>
       </div>
 
+      <!-- PRINT SETTINGS (2026-12-17): what the file on the active plate was sliced with, read from the file itself (its header
+           and config block) - the printer, the filament, the time and weight, the layer and shell settings. Both modes; a
+           slice only. Minimised with its own button, like Features. app-microscope.js owns it (syncSettings). -->
+      <div id="ms-settings" class="ms-glass ms-settings" hidden>
+        <div class="ms-legend-head">
+          <div class="ms-section-title">Print settings</div>
+          <button id="ms-settings-toggle" type="button" aria-expanded="true" aria-controls="ms-settings-body"
+                  title="Minimize the settings">&minus;</button>
+        </div>
+        <div id="ms-settings-body"></div>
+      </div>
+
+      <!-- PREVIEW (2026-12-17): the Print card's Preview opens G-scope in this mode - the slice to look over before it is
+           exported or sent, with the settings, the Features list, the layer slider and the toolpath bar, and nothing for
+           taking it apart. The rail button, an import and Slice in G-scope open the full tools. -->
+      <div id="ms-preview-card" class="ms-preview-card" role="group" aria-label="Preview" hidden>
+        <div class="ms-pv-title">Preview</div>
+        <div id="ms-pv-file" class="ms-pv-file">&mdash;</div>
+        <div id="ms-pv-head" class="ms-pv-head"></div>
+        <div class="ms-pv-buttons">
+          <button id="ms-pv-export" type="button" class="ms-pv-main"
+                  title="Download this slice as a .gcode.3mf for Bambu Studio or the printer">Export .gcode.3mf</button>
+          <button id="ms-pv-back" type="button"
+                  title="Close the preview and open the Print card, to change a setting and slice again">Back to Print card</button>
+        </div>
+        <button id="ms-pv-tools" type="button" class="ms-pv-link"
+                title="Stay in G-scope with all its tools: regions, isolate, take band, measure, the second plate">All G-scope tools</button>
+      </div>
+
       <!-- THE CARD (round 2c, docs/GSCOPE.md item 12): one, always up, top-left.
            Its head is IMPORT - its ▾ holds READ PLATE - and the view switch,
            Normal (the mesh) | Slice (the toolpaths). Its rows are the selection
@@ -4836,38 +4865,7 @@
               <div id="ms-measure-layers" class="ms-measure-list" hidden></div>
             </div>
           </div>
-          <!-- PLAY, the Slice side, closed until opened (round 3c, docs/GSCOPE.md item 15):
-               the slider's top layer, played in real time as the nozzle printed it -
-               Bambu Studio's horizontal move slider, with a play button. The path
-               winds through the layer with a trail and a nozzle marker; travels,
-               Z hops, wipes, retractions and unretractions are played and drawn
-               too, each at its feed rate. app-microscope.js owns it (syncPlay). -->
-          <div id="ms-play-row" class="ms-row" data-on="slice">
-            <button id="ms-play-toggle" type="button" class="ms-disclose"
-                    aria-expanded="false" aria-controls="ms-play">Play</button>
-            <div id="ms-play" hidden>
-              <div class="ms-btn-row ms-play-buttons">
-                <button id="ms-play-prev" type="button" title="Back one step - a move, a travel, a retraction, a wipe" aria-label="Back one step">&#9664;</button>
-                <button id="ms-play-run" type="button" aria-pressed="false"
-                        title="Play the layer from where the scrubber is (from the start if it is at the end)">Play</button>
-                <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
-                <select id="ms-play-speed" aria-label="Speed" title="Speed, as a multiple of real time (the file's feed rates, without acceleration)">
-                  <option value="0.05">0.05&times;</option>
-                  <option value="0.1">0.1&times;</option>
-                  <option value="0.25">0.25&times;</option>
-                  <option value="0.5">0.5&times;</option>
-                  <option value="1" selected>1&times; real time</option>
-                  <option value="2">2&times;</option>
-                  <option value="5">5&times;</option>
-                  <option value="10">10&times;</option>
-                  <option value="25">25&times;</option>
-                  <option value="100">100&times;</option>
-                </select>
-              </div>
-              <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0" aria-label="Time into the layer">
-              <p class="ms-note" id="ms-play-read">&mdash;</p>
-            </div>
-          </div>
+          <!-- Play moved to the toolpath bar along the bottom (#ms-mv, 2026-12-17). -->
         </div>
       </div>
 
@@ -4946,8 +4944,8 @@
 
       <!-- The readouts, always up: down the left wall under the card, the file
            line over the FEATURES list (Check all and the minimize toggle in its
-           head); along the bottom, the selection / segment info (a hovered
-           move's own line too), the Slice report and the mode hint. The list is
+           head); along the bottom, the Slice report and the mode hint (the
+           selection / segment info box is gone, 2026-12-17). The list is
            the slicer's line types and nothing else - Bambu-style: swatch, name,
            count, a Display check - and acts on both plates; surface features
            are the plate's now. -->
@@ -4975,9 +4973,31 @@
         <!-- Along the bottom, right of the legend: the boxes sit side by side
              so they stay low and clear of the piece. -->
         <div id="ms-readouts" class="ms-readouts">
-          <div class="ms-glass ms-section">
-            <div class="ms-section-title" id="ms-info-title">Selection / segment info</div>
-            <div id="ms-info">No file open.</div>
+          <!-- THE TOOLPATH BAR (2026-12-17; Bambu Studio's horizontal move slider): the top layer, from its first move to its
+               last. Drag it and the layer is drawn up to there, with the nozzle and its trail; Play runs it at a multiple of
+               real time. The layer slider keeps to whole layers. A slice only. app-microscope.js owns it (syncBar). -->
+          <div id="ms-mv" class="ms-glass ms-mv" hidden>
+            <div class="ms-mv-row">
+              <button id="ms-play-prev" type="button" title="Back one step - a move, a travel, a retraction, a wipe" aria-label="Back one step">&#9664;</button>
+              <button id="ms-play-run" type="button" aria-pressed="false"
+                      title="Play the top layer from where the bar is (from its start if the bar is at the end)">Play</button>
+              <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
+              <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0"
+                     aria-label="Along the top layer" title="Along the top layer: the layer drawn up to here, the nozzle where it is">
+              <select id="ms-play-speed" aria-label="Speed" title="Speed, as a multiple of real time (the file's feed rates, without acceleration)">
+                <option value="0.05">0.05&times;</option>
+                <option value="0.1">0.1&times;</option>
+                <option value="0.25">0.25&times;</option>
+                <option value="0.5">0.5&times;</option>
+                <option value="1" selected>1&times;</option>
+                <option value="2">2&times;</option>
+                <option value="5">5&times;</option>
+                <option value="10">10&times;</option>
+                <option value="25">25&times;</option>
+                <option value="100">100&times;</option>
+              </select>
+            </div>
+            <p class="ms-note" id="ms-play-read">&mdash;</p>
           </div>
           <div class="ms-glass ms-section" id="ms-slice-readout" style="display:none;">
             <p class="ms-note" id="ms-slice-read">&mdash;</p>
@@ -5101,7 +5121,7 @@
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
-  <script src="nso-gcode-lines.js?v=de90cb2b"></script>
+  <script src="nso-gcode-lines.js?v=3af4af78"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
   <script src="nso_slicer.js?v=2c9ea725"></script>
@@ -5330,7 +5350,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=26e27ba2"></script>
+  <script src="app-microscope.js?v=69dfec94"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js
@@ -5362,7 +5382,7 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=54ad8d54"></script>
+  <script src="app-print.js?v=09ce99cd"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=2ed410e4"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
