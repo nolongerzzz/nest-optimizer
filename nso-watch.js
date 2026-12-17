@@ -1036,6 +1036,7 @@
       if (n.parentNode !== h) h.appendChild(n);
       n.classList.toggle('in-gscope', inG);
     });
+    applyPos();
     dockMetrics();
   }
   /* The log docked bottom-left in G-scope, beside the Features list, takes
@@ -1050,6 +1051,7 @@
     var docked = !!(p && p.classList.contains('in-gscope') && p.offsetWidth > 0);
     var g = document.getElementById('microscope');
     if (docked && g && g.classList.contains('ms-preview')) docked = false;   /* in preview it is up the left wall, out of the row */
+    if (docked && p.classList.contains('is-floating')) docked = false;      /* dragged off: it takes no room from the row */
     if (docked) {
       vp.style.setProperty('--ms-watch-h', (p.offsetHeight + 12 + 8) + 'px');
       vp.style.setProperty('--ms-watch-w', (p.offsetWidth + 8) + 'px');
@@ -1068,6 +1070,7 @@
      import, Close, Escape, Export to plate). Its callback runs as a microtask,
      so the panel has moved before the next frame is painted. */
   function installGscope() {
+    installPlacement();
     wasInG = false;              /* a start inside G-scope collapses it too */
     rehome();
     gsWas = gscopeOpen();
@@ -1282,6 +1285,107 @@
     });
   }
 
+
+  /* ---------------- where it stands: beside the open card, or where it was dragged ----------------
+     (the owner, 2026-12-17) On the main page the log stands just right of an
+     open column card (the Print card, most of all) rather than over its foot.
+     In both places it can be dragged by its head to anywhere in the view, a
+     floating toolbar: it stays there (per place - main, G-scope - and across
+     a reload) until a double-click on its head puts it back where it docks. */
+  var POS_KEY = 'nso.watch.pos', floatPos = null;
+  function readPos() {
+    if (floatPos) return floatPos;
+    try { floatPos = JSON.parse(global.localStorage.getItem(POS_KEY) || '{}') || {}; } catch (e) { floatPos = {}; }
+    return floatPos;
+  }
+  function savePos() { try { global.localStorage.setItem(POS_KEY, JSON.stringify(floatPos || {})); } catch (e) { /* storage off: this session only */ } }
+  function clampTo(p, host, x, y) {
+    var hw = host.clientWidth, hh = host.clientHeight, pw = p.offsetWidth, ph = p.offsetHeight;
+    return [Math.max(0, Math.min(x, hw - pw)), Math.max(0, Math.min(y, hh - ph))];
+  }
+  function applyPos() {
+    var p = el.panel;
+    if (!p) return;
+    var at = readPos()[where()];
+    if (at && isFinite(at.x) && isFinite(at.y)) {
+      p.classList.add('is-floating');
+      p.style.right = 'auto'; p.style.bottom = 'auto'; p.style.transform = 'none';
+      if (where() === 'gscope') { p.style.width = 'min(410px, calc(100% - 16px))'; p.style.maxHeight = 'min(220px, 40%)'; }   /* its full G-scope size, wherever it is put */
+      var c = clampTo(p, p.parentNode, at.x, at.y);
+      p.style.left = c[0] + 'px'; p.style.top = c[1] + 'px';
+      return;
+    }
+    p.classList.remove('is-floating');
+    ['left', 'top', 'right', 'bottom', 'transform', 'width', 'maxHeight'].forEach(function (k) { p.style[k] = ''; });
+    placeMain();
+  }
+  /* Main page, docked: just right of the open column card, if one is open. */
+  function placeMain() {
+    var p = el.panel;
+    if (!p || where() !== 'main' || p.classList.contains('is-floating')) return;
+    var body = document.querySelector('details.vp-col-menu[open] > .vp-menu-body');
+    var host = p.parentNode, b = body && body.getBoundingClientRect();
+    if (!b || !b.width || !host) { p.style.left = ''; return; }
+    var left = Math.round(b.right - host.getBoundingClientRect().left - host.clientLeft + 8);
+    p.style.left = Math.max(64, Math.min(left, host.clientWidth - 160)) + 'px';
+  }
+  var placeQueued = false;
+  function placeSoon() {
+    if (placeQueued) return;
+    placeQueued = true;
+    (global.requestAnimationFrame || setTimeout)(function () { placeQueued = false; applyPos(); dockMetrics(); });
+  }
+  function installPlacement() {
+    /* `toggle` does not bubble, but a capturing listener on the document sees every <details> open and shut */
+    var onToggle = function (ev) { if (ev.target && ev.target.classList && ev.target.classList.contains('vp-col-menu')) placeSoon(); };
+    document.addEventListener('toggle', onToggle, true);
+    global.addEventListener('resize', placeSoon);
+    var ro = typeof global.ResizeObserver === 'function' ? new global.ResizeObserver(placeSoon) : null;
+    if (ro) document.querySelectorAll('details.vp-col-menu > .vp-menu-body').forEach(function (b) { ro.observe(b); });
+    restores.push(function () {
+      document.removeEventListener('toggle', onToggle, true);
+      global.removeEventListener('resize', placeSoon);
+      if (ro) ro.disconnect();
+    });
+  }
+  /* The drag: a press on the head (not on its buttons) carries the panel with the pointer. */
+  function wireDrag(p) {
+    var head = p.querySelector('#nso-watch-head'), drag = null;
+    head.addEventListener('pointerdown', function (ev) {
+      if (ev.button !== 0 || (ev.target.closest && ev.target.closest('button'))) return;
+      var host = p.parentNode, hr = host.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      drag = { id: ev.pointerId, dx: ev.clientX - pr.left, dy: ev.clientY - pr.top, hl: hr.left + host.clientLeft, ht: hr.top + host.clientTop, moved: false };   /* left/top count from inside the host's border */
+      try { head.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+      ev.preventDefault(); ev.stopPropagation();
+    });
+    head.addEventListener('pointermove', function (ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      var x = ev.clientX - drag.hl - drag.dx, y = ev.clientY - drag.ht - drag.dy;
+      if (!drag.moved) {
+        drag.moved = true;
+        readPos()[where()] = { x: x, y: y };
+        applyPos();
+      }
+      var c = clampTo(p, p.parentNode, x, y);
+      p.style.left = c[0] + 'px'; p.style.top = c[1] + 'px';
+      readPos()[where()] = { x: c[0], y: c[1] };
+    });
+    var end = function (ev) {
+      if (!drag || ev.pointerId !== drag.id) return;
+      var moved = drag.moved;
+      drag = null;
+      try { head.releasePointerCapture(ev.pointerId); } catch (e) { /* */ }
+      if (moved) { savePos(); dockMetrics(); }
+    };
+    head.addEventListener('pointerup', end);
+    head.addEventListener('pointercancel', end);
+    head.addEventListener('dblclick', function (ev) {
+      if (ev.target.closest && ev.target.closest('button')) return;
+      delete readPos()[where()];
+      savePos(); applyPos(); dockMetrics();
+    });
+  }
+
   /* ---------------- the panel ---------------- */
   var CSS = [
     /* left:64px clears the viewport's left tool rail (Undo, the eye and the
@@ -1296,7 +1400,9 @@
     '#nso-watch-panel.is-collapsed #nso-watch-list{display:none}',
     '#nso-watch-panel.is-collapsed #nso-watch-head{border-bottom:0}',
     '#nso-watch-panel.is-collapsed{width:auto;max-width:calc(100% - 76px)}',
-    '#nso-watch-head{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid #26303f;flex:0 0 auto}',
+    '#nso-watch-head{display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid #26303f;flex:0 0 auto;cursor:grab;touch-action:none;user-select:none}',
+    '#nso-watch-head:active{cursor:grabbing}',
+    '#nso-watch-head button{cursor:pointer}',
     '#nso-watch-head b{font-weight:600;letter-spacing:.02em;color:#f8fafc}',
     '#nso-watch-counts{margin-left:auto;display:flex;gap:6px;align-items:center}',
     '.nso-watch-pill{border-radius:999px;padding:1px 7px;font-size:11px;border:1px solid #3a4558;color:#cbd5e1}',
@@ -1375,7 +1481,7 @@
     p.id = 'nso-watch-panel';
     p.innerHTML =
       '<div id="nso-watch-head">' +
-        '<b>Watch</b>' +
+        '<b title="Drag the bar to move the log anywhere in the view; double-click it to put it back">Watch</b>' +
         '<span id="nso-watch-counts">' +
           '<span class="nso-watch-pill" id="nso-watch-n-phantom">0 phantom</span>' +
           '<span class="nso-watch-pill" id="nso-watch-n-error">0 error</span>' +
@@ -1396,6 +1502,7 @@
     p.querySelector('#nso-watch-copy').addEventListener('click', function () { api.copy(); });
     p.querySelector('#nso-watch-clear').addEventListener('click', function () { api.clear(); });
     p.querySelector('#nso-watch-collapse').addEventListener('click', function () { api.collapse(!api.isCollapsed()); });
+    wireDrag(p);
     applyCollapsed(readCollapsed());
     rehome();
   }
@@ -1700,7 +1807,11 @@
   var api = {
     version: VERSION,
     /* G-scope's preview mode moved the panel: publish its room again. */
-    dock: function () { dockMetrics(); },
+    dock: function () { applyPos(); dockMetrics(); },
+    /* Where it was dragged, per place ({ main, gscope }), or null: docked. */
+    floating: function () { return readPos()[where()] || null; },
+    /* Put it back where it docks (all places when `all`). */
+    unfloat: function (all) { if (all) floatPos = {}; else delete readPos()[where()]; savePos(); applyPos(); dockMetrics(); },
 
     start: function () {
       if (on) return true;

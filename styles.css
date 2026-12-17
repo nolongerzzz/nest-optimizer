@@ -5916,13 +5916,13 @@ select.ms-colour-by[hidden] { display: none; }
 /* the full card: top to bottom of the view, beside the slider */
 /* as wide as fits between the head (centred, clamp(280px, 100vw - 840px, 720px) wide) and the slider, at most 340 px */
 .ms-settings.ms-settings-full { width: min(340px, calc(50vw - 96px - clamp(140px, (100vw - 840px) / 2, 360px))); max-height: none; bottom: 12px; }
-.ms-settings.ms-settings-full #ms-ro-card { padding: 0; max-height: none; overflow: visible; position: static; width: auto; box-shadow: none; border: 0; background: transparent; }
-.ms-settings.ms-settings-full #ms-ro-card :disabled { cursor: default; }
 .ms-ro-filter { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 4px 6px; font-size: 12px;
   background: rgba(0,0,0,0.25); border: 1px solid var(--border); color: var(--text); border-radius: 4px; }
 .ms-set-list.ms-ro-all { grid-template-columns: minmax(110px, 46%) 1fr; }
 .ms-set-list.ms-ro-all dt { white-space: normal; overflow-wrap: anywhere; }
 .ms-set-list.ms-ro-all dd.ms-ro-long { color: var(--muted); font-size: 11px; }
+.ms-set-list.ms-ro-all dd.ms-ro-auto { color: var(--muted); }   /* left empty on the card: the profile's own */
+.ms-settings-full .ms-set-group + .ms-set-group { margin-top: 10px; }
 .ms-set-head { color: var(--muted); margin-bottom: 8px; }
 .ms-set-head b { color: var(--text); font-size: 15px; font-weight: 600; }
 .ms-set-group + .ms-set-group { margin-top: 8px; }

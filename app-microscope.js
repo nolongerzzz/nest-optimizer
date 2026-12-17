@@ -6341,31 +6341,65 @@ var NSO_MICROSCOPE = (function () {
   // --- THE FULL CARD (the owner, 2026-12-17: "a toggle ... that switches over to show the entire print card w/ settings
   // (read only)"). On the plate's slice it is the Print card itself, copied with every value and nothing that can be
   // changed; on an imported file, which the card did not make, it is every setting the file holds.
+  /** The filter box of the full view: rows whose label or value holds the text; a group with none left is hidden. */
+  function roFilter(box) {
+    var f = box.querySelector('.ms-ro-filter');
+    if (!f) return;
+    f.addEventListener('input', function () {
+      var q = f.value.trim().toLowerCase(), q_ = q.replace(/ /g, '_');
+      box.querySelectorAll('dt').forEach(function (dt) {
+        var dd = dt.nextElementSibling, k = dt.getAttribute('data-k') || '';
+        var hit = !q || k.indexOf(q) >= 0 || k.indexOf(q_) >= 0 || dt.textContent.toLowerCase().indexOf(q) >= 0 || (dd && dd.textContent.toLowerCase().indexOf(q) >= 0);
+        dt.hidden = !hit; if (dd) dd.hidden = !hit;
+      });
+      box.querySelectorAll('.ms-set-group').forEach(function (g) { g.hidden = !!q && !g.querySelector('dt:not([hidden])'); });
+    });
+  }
   function fullCardHtmlFor(d) {
     var P = window.NSO_Print && window.NSO_Print.card, card = document.getElementById('supports-card');
     if (card && cardSliceName && d.name === cardSliceName) {
-      var cl = card.cloneNode(true);
-      var src = card.querySelectorAll('input, select, textarea'), dst = cl.querySelectorAll('input, select, textarea');
-      for (var i = 0; i < dst.length && i < src.length; i++) {
-        var a = src[i], b = dst[i];
-        if (b.name) b.name = 'ms-ro-' + b.name;                     // radios out of the card's own groups first
-        if (b.type === 'checkbox' || b.type === 'radio') b.checked = a.checked;
-        else if (b.tagName === 'SELECT') b.selectedIndex = a.selectedIndex;
-        else b.value = a.value;
-        b.disabled = true;
-      }
-      ['#cal-panel', '.print-mode', '.sup-progress', '#slice-progress', '.sup-go-row', '.filament-add', '#slice-project', '.sup-preset-row']
-        .forEach(function (q) { cl.querySelectorAll(q).forEach(function (n) { n.remove(); }); });
-      cl.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-      cl.querySelectorAll('details').forEach(function (dd) { dd.open = true; });
-      cl.querySelectorAll('[id]').forEach(function (n) { n.id = 'ms-ro-' + n.id; });
-      cl.querySelectorAll('label[for]').forEach(function (n) { n.setAttribute('for', 'ms-ro-' + n.getAttribute('for')); });
-      cl.id = 'ms-ro-card'; cl.hidden = false; cl.removeAttribute('hidden');
+      // ITEMIZED (the owner, 2026-12-17: "cleaned up and itemized into individual easy to read setting rows"): every labelled
+      // control of the card, as "label - value", grouped by the card's own sections - not a copy of its markup, which
+      // follows the card's mode (Dial in hides the sections) and runs its summary together as one paragraph
+      var groups = [], byTitle = {}, SKIP = '#cal-panel, .print-mode, .sup-preset-row, .filament-add, #slice-project, .print-scope, .sup-go-row';
+      card.querySelectorAll('input, select, textarea').forEach(function (el) {
+        if (/^(hidden|button|submit|file|search|color)$/.test(el.type) || el.closest(SKIP)) return;
+        var lab = el.closest('label') || (el.id && card.querySelector('label[for="' + el.id + '"]'));
+        if (!lab) return;
+        var lc = lab.cloneNode(true);
+        lc.querySelectorAll('input, select, textarea, span, button, small').forEach(function (n) { n.remove(); });
+        var name = lc.textContent.replace(/\s+/g, ' ').trim();
+        if (!name) return;
+        // a follow-on field ("up to", "every") reads with the row before it: "Small perimeters up to"
+        var prevRows = groups.length ? groups[groups.length - 1][1] : null;
+        if (/^[a-z]/.test(name) && prevRows && prevRows.length) name = prevRows[prevRows.length - 1][0] + ' ' + name;
+        var unit = '', sp = lab.contains(el) ? el.nextElementSibling : null;
+        if (sp && sp.tagName === 'SPAN') unit = sp.textContent.trim();
+        var val, dim = false;
+        if (el.type === 'checkbox') val = el.checked ? 'On' : 'Off';
+        else if (el.tagName === 'SELECT') val = el.selectedIndex >= 0 ? el.options[el.selectedIndex].textContent.trim() : '';
+        else if (el.value !== '') val = el.value + (unit ? ' ' + unit : '');
+        else { val = (el.placeholder || '\u2014') + (el.placeholder && unit && /^[\d.]+$/.test(el.placeholder) ? ' ' + unit : ''); dim = true; }
+        var sec = el.closest('details.print-sec'), sum = sec && sec.querySelector('summary');
+        var title = sum ? sum.textContent.replace(/\s+/g, ' ').trim() : 'Printer and quality';
+        if (!byTitle[title]) { byTitle[title] = []; groups.push([title, byTitle[title]]); }
+        byTitle[title].push([name, val, dim]);
+      });
       var stale = P && P.fresh && !P.fresh();
+      var obj = document.getElementById('print-scope-object');
       var wrap = document.createElement('div');
-      wrap.innerHTML = '<p class="ms-note">' + (stale ? 'The Print card has changed since this slice: this is the card as it is now, not what the file was sliced with.'
-        : 'The Print card this slice was made with. Read only - Back to Print card to change it.') + '</p>';
-      wrap.appendChild(cl);
+      wrap.innerHTML = '<p class="ms-note">' + (stale ? 'The Print card has changed since this slice: these are its settings now, not what the file was sliced with.'
+        : 'The Print card this slice was made with, read only - Back to Print card to change it. A grey value is the profile\'s own (left empty on the card).') +
+        (obj && obj.getAttribute('aria-pressed') === 'true' ? ' The card shows one part\'s own settings (Object); the rest are the plate\'s.' : '') + '</p>' +
+        '<input id="ms-ro-filter" class="ms-ro-filter" type="search" placeholder="Filter settings" aria-label="Filter settings">' +
+        groups.map(function (gr) {
+          return '<div class="ms-set-group"><div class="ms-set-title">' + escHtml(gr[0]) + '</div><dl class="ms-set-list ms-ro-all">' +
+            gr[1].map(function (r) {
+              var k = escHtml(r[0].toLowerCase());
+              return '<dt data-k="' + k + '">' + escHtml(r[0]) + '</dt><dd data-k="' + k + '"' + (r[2] ? ' class="ms-ro-auto"' : '') + '>' + escHtml(r[1]) + '</dd>';
+            }).join('') + '</dl></div>';
+        }).join('');
+      roFilter(wrap);
       return wrap;
     }
     var c = (d.parsed && d.parsed.config) || {}, keys = Object.keys(c).sort();
@@ -6379,14 +6413,7 @@ var NSO_MICROSCOPE = (function () {
           (long ? ' class="ms-ro-long" title="' + escHtml(v.slice(0, 2000)) + '"' : '') + '>' +
           escHtml(long ? v.slice(0, 140) + '\u2026 (' + v.length + ' characters)' : v) + '</dd>';
       }).join('') + '</dl>';
-    var f = box.querySelector('input');
-    f.addEventListener('input', function () {
-      var q = f.value.trim().toLowerCase();
-      box.querySelectorAll('dt, dd').forEach(function (n) {
-        var k = n.getAttribute('data-k'), hit = !q || k.indexOf(q.replace(/ /g, '_')) >= 0 || (n.tagName === 'DD' ? n : n.nextElementSibling).textContent.toLowerCase().indexOf(q) >= 0;
-        n.hidden = !hit;
-      });
-    });
+    roFilter(box);
     return box;
   }
   function setSettingsFull(on) {

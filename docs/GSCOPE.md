@@ -702,9 +702,10 @@ no-op).
   plate (NSO)", not Off.
 - **Full card / All settings** (a button in the box's head): the box runs top to bottom
   beside the slider. On the plate's slice (Preview, or the Slice switch) it is the **Print
-  card itself**, copied with every value, every control disabled, every section open, the
-  Dial in panel and the action rows left out; when the card has changed since the slice it
-  says so. On an imported file, which the card did not make, it is **every setting the file
+  card's settings, itemized** (round 3): a row each - label, value with its unit - grouped by
+  the card's own sections, with a filter; a grey value is the profile's own (left empty on the
+  card); the Dial in panel and the action rows are left out, and it reads the same whatever
+  mode the card is in. When the card has changed since the slice it says so. On an imported file, which the card did not make, it is **every setting the file
   holds** (its CONFIG_BLOCK), with a filter; long values (the machine's G-code templates)
   are cut to a line, whole on hover. `setSettingsFull(on)`.
 - **Whole print** (the bar's Layer | Whole print choice): one clock over every layer,
@@ -720,6 +721,14 @@ no-op).
   collapsed to its bar on every way into G-scope (main keeps its own setting); in preview mode it
   is the middle of the left wall, under the Preview card (nso-watch.js, `NSOWatch.dock()`).
 
+**Round 3 (the owner, 2026-12-17): Watch placed and dragged.** On the main page Watch's log
+stands just right of an open column card (the Print card above all), at the bottom; with no
+card open it is where it always was. On the main page and in G-scope it can be **dragged by
+its head** anywhere in the view, a floating toolbar: it stays where it was put, per place
+(main, G-scope) and across a reload (`localStorage` `nso.watch.pos`), and takes no room from
+G-scope's bottom row while it floats. A **double-click on its head** docks it again.
+`NSOWatch.floating()`, `NSOWatch.unfloat(all)`.
+
 ## Checks
 
 | check | what it holds |
@@ -729,7 +738,7 @@ no-op).
 | `gscope:select` | items 7, 8, 10, 12: the hover's clock on a fake clock; every hover waited for (up to 2 s, the failure says how long); REGION - click places a box, nothing isolated; a dot dragged resizes it, nothing isolated; a click inside / Isolate isolates exactly what it holds; Escape removes it; a dot behind the piece still takes the mousedown, in either mode; Region's hover where no move midpoint falls in the box; a big piece's hover answering while its tree builds; Piece in the view, a move's readout on hover, a layer by the slider + Take band; item 4's checkbox contract (two rows checked - exactly those two types drawn; none - nothing; hover changes nothing; the text toggles; Check all; Export and a drag take only what is shown) |
 | `gscope:measure` (`tools/nso_gscope_measure_test.js`) | item 13: a made zigzag reads back as one run at its pitch and angle; a row per (Z, feature); a feature only one side has is named; every move of a real slice counted once; with `NSO_MEASURE_REF=<supp_ref.gcode.3mf>` the reference's flat head reads 2 runs a layer, about 259 mm, pitch 0.46. The row's own gate is in `gscope:shell` (shut by default, a real click opens it) |
 | `gscope:routes` (`tools/gcode-test/gscope-routes-drive-check.mjs`, a guard, 2026-12-08) | each file kind lands in the right place (a slice by Import, renamed, dropped or picked: G-scope, nothing on the plate; a plain 3MF: the plate); looking (box, Isolate, Whole part, solo, clear from view, the slider) changes nothing on the plate; Export as STL and Export to plate are the same triangles, one Undo step. It replaces `gcode:scope-drive`, `gcode:scope-overlay` and `gcode:gscope` |
-| `gscope:layout` (`tools/gcode-test/gscope-layout-drive-check.mjs`, a guard, 2026-12-17) | at 1280 x 800, 1440 x 900 and 1920 x 1040: in full G-scope on a slice, the card, BACK, the head (the toolpath bar in it), the corner row, Print settings (and its All settings view, top to bottom), the slider, web tools, the Features list and Watch's log cover nothing of each other and stand inside the window; web tools under the slider; Watch collapsed on the way in, then beside the Features list. In preview mode (the Print card's Preview): no card or BACK, the Preview card, Watch on the left wall between it and the Features list, one plate standing, nothing covering anything |
+| `gscope:layout` (`tools/gcode-test/gscope-layout-drive-check.mjs`, a guard, 2026-12-17) | at 1280 x 800, 1440 x 900 and 1920 x 1040: in full G-scope on a slice, the card, BACK, the head (the toolpath bar in it), the corner row, Print settings (and its All settings view, top to bottom), the slider, web tools, the Features list and Watch's log cover nothing of each other and stand inside the window; web tools under the slider; Watch collapsed on the way in, then beside the Features list. In preview mode (the Print card's Preview): no card or BACK, the Preview card, Watch on the left wall between it and the Features list, one plate standing, nothing covering anything; the Full card view itemized (a row each, grouped, filtered). On the main page: Watch just right of the open Print card; dragged, it floats and stays put (card shut too), double-click docks it; dragging in G-scope too |
 | the #205 set | the older G-scope drive checks (camera, zoom, slice, solid, legend, ...) still hold, driven through the card; `gcode:gscope-support` and `support:ui` are retired (item 5) |
 | `gscope:speed` | items 10 and 11: a 60-move drag follows on plate 1, across and on plate 2; the ghost drawn on every frame of a pull; orbit (the main thread's share of a frame: <= 33 ms on the file, <= 2 ms on the small slice; the small slice's frame rate over the file's >= 5.2; each frame rate a logged finding); the pick <= 16 ms; nothing renders under G-scope; no press or held move past a frame; a pull's first move per thousand moves copied Run by hand, not in CI. |
 | `page:manifest` | the page loads each script once |

@@ -18,7 +18,12 @@
  *   2  PREVIEW MODE (the Print card's Preview). The card, BACK and the corner
  *      Export are gone; the Preview card stands top-left, Watch on the left
  *      wall between it and the Features list; again nothing covers anything,
- *      and only the previewed plate stands.
+ *      and only the previewed plate stands. The Full card view lists the
+ *      card's settings itemized, one row each, grouped by its sections.
+ *   3  WATCH ON THE MAIN PAGE, AND DRAGGED. Open, it stands just right of the
+ *      open Print card; dragged by its head it floats where it was put (and
+ *      stays there, per place, across the card shutting); a double-click on
+ *      its head docks it again. In G-scope too.
  *
  * Usage: node tools/gcode-test/gscope-layout-drive-check.mjs
  */
@@ -109,6 +114,25 @@ const bytes = Array.from(await readFile(join(ROOT, BOX)));
 await page.evaluate((b) => handleFiles([new File([new Uint8Array(b)], 'box.stl')]), bytes);
 await page.waitForFunction(() => state.models.length === 1);
 await page.click('#menu-supports > summary'); await page.waitForTimeout(500);
+console.log('\n--- 3. Watch on the main page: beside the open Print card, dragged, docked ---');
+const rectOf = (sel) => page.evaluate((q) => { const b = document.querySelector(q).getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom }; }, sel);
+let card = await rectOf('#menu-supports > .vp-menu-body'), wp = await rectOf('#nso-watch-panel');
+check('the Print card open: Watch stands just right of it, at the bottom, inside the window',
+  [wp.x >= card.r - 0.5 && wp.x - card.r <= 12, wp.b > 900 - 20, wp.r <= 1440], [true, true, true]);
+const hd = await rectOf('#nso-watch-head');
+await page.mouse.move(hd.x + 30, hd.y + 10); await page.mouse.down();
+await page.mouse.move(hd.x + 230, hd.y - 290, { steps: 8 }); await page.mouse.up();
+wp = await rectOf('#nso-watch-panel');
+check('dragged by its head, it floats where it was put (and remembers it, for the main page)',
+  [Math.abs(wp.x - (hd.x + 200)) <= 1.5, Math.abs(wp.y - (hd.y - 300)) <= 1.5,   /* within the pointer's whole-pixel rounding */ await page.evaluate(() => !!(window.NSOWatch.floating() && JSON.parse(localStorage.getItem('nso.watch.pos')).main))],
+  [true, true, true]);
+await page.click('#menu-supports > summary'); await page.waitForTimeout(300);
+const wp2 = await rectOf('#nso-watch-panel');
+check('the card shut: it stays where it was put', [Math.round(wp2.x - wp.x), Math.round(wp2.y - wp.y)], [0, 0]);
+await page.click('#menu-supports > summary'); await page.waitForTimeout(400);
+await page.dblclick('#nso-watch-head b');
+wp = await rectOf('#nso-watch-panel'); card = await rectOf('#menu-supports > .vp-menu-body');
+check('a double-click on its head docks it again, beside the card', [await page.evaluate(() => window.NSOWatch.floating()), wp.x >= card.r - 0.5 && wp.x - card.r <= 12], [null, true]);
 await page.evaluate(() => document.getElementById('btn-sup-slice').click());   // Watch's log sits over the card on the main page
 await page.waitForFunction(() => { const M = window.NSO_MICROSCOPE, d = M.isOpen() && M.getDoc(); return d && d.kind === 'toolpath' && M.previewMode(); }, null, { timeout: 180000 });
 await page.waitForTimeout(400);
@@ -129,6 +153,31 @@ for (const [w, h] of SIZES) {
     { left: Math.abs(wt.x - pv.x) <= 2, belowCard: wt.y >= pv.b - 0.5, aboveFeatures: wt.b <= lg.y + 0.5, at: [r4(pv), r4(wt), r4(lg)] },
     { left: true, belowCard: true, aboveFeatures: true, at: [r4(pv), r4(wt), r4(lg)] });
 }
+await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(250);
+await page.click('#ms-settings-full'); await page.waitForTimeout(200);
+const ro = await page.evaluate(() => {
+  const st = document.getElementById('ms-settings');
+  const groups = [...st.querySelectorAll('.ms-set-group')].map((g) => g.querySelectorAll('dl.ms-ro-all dt').length);
+  const dt = [...st.querySelectorAll('dl.ms-ro-all dt')].map((e) => e.textContent);
+  return { copy: !!st.querySelector('#ms-ro-card, .vp-bend-field, details.print-sec'), groups: groups.length, rows: dt.length, empty: dt.filter((t) => !t.trim()).length,
+           printer: dt.includes('Printer'), filter: !!st.querySelector('.ms-ro-filter') };
+});
+check('the Full card view: the card\'s settings itemized - one row each, label and value, grouped by its sections; no copy of the card',
+  [ro.copy, ro.groups >= 5, ro.rows > 100, ro.empty, ro.printer, ro.filter], [false, true, true, 0, true, true]);
+await page.fill('#ms-settings .ms-ro-filter', 'nozzle temp');
+const hits = await page.evaluate(() => [...document.querySelectorAll('#ms-settings dl.ms-ro-all dt')].filter((e) => !e.hidden && e.offsetParent).map((e) => e.textContent));
+check('...its filter narrows the rows', [hits.length >= 1, hits.every((t) => /nozzle temp/i.test(t))], [true, true]);
+await page.click('#ms-settings-full'); await page.waitForTimeout(100);
+const gh = await rectOf('#nso-watch-head');
+await page.mouse.move(gh.x + 30, gh.y + 10); await page.mouse.down();
+await page.mouse.move(700, 160, { steps: 8 }); await page.mouse.up();
+L = await boxes(page);
+const fw = L.R['nso-watch-panel'];
+check('in G-scope Watch drags too: it floats where it was put, at its G-scope size, inside the window',
+  [Math.abs(fw.x - (700 - 30)) <= 1.5, Math.round(fw.r - fw.x) <= 410, outside(L).includes('nso-watch-panel'),
+   await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('nso.watch.pos'))))], [true, true, false, ['gscope']]);
+await page.dblclick('#nso-watch-head b');
+check('...and a double-click docks it again', await page.evaluate(() => window.NSOWatch.floating()), null);
 check('no page errors', errors, []);
 
 await browser.close();

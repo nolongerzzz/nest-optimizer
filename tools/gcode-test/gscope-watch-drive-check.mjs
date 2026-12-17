@@ -226,9 +226,10 @@ async function main() {
   // =======================================================================
   console.log('\n--- 2. Normal view: no line types, a piece clicked, re-frame ---');
   // =======================================================================
+  // the log comes into G-scope collapsed to its bar (the owner, 2026-12-17); its button opens it there
+  const col0 = (await panel(page)).collapsed;
   await page.click('#nso-watch-collapse');
-  check('the collapse button works inside G-scope', (await panel(page)).collapsed, true);
-  await page.click('#nso-watch-collapse');
+  check('the log came in collapsed, and the collapse button opens it inside G-scope', [col0, (await panel(page)).collapsed], [true, false]);
   const boxes0 = await page.evaluate(() => window.NSO_MICROSCOPE.boxes().length);
   check('a mesh has no line types: the Features list has no rows, and says so',
     await page.evaluate(() => [document.querySelectorAll('#ms-legend .ms-legend-item').length,
