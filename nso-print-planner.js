@@ -402,6 +402,10 @@
       waveSpacingMm: num(config, 'wave_overhang_line_spacing', 0.35),
       /* elephant foot compensation (Studio's elefant_foot_compensation: the P1S template's 0.15, the A1 mini's 0): the first layer's outline pulled in */
       elephantFootMm: Math.max(0, num(config, 'elefant_foot_compensation', 0)),
+      /* fuzzy skin (Studio's fuzzy_skin keys, its classic displacement: nso_slicer.js fuzzySkinPass) */
+      fuzzySkin: ({ external: 'external', all: 'all', allwalls: 'allwalls' })[raw(config, 'fuzzy_skin')] || 'none',
+      fuzzySkinThicknessMm: Math.max(0, num(config, 'fuzzy_skin_thickness', 0.3)), fuzzySkinPointDistMm: Math.max(0.05, num(config, 'fuzzy_skin_point_distance', 0.8)),
+      fuzzySkinFirstLayer: num(config, 'fuzzy_skin_first_layer', 0) === 1,
       waveFlowMm3: num(config, 'wave_overhang_flow_mm3_per_mm', 0.15),
       waveSpeedMm: num(config, 'wave_overhang_print_speed', 4),   /* (NSO's 4 since 2026-12-07 - the owner's clean setting; Unlayered's 2) */
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),

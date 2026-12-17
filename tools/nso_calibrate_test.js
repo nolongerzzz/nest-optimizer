@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, the fuzzy skin card, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -107,6 +107,19 @@ async function main() {
         / mm\/s$/.test(so.bands[0].label) && wo.plan(wc, { start: 250, step: 50, bands: 3, band: 5 }).bands[2].label.indexOf('held at ' + Math.round(top)) > 0, JSON.stringify(so.bands.slice(0, 2)));
       check('...the square a 40 mm tower, the round a 50 mm cylinder: four-line walls (an outer and an inner each side)',
         /^Outer wall speed tower /.test(so.pieces[0].name) && /^Inner wall speed cylinder /.test(si.pieces[0].name) && /four lines \(1\.61 mm/.test(so.words), so.words);
+      /* THE FUZZY SKIN CARD (the owner, 2026-12-17): thickness rows by point distance columns, a block a swatch, each its own fuzzy skin */
+      {
+        const fz = T('fuzzy'), fp = fz.params(pla), fpl = fz.plan(pla, fp), sw = fpl.pieces.slice(1);
+        check('the fuzzy card: 16 swatches, thickness 0.1 - 0.4 by point distance 0.2 - 1.1, the card first and smooth, each block Contour at its pair',
+          fpl.pieces.length === 17 && fpl.pieces[0].name === 'Fuzzy skin card' && !fpl.pieces[0].printOver && sw.length === 16 &&
+          JSON.stringify(sw[0].printOver) === JSON.stringify({ fuzzy: 'external', fuzzyThick: 0.1, fuzzyDist: 0.2, fuzzyFirst: false }) &&
+          JSON.stringify(sw[15].printOver) === JSON.stringify({ fuzzy: 'external', fuzzyThick: 0.4, fuzzyDist: 1.1, fuzzyFirst: false }) &&
+          sw[1].at[0] > sw[0].at[0] && sw[4].at[1] > sw[0].at[1] && sw[4].at[0] === sw[0].at[0], JSON.stringify(sw.map(p => [p.name, p.at])));
+        check('...a pick a swatch, its pair; locking writes both rows', fpl.bands.length === 16 && fpl.bands[6].label === '0.2 / 0.8 mm' &&
+          JSON.stringify(fz.result(pla, fpl.bands[6].value)) === '{"fuzzyThick":0.2,"fuzzyDist":0.8}' && CAL.RECORD_ROWS.fuzzyThick === 'slice-set-fuzzy-thick' && CAL.RECORD_ROWS.fuzzyDist === 'slice-set-fuzzy-dist', JSON.stringify(fpl.bands.slice(0, 7)));
+        const big = fz.plan(pla, { start: 0.1, step: 0.05, bands: 9, dstart: 0.3, dstep: 0.1, dstop: 2 });
+        check('...five rows and five columns at most (the plate\'s room)', big.pieces.length === 26, big.pieces.length);
+      }
       check('...locking writes the row\'s speed', JSON.stringify(wo.result(wc, 180)) === '{"outerSpeed":180}' && JSON.stringify(wi.result(wc, 240)) === '{"innerSpeed":240}' &&
         CAL.RECORD_ROWS.outerSpeed === 'slice-set-outer-speed' && CAL.RECORD_ROWS.innerSpeed === 'slice-set-inner-speed');
     }
@@ -378,7 +391,7 @@ async function main() {
     const glowS = ctxFor('bambu-pla-glow');
     const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
     check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
-    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0], ['wallout', 0], ['wallin:round', 0]]) {
+    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0], ['wallout', 0], ['wallin:round', 0], ['fuzzy', 0]]) {
       const [tid, shape] = id.split(':'), t = CAL.test(tid), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), Object.assign(t.params(glowS), shape ? { shape } : {})).pieces[0];
       const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
       const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
@@ -655,6 +668,28 @@ async function main() {
         bands.map(b => b.value).join() === '60,110,160' && bands[0].held == null && cap > 110 && cap < 160 && marks === 3 && /held at \d+ mm\/s/.test(sl.g) &&
         one('0 ' + feat) === 60 && one('1 ' + feat) === 110 && one('2 ' + feat) === cap && one('0 ' + other) != null && one('0 ' + other) === one('1 ' + other) && one('1 ' + other) === one('2 ' + other),
         JSON.stringify([bands, Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, [...v]]))]));
+    }
+    /* FUZZY SKIN (nso_slicer.js fuzzySkinPass; the fuzzy card's blocks): a block's own fuzzy skin roughens its outer wall - points about the
+       point distance apart, pushed off the face by up to the thickness - from the second layer; the plain one beside it keeps four corners */
+    {
+      const blk = (name, x) => { const s = CAL.box(-7.5, -7.5, 0, 7.5, 7.5, 3), soup = new Float32Array(s); for (let i = 0; i < soup.length; i += 3) soup[i] += x; return { name, soup, sourceId: name }; };
+      const pcs = [blk('plain', -12), Object.assign(blk('fuzzy', 12), { printOver: { fuzzy: 'external', fuzzyThick: 0.3, fuzzyDist: 0.5 } })];
+      const sl = await slice(pcs);
+      const by = {}; let z = 0, f = '', ob = null;
+      for (const l of body(sl.g).split('\n')) {
+        let m;
+        if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1];
+        if ((m = /^; FEATURE: (.*)/.exec(l))) f = m[1];
+        if ((m = /^M624 (\S+)/.exec(l))) ob = m[1];
+        if (f === 'Outer wall' && (m = /^G1 X([\d.]+) Y([\d.]+) E/.exec(l))) { const k = ob + '@' + z; (by[k] = by[k] || []).push([+m[1], +m[2]]); }
+      }
+      /* each object's outer wall at z 1 and at the first layer: its points, and the farthest a point stands off the block's straight face */
+      const cx = a1.bed.x / 2, off = (pts, x0) => Math.max(...pts.map(([x, y]) => { const dx = Math.abs(x - cx - x0), dy = Math.abs(y - a1.bed.y / 2); return Math.abs(Math.max(dx, dy) - (7.5 - 0.21)); }));
+      const keys = Object.keys(by), at = (zz, fuzzy) => keys.filter(k => +k.split('@')[1] === zz).map(k => by[k]).find(p => (Math.min(...p.map(q => q[0])) > cx) === fuzzy);
+      const f1 = at(1, true), p1 = at(1, false), f0 = at(0.2, true);
+      check('fuzzy skin: the fuzzy block\'s outer wall at z 1 is ~120 points (60 mm at 0.5 apart), off its face by up to 0.3 mm; the plain block 5 or fewer, on its face; the first layer plain',
+        f1 && p1 && f0 && f1.length > 90 && f1.length < 160 && off(f1, 12) > 0.15 && off(f1, 12) <= 0.35 && p1.length <= 6 && off(p1, -12) < 0.05 && f0.length <= 6,
+        JSON.stringify([f1 && f1.length, f1 && off(f1, 12), p1 && p1.length, p1 && off(p1, -12), f0 && f0.length]));
     }
     /* A WALL RISING OUT OF A FLAT TOP STANDS ON SOLID (ensure vertical shell thickness; the owner's PETG cooling steps, 2026-12-03: torn along
        every step's back edge, the next step's outer wall laid on sparse infill). On the first step's top layer (5 mm), the band under the

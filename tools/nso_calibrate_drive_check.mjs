@@ -636,6 +636,20 @@ async function main() {
       /^\d+, \d+, 5$/.test(await val('slice-set-inner-speed-test')), await val('slice-set-outer-speed-test')], [true, true, '']);
   }
 
+  console.log('-- the fuzzy skin card (the owner, 2026-12-17): a card and its swatches, each its own fuzzy skin, the lock in the Fuzzy skin rows');
+  {
+    await put('fuzzy');
+    const fz = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.fuzzyThick + '/' + p.printOver.fuzzyDist : '']));
+    check('Put on plate: the card and 16 swatches, each block its own thickness and point distance', [fz.length, fz[0][0], fz.filter((x) => x[1]).length, fz.some((x) => x[1] === '0.3/0.8')],
+      [17, 'Fuzzy skin card', 16, true]);
+    const fRead = await sliceNow(), fg = await gcodeOf();
+    let ft = '', ow = 0; fg.split('\n').forEach((l) => { const m = /^; FEATURE: (.*)/.exec(l); if (m) ft = m[1]; else if (ft === 'Outer wall' && /^G1 X[\d.]+ Y[\d.]+ E/.test(l)) ow++; });
+    check('...it slices, the swatches\' walls rough: tens of thousands of outer wall moves (smooth, about 3000)', [/layers/i.test(fRead), ow > 20000], [true, true]);
+    const fc = await chips('fuzzy');
+    await tick('fuzzy', [await page.evaluate(() => document.querySelectorAll('#cal-fuzzy-pick input')[6].value)]); await page.click('#cal-fuzzy-lock');
+    check('Lock the 0.2 / 0.8 swatch: the Fuzzy skin thickness and point distance rows hold it', [fc[6], await val('slice-set-fuzzy-thick'), await val('slice-set-fuzzy-dist')], ['0.2 / 0.8 mm', '0.2', '0.8']);
+  }
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);

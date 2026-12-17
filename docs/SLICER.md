@@ -1575,3 +1575,20 @@ on a flat layer: its flow (`ef`) grows from 0 to 1 with the gap under it. In `pl
 spiral loop that is not the first (`vaseOn`) is run on from the layer before: that layer's last path does not
 retract or wipe, and the layer change has no z hop, no travel (or a step along the wall) and no timelapse hook.
 `stats.vase.layers` counts them.
+
+## Fuzzy skin (`fuzzySkin`, `fuzzySkinPass`, 2026-12-17)
+
+Studio's Fuzzy skin keys, its classic displacement (PrusaSlicer's `fuzzy_polygon`): `fuzzy_skin` (none / external / all / allwalls),
+`fuzzy_skin_thickness`, `fuzzy_skin_point_distance` and `fuzzy_skin_first_layer`. These are read by `engineOptions` and turned into the slicer
+options `fuzzySkin`, `fuzzySkinThicknessMm`, `fuzzySkinPointDistMm` and `fuzzySkinFirstLayer`. The other noise types and modes Studio has
+(`fuzzy_skin_noise_type`, `fuzzy_skin_mode`) are not built.
+
+- A pass after the layers (and after the vase's spiral) redraws a part's walls. The new points are a random 3/4 to 5/4 of the point distance
+  apart along the old line, and each is pushed off it, square to the line, by a random amount up to the thickness either way. The loop keeps
+  its first point, so the seam stays where it was placed.
+- Which walls: `external` is the outer wall round the outside (not a hole's); `all` adds the holes' outer walls; `allwalls` adds every
+  inner wall too. A hanging wall (Overhang wall), a thin wall, an Arachne variable-width line and a vase's spiral are left smooth. The first
+  layer is left smooth unless `fuzzySkinFirstLayer` is set.
+- Each part reads its own options (`P.partOver`): the Print card's Object scope can set fuzzy skin for one part, and Calibrate's fuzzy card
+  gives each swatch its own.
+- The randomness is seeded by the part, the layer and the path, so the same plate always slices to the same file.

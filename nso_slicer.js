@@ -343,6 +343,7 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       elephantFootMm: 0,                                          // the first layer's outline pulled in this far (Studio's elefant_foot_compensation)
+      fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
@@ -1969,6 +1970,53 @@
    * other, each runs on to the next line instead. Joined all round, the lines and runs close in loops: a loop is printed from the middle of
    * one of its lines back to it, every run along the wall kept. -> [{ closed: false, pts }], each started nearest where the last one ended.
    */
+  /*
+   * FUZZY SKIN (Studio's fuzzy_skin, fuzzy_skin_thickness, fuzzy_skin_point_distance, fuzzy_skin_first_layer - its classic displacement; the
+   * owner, 2026-12-17, for Calibrate's fuzzy card). A part's walls re-drawn through points a random 3/4 to 5/4 of the point distance apart,
+   * each pushed off the line by a random amount up to the thickness either way - Studio's (PrusaSlicer's) fuzzy_polygon. Which walls:
+   * 'external' the outer wall round the part's outside, 'all' its holes' outer walls too, 'allwalls' every wall. Not the first layer unless
+   * asked (it has to lie flat on the plate), not a hanging wall, not a vase's spiral. Each part its own (P.partOver: the card's swatches).
+   * The randomness is seeded by the layer and the loop, so the same plate slices to the same file.
+   */
+  function fuzzyRand(seed) {
+    var a = seed >>> 0;
+    return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function fuzzyPath(pts, closed, thick, dist, rnd) {
+    var minD = dist * 3 / 4, range = dist / 2, out = [pts[0]], n = pts.length, left = rnd() * minD / 2;
+    var segs = closed ? n : n - 1;
+    for (var k = 0; k < segs; k++) {
+      var p0 = pts[k], p1 = pts[(k + 1) % n], dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy);
+      if (len < 1e-9) continue;
+      var nx = -dy / len, ny = dx / len, last = -Infinity, d;
+      for (d = left; d < len; d += minD + rnd() * range) {
+        var r = rnd() * thick * 2 - thick;
+        out.push([p0[0] + dx * d / len + nx * r, p0[1] + dy * d / len + ny * r]);
+        last = d;
+      }
+      left = last === -Infinity ? left - len : d - len;
+    }
+    if (!closed) out.push(pts[n - 1]);
+    return out.length >= (closed ? 3 : 2) ? out : pts;
+  }
+  function fuzzySkinPass(perObject, oPlate) {
+    perObject.forEach(function (P, pi) {
+      if (P.role !== 'part') return;
+      var o = P.partOver ? Object.assign({}, oPlate, P.partOver) : oPlate;
+      var mode = o.fuzzySkin, thick = +o.fuzzySkinThicknessMm, dist = +o.fuzzySkinPointDistMm;
+      if (!(mode === 'external' || mode === 'all' || mode === 'allwalls') || !(thick > 0) || !(dist > 0)) return;
+      P.layers.forEach(function (L, li) {
+        if (L.spiral || (li === 0 && !o.fuzzySkinFirstLayer)) return;
+        L.paths.forEach(function (p, k) {
+          var on = p.feature === 'Outer wall' ? (mode !== 'external' || !p.hole) : p.feature === 'Inner wall' && mode === 'allwalls';
+          if (!on || p.thinWall || p.variable || !p.pts || p.pts.length < 2) return;
+          p.pts = fuzzyPath(p.pts, p.closed !== false, thick, Math.max(0.05, dist), fuzzyRand((pi + 1) * 1000003 + li * 7919 + k * 104729));
+          p.fuzzy = true;
+        });
+      });
+    });
+  }
+
   function anchorAlongOutline(polys, segs, maxMm, startAt) {
     var n = segs.length;
     if (!n) return [];
@@ -4120,6 +4168,7 @@
         }
         P.spiralLayers = spiralLayers;
       });
+      fuzzySkinPass(perObject, o);
       var linkMm = o.layerMm / Math.tan(th) + o.outerWallWidthMm;
       var withSupports = perObject.some(function (P) { return P.role === 'support'; });
       if (withSupports) typeSupports(g, perObject, planes, o, minOver);

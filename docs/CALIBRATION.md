@@ -696,3 +696,26 @@ both shapes, a Shape choice; two separate tests, each with its own lock; the loc
   - Read the outer face from the bottom. The last clean band's speed is locked as it is, with no margin taken off: the drift point is the
     reading.
 - Not in the dial-in order (`DIAL`), so a filament locked before stays a verified default. Lock Max flow and Pressure advance first.
+
+## Fuzzy skin card (2026-12-17)
+
+"Also would like a fuzzy-skin calibration card type test. One printable card with different fuzzy settings in square swatches throughout
+the card." The owner's answers: a grid of thickness × point distance; raised blocks.
+
+- NSO had no fuzzy skin, so it was built first (docs/SLICER.md "Fuzzy skin"), with Studio's rows on the Print card under **Fuzzy skin**:
+  - **Fuzzy skin**: None / Contour / Contour and hole / All walls;
+  - **thickness** and **point distance**;
+  - **Apply fuzzy skin to first layer**.
+
+  They start at the profile's values (none, 0.3, 0.8, off) and can be set per part (`PART_KEYS`).
+- **The card** (`fuzzyTest`, Calibrate > Surface):
+  - A 1.6 mm card with a 15 mm block in a window for each swatch, standing 5 mm over the card. Each block is a part of its own, with its own
+    fuzzy skin: Contour, its row's thickness, its column's point distance, not the first layer.
+  - Rows go front to back by thickness; Thickness from / step / to sets them, 0.1–0.4 to start. Columns go left to right by point distance;
+    Points from / step / to sets them, 0.2–1.1 to start. That is at most five of each.
+  - The row values are raised on the left margin and the column values on the front margin. The card itself is smooth.
+  - Each window is half its row's thickness bigger than its block on every side. The fuzz on the block's card-high layers then reaches the
+    card's window wall at its peaks and bonds there, instead of being pressed a whole thickness into it all the way round.
+- **Reading and locking:** each swatch is a pick, labelled "thickness / point distance". Locking one writes both numbers into the Fuzzy
+  skin rows, for this printer, nozzle, filament and spool. Fuzzy skin itself stays off: you turn it on for the parts you want rough. There
+  are no rounds (the grid is the round). The Studio notes list the pair as process settings.

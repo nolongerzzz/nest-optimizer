@@ -795,6 +795,82 @@
     }
     return out;
   }
+  /*
+   * THE FUZZY SKIN CARD (the owner, 2026-12-17: "a fuzzy-skin calibration card type test. One printable card with different fuzzy settings in
+   * square swatches throughout the card"; the grid thickness x point distance, raised blocks). A 1.6 mm card with a square window a swatch,
+   * and in each window a 15 mm block standing 5 mm over the card - a part of its own, its own fuzzy skin (printOver: Contour, the row's
+   * thickness, the column's point distance), read on its four sides. The card itself is smooth. Rows run front to back by thickness (raised
+   * on the left margin), columns left to right by point distance (on the front margin). A block stands in its window from the plate up, so
+   * the card holds it on all four sides.
+   */
+  var FUZZY_CARD = { swatch: 15, gap: 5, card: 1.6, rise: 5, left: 11, front: 9, edge: 4, px: 0.8, relief: 0.6, max: 5 };
+  function fuzzyAxis(start, step, n, lo, hi) {
+    var out = [];
+    for (var k = 0; k < n && out.length < FUZZY_CARD.max; k++) { var v = round(clamp(start + k * step, lo, hi), 2); if (out.indexOf(v) < 0) out.push(v); }
+    return out;
+  }
+  /* a swatch's pair as one number for the pick and the lock: thickness in hundredths x 1000 + point distance in hundredths */
+  var fuzzyCode = function (t, d) { return Math.round(t * 100) * 1000 + Math.round(d * 100); };
+  var fuzzyOf = function (v) { return { t: Math.floor(v / 1000) / 100, d: (v % 1000) / 100 }; };
+  function fuzzyCard(ctx, ts, ds) {
+    var F = FUZZY_CARD, S = F.swatch, G = F.gap, C = F.card;
+    var gw = ds.length * S + (ds.length - 1) * G, gd = ts.length * S + (ts.length - 1) * G;
+    var W = F.left + gw + F.edge, D = F.front + gd + F.edge, x0 = -W / 2, y0 = -D / 2, gx = x0 + F.left, gy = y0 + F.front;
+    var out = [], colX = function (c) { return gx + c * (S + G); }, rowY = function (r) { return gy + r * (S + G); };
+    /* the card: the margins, and round each window a frame out to halfway to the next. A window is its block and half the row's thickness
+       more each side: the fuzz on the block's card-high layers reaches into the card's window wall at its peaks only, bonded there, not
+       pressed a whole thickness into it all round */
+    var hg = G / 2;
+    box(x0, y0, 0, gx - hg, y0 + D, C, out);                              /* left margin, the whole depth */
+    box(gx + gw + hg, y0, 0, x0 + W, y0 + D, C, out);                     /* right edge */
+    box(gx - hg, y0, 0, gx + gw + hg, gy - hg, C, out);                   /* front margin */
+    box(gx - hg, gy + gd + hg, 0, gx + gw + hg, y0 + D, C, out);          /* back edge */
+    ts.forEach(function (t, r) {
+      ds.forEach(function (d, c) {
+        var cx0 = colX(c) - hg, cy0 = rowY(r) - hg, cx1 = colX(c) + S + hg, cy1 = rowY(r) + S + hg, e = round(t / 2, 3);
+        var wx0 = colX(c) - e, wy0 = rowY(r) - e, wx1 = colX(c) + S + e, wy1 = rowY(r) + S + e;
+        box(cx0, cy0, 0, cx1, wy0, C, out); box(cx0, wy1, 0, cx1, cy1, C, out);
+        box(cx0, wy0, 0, wx0, wy1, C, out); box(wx1, wy0, 0, cx1, wy1, C, out);
+      });
+    });
+    /* the labels, raised on the margins: each row's thickness, each column's point distance */
+    ts.forEach(function (t, k) { faceTagFlat(String(t), x0 + F.left / 2, rowY(k) + S / 2, C, C + F.relief, F.px, F.left - 2, out); });
+    ds.forEach(function (d, k) { faceTagFlat(String(d), colX(k) + S / 2, y0 + F.front / 2, C, C + F.relief, F.px, S - 1, out); });
+    var pieces = [{ name: 'Fuzzy skin card', soup: out, at: [0, 0] }];
+    ts.forEach(function (t, r) {
+      ds.forEach(function (d, c) {
+        pieces.push({ name: 'Fuzzy skin ' + t + ' mm / ' + d + ' mm', soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, C + F.rise),
+                      printOver: { fuzzy: 'external', fuzzyThick: t, fuzzyDist: d, fuzzyFirst: false }, at: [colX(c) + S / 2, rowY(r) + S / 2] });
+      });
+    });
+    return { pieces: pieces, W: W, D: D };
+  }
+  function fuzzyTest() {
+    return {
+      id: 'fuzzy', title: 'Fuzzy skin card', brim: 'none',
+      fixes: 'Which fuzzy skin to print with: a card of swatches, each its own fuzzy thickness (rows, front to back) and point distance (columns, left to right), read side by side.',
+      extra: ['dstart', 'dstep', 'dstop'],
+      params: function () { return { start: 0.1, step: 0.1, bands: 4, dstart: 0.2, dstep: 0.3, dstop: 1.1 }; },
+      plan: function (ctx, p) {
+        var ts = fuzzyAxis(num(p.start, 0.1), num(p.step, 0.1), clamp(Math.round(num(p.bands, 4)), 1, FUZZY_CARD.max), 0.05, 1);
+        var ds0 = num(p.dstart, 0.2), dst = Math.abs(num(p.dstep, 0.3)) || 0.3, dn = Math.floor(Math.abs(num(p.dstop, 1.1) - ds0) / dst + 1e-6) + 1;
+        var ds = fuzzyAxis(ds0, num(p.dstop, 1.1) < ds0 ? -dst : dst, clamp(dn, 1, FUZZY_CARD.max), 0.1, 5);
+        var cd = fuzzyCard(ctx, ts, ds), bands = [];
+        ts.forEach(function (t) { ds.forEach(function (d) { bands.push({ label: t + ' / ' + d + ' mm', value: fuzzyCode(t, d) }); }); });
+        return {
+          pieces: cd.pieces,
+          rows: Object.assign({}, TEST_ROWS),
+          bands: bands,
+          words: ts.length * ds.length + ' swatches on a ' + round(cd.W, 1) + ' x ' + round(cd.D, 1) + ' mm card: thickness ' + ts.join(', ') + ' mm (rows, front to back, on the left margin) by point distance ' +
+            ds.join(', ') + ' mm (columns, left to right, on the front margin). Each block is fuzzy on its four sides (Contour, not the first layer); the card is smooth.'
+        };
+      },
+      read: 'Look at the blocks\' sides in raking light and run a finger over them. Pick the texture you want: each is thickness / point distance, its row\'s number on the left and its column\'s in front. Too thick or too close and the walls go ragged or blobby.',
+      unit: 'mm', step: 0.05,
+      result: function (ctx, v) { var f = fuzzyOf(v); return { fuzzyThick: f.t, fuzzyDist: f.d }; },
+      resultWords: function (r) { return 'fuzzy skin ' + r.fuzzyThick + ' mm thick, points ' + r.fuzzyDist + ' mm apart'; }
+    };
+  }
   function wallSpeedTest(id, which) {
     var key = which === 'outer' ? 'outerSpeed' : 'innerSpeed', row = which + 'SpeedTest', Which = which === 'outer' ? 'Outer' : 'Inner';
     return {
@@ -1066,6 +1142,8 @@
      */
     wallSpeedTest('wallout', 'outer'),
     wallSpeedTest('wallin', 'inner'),
+    /* THE FUZZY SKIN CARD (fuzzyTest; the owner, 2026-12-17) */
+    fuzzyTest(),
     {
       id: 'flow', title: 'Flow ratio: full', brim: 'none',                /* 2 mm squares (and the quick one's) */
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
@@ -1762,7 +1840,9 @@
                       waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
                       waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
                       /* the wall speed towers' winners (the Print card's Speed rows) */
-                      outerSpeed: 'slice-set-outer-speed', innerSpeed: 'slice-set-inner-speed' };
+                      outerSpeed: 'slice-set-outer-speed', innerSpeed: 'slice-set-inner-speed',
+                      /* the fuzzy skin card's winner (the Print card's Fuzzy skin rows) */
+                      fuzzyThick: 'slice-set-fuzzy-thick', fuzzyDist: 'slice-set-fuzzy-dist' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
@@ -1788,6 +1868,7 @@
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
     if (rec.outerSpeed != null) p.push('outer wall ' + rec.outerSpeed + ' mm/s');
     if (rec.innerSpeed != null) p.push('inner wall ' + rec.innerSpeed + ' mm/s');
+    if (rec.fuzzyThick != null) p.push('fuzzy skin ' + rec.fuzzyThick + ' / ' + rec.fuzzyDist + ' mm');
     if (rec.waveSpeed != null) { var wv = {}; Object.keys(WAVE_KEYS).forEach(function (k) { wv[k] = rec[WAVE_KEYS[k]]; }); p.push('waves ' + waveLabel(waveValues(wv))); }
     return p.join(', ');
   }
@@ -2608,6 +2689,7 @@
       if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
       if (r.outerSpeed != null) left.push('outer wall speed ' + r.outerSpeed + ' mm/s (outer_wall_speed)');
       if (r.innerSpeed != null) left.push('inner wall speed ' + r.innerSpeed + ' mm/s (inner_wall_speed)');
+      if (r.fuzzyThick != null) left.push('fuzzy skin thickness ' + r.fuzzyThick + ' mm, point distance ' + r.fuzzyDist + ' mm (fuzzy_skin_thickness, fuzzy_skin_point_distance; fuzzy_skin on the parts you want rough)');
       if (left.length) notes.push(name + ':\n  ' + left.join('\n  '));
     });
     return { presets: out, notes: notes };

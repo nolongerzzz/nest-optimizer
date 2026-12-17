@@ -243,6 +243,11 @@
     { key: 'partFan', id: 'slice-set-part-fan', cfg: 'nso_fixed_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
     /* ELEPHANT FOOT COMPENSATION (Studio's Quality > Elephant foot compensation; the owner, 2026-12-08): the first layer pulled in, mm */
     { key: 'efComp', id: 'slice-set-ef-comp', cfg: 'elefant_foot_compensation', kind: 'num', lo: 0, hi: 1, def: 0 },
+    /* FUZZY SKIN (Studio's Others > Fuzzy skin; the owner, 2026-12-17: Calibrate's fuzzy card): nso_slicer.js fuzzySkinPass, each part its own */
+    { key: 'fuzzy', id: 'slice-set-fuzzy', cfg: 'fuzzy_skin', kind: 'enum', opts: ['none', 'external', 'all', 'allwalls'], def: 'none' },
+    { key: 'fuzzyThick', id: 'slice-set-fuzzy-thick', cfg: 'fuzzy_skin_thickness', kind: 'num', lo: 0, hi: 1, def: 0.3 },
+    { key: 'fuzzyDist', id: 'slice-set-fuzzy-dist', cfg: 'fuzzy_skin_point_distance', kind: 'num', lo: 0.1, hi: 5, def: 0.8 },
+    { key: 'fuzzyFirst', id: 'slice-set-fuzzy-first', cfg: 'fuzzy_skin_first_layer', kind: 'bool', def: false },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
@@ -1339,7 +1344,7 @@
    * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
    * slicer builds its layers with it (nso_slicer.js P.partOver).
    */
-  var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+  var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
