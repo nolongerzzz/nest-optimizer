@@ -1458,7 +1458,7 @@
               <details class="vp-sec print-sec" id="print-sec-strength">
                 <summary class="vp-sec-head" title="Walls, the sparse infill, the top and bottom surfaces and shells, and the solid infill.">Strength</summary>
                 <div class="vp-sec-body">
-                  <label class="vp-check" for="slice-set-vase" title="Spiral vase mode: the bottom layers as set, then the outer wall alone, climbing steadily in one continuous line - no seam on the side. One wall, no infill and no top, whatever the rows below say. For vases, cups, lamp shades and tubes: one piece on the plate, one outline per layer (a layer with a hole or two islands prints as an ordinary layer). Studio's Spiral vase.">
+                  <label class="vp-check" for="slice-set-vase" title="Spiral vase mode: the bottom layers as set, then the outer wall alone, climbing steadily in one continuous line - no seam on the side. One wall, no infill and no top, whatever the rows below say. For vases, cups, lamp shades and tubes: one piece on the plate. Only the outside counts - a tube's bore or a modelled cup's inside is ignored, so an open-ended tube spirals too (its bottom layers fill its own wall). A layer of two separate islands prints as an ordinary layer. Studio's Spiral vase.">
                     <input type="checkbox" id="slice-set-vase" autocomplete="off"> Vase mode (spiral, no seam)</label>
                   <label class="vp-bend-field" for="slice-set-walls">Wall loops
                     <input type="number" id="slice-set-walls" value="2" min="0" max="10" step="1" title="Wall loops. 0: no walls - the infill alone, out to the outline (a TPU part printed as pure 3D honeycomb)." autocomplete="off"></label>
@@ -5066,7 +5066,7 @@
   <script src="nso-gcode-lines.js?v=de90cb2b"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=9545bb0e"></script>
+  <script src="nso_slicer.js?v=2c9ea725"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the

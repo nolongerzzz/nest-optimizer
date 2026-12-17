@@ -4134,12 +4134,11 @@
           });
         });
       }
-      /* SPIRAL VASE (o.spiralMode; docs/SLICER.md "Spiral vase"). Above a part's bottom shells every layer whose section is one outline with no
-         hole is that outline's outer wall alone, one closed loop marked spiral: the planner lays it climbing from the layer below to its own
+      /* SPIRAL VASE (o.spiralMode; docs/SLICER.md "Spiral vase"). Above a part's bottom shells every layer whose section has one outside outline
+         (its holes ignored) is that outline's outer wall alone, one closed loop marked spiral: the planner lays it climbing from the layer below to its own
          height, so the wall is one continuous line with no seam. Each loop starts at the point nearest where the one below started (it ends
          there too), so the line runs straight on from layer to layer. The first such loop is spiralFirst: it starts on the flat bottom, its
-         flow growing from nothing as it climbs. A layer of two islands, or with a hole, is printed as an ordinary layer and the spiral starts
-         again over it. Not on a painted piece (its colours are walls of their own). */
+         flow growing from nothing as it climbs. A layer of two islands is printed as an ordinary layer and the spiral starts again over it. Not on a painted piece (its colours are walls of their own). */
       if (o.spiralMode) perObject.forEach(function (P) {
         if (P.role !== 'part' || P.colourOf) return;
         var w = o.outerWallWidthMm, firstL = -1, dir = 0, prevStart = null, k;
@@ -4153,7 +4152,11 @@
         for (k = firstL + Bs; k < P.layers.length; k++) {
           var L = P.layers[k], cs = P.S[L.index];
           if (!cs || g.isEmpty(cs)) { prevStart = null; continue; }
-          var ring = g.polys(g.offset(cs, -w / 2));
+          /* HOLES IGNORED (the owner, 2026-12-17: "so open ended cylinders spiral too"): only the section's outside outlines count - a tube's
+             bore, a cup's inside are not walls of the vase; the outline is the one outer edge, filled */
+          var outers = g.polys(cs).filter(function (q) { return q.length >= 3 && signedArea(q) > 0; });
+          if (outers.length !== 1) { prevStart = null; continue; }
+          var ring = g.polys(g.offset(g.of(outers, 'Positive'), -w / 2)).filter(function (q) { return signedArea(q) > 0; });
           if (ring.length !== 1 || ring[0].length < 3) { prevStart = null; continue; }
           var pts = ring[0].map(function (q) { return [q[0], q[1]]; });
           if ((signedArea(pts) >= 0 ? 1 : -1) !== dir) pts.reverse();

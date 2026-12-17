@@ -283,7 +283,10 @@ One wall, no infill and no top, whatever Wall loops, Sparse infill density and T
 with `spiral_mode 1`, `wall_loops 1`, `sparse_infill_density 0%` and `top_shell_layers 0`, as Studio writes them, so
 Studio opening it shows the vase it was sliced as.
 
-- **One piece, one outline.** A layer with two islands or a hole prints as an ordinary layer and the spiral starts
+- **Only the outside counts** (2026-12-17). A hole in a layer - a tube's bore, a cup modelled with its own walls - is
+  ignored: the spiral is the outside outline, so an open-ended tube spirals too. Its bottom layers are its own wall's
+  ring, filled. The model's wall thickness does not matter; the printed wall is one line, the Outer wall line width.
+- **One piece, one outline.** A layer with two separate islands prints as an ordinary layer and the spiral starts
   again above it; a second piece on the plate (or supports) means every layer has a travel between them, so each
   layer's loop still climbs but the layers no longer run straight on.
 - **No timelapse photo** on the spiral layers: the head going to the camera would leave the mark the spiral is there

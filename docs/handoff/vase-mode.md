@@ -10,5 +10,6 @@ from the one below with no wipe, retraction, z hop or timelapse photo.
 - Card: `app-print.js` (`vase` in the settings, the overlay, the readout), `index.html` (the row),
   `app-supports-card.js` (saved settings keep it).
 - Docs: docs/PRINT-CARD.md "Vase mode", docs/SLICER.md "Spiral vase". Checks: `npm run print:slice` section 5h.
-- Not done: Studio's "smooth spiral" (XY smoothing between layers); a layer with two islands or a hole is not
-  spiralled.
+- Holes are ignored (2026-12-17, the owner: "so open ended cylinders spiral too"): only the section's outside outline
+  counts, so a tube or a modelled cup spirals; held by print:slice 5h's tube.
+- Not done: Studio's "smooth spiral" (XY smoothing between layers); a layer with two separate islands is not spiralled.

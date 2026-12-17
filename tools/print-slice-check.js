@@ -2123,6 +2123,29 @@ async function main() {
       const zOf = l => +/ Z([\d.]+)/.exec(l)[1];
       check('...a spiral layer climbs its whole height (0.2) round the loop, starting where the last one ended', ln.length > 50 && Math.abs(zOf(ln[ln.length - 1]) - zOf(ln[0]) - 0.2) < 0.01, ln.length ? zOf(ln[0]) + ' -> ' + zOf(ln[ln.length - 1]) : 'no lines');
     }
+    /* AN OPEN-ENDED TUBE (the owner, 2026-12-17: holes are ignored): 40 across, a 2 mm wall, no floor - its bore is not a wall of the vase */
+    const tube = (cx, cy, r, ri, h, n) => {
+      const t = [], P = (rr, a) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
+      for (let i = 0; i < n; i++) {
+        const a0 = 2 * Math.PI * i / n, a1 = 2 * Math.PI * (i + 1) / n, o0 = P(r, a0), o1 = P(r, a1), i0 = P(ri, a0), i1 = P(ri, a1);
+        t.push(o0[0], o0[1], 0, o1[0], o1[1], 0, o1[0], o1[1], h, o0[0], o0[1], 0, o1[0], o1[1], h, o0[0], o0[1], h);       /* outside */
+        t.push(i0[0], i0[1], 0, i1[0], i1[1], h, i1[0], i1[1], 0, i0[0], i0[1], 0, i0[0], i0[1], h, i1[0], i1[1], h);       /* bore */
+        t.push(o0[0], o0[1], 0, i0[0], i0[1], 0, i1[0], i1[1], 0, o0[0], o0[1], 0, i1[0], i1[1], 0, o1[0], o1[1], 0);       /* bottom ring */
+        t.push(o0[0], o0[1], h, i1[0], i1[1], h, i0[0], i0[1], h, o0[0], o0[1], h, o1[0], o1[1], h, i1[0], i1[1], h);       /* top ring */
+      }
+      return new Float32Array(t);
+    };
+    const tb = await PRINT.build([{ name: 'tube', soup: tube(90, 90, 20, 18, 10, 96), sourceId: 1, support: false, nonSolid: false }], { config: tpl, printer: a1 },
+      { settings: Object.assign({}, base, { vase: true }) });
+    check('an open-ended tube (a bore through it) spirals too: its bore ignored, the same 46 layers run on as the solid cylinder\'s',
+      tb.ok && tb.stats.vase && tb.stats.vase.layers === 46, tb.ok ? JSON.stringify(tb.stats.vase) : tb.reason);
+    if (tb.ok) {
+      const tg = L.text(await L.R.openZip(tb.bytes).read('Metadata/plate_1.gcode')).split('\n');
+      const tcl = tg.reduce((a, l, i) => (l.startsWith('; CHANGE_LAYER') && a.push(i), a), []);
+      const xs = tg.slice(tcl[10], tcl[11]).filter(l => /^G1 X[\d.]+ Y[\d.]+ Z[\d.]+ E/.test(l)).map(l => { const m = /X([\d.]+) Y([\d.]+)/.exec(l); return Math.hypot(+m[1] - 90, +m[2] - 90); });
+      check('...one loop a layer, on the outside (19.79 from the middle: the outline less half a 0.42 line), nothing round the bore',
+        xs.length > 50 && xs.every(r => r > 19.6 && r < 20.01), xs.length ? Math.min(...xs).toFixed(3) + ' - ' + Math.max(...xs).toFixed(3) : 'no lines');
+    }
   }
 
   section('5b. The slice worker\'s load: the files in a global with no DOM and no module');

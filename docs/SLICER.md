@@ -1562,11 +1562,12 @@ ironing is cut the same way and laid on the surface last, so a dome is ironed al
 Studio's `spiral_mode` (the Print card's **Vase mode**). `sliceObjects` forces one wall, no sparse infill and no top
 (`wallLoops 1`, `sparseDensity 0`, `topShellLayers 0`), then, after every part's layers are built, a pass over each
 part (not a painted one, not a support or brim) replaces every layer above its bottom shells (at least one) whose
-section is a single outline with no hole by one closed path: the section offset in by half the outer wall's width,
+section has a single outside outline by one closed path - its holes ignored (2026-12-17: a tube's bore, a modelled cup's
+inside are not walls of the vase, so an open-ended tube spirals) -: that outline, filled, offset in by half the outer wall's width,
 `{ feature: 'Outer wall', spiral: true, spiralFirst }`, turned the way the part's own outer walls turn. Its start
 (`ringFrom`) is the point nearest where the loop below started, put into the ring between two of its points when it
 falls there, so the line runs straight on; the first loop starts at the seam the layer's own outer wall had. A layer
-that is not one hole-free outline keeps its ordinary paths and the next spiral loop is a `spiralFirst` again. The
+with more than one outside outline keeps its ordinary paths and the next spiral loop is a `spiralFirst` again. The
 result's object carries `spiralLayers`.
 
 The planner (`layerItems`): a spiral path gets no seam gap and no scarf; its `dz` runs from `-h` at the start to `0`
