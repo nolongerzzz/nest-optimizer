@@ -197,37 +197,45 @@
         }
       }
     }
-    /* THE REACH FIELD: free[k][cell] = how many thickness laws (thinnest first) have a way down from here */
-    var nCls = Math.max(1, Math.ceil((zTipMax - plateZ) / o.binMm) + 1), free = new Array(nLev);
-    for (k = 0; k < nLev; k++) free[k] = new Uint8Array(N);
+    /* THE REACH FIELD: free[k][cell] = how many thickness laws (thinnest first) have a way down from here. With o.rest there are two: the
+       PLATE's (a way down to the plate, the part only in the way) and the one that may also end on a face of the part. A tree takes the
+       plate's wherever it has it; standing on the part is what a branch with no way to the plate falls back to (the owner, 2026-12-17: the
+       cradle's comb channel stood short trees on the part a step from an open mouth the plate reached through) */
+    var nCls = Math.max(1, Math.ceil((zTipMax - plateZ) / o.binMm) + 1);
     var cur = new Uint8Array(N), prev = new Uint8Array(N), dil = new Uint8Array(N);
-    for (var ci = 0; ci < nCls; ci++) {
-      prog(0.25 + 0.25 * ci / nCls);
-      var zvC = plateZ + ci * o.binMm, alive = true;
-      for (k = 0; k < nLev && alive; k++) {
-        var need = rAt(zvC, zOf(k)) * o.leanAllow + o.xyMm, Dk = dist[k], Fk = free[k], Lk = land ? land[k] : null, cnt = 0, x, y, idx;
-        if (k > 0) {
-          /* the cells next to a free cell of the level below (3 x 3, separably) */
-          for (y = 0; y < ny; y++) { var r0 = y * nx; for (x = 0; x < nx; x++) { idx = r0 + x; dil[idx] = prev[idx] | (x > 0 ? prev[idx - 1] : 0) | (x < nx - 1 ? prev[idx + 1] : 0); } }
-          for (y = 0; y < ny; y++) { r0 = y * nx; for (x = 0; x < nx; x++) { idx = r0 + x; cur[idx] = dil[idx] | (y > 0 ? dil[idx - nx] : 0) | (y < ny - 1 ? dil[idx + nx] : 0); } }
-        }
-        for (y = 1; y < ny - 1; y++) {
-          r0 = y * nx;
-          for (x = 1; x < nx - 1; x++) {
-            idx = r0 + x;
-            var ok = Dk[idx] >= need && (k === 0 || cur[idx] || (Lk && Lk[idx])) && (ci === 0 || Fk[idx] === ci);   /* nested: only where the thinner law is free */
-            if (ok) { Fk[idx] = ci + 1; cnt++; }
-            cur[idx] = ok ? 1 : 0;
+    function reach(Ls, p0, p1) {
+      var free = new Array(nLev);
+      for (k = 0; k < nLev; k++) free[k] = new Uint8Array(N);
+      for (var ci = 0; ci < nCls; ci++) {
+        prog(p0 + (p1 - p0) * ci / nCls);
+        var zvC = plateZ + ci * o.binMm, alive = true;
+        for (k = 0; k < nLev && alive; k++) {
+          var need = rAt(zvC, zOf(k)) * o.leanAllow + o.xyMm, Dk = dist[k], Fk = free[k], Lk = Ls ? Ls[k] : null, cnt = 0, x, y, idx;
+          if (k > 0) {
+            /* the cells next to a free cell of the level below (3 x 3, separably) */
+            for (y = 0; y < ny; y++) { var r0 = y * nx; for (x = 0; x < nx; x++) { idx = r0 + x; dil[idx] = prev[idx] | (x > 0 ? prev[idx - 1] : 0) | (x < nx - 1 ? prev[idx + 1] : 0); } }
+            for (y = 0; y < ny; y++) { r0 = y * nx; for (x = 0; x < nx; x++) { idx = r0 + x; cur[idx] = dil[idx] | (y > 0 ? dil[idx - nx] : 0) | (y < ny - 1 ? dil[idx + nx] : 0); } }
           }
+          for (y = 1; y < ny - 1; y++) {
+            r0 = y * nx;
+            for (x = 1; x < nx - 1; x++) {
+              idx = r0 + x;
+              var ok = Dk[idx] >= need && (k === 0 || cur[idx] || (Lk && Lk[idx])) && (ci === 0 || Fk[idx] === ci);   /* nested: only where the thinner law is free */
+              if (ok) { Fk[idx] = ci + 1; cnt++; }
+              cur[idx] = ok ? 1 : 0;
+            }
+          }
+          for (x = 0; x < nx; x++) { cur[x] = 0; cur[(ny - 1) * nx + x] = 0; }
+          for (y = 0; y < ny; y++) { cur[y * nx] = 0; cur[y * nx + nx - 1] = 0; }
+          var sw = prev; prev = cur; cur = sw;
+          if (!cnt && !Ls) alive = false;
         }
-        for (x = 0; x < nx; x++) { cur[x] = 0; cur[(ny - 1) * nx + x] = 0; }
-        for (y = 0; y < ny; y++) { cur[y * nx] = 0; cur[y * nx + nx - 1] = 0; }
-        var sw = prev; prev = cur; cur = sw;
-        if (!cnt && !land) alive = false;
+        prev.fill(0);
       }
-      prev.fill(0);
+      return free;
     }
-    return { dz: dz, m: m, c: c, G: G, S: S, nLev: nLev, nCls: nCls, free: free, land: land };
+    var freePlate = reach(null, 0.25, land ? 0.375 : 0.5), free = land ? reach(land, 0.375, 0.5) : freePlate;
+    return { dz: dz, m: m, c: c, G: G, S: S, nLev: nLev, nCls: nCls, free: free, freePlate: freePlate, land: land };
   }
 
   function plan(input) {
@@ -261,16 +269,17 @@
       F = buildField(soups, plateZ, o, rB, tanT, tanA, lo, hi, zTipMax, prog);
       if (key) { CACHE.key = key; CACHE.F = F; }
     }
-    var dz = F.dz, m = F.m, c = F.c, G = F.G, nx = G.nx, ny = G.ny, N = nx * ny, S = F.S, nLev = F.nLev, nCls = F.nCls, free = F.free, land = F.land, k;
+    var dz = F.dz, m = F.m, c = F.c, G = F.G, nx = G.nx, ny = G.ny, N = nx * ny, S = F.S, nLev = F.nLev, nCls = F.nCls, free = F.free, land = F.land, FP = F.freePlate || F.free, k;
     function zOf(k2) { return plateZ + k2 * dz; }
     function flare(z) { var h = z - plateZ; return h < o.flareMm ? o.flareTan * (o.flareMm - Math.max(0, h)) : 0; }
     function rAt(zv, z) { return Math.max(o.minRMm, rB + tanT * (zv - z)) + flare(z); }
     function clsOf(zv) { return Math.max(0, Math.min(nCls - 1, Math.ceil((zv - plateZ) / o.binMm - 1e-9))); }
     function cellOf(x, y) { var i = Math.floor((x - G.x0) / c), j = Math.floor((y - G.y0) / c); return (i < 0 || j < 0 || i >= nx || j >= ny) ? -1 : j * nx + i; }
-    function freeAt(k, x, y, cls) { var idx = cellOf(x, y); return idx >= 0 && free[k][idx] > cls; }
+    /* fld: a reach field (free, or FP: the plate's own) - free when not named */
+    function freeAt(k, x, y, cls, fld) { var idx = cellOf(x, y); return idx >= 0 && (fld || free)[k][idx] > cls; }
     /* the free cell of (k, cls) nearest (tx, ty) among those within `lim` of (fx, fy); null when there is none */
-    function nearestFree(k, cls, tx, ty, fx, fy, lim) {
-      var R = Math.ceil(lim / c) + 1, ci0 = Math.floor((fx - G.x0) / c), cj0 = Math.floor((fy - G.y0) / c), best = null, bd = Infinity, Fk = free[k];
+    function nearestFree(k, cls, tx, ty, fx, fy, lim, fld) {
+      var R = Math.ceil(lim / c) + 1, ci0 = Math.floor((fx - G.x0) / c), cj0 = Math.floor((fy - G.y0) / c), best = null, bd = Infinity, Fk = (fld || free)[k];
       for (var j = Math.max(0, cj0 - R); j <= Math.min(ny - 1, cj0 + R); j++) for (var i = Math.max(0, ci0 - R); i <= Math.min(nx - 1, ci0 + R); i++) {
         if (Fk[j * nx + i] <= cls) continue;
         var px = G.x0 + (i + 0.5) * c, py = G.y0 + (j + 0.5) * c;
@@ -298,12 +307,16 @@
       var tipDrop = twig ? o.twigDropMm : o.tipDropMm, kHi = Math.min(nLev - 1, Math.floor((p[2] - tipDrop - plateZ) / dz + 1e-9)), kLo = Math.max(0, Math.floor((p[2] - o.stubMaxMm - plateZ) / dz));
       if (kHi < 0) kHi = 0;
       var k2, zk, drop, zv, cls, q;
-      for (k2 = kHi; k2 >= kLo && !found; k2--) {
-        zk = zOf(k2); drop = p[2] - zk; zv = zk + (rStart - rB) / tanT; cls = clsOf(zv);
-        if (drop < 0.2) continue;
-        q = freeAt(k2, p[0], p[1], cls) ? [p[0], p[1]] : nearestFree(k2, cls, p[0], p[1], p[0], p[1], drop * tanA);
-        if (q && lineClear(p, [q[0], q[1], zk])) found = { k: k2, x: q[0], y: q[1], zv: zv, cls: cls };
-      }
+      /* the plate first: a start with a way down to the plate anywhere the tip can lean to; only then one that may end on the part. A twig
+         (a step's horn, a ring of line thick) starts as it always has: leaned out to find the plate it loses its layers' overlap */
+      (twig ? [free] : [FP].concat(land ? [free] : [])).forEach(function (fld) {
+        for (k2 = kHi; k2 >= kLo && !found; k2--) {
+          zk = zOf(k2); drop = p[2] - zk; zv = zk + (rStart - rB) / tanT; cls = clsOf(zv);
+          if (drop < 0.2) continue;
+          q = freeAt(k2, p[0], p[1], cls, fld) ? [p[0], p[1]] : nearestFree(k2, cls, p[0], p[1], p[0], p[1], drop * tanA, fld);
+          if (q && lineClear(p, [q[0], q[1], zk])) found = { k: k2, x: q[0], y: q[1], zv: zv, cls: cls, pl: fld === FP };
+        }
+      });
       /* resting on the part: a spot a short way over a face of the part (a pocket's ceiling over its floor) has no room for a tip's whole drop -
          its tip is as long as the room is */
       if (!found && land) for (k2 = kHi + 1; k2 < nLev && !found; k2++) {
@@ -311,7 +324,7 @@
         if (drop < o.restMinMm) break;
         zv = zk + (rStart - rB) / tanT; cls = clsOf(zv);
         q = freeAt(k2, p[0], p[1], cls) ? [p[0], p[1]] : nearestFree(k2, cls, p[0], p[1], p[0], p[1], drop * tanA);
-        if (q && lineClear(p, [q[0], q[1], zk])) found = { k: k2, x: q[0], y: q[1], zv: zv, cls: cls };
+        if (q && lineClear(p, [q[0], q[1], zk])) found = { k: k2, x: q[0], y: q[1], zv: zv, cls: cls, pl: false };
       }
       return found;
     }
@@ -323,7 +336,7 @@
       var p = t.p, twig = !!t.twig, rTop = twig ? o.twigTopMm : rB, found = startOf(p, twig);
       tipOut.push({ id: t.id, p: p.slice(), twig: twig, start: found ? [found.x, found.y, zOf(found.k)] : null });
       if (!found) { unreachable.push(t.id); return; }
-      var nd = { id: nodes.length, x: found.x, y: found.y, zv: found.zv, cls: found.cls, w: twig ? 0.25 : 1, vx: 0, vy: 0, tips: [t.id], into: -1, done: false, dead: false, partner: -1, mate: -1,
+      var nd = { id: nodes.length, x: found.x, y: found.y, zv: found.zv, cls: found.cls, pl: found.pl, w: twig ? 0.25 : 1, vx: 0, vy: 0, tips: [t.id], into: -1, done: false, dead: false, partner: -1, mate: -1,
                  pts: [[p[0], p[1], p[2]], [found.x, found.y, zOf(found.k)]], r: [rTop, rAt(found.zv, zOf(found.k))], k0: found.k, zTop: p[2] };
       nodes.push(nd);
       (startsAt[found.k] = startsAt[found.k] || []).push(nd);
@@ -345,11 +358,13 @@
           var dd = Math.hypot(a.x - b.x, a.y - b.y), ra = rAt(a.zv, zk), rb = rAt(b.zv, zk);
           if (dd > Math.max(o.meet * m, 0.35 * Math.min(ra, rb))) continue;   /* ...or one is deep in the other */
           var zv = Math.max(a.zv, b.zv), cls = clsOf(zv), wt = a.w + b.w, mx = (a.x * a.w + b.x * b.w) / wt, my = (a.y * a.w + b.y * b.w) / wt;
-          if (!freeAt(k, mx, my, cls)) {
+          /* a branch bound for the plate joins only where the two still have the plate's way down: a merge never trades it for the part */
+          var pl = !!(a.pl || b.pl), fM = pl ? FP : free;
+          if (!freeAt(k, mx, my, cls, fM)) {
             var big = a.zv >= b.zv ? a : b;
-            if (freeAt(k, big.x, big.y, cls)) { mx = big.x; my = big.y; } else continue;
+            if (freeAt(k, big.x, big.y, cls, fM)) { mx = big.x; my = big.y; } else continue;
           }
-          var nd = { id: nodes.length, x: mx, y: my, zv: zv, cls: cls, w: wt, vx: (a.vx * a.w + b.vx * b.w) / wt, vy: (a.vy * a.w + b.vy * b.w) / wt, tips: a.tips.concat(b.tips), into: -1, done: false, dead: false, partner: -1, mate: -1,
+          var nd = { id: nodes.length, x: mx, y: my, zv: zv, cls: cls, pl: pl, w: wt, vx: (a.vx * a.w + b.vx * b.w) / wt, vy: (a.vy * a.w + b.vy * b.w) / wt, tips: a.tips.concat(b.tips), into: -1, done: false, dead: false, partner: -1, mate: -1,
                      pts: [[mx, my, zk]], r: [rAt(zv, zk)], k0: k, zTop: Math.max(a.zTop, b.zTop) };
           nodes.push(nd);
           [a, b].forEach(function (ch) { ch.into = nd.id; ch.done = true; ch.pts.push([mx, my, zk]); ch.r.push(rAt(ch.zv, zk)); });
@@ -410,8 +425,14 @@
         if (!best) { vx *= 0.5; vy *= 0.5; }
         if (sp > m) { vx *= m / sp; vy *= m / sp; }
         var tx = nd.x + vx, ty = nd.y + vy;
-        if (!freeAt(k - 1, tx, ty, nd.cls)) {
-          var q = nearestFree(k - 1, nd.cls, tx, ty, nd.x, nd.y, m * 1.05) || nearestFree(k - 1, nd.cls, tx, ty, nd.x, nd.y, c * 2.2);
+        /* one bound for the part looks for the plate's way down at every level: where a step reaches it, it is bound for the plate from there */
+        if (!nd.pl && FP !== free) {
+          var qp = freeAt(k - 1, tx, ty, nd.cls, FP) ? [tx, ty] : nearestFree(k - 1, nd.cls, tx, ty, nd.x, nd.y, m * 1.05, FP);
+          if (qp) { nd.pl = true; vx = qp[0] - nd.x; vy = qp[1] - nd.y; tx = qp[0]; ty = qp[1]; }
+        }
+        var fS = nd.pl ? FP : free;
+        if (!freeAt(k - 1, tx, ty, nd.cls, fS)) {
+          var q = nearestFree(k - 1, nd.cls, tx, ty, nd.x, nd.y, m * 1.05, fS) || nearestFree(k - 1, nd.cls, tx, ty, nd.x, nd.y, c * 2.2, fS);
           if (!q) {
             var li = land && land[k] ? cellOf(nd.x, nd.y) : -1;
             if (li >= 0 && land[k][li]) {                                    /* it stands on the part: its end runs down to the face */
@@ -456,6 +477,7 @@
     nodes.forEach(function (nd) { if (nd.dead) nd.tips.forEach(function (id) { if (!un[id]) { un[id] = true; unreachable.push(id); } }); });
     branches.forEach(function (br) { br.tips = br.tips.filter(function (id) { return !un[id]; }); });
     trunks.concat(rests).forEach(function (tr) { tr.tips = tr.tips.filter(function (id) { return !un[id]; }); });
+    if (typeof process !== 'undefined' && process.env && process.env.FLOWDBG) { console.error('FLOWDBG', JSON.stringify({ trunks: trunks.map(t => [t.c.map(v => +v.toFixed(1)), +t.z.toFixed(1), t.tips.length]), rests: rests.map(t => [t.c.map(v => +v.toFixed(1)), +t.z.toFixed(1), t.tips.length]), un: unreachable.length, merges: merges, stuck: stuck })); branches.forEach(function (br) { console.error('BR', br.rest ? 'R' : '-', br.into, JSON.stringify(br.pts.filter(function (q, i) { return i % 4 === 0 || i === br.pts.length - 1; }).map(q => q.map(v => +v.toFixed(1))))); }); }
     return { ok: true, reason: trunks.length + ' trunk(s), ' + (rests.length ? rests.length + ' standing on the part, ' : '') + branches.length + ' branch(es), ' + (tipsIn.length - unreachable.length) + ' tip(s)',
              branches: branches, trunks: trunks, rests: rests, tips: tipOut, unreachable: unreachable, candUnreachable: candUnreachable, plateZ: plateZ,
              stats: { levels: nLev, dzMm: dz, cellMm: c, nx: nx, ny: ny, classes: nCls, merges: merges, stuck: stuck, rests: rests.length } };

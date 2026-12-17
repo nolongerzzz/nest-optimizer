@@ -166,6 +166,7 @@ merging its list by hand. The list below is generated.
 - [SUBTRACT card - collapsing sections, one per tool; Detach flange under Lift; Hollow live (2026-10-23)](handoff/subtract-card.md)
 - [Subtract B from A - picks its own A and B, no trip to the Join card (2026-11-06)](handoff/subtract-pick.md)
 - [Support aim - find the overhang, then point one straight strut at it (2026-09-19)](handoff/support-aim-find-the-overhang-then-point-one-straight-strut-at.md)
+- [Support flow: May rest on the part - the plate first, the part only where the plate is out of reach (2026-12-17)](handoff/support-flow-plate-first.md)
 - [Support flow - one program grows every tree; Tests #432 green again (2026-11-13)](handoff/support-flow.md)
 - [Support tree - a trunk that stops, and branches that finish the job](handoff/support-tree-a-trunk-that-stops-and-branches-that-finish-the-job.md)
 - [Supports advanced - the tree rests on the part; Advanced numbers and Saved settings on the card (2026-11-14)](handoff/supports-advanced.md)

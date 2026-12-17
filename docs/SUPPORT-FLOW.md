@@ -95,6 +95,14 @@ down; where it has none and stands on a landing it ends there, its end run down 
 and no pad; its body comes down to the bottom distance over the face (Advanced: Bottom distance, 0.2), not the 0.4 it keeps off walls and undersides. A spot a
 short way over a face (a pocket's ceiling over its floor) has a tip as long as the room is (`restMinMm` 0.8 at least).
 
+**The plate first (2026-12-17).** Counting a landing as the plate made the part the nearest way down wherever a face lay under a spot, and the tree took it:
+the wall cradle's comb channel (a ceiling 6 mm over the channel's floor, open along its side over the plate) and its upper hooks (over the hooks below) stood
+short trees on the part where Bambu's go to the plate. Now there are two reach fields: the PLATE's (`freePlate`: a way to the plate, the part only in the way)
+and the one that may also end on a landing (`free`). A tip starts on the plate's field wherever it can lean to it, a branch bound for the plate steps on it and
+joins only where the two keep it, and a branch bound for the part looks for the plate's field at every level and takes it where a step reaches it. Only what
+has no way to the plate stands on the part (the cradle: the comb's key pockets, 11 mm in under a 6.5 mm mouth). A twig (a step's horn) starts as before: leaned
+out to the plate it lost its layers' overlap (a 0.35 mm2 floating island on Supporttest-B2). With rest off there is one field and nothing changes.
+
 Before this, Auto planned the plate-only tree and handed what it could not reach to the lattice: the Supporttest came out as 8 supports with pillars of their
 own. Now it is one tree, one support, and the lattice is not asked.
 
@@ -163,7 +171,8 @@ a slab, a twig beside a canopy, a field of 400 tips, a squat slab), the same que
 - **economy**: the tree is shorter than a column under every tip; trunks as few as the height allows (400 tips: 26 trunks);
 - **same again**: the same input gives the same tree.
 - **resting on the part**: a ceiling closed in over a floor is unreachable plate-only and held from the floor with `rest`; a low ceiling's tips stand on
-  the floor under them while a shelf's beside it stand on the plate; no foot on the part has a flare;
+  the floor under them while a shelf's beside it stand on the plate; no foot on the part has a flare; a side channel open over the plate (the cradle's comb
+  channel) stands every tip on the plate, none on its floor;
 - **the field is kept**: a second plan of the same piece is quicker and the same.
 
 ## 6. Knobs

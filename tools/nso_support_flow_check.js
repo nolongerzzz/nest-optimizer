@@ -164,6 +164,18 @@ gates('a squat slab 6 mm up', [[-10, -10, 6, 10, 10, 8]], gridTips(-8, -8, 8, 8,
     on.rests.reduce((n, r) => n + r.tips.length, 0) + ' of ' + over + ' tip(s) over the floor on ' + on.rests.length + ' foot/feet');
   check('the shelf\'s tips over the plate stand on the plate', on.trunks.length > 0 && on.trunks.reduce((n, r) => n + r.tips.length, 0) >= (tips.length - over) * 0.9);
 })();
+/* 11b. a channel in a side face (the wall cradle's comb channel, printed on its side): a ceiling 6 mm over the channel's floor, 5 mm deep,
+   open along one side over the plate. The plate is a lean out of the mouth away: with May rest on the part ticked the tips still go there -
+   resting is for a spot with no way to the plate, not the first choice (the owner, 2026-12-17) */
+(function () {
+  console.log('\n=== resting on the part: a side channel open over the plate keeps to the plate ===');
+  const boxes = [[-20, 0, 0, 20, 20, 14], [-20, 5, 14, 20, 20, 20], [-20, 0, 20, 20, 20, 24]];
+  const S = soup(...boxes.map(b => box(...b))), tips = gridTips(-16, 1, 16, 4, 3, 20);
+  const on = FL.plan({ soups: [S], plateZ: 0, tips, opts: { rest: true } });
+  check('every tip built', on.unreachable.length === 0 && on.branches.length > 0, on.reason);
+  check('none stands on the channel\'s floor: every tip runs down to the plate', on.rests.length === 0 && on.trunks.reduce((n, r) => n + r.tips.length, 0) === tips.length,
+    on.trunks.reduce((n, r) => n + r.tips.length, 0) + ' of ' + tips.length + ' tip(s) on the plate, ' + on.rests.length + ' foot/feet on the part');
+})();
 /* 12. the field is the part's: a second plan of the same piece reads the one kept */
 (function () {
   console.log('\n=== the field is kept ===');
