@@ -475,6 +475,9 @@ var NSO_GSCOPE_SUPPORT = (function () {
     // A helper (nso-helpers.js), in G-scope's own scene; interactive - a
     // click on a ping or a tinted region picks it.
     if (layer.parent !== v.scene) nsoHelpers.attach(v.scene, layer, 'gscope-support', { interactive: true });
+    // Shown only while the tool is on: a fresh group is visible, and on a document that is not the plate's (a slice,
+    // an import) refresh() stops before drawMarkers() sets it - Watch saw it as a phantom (2026-12-17)
+    layer.visible = on;
     return layer;
   }
 
@@ -618,7 +621,7 @@ var NSO_GSCOPE_SUPPORT = (function () {
 
   /** Re-scan and redraw, e.g. after the plate changed under G-scope. */
   function refresh() {
-    if (!plateDoc()) { scan = []; markers = []; clearLayer(); syncPanel(); return; }
+    if (!plateDoc()) { scan = []; markers = []; clearLayer(); if (layer) layer.visible = on; syncPanel(); return; }
     if (on) runScan();
     drawMarkers();
   }
