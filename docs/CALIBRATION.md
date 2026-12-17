@@ -719,3 +719,20 @@ the card." The owner's answers: a grid of thickness × point distance; raised bl
 - **Reading and locking:** each swatch is a pick, labelled "thickness / point distance". Locking one writes both numbers into the Fuzzy
   skin rows, for this printer, nozzle, filament and spool. Fuzzy skin itself stays off: you turn it on for the parts you want rough. There
   are no rounds (the grid is the round). The Studio notes list the pair as process settings.
+
+## Widen: down / Widen: up, and test pieces that stacked (2026-12-17)
+
+The owner, on the outer wall speed tower: "Wall speed test (put on plate) leaves the old test on plate and puts a new one right over it ...
+I'd like Can't call it: widen to be turned into Widen: Up / Widen: Down ... Widening from 100-300 gives me 25 as a lower option.. then covers
+100-475 in 75 increments. I'd like it to stick with the same scale being used, and stay closer to the end ranges originally set."
+
+- **Stacking:** Put on plate takes earlier test pieces off by their names (`TEST_PIECE`). The wall speed towers and the fuzzy card were not
+  on that list, so each Put on plate, Narrow down or Widen added another tower on top of the last. They are on the list now.
+- **Widen: down / Widen: up** replace the one Can't call it button, on every test with rounds (`widen(test, ctx, plate, dir)`).
+  - The next round goes one way from the plate's end. It has as many values as the plate, at the plate's own step, and starts at that end:
+    the end is printed again, to read the new bands against. For example, 100–300 by 25: down is 100, 75, 50, 25; up is 300, 325 ... (nine).
+  - It stops at the setting's range, and the card says so when one way is already at the end. For the wall speeds, the top of the range is
+    the most the wall can reach on the tower (`wallSpeedTop`). Past that, every band prints alike.
+  - The old button spread the plate's whole span again on each side, in a coarser step.
+- **A round keeps the plate's extras:** a narrowed or widened round keeps the plate's band height and shape (`plateParams` handed to
+  `narrow` / `widen`). Before, the owner's 10 mm bands went back to the default 5.

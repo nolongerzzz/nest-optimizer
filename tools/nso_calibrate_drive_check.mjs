@@ -168,15 +168,20 @@ async function main() {
   await page.screenshot({ path: join(SHOTS, 'gscope-steps.png') });
   await page.evaluate(() => { const c = document.getElementById('ms-close') || document.querySelector('[data-ms-close]'); if (c) c.click(); const m = document.getElementById('menu-supports'); if (!m.open) { m.open = true; m.dispatchEvent(new Event('toggle')); } });
   check('its bands to tick', await chips('qtemp'), ['230 \u00b0C', '225 \u00b0C', '220 \u00b0C']);
-  check('nothing ticked: Can\'t call it offers a wider tower (the owner\'s 230 / 225 / 220, 2026-12-02)', [await text('cal-qtemp-next'), await page.evaluate(() => document.getElementById('cal-qtemp-widen').disabled)],
-    ['Can\'t call it? Widen puts 240, 235, 230, 225, 220, 215, 210 \u00b0C on the plate, to find where it gets worse.', false]);
-  await page.click('#cal-qtemp-widen');
+  check('nothing ticked: Can\'t call it offers a round down and a round up, at the plate\'s step (the owner, 2026-12-17)', [await text('cal-qtemp-next'),
+    await page.evaluate(() => [document.getElementById('cal-qtemp-widen-down').disabled, document.getElementById('cal-qtemp-widen-up').disabled])],
+    ['Can\'t call it? Widen: down puts 210 - 220; Widen: up puts 230 - 240 \u00b0C on the plate, a band every 5, to find where it gets worse.', [false, false]]);
+  await page.click('#cal-qtemp-widen-up');
   await settle();
-  await tick('qtemp', [240, 235, 230, 225, 220, 215, 210]);
-  check('every band ticked (the owner\'s widened tower: clean from 240 to 210): lock the middle', await text('cal-qtemp-next'), 'Every one passed: the middle (225 \u00b0C) leaves the most margin either way - tick it alone and Lock.');
+  check('...Widen: up pressed: round 2, 240 - 230 on the plate in place of the old tower, its rows set', [await page.evaluate(() => state.models.map((m) => m.name)), await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), /^Round 2/.test(await text('cal-qtemp-round'))],
+    [['Temperature tower 240-230'], '240', '-5', true]);
+  await tick('qtemp', [240, 235, 230]);
+  check('every band ticked: lock the middle', await text('cal-qtemp-next'), 'Every one passed: the middle (235 \u00b0C) leaves the most margin either way - tick it alone and Lock.');
   await tick('qtemp', []);
-  check('...pressed: round 2, a 7-band tower 240 - 210 on the plate, its rows set', [await page.evaluate(() => state.models.map((m) => m.name)), await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), /^Round 2/.test(await text('cal-qtemp-round'))],
-    [['Temperature tower 240-210'], '240', '-5', true]);
+  await page.click('#cal-qtemp-widen-down');
+  await settle();
+  check('...then Widen: down from it: 230 - 220 again, round 3, the earlier tower off the plate (one test piece on it)', [await page.evaluate(() => state.models.map((m) => m.name)), await page.evaluate(() => state.placed.length), /^Round 3/.test(await text('cal-qtemp-round'))],
+    [['Temperature tower 230-220'], 1, true]);
   await tick('qtemp', [225]);
   await page.click('#cal-qtemp-lock');
   check('Lock 225: in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
@@ -622,6 +627,8 @@ async function main() {
   console.log('-- the wall speed towers (the owner, 2026-12-16): square and round, each its own row, the lock in the Print card\'s Speed rows');
   {
     await set('cal-wallout-shape', 'round'); await put('wallout');
+    await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('wallout')); await settle();
+    check('Put on plate twice: one wall speed tower on the plate - the earlier one taken off (the owner, 2026-12-17: they stacked)', await page.evaluate(() => state.placed.length), 1);
     const wName = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name)), wRow = await val('slice-set-outer-speed-test');
     const wStart = await val('cal-wallout-start');
     const wRead = await sliceNow(), wg = await gcodeOf();

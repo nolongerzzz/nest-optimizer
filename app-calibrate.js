@@ -1731,8 +1731,9 @@
     top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } },
     firstfan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
     efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } },
-    wallout: { step: 5, dp: 0, lims: function () { return [10, 1000]; } },
-    wallin: { step: 5, dp: 0, lims: function () { return [10, 1000]; } }
+    /* (up to what the wall can reach on the tower: past it every band prints alike - wallSpeedTop) */
+    wallout: { step: 5, dp: 0, lims: function (ctx) { return [10, Math.floor(wallSpeedTop(ctx, 'outer', shapeIn('wallout', 'square')).v)]; } },
+    wallin: { step: 5, dp: 0, lims: function (ctx) { return [10, Math.floor(wallSpeedTop(ctx, 'inner', shapeIn('wallin', 'square')).v)]; } }
   };
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All locked: a verified default. */
@@ -1748,7 +1749,7 @@
    * The next round from the plate's values and the finalists picked of them: { values, params, words } - or { reason } when the finalists are
    * already as close as the test prints (lock one).
    */
-  function narrow(test, ctx, plate, picked) {
+  function narrow(test, ctx, plate, picked, base) {
     var R = ROUND_RULES[catOf(test)];
     if (!R) return { reason: 'This test has no rounds.' };
     picked = (picked || []).map(Number).filter(isFinite);
@@ -1783,34 +1784,38 @@
     for (var k = 0; k < n; k++) { var v = round(lo + k * sN, R.dp); if (v >= L[0] - 1e-9) values.push(v); }
     if (values.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
     if (R.down) values.reverse();
-    var d = test.params(ctx), params;
+    /* (the plate's own extras - the band's height, the shape - carried into the next round: the owner's 10 mm bands went back to 5) */
+    var d = Object.assign({}, test.params(ctx), base || {}), params;
     if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
   }
 
   /**
-   * WIDEN (the owner, 2026-12-02, the quick temperature tower 230 / 225 / 220: "I can't call it on this one"). When no band fails, the plate
-   * found no edge: the next round spans its whole range again on each side (230 ... 220 -> 240 ... 210), held to the setting's range, in
-   * steps no finer than the plate's - so the bands show where it gets worse, and the winner lies between. { values, params, words } or
-   * { reason } (already as wide as the setting goes).
+   * WIDEN: DOWN / UP (the owner, 2026-12-17, the outer wall speed tower 100 - 300 by 25: "Widening from 100-300 gives me 25 as a lower option..
+   * then covers 100-475 in 75 increments. I'd like it to stick with the same scale being used, and stay closer to the end ranges originally
+   * set, going up or down from there"; before, one Can't call it button spread the plate's whole span again each side, 2026-12-02). The next
+   * round goes one way from the plate's end: as many values as the plate has, at the plate's own step, starting at that end (it is printed
+   * again beside the new ones, to read against), held to the setting's range. dir 'up' or 'down'. { values, params, words } or { reason }.
    */
-  function widen(test, ctx, plate) {
+  function widen(test, ctx, plate, dir, base) {
     var R = ROUND_RULES[catOf(test)];
     if (!R) return { reason: 'This test has no rounds.' };
     var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
     if (pl.length < 2) return { reason: 'Nothing on the plate to widen.' };
     var ps = Infinity;
     for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
-    var span = pl[pl.length - 1] - pl[0], L = R.lims(ctx);
-    var lo = clamp(pl[0] - span, L[0], L[1]), hi = clamp(pl[pl.length - 1] + span, L[0], L[1]);
-    if (lo >= pl[0] - 1e-9 && hi <= pl[pl.length - 1] + 1e-9) return { reason: 'This plate already spans as far as the setting goes.' };
-    /* on the plate's own grid (its values stay in the round), as many of its steps at a time as keep the round to ten values */
-    var sW = ps * Math.max(1, Math.ceil((hi - lo) / 9 / ps - 1e-9)), values = [];
-    for (var k = Math.ceil((lo - pl[0]) / sW - 1e-9); pl[0] + k * sW <= hi + 1e-9; k++) values.push(round(pl[0] + k * sW, R.dp));
-    if (values.length < 2 || (values[0] >= pl[0] - 1e-9 && values[values.length - 1] <= pl[pl.length - 1] + 1e-9)) return { reason: 'This plate already spans as far as the setting goes.' };
+    var L = R.lims(ctx), up = dir !== 'down', values = [];
+    for (var k = 0; k < pl.length; k++) {
+      var v = round(up ? pl[pl.length - 1] + k * ps : pl[0] - k * ps, R.dp);
+      if (v < L[0] - 1e-9 || v > L[1] + 1e-9) break;
+      values.push(v);
+    }
+    if (values.length < 2) return { reason: 'This plate already reaches the ' + (up ? 'top' : 'bottom') + ' of what this setting goes to (' + round(up ? L[1] : L[0], R.dp) + ').' };
+    values.sort(function (a, b) { return a - b; });
     if (R.down) values.reverse();
-    var d = test.params(ctx), params;
+    /* (the plate's own extras - the band's height, the shape - carried into the next round: the owner's 10 mm bands went back to 5) */
+    var d = Object.assign({}, test.params(ctx), base || {}), params;
     if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params };
@@ -2118,7 +2123,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test|Outer wall speed|Inner wall speed|Fuzzy skin)\b/;
 
   function prefs(key) {
     var o;
@@ -2444,7 +2449,8 @@
     if (nx) {
       var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
       var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
-      var w = !n.length ? widen(test, ctx, plate) : null;
+      var wd = !n.length ? widen(test, ctx, plate, 'down') : null, wu = !n.length ? widen(test, ctx, plate, 'up') : null;
+      var span = function (w) { var a = w.values.slice().sort(function (x, y) { return x - y; }); return a[0] + ' - ' + a[a.length - 1]; };
       /* EVERY BAND PASSED (the owner's widened tower, 2026-12-02: 240 ... 210 "solid and clean on every level"): the window is wider than the
          plate - its middle leaves the most margin either way */
       if (n.length >= 3 && n.length === plate.length) {
@@ -2454,17 +2460,19 @@
         return;
       }
       nx.textContent = r ? (r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.')
-        : w && !w.reason ? 'Can\'t call it? Widen puts ' + w.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate, to find where it gets worse.' : '';
+        : (wd && !wd.reason) || (wu && !wu.reason) ? 'Can\'t call it? ' + [wd && !wd.reason ? 'Widen: down puts ' + span(wd) : '', wu && !wu.reason ? 'Widen: up puts ' + span(wu) : ''].filter(Boolean).join('; ') +
+            (unit ? ' ' + unit : '') + ' on the plate, a band every ' + round(Math.abs(((wu && !wu.reason ? wu : wd).values[1]) - ((wu && !wu.reason ? wu : wd).values[0])), 4) + ', to find where it gets worse.' : '';
       nx.hidden = !nx.textContent;
-      var wb = $('cal-' + test.id + '-widen');
-      if (wb) wb.disabled = !(w && !w.reason);
+      var wdb = $('cal-' + test.id + '-widen-down'), wub = $('cal-' + test.id + '-widen-up');
+      if (wdb) wdb.disabled = !(wd && !wd.reason);
+      if (wub) wub.disabled = !(wu && !wu.reason);
     }
   }
 
-  /** Can't call it: a wider round, put on the plate at once. */
-  function widenRound(test) {
+  /** Can't call it: a round past one end of the plate (dir 'down' or 'up'), put on the plate at once. */
+  function widenRound(test, dir) {
     var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
-    var r = widen(test, ctx, plate);
+    var r = widen(test, ctx, plate, dir, plateParams(test, ctx));
     if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
     return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
   }
@@ -2472,7 +2480,7 @@
   /** The next round from the finalists ticked: put on the plate at once. */
   function narrowRound(test) {
     var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
-    var r = narrow(test, ctx, plate, picks(test).map(Number));
+    var r = narrow(test, ctx, plate, picks(test).map(Number), plateParams(test, ctx));
     if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
     return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
   }
@@ -2884,8 +2892,7 @@
       if (put) put.addEventListener('click', function () { putOnPlate(t); });
       if (nb) nb.addEventListener('click', function () { narrowRound(t); });
       if (lb) lb.addEventListener('click', function () { lockWinner(t); });
-      var wb = $('cal-' + t.id + '-widen');
-      if (wb) wb.addEventListener('click', function () { widenRound(t); });
+      ['down', 'up'].forEach(function (dir) { var wb = $('cal-' + t.id + '-widen-' + dir); if (wb) wb.addEventListener('click', function () { widenRound(t, dir); }); });
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
@@ -2975,7 +2982,7 @@
   }
 
   api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
-               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id) { return widenRound(TEST_BY_ID[id]); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
+               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id, dir) { return widenRound(TEST_BY_ID[id], dir); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
                unlock: function (id) { return unlock(TEST_BY_ID[id]); }, useGoodBed: function (t) { return useGoodBed(t); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
                busy: function () { return !!C.placing; } };
 

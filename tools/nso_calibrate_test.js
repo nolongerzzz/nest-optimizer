@@ -466,12 +466,24 @@ async function main() {
     const rc = CAL.narrow(T('qfan'), glow, [40, 70, 100], [70, 100]);
     check('cooling: 70 / 100 % -> 70 ... 100 by 5 (100 is the top: nothing past it)', JSON.stringify(rc.values) === '[70,75,80,85,90,95,100]', JSON.stringify(rc.values));
     /* CAN'T CALL IT (the owner's quick tower, 230 / 225 / 220: no band failed) */
-    const wt = CAL.widen(QT, glow, [230, 225, 220]);
-    check('widen: the tower 230 / 225 / 220 -> 240 ... 210 by 5 (the plate\'s own values kept, its span again each side, in Glow\'s 190 - 240)', JSON.stringify(wt.values) === '[240,235,230,225,220,215,210]' &&
-      JSON.stringify(plate('qtemp', glow, wt.params)) === JSON.stringify(wt.values), JSON.stringify(wt.values));
-    check('...cooling 40 / 70 / 100 keeps its 100 and adds 10 (nothing past 0 or 100)', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100]).values) === '[10,40,70,100]');
-    check('...a plate already at both ends of the setting\'s range: nothing to widen, said', !!CAL.widen(T('qfan'), glow, [0, 50, 100]).reason);
-    check('...first layer flow 110 / 111 / 112 -> 108 ... 114 by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112]).values) === '[108,109,110,111,112,113,114]');
+    /* WIDEN: DOWN / UP (the owner, 2026-12-17: "stick with the same scale being used, and stay closer to the end ranges originally set, going
+       up or down from there") - as many values as the plate, at its step, from the end it widens past (printed again, to read against) */
+    const wd = CAL.widen(QT, glow, [230, 225, 220], 'down'), wu = CAL.widen(QT, glow, [230, 225, 220], 'up');
+    check('widen: the tower 230 / 225 / 220 -> down 220 / 215 / 210, up 240 / 235 / 230 (hot at the bottom, as the tower prints), by 5', JSON.stringify(wd.values) === '[220,215,210]' &&
+      JSON.stringify(wu.values) === '[240,235,230]' && JSON.stringify(plate('qtemp', glow, wd.params)) === JSON.stringify(wd.values), JSON.stringify([wd.values, wu.values]));
+    check('...cooling 40 / 70 / 100: down 10 / 40 (nothing under 0), up nothing past 100, said', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100], 'down').values) === '[10,40]' &&
+      /top of what this setting goes to \(100\)/.test(CAL.widen(T('qfan'), glow, [40, 70, 100], 'up').reason || ''));
+    check('...first layer flow 110 / 111 / 112: down 108 - 110, up 112 - 114, by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112], 'down').values) === '[108,109,110]' &&
+      JSON.stringify(CAL.widen(F, fctx, [110, 111, 112], 'up').values) === '[112,113,114]');
+    {
+      /* the owner's outer wall tower, 100 - 300 by 25 in 10 mm bands: up stops at what the wall reaches; down keeps the step and the band */
+      const wc = Object.assign({}, glow, { layerMm: 0.2, wallMm: 0.42, maxXY: 500, outerAccel: 5000, rows: Object.assign({}, glow.rows, { maxFlow: 40 }) });
+      const pl9 = [100, 125, 150, 175, 200, 225, 250, 275, 300], wo = T('wallout'), base = { start: 100, step: 25, bands: 9, band: 10, shape: 'square' };
+      const reach = Math.floor(Math.sqrt(5000 * 38)), dn = CAL.widen(wo, wc, pl9, 'down', base), upw = CAL.widen(wo, wc, pl9, 'up', base);
+      check('...the outer wall tower 100 - 300 by 25: down 100 to 10 by 25 (its 10 mm bands kept), up 300 to the wall\'s reach (' + reach + ' mm/s) and no further',
+        JSON.stringify(dn.values) === '[25,50,75,100]' && dn.params.step === 25 && dn.params.band === 10 && JSON.stringify(upw.values) === JSON.stringify([300, 325, 350, 375, 400, 425].filter(v => v <= reach)),
+        JSON.stringify([dn.values, dn.params, upw.values, upw.reason]));
+    }
     check('Top surface: one of the dial-in now (the owner\'s order, 2026-12-10), after max flow', !CAL.test('qtop').optional && CAL.DIAL.map(d => d.test).indexOf('qtop') === CAL.DIAL.map(d => d.test).indexOf('maxflow') + 1 && CAL.catOf(CAL.test('qtop')) === 'top');
     check('...narrowed like flow ratio: 1.00 / 1.05 -> five between them', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.04,1.05]');
     check('...and 0.90 / 1.10 on the quick flow plate stays five, not eight', CAL.narrow(CAL.test('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.9, 1.1]).values.length === 5);
@@ -1187,7 +1199,7 @@ async function main() {
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
     /* (a test of one value a print has no rounds - no Narrow or Widen; one with nothing to pick, no picks; one with its own boxes, those) */
-    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock']).concat(t.history || t.noPick ? [] : ['narrow', 'widen'])
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock']).concat(t.history || t.noPick ? [] : ['narrow', 'widen-down', 'widen-up'])
       .forEach(k => ids.push('cal-' + t.id + '-' + k)));
     CAL.TESTS.forEach(t => (t.fields ? t.fields.map(f => f.k) : ['start', 'step', 'stop']).forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
