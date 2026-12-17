@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+/* The Bar part of the Wall mount card, in the real app (tools/nso_app_harness.js):
+     node tools/nso_wallbar_drive_check.js        exit 0 = every gate held
+
+   1. Bar is the eighth part tile; picking it opens its panel alone and previews one bar for the locked shell plate:
+      209 x 40 x 20.8 at the top, seven tabs in the top row
+   2. the picker: clicking the drawn slots takes tabs away and gives them back; None makes it a backer; All puts them back
+   3. the fields: At Bottom with Tabs off is a backer; Make Mirrored pair is two bars, the second's tabs mirrored; a bar too
+      shallow for its pockets is refused in words
+   4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each */
+'use strict';
+
+const { withApp } = require('./nso_app_harness');
+
+let fails = 0;
+const check = (name, cond, detail) => {
+  console.log('  ' + (cond ? 'ok   ' : 'FAIL ') + name + (detail ? ' - ' + detail : ''));
+  if (!cond) fails++;
+};
+const ST = page => page.evaluate(() => nsoWallBar.state());
+const settled = (page, fn, arg) => page.waitForFunction(fn, arg, { timeout: 90000 });
+const ready = page => settled(page, () => { const s = nsoWallBar.state(); return s.last && !document.getElementById('wb-readout').textContent.startsWith('Building'); });
+const setField = (page, id, v) => page.evaluate(([i, val]) => { const el = document.getElementById(i); if (el.type === 'checkbox') el.checked = val; else el.value = val; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+/* the canvas point of a top-row slot (wall view x) */
+const clickSlot = async (page, wallX) => {
+  const pt = await page.evaluate(x => {
+    const P = nsoWallBar.plan(), c = document.getElementById('wb-map'), r = c.getBoundingClientRect(), q = P.cand.find(s => Math.abs(s.wall - x) < 0.06);
+    const W = +P.pattern.w, H = +P.pattern.h, k = Math.min((r.width - 16) / W, (r.height - 16) / H);
+    return { x: r.left + r.width / 2 + q.wall * k, y: r.top + r.height / 2 - q.y * k };
+  }, wallX);
+  await page.mouse.click(pt.x, pt.y);
+};
+
+withApp(async (page) => {
+  await page.evaluate(() => { try { ['nso.wallbar.v1', 'nso.wallhook.v1', 'nso.wallstrip.v3', 'nso.wallplate.v1', 'nso.wallmount.part.v1', 'nso.wallmount.plates.v1'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* none */ } });
+  await page.reload();
+  await page.waitForFunction(() => window.nsoWallMount && window.nsoWallBar && window.nsoWallPlate && typeof state !== 'undefined', null, { timeout: 90000 });
+  await page.evaluate(() => { document.getElementById('menu-wallmount').open = true; });
+  await page.evaluate(() => { nsoWallPlate.setSpec({ w: 250, h: 220, body: 'shell', holes: { w: 5.1, l: 15.1, px: 32, py: 23, layout: 'stagger' }, screws: { inset: 8, standoff: 5 } }); });
+  await page.fill('#inp-wm-name', 'Shop plate');
+  await page.click('#btn-wm-save');
+
+  console.log('1. the Bar part');
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('#wm-part-row .fs-tile')].map(b => b.getAttribute('data-part')).join());
+  check('Bar is the eighth part tile', tiles.split(',')[7] === 'bar', tiles);
+  await page.click('#wm-part-row [data-part="bar"]');
+  await ready(page);
+  let st = await ST(page);
+  const open = await page.evaluate(() => [...document.querySelectorAll('#menu-wallmount .wm-panel')].filter(d => d.open).map(d => d.id).join());
+  check('its panel alone is open, one bar previewed for the locked plate', open === 'menu-wallbar' && st.ok && st.ghosts === 1 && st.source && st.source.locked, open + ' ' + (st.last.text || st.last.reason));
+  check('209 x 40 x 20.8 at the top, seven tabs', st.last.info.len === 209 && Math.abs(st.last.info.depth - 20.8) < 1e-9 && st.last.info.tabs[0] === 7, JSON.stringify(st.last.info));
+
+  console.log('2. the picker');
+  await clickSlot(page, 96); await ready(page);
+  await clickSlot(page, 64); await ready(page);
+  st = await ST(page);
+  check('two clicks take two tabs away (the cradle\'s slots)', st.last.info.tabs[0] === 5 && await page.evaluate(() => JSON.stringify(nsoWallBar.spec().tabs) === '[32,0,-32,-64,-96]'), await page.evaluate(() => JSON.stringify(nsoWallBar.spec().tabs)));
+  check('the drawing counts them', /5 tabs/.test(await page.evaluate(() => document.getElementById('wb-size').textContent)));
+  await clickSlot(page, 64); await ready(page);
+  check('a third click gives one back', (await ST(page)).last.info.tabs[0] === 6);
+  await page.click('#btn-wb-none'); await ready(page);
+  st = await ST(page);
+  check('None: no tabs, a backer, and it says so', st.last.info.tabs[0] === 0 && /a backer/.test(st.last.text) && st.last.warnings.some(w => /no tab picked/.test(w)), st.last.text);
+  await page.click('#btn-wb-all'); await ready(page);
+  check('All: seven again', (await ST(page)).last.info.tabs[0] === 7);
+
+  console.log('3. the fields');
+  await setField(page, 'sel-wb-at', 'bottom'); await setField(page, 'chk-wb-tab', false);
+  await settled(page, () => { const s = nsoWallBar.state(); return s.ok && s.last.info.tabs[0] === 0 && /bottom/.test(s.last.text); });
+  check('At Bottom, Tabs off: a backer behind the plate\'s bottom', /a backer/.test((await ST(page)).last.text));
+  await setField(page, 'sel-wb-at', 'top'); await setField(page, 'chk-wb-tab', true);
+  await page.evaluate(() => nsoWallBar.setSpec({ tabs: [32, 0, -32, -64, -96] }));
+  await setField(page, 'sel-wb-make', 'pair');
+  await settled(page, () => { const s = nsoWallBar.state(); return s.ok && s.last.info.bars === 2; });
+  st = await ST(page);
+  check('Mirrored pair: two bars, five tabs each, previewed', st.last.info.tabs.join() === '5,5' && st.ghosts === 2, JSON.stringify(st.last.info));
+  await setField(page, 'inp-wb-depth', '5');
+  await settled(page, () => /deep: its pockets/.test(document.getElementById('wb-readout').textContent));
+  check('a 5 mm deep bar is refused in words, Add is off', await page.evaluate(() => document.getElementById('btn-wb-add').disabled && document.getElementById('wb-readout').classList.contains('is-bad')));
+  await setField(page, 'inp-wb-depth', '0');
+  await settled(page, () => nsoWallBar.state().ok);
+
+  console.log('4. Add bar, Undo');
+  const before = await page.evaluate(() => state.placed.length);
+  await page.click('#btn-wb-add');
+  await page.waitForFunction(n => state.placed.length === n + 2, before, { timeout: 60000 });
+  const made = await page.evaluate(() => state.models.slice(-2).map(m => ({ name: m.name, y: +(m.size.y).toFixed(2) })));
+  check('Bar A 1 and Bar B 1, lying on their backs, 29.2 tall with the tabs', made.map(m => m.name).join() === 'Bar A 1,Bar B 1' && made.every(m => m.y === 29.2), JSON.stringify(made));
+  await page.evaluate(() => undoLast());
+  await page.waitForTimeout(300);
+  check('one Undo takes both', (await page.evaluate(() => state.placed.length)) === before);
+  await setField(page, 'sel-wb-make', 'one');
+  await settled(page, () => nsoWallBar.state().ok && nsoWallBar.state().last.info.bars === 1);
+  await page.click('#btn-wb-add');
+  await page.waitForFunction(n => state.placed.length === n + 1, before, { timeout: 60000 });
+  check('One: Bar 1', await page.evaluate(() => state.models[state.models.length - 1].name === 'Bar 1'));
+  await page.evaluate(() => undoLast());
+}).then(() => {
+  console.log(fails ? '\nFAIL: ' + fails + ' gate(s)' : '\nall gates held');
+  process.exit(fails ? 1 : 0);
+}).catch(err => { console.error(err); process.exit(1); });

@@ -2,7 +2,7 @@
 /* The Cradle part of the Wall mount card, in the real app (tools/nso_app_harness.js):
      node tools/nso_wallcradle_drive_check.js        exit 0 = every gate held
 
-   1. Cradle is the seventh part tile; picking it opens its panel alone and previews a pair: cradle, comb, cradle, comb;
+   1. Cradle is the seventh part tile (Bar the eighth); picking it opens its panel alone and previews a pair: cradle, comb, cradle, comb;
       36.7 thick, fourteen hooks in three columns, the first rib 35 down the arm, no rear fin
    2. it is made for the locked plate, with the Hook part's fit: a tighter Fit on the Hook part gives the cradle a thicker
       blade
@@ -34,7 +34,7 @@ withApp(async (page) => {
 
   console.log('1. the Cradle part');
   const tiles = await page.evaluate(() => [...document.querySelectorAll('#wm-part-row .fs-tile')].map(b => b.getAttribute('data-part')).join());
-  check('seven part tiles, Cradle last', tiles === 'plate,strip,foot,bracket,rail,hook,cradle', tiles);
+  check('Cradle is the seventh part tile (Bar after it)', tiles === 'plate,strip,foot,bracket,rail,hook,cradle,bar', tiles);
   await page.click('#wm-part-row [data-part="cradle"]');
   await settled(page, () => nsoWallCradle.state().ok);
   let st = await ST(page);

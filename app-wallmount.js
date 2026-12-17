@@ -1,9 +1,9 @@
 /* app-wallmount.js - the Wall mount card (left column, between Sculpt and Assemble): one card for every wall-mounted part.
 
    PART picks what is being set: Plate (the pegboard plate - app-wallplate.js) or a part of the strip system - Strip, Foot,
-   Bracket, Rail (app-wallstrip.js) - or Hook and Cradle, which hang in the plate (app-wallhook.js, app-wallcradle.js). The fields, the preview on the plate and Add all follow the picked part.
+   Bracket, Rail (app-wallstrip.js) - or Hook and Cradle, which hang in the plate (app-wallhook.js, app-wallcradle.js), or Bar, which goes behind it (app-wallbar.js). The fields, the preview on the plate and Add all follow the picked part.
 
-   The panels (#menu-wallplate, #menu-wallstrip, #menu-wallhook, #menu-wallcradle) are <details> whose summary is not shown. This file opens the one the
+   The panels (#menu-wallplate, #menu-wallstrip, #menu-wallhook, #menu-wallbar, #menu-wallcradle) are <details> whose summary is not shown. This file opens the one the
    picked part lives in and shuts the other, so each module's own test - every <details> above it open - still decides
    whether its preview shows. A NEW wall-mount part: a tile in #wm-part-row (index.html), an entry in PARTS here saying
    which panel holds it, and an icon in draw().
@@ -23,8 +23,8 @@
   function $(id) { return document.getElementById(id); }
   var STORE = 'nso.wallmount.part.v1';
   /* part -> the panel it lives in */
-  var PARTS = { plate: 'menu-wallplate', strip: 'menu-wallstrip', foot: 'menu-wallstrip', bracket: 'menu-wallstrip', rail: 'menu-wallstrip', hook: 'menu-wallhook', cradle: 'menu-wallcradle' };
-  var PANELS = ['menu-wallplate', 'menu-wallstrip', 'menu-wallhook', 'menu-wallcradle'];
+  var PARTS = { plate: 'menu-wallplate', strip: 'menu-wallstrip', foot: 'menu-wallstrip', bracket: 'menu-wallstrip', rail: 'menu-wallstrip', hook: 'menu-wallhook', bar: 'menu-wallbar', cradle: 'menu-wallcradle' };
+  var PANELS = ['menu-wallplate', 'menu-wallstrip', 'menu-wallhook', 'menu-wallbar', 'menu-wallcradle'];
   var LIB = 'nso.wallmount.plates.v1';
   var S = { part: 'plate', plates: [], locked: '', note: '', bad: false };
   function WPt() { return typeof NSO_WallPattern !== 'undefined' ? NSO_WallPattern : null; }
@@ -190,6 +190,11 @@
         g.beginPath(); g.moveTo(13, 12); g.lineTo(13, 54); g.lineTo(56, 54); g.lineTo(56, 30); g.lineTo(13, 12); g.moveTo(13, 54); g.lineTo(34, 22); g.lineTo(56, 54); g.stroke();
         g.fillStyle = '#f59e0b'; g.save(); g.translate(18, 9); g.rotate(0.39); g.fillRect(0, -3, 38, 4); g.restore();
         g.lineWidth = 1.5; g.strokeStyle = '#94a3b8'; g.fillStyle = '#334155';
+      } else if (part === 'bar') {
+        g.fillStyle = '#94a3b8'; g.fillRect(34, 4, 5, 56);
+        g.fillStyle = '#7c6a2e'; g.fillRect(8, 8, 26, 22);
+        g.fillStyle = '#f59e0b'; g.fillRect(34, 16, 10, 4); g.fillRect(40, 10, 4, 10);
+        g.fillStyle = '#7c6a2e'; g.fillRect(8, 40, 26, 16);
       } else if (part === 'rail') {
         box(6, 10, 10, 46); box(48, 10, 10, 46);
         g.fillStyle = '#7c6a2e'; box(16, 12, 32, 12);

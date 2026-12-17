@@ -3958,7 +3958,8 @@
                app-wallplate.js, docs/WALL-PLATE.md) or a part of the strip system that carries plates without a screw in the
                wall - Strip, Foot, Bracket, Rail (nso_wallstrip.js, app-wallstrip.js, docs/WALL-STRIPS.md) - or Hook, a part that hangs IN the plate
                (nso_wallhook.js, app-wallhook.js, docs/WALL-HOOK.md), and Cradle, a tilted carrier on the same hooks
-               (nso_wallcradle.js, app-wallcradle.js, docs/WALL-CRADLE.md). The panels are
+               (nso_wallcradle.js, app-wallcradle.js, docs/WALL-CRADLE.md), and Bar, a block behind a plate with tabs or as a backer
+               (nso_wallbar.js, app-wallbar.js, docs/WALL-BAR.md). The panels are
                <details> with no summary shown: app-wallmount.js opens the one the picked part lives in, so each module's
                own "am I open" (every <details> above it open) still holds. New wall-mount parts get a tile here. -->
           <details class="vp-menu vp-shell-menu vp-col-menu" id="menu-wallmount">
@@ -3973,6 +3974,7 @@
                 <button class="fs-tile" type="button" data-part="rail" title="A header rail that ties the tops of two strips together"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Rail</span></button>
                 <button class="fs-tile" type="button" data-part="hook" title="A hook that drops into a slot of the locked plate and clicks in - and the fit test for every hang-on part"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Hook</span></button>
                 <button class="fs-tile" type="button" data-part="cradle" title="A tilted cradle that hangs in the plate slots by three columns of hooks and carries a filament changer leaning forward, with a slide-on comb that sits between the ribs of its end wall"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Cradle</span></button>
+                <button class="fs-tile" type="button" data-part="bar" title="A bar that velcros to the wall behind a plate and fills the gap: with tabs at the plate top it holds it from pulling forward, without tabs at the bottom it is a backer"><canvas width="64" height="64" aria-hidden="true"></canvas><span>Bar</span></button>
               </div>
               <!-- The plate library: plates saved from the Plate part or measured off a .3mf, and the one that is LOCKED - the
                    pattern (slot size, pitch, screws, thickness) the strips fit and hang-on parts are made against.
@@ -4211,6 +4213,42 @@
                 <button id="btn-wh-add" class="btn btn-secondary" type="button" title="Bake the hook the preview shows, Count times over, as pieces of their own beside the selection. One Undo.">Add hook</button>
               </div>
               <p id="wh-readout" class="bend-readout" aria-live="polite">—</p>
+              </div>
+              </details>
+              <details class="wm-panel vp-wallplate-menu vp-wallbar-menu" id="menu-wallbar">
+              <summary>Bar</summary>
+              <div class="wm-panel-body">
+              <p class="cs-hint" id="wb-for">—</p>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="Tabs that come forward through slots of the plate and turn up in front of its face: the plate drops onto them and cannot pull forward. Off: a backer the plate's bottom pushes on."><input type="checkbox" id="chk-wb-tab" checked> Tabs</label>
+                <label class="vp-clone" title="Behind the plate's top (a tab bar) or its bottom (a backer)">At
+                  <select id="sel-wb-at" class="vp-select" aria-label="Where the bar goes"><option value="top" selected>Top</option><option value="bottom">Bottom</option></select></label>
+                <label class="vp-clone" title="Two bars, the second with its tabs mirrored - for the plates either side of a box">Make
+                  <select id="sel-wb-make" class="vp-select" aria-label="How many bars"><option value="one" selected>One</option><option value="pair">Mirrored pair</option></select></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="In from the plate's top (or bottom) edge, mm">Inset <input type="number" id="inp-wb-inset" class="vp-num" min="0" max="200" step="1" value="0" aria-label="Inset"></label>
+                <label class="vp-clone" title="How high the bar is, mm - 40 takes 1.5 inch velcro">High <input type="number" id="inp-wb-high" class="vp-num" min="15" max="200" step="1" value="40" aria-label="High"></label>
+                <label class="vp-clone" title="How long, mm. 0 = the plate's width less a strip's, so it fits between the strips">Length <input type="number" id="inp-wb-len" class="vp-num" min="0" max="400" step="1" value="0" aria-label="Length"></label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-clone" title="Wall to plate, mm. 0 = the strips' depth and the plate's posts, less 0.2">Depth <input type="number" id="inp-wb-depth" class="vp-num" min="0" max="80" step="0.5" value="0" aria-label="Depth"></label>
+                <label class="vp-clone" title="Clearance round the pockets behind the slots, mm">Fit <input type="number" id="inp-wb-pfit" class="vp-num" min="0" max="2" step="0.1" value="0.5" aria-label="Pocket fit"></label>
+              </div>
+              <div class="cs-editor-wrap" id="wb-map-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">From the front <span id="wb-size" class="cs-size">—</span></span>
+                  <button id="btn-wb-all" class="cs-mini" type="button" title="A tab in every ringed slot">All</button>
+                  <button id="btn-wb-none" class="cs-mini" type="button" title="No tabs">None</button>
+                  <button id="btn-wb-reset" class="cs-mini" type="button" title="Back to the default bar">Reset</button>
+                </div>
+                <canvas id="wb-map" class="cs-editor" width="264" height="230" aria-label="The plate from the front, the bar behind it, the tabs"></canvas>
+                <p class="cs-hint">The plate from the front, the bar behind it in brown. Click a ringed slot to give it a tab (amber) or take it away - leave the cradles' slots without.</p>
+              </div>
+              <div class="vp-row vp-row-full">
+                <button id="btn-wb-add" class="btn btn-secondary" type="button" title="Bake the bar the preview shows as a piece of its own beside the selection. One Undo.">Add bar</button>
+              </div>
+              <p id="wb-readout" class="bend-readout" aria-live="polite">—</p>
               </div>
               </details>
               <details class="wm-panel vp-wallplate-menu vp-wallcradle-menu" id="menu-wallcradle">
@@ -5204,7 +5242,9 @@
   <script src="app-wallhook.js?v=ad6f3828"></script>
   <script src="nso_wallcradle.js?v=87bc6611"></script>
   <script src="app-wallcradle.js?v=0882bdc3"></script>
-  <script src="app-wallmount.js?v=6a5984d2"></script>
+  <script src="nso_wallbar.js?v=55c11b05"></script>
+  <script src="app-wallbar.js?v=37f7f668"></script>
+  <script src="app-wallmount.js?v=e46d80c4"></script>
   <script src="app-fasteners.js?v=4a5a49b2"></script>
   <script src="app-assemble.js?v=60984bfb"></script>
   <script src="app-sel-outline.js?v=41a685c0"></script>
