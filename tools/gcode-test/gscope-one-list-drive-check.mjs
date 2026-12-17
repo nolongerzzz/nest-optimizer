@@ -105,7 +105,7 @@ async function view(page) {
       isolated: M.isIsolated(),
       tabsInPage: !!document.querySelector('.ms-legend-tabs, #ms-tab-legend, #ms-tab-detected, [role="tab"]'),
       sel: M.selection().map((o) => o.name || o.feature), by: M.selectionSource(), boxes: M.boxes().length,
-      mode: M.mode(), info: document.getElementById('ms-info').textContent,
+      mode: M.mode(),
       exportShown: getComputedStyle(document.getElementById('ms-export-row')).display !== 'none',
       side: M.cardSide(),
       wholeOn: !document.getElementById('ms-btn-back').disabled,     // Whole part: enabled only while isolated

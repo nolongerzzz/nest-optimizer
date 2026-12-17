@@ -95,8 +95,11 @@ island and heads checks (343 s, before they become Node guards).
    the Print card was first opened left Nozzle at 0.4 alone. Fixed in app-print.js.
 3. **Routes: done (2026-12-08).** `gscope:routes` (23 checks, ~11 s here) replaces
    `gcode:scope-drive`, `gcode:scope-overlay` and `gcode:gscope` (114 s in CI). **Layout:
-   waiting** for the owner's drive through G-scope and the adjustments after it; the guard
-   is written once those settle.
+   done (2026-12-17)**, after the owner's drive and the rework it led to (preview mode, the
+   toolpath bar in the head, Print settings, web tools under the slider, Watch beside the
+   Features list): `gscope:layout` (33 checks, ~20 s here) - at 1280, 1440 and 1920 wide,
+   full G-scope on a slice and preview mode from the Print card, nothing over the view covers
+   anything else and all of it is inside the window.
 4. Compare's island and heads checks as Node guards.
 5. Retire the camera and zoom checks. (The watch checks: suspended, step 1.)
 

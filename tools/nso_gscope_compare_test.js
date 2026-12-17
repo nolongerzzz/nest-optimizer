@@ -165,8 +165,8 @@ withApp(async (page, logs) => {
     });
     check('two beads picked: the first says nothing yet, the second reads the gap, and the nearest points are where the moves\' own coordinates put them', gap.every(g => g.first === null && g.centre != null && Math.abs(g.nearest - g.expect) < 5e-3), J(gap));
     check('...edge to edge is centre to centre less half of each width, and the height between them is the layers\' difference', gap.every(g => Math.abs(g.edge - (g.centre - (g.widths[0] + g.widths[1]) / 2)) < 1e-9 && Math.abs(g.dz - g.dzExpect) < 5e-3), J(gap));
-    const gapRead = await page.evaluate(() => { const r = document.getElementById('ms-gap-read'), i = document.getElementById('ms-info'); return { gap: r.textContent, info: i.textContent, lines: !!NSO_MICROSCOPE.getView().gapGroup && NSO_MICROSCOPE.getView().gapGroup.children.length }; });
-    check('the readout says the gap in the ruler row and in the segment info, and the picks and their connector are drawn', /centre to centre/.test(gapRead.gap) && /edge to edge/.test(gapRead.gap) && /centre to centre/.test(gapRead.info) && gapRead.lines >= 5, J(gapRead));
+    const gapRead = await page.evaluate(() => { const r = document.getElementById('ms-gap-read'); return { gap: r.textContent, lines: !!NSO_MICROSCOPE.getView().gapGroup && NSO_MICROSCOPE.getView().gapGroup.children.length }; });
+    check('the readout says the gap in the ruler row, and the picks and their connector are drawn', /centre to centre/.test(gapRead.gap) && /edge to edge/.test(gapRead.gap) && gapRead.lines >= 5, J(gapRead));
     // ...and by the mouse: a click at where a bead is drawn picks that bead
     const clickAt = await page.evaluate(() => {
       const M = NSO_MICROSCOPE, o = M.getDoc().objects[0], n = o.moves.length, i = Math.min(5, n - 1), j = Math.min(30, n - 1);

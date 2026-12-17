@@ -5914,7 +5914,8 @@ select.ms-colour-by[hidden] { display: none; }
 }
 .ms-settings-full-btn[aria-pressed="true"] { border-color: var(--accent, #3b82f6); }
 /* the full card: top to bottom of the view, beside the slider */
-.ms-settings.ms-settings-full { width: 340px; max-height: none; bottom: 12px; }
+/* as wide as fits between the head (centred, clamp(280px, 100vw - 840px, 720px) wide) and the slider, at most 340 px */
+.ms-settings.ms-settings-full { width: min(340px, calc(50vw - 96px - clamp(140px, (100vw - 840px) / 2, 360px))); max-height: none; bottom: 12px; }
 .ms-settings.ms-settings-full #ms-ro-card { padding: 0; max-height: none; overflow: visible; position: static; width: auto; box-shadow: none; border: 0; background: transparent; }
 .ms-settings.ms-settings-full #ms-ro-card :disabled { cursor: default; }
 .ms-ro-filter { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 4px 6px; font-size: 12px;

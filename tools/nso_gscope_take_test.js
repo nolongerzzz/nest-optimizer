@@ -453,7 +453,7 @@ withApp(async (page, logs) => {
                rows: Array.from(document.querySelectorAll('#ms-main-card .ms-row')).filter(e => getComputedStyle(e).display !== 'none').map(e => e.id) };
     });
     check('the card: plate 1 an imported slice, so its Slice side - Slice pressed, Normal off (no mesh to go back to), the six Slice rows',
-      cd.side === 'slice' && cd.slice === 'true' && cd.normalOff && J(cd.rows) === J(['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row']), J(cd));
+      cd.side === 'slice' && cd.slice === 'true' && cd.normalOff && J(cd.rows) === J(['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row']), J(cd));
     const words = await panelWords(page);
     // the plates' old names, as names: LENS / TAKE in capitals, or "Lens" (the toggle's label) - "take" is still an English verb
     const NAMES = /\b(LENS|TAKE)\b|\bLens\b|\bthe Take\b|\bonto Take\b/;
@@ -477,10 +477,10 @@ withApp(async (page, logs) => {
     const floors0 = await T(page, () => window.__t.floorsPx());
     check('plate 2\'s floor is clickable bare floor', await clickPlate(page, 'take'));
     const t = await page.evaluate(() => ({ plate: NSO_MICROSCOPE.plate(), rows: document.querySelectorAll('#ms-legend .ms-legend-item').length,
-      sub: document.getElementById('ms-sub').textContent, info: document.getElementById('ms-info').textContent, zr: document.getElementById('ms-zr').hidden,
+      sub: document.getElementById('ms-sub').textContent, zr: document.getElementById('ms-zr').hidden,
       badge: document.getElementById('ms-mode-badge').textContent, out: window.__t.outlines(), floors: window.__t.floorsPx(), st: window.__t.status() }));
     check('a click on plate 2: it is active - its outline lit, plate 1\'s dimmed', t.plate === 'take' && t.out[1] !== t.out[0], J(t.out));
-    check('...and the Features list, the header, the info and the slider are plate 2\'s (empty)', t.rows === 0 && /^Plate 2/.test(t.sub) && /Plate 2 is empty/.test(t.info) && t.zr && /Plate 2: empty/.test(t.badge), J({ sub: t.sub.slice(0, 30), info: t.info.slice(0, 40), badge: t.badge }));
+    check('...and the Features list, the header and the slider are plate 2\'s (empty)', t.rows === 0 && /^Plate 2/.test(t.sub) && t.zr && /Plate 2: empty/.test(t.badge), J({ sub: t.sub.slice(0, 30), badge: t.badge }));
     check('...and nothing moved on screen: both floors where they were', J(t.floors) === J(floors0));
     await shot('02-plate2-active');
     await clickPlate(page, 'lens');
@@ -1011,7 +1011,7 @@ withApp(async (page, logs) => {
   }
 
   /* ------------------------------------------------------------------ 10 */
-  console.log('\n=== 10. Watch\'s log docks bottom-right, under the slider\'s All button ===');
+  console.log('\n=== 10. Watch\'s log docks bottom-left, right of the Features list, collapsed on the way in (2026-12-17) ===');
   {
     await clickPlate(page, 'lens');
     const w0 = await page.evaluate(() => !!document.getElementById('nso-watch-panel') && document.getElementById('nso-watch-panel').classList.contains('is-on'));
@@ -1021,10 +1021,16 @@ withApp(async (page, logs) => {
     await frames(page);
     const g = await page.evaluate(() => {
       const R = id => { const e = document.getElementById(id), b = e.getBoundingClientRect(); return { x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height }; };
-      return { panel: R('nso-watch-panel'), all: R('ms-zr-all'), zr: document.getElementById('ms-zr').hidden ? null : R('ms-zr'), W: innerWidth, H: innerHeight, corner: R('ms-corner') };
+      return { panel: R('nso-watch-panel'), legend: R('ms-legend-float'), zr: document.getElementById('ms-zr').hidden ? null : R('ms-zr'), W: innerWidth, H: innerHeight,
+               collapsed: document.getElementById('nso-watch-panel').classList.contains('is-collapsed') };
     });
-    check('the log is in the bottom-right corner of the view, under the slider\'s All button, clear of the corner row',
-      g.panel.r > g.W - 16 && g.panel.b > g.H - 16 && g.zr && g.panel.y >= g.all.b - 0.5 && g.zr.b <= g.panel.y && g.panel.y >= g.corner.b, J([g.panel, g.all.b]));
+    check('the log comes in collapsed to its bar, at the bottom, just right of the Features list, clear of the slider',
+      g.collapsed && g.panel.b > g.H - 16 && g.panel.x >= g.legend.r && g.panel.x - g.legend.r <= 12 && (!g.zr || g.panel.r <= g.zr.x), J([g.panel, g.legend.r, g.collapsed]));
+    await page.evaluate(() => document.getElementById('nso-watch-collapse').click());
+    await page.waitForTimeout(150);
+    const g2 = await page.evaluate(() => { const b = document.getElementById('nso-watch-panel').getBoundingClientRect(), h = document.getElementById('nso-watch-head');
+      return { w: b.width, h: b.height, b: b.bottom, H: innerHeight, fits: h.scrollWidth <= h.clientWidth + 1 }; });
+    check('...opened it is about 410 x 220 px, its head on one line', Math.abs(g2.w - 410) <= 2 && g2.h <= 221 && g2.h > 120 && g2.b > g2.H - 16 && g2.fits, J(g2));
     await page.evaluate(() => document.getElementById('btn-watch').click());
     await page.waitForTimeout(200);
   }

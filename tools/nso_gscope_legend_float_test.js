@@ -45,7 +45,7 @@ const SIZES = [[1680, 1050], [1400, 900], [1366, 768], [1280, 720], [1024, 768],
 
 /* Everything that floats over this viewport. The legend has to clear all of
    them at every size. */
-const OVERLAYS = ['ms-main-card', 'ms-corner', 'ms-legend-float', 'ms-title', 'ms-mode-badge', 'ms-info', 'ms-slice-readout',
+const OVERLAYS = ['ms-main-card', 'ms-corner', 'ms-legend-float', 'ms-title', 'ms-mode-badge', 'ms-slice-readout',
                   'ms-hint-badge', 'ms-zr'];
 
 withApp(async (page, logs) => {
@@ -86,9 +86,9 @@ withApp(async (page, logs) => {
       };
     });
     check('the left column and the SELECT / VIEW cards are gone', where.columnGone);
-    check('an imported slice shows the card\'s Slice side: its 6 rows',
+    check('an imported slice shows the card\'s Slice side: its 5 rows',
       where.side === 'slice' && where.apiSide === 'slice' &&
-      where.rows.join() === 'ms-region-row,ms-band-row,ms-render-row,ms-slice-row,ms-measure-row,ms-play-row', where.side + ': ' + where.rows.join(', '));
+      where.rows.join() === 'ms-region-row,ms-band-row,ms-render-row,ms-slice-row,ms-measure-row', where.side + ': ' + where.rows.join(', '));
     check('the legend is not in the card', !where.inCard);
     check('now inside the viewport', where.inViewport);
     check('in the left-wall stack, which is pinned (not in flow)', where.inStack && where.positioned === 'absolute', where.positioned);

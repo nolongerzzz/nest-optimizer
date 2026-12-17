@@ -358,7 +358,7 @@ function buildPlan() {
   V(GS, 'Card', 'ms-render-solid', 'Solid (Slice side)', gs(null, sliced, { run: press(['ms-render-solid']) }));
   V(GS, 'Card', 'ms-render-toolpath', 'Toolpath (Slice side, after Solid)', gs(null, async x => { await sliced(x); await x.click('ms-render-solid'); await x.wait(1500); }, { run: press(['ms-render-toolpath']) }));
   /* (Slice settings: gone to the Print card, docs/PRINT-CARD.md - G-scope sets no slice.) PLAY: the top layer in real time */
-  V(GS, 'Card', 'ms-play-run', 'PLAY: open it, then Play the top layer (Slice side)', gs('ms-play-toggle', sliced, { run: press(['ms-play-run']) }));
+  V(GS, 'Head', 'ms-play-run', 'PLAY: the toolpath bar in the head plays the top layer (a slice)', gs(null, sliced, { run: press(['ms-play-run']) }));
   V(GS, 'Features', 'ms-btn-show-all', 'Check all (Features list head, Slice side)', gs(null, sliced, { run: press(['ms-btn-show-all']) }));
   V(GS, 'Plates', 'ms-viewport', 'Copy the piece onto plate 2 (drag across)', gs(null, null, { run: async x => { await x.gsTake(); } }));
   V(GS, 'Plates', 'ms-btn-frame', 'Frame both plates (\u25ce)', gs(null, null, { run: press(['ms-btn-frame']) }));

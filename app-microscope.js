@@ -8270,8 +8270,11 @@ var NSO_MICROSCOPE = (function () {
     playState: function () {
       var tl = playMoves.length ? playTimeline(playMoves) : null, kinds = {};
       if (tl) tl.items.forEach(function (it) { kinds[it.kind] = (kinds[it.kind] || 0) + 1; });
-      return { open: playOpen, pos: playPos, n: playMoves.length, t: playT, T: tl ? tl.T : 0, kinds: kinds, nozzle: playGroup ? playGroup.userData.kind : null,
-        running: playRunning, drawn: !!playGroup, children: playGroup ? playGroup.children.length : 0,
+      // the nozzle and trail are the scrub's (scrubHead), drawn while the bar is short of the layer's end; `open` is the bar shown
+      // the nozzle's doing is read off the timeline at the bar's time, not off the drawing (which follows on the next frame)
+      var head = scrubHead || playGroup, bar = $('ms-mv'), at = tl && playT < tl.T - 1e-9 ? tlItemAt(tl, playT) : -1;
+      return { open: !!(bar && !bar.hidden), pos: playPos, n: playMoves.length, t: playT, T: tl ? tl.T : 0, kinds: kinds, nozzle: at >= 0 ? tl.items[at].kind : null,
+        running: playRunning, drawn: !!head, children: head ? head.children.length : 0,
         span: playSpan, printT: playSpan === 'print' ? printNow() : null, printTotal: playSpan === 'print' && printTimes() ? printTimes().total : null };
     },
     setPlaySpan: setPlaySpan, printSeek: printSeek,

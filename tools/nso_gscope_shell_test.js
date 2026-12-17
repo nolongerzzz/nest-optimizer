@@ -100,11 +100,15 @@ const ROWS = [
   /* G-scope shows a slice and sets none (docs/PRINT-CARD.md): the Slice row is the note saying whose settings made it */
   ['ms-slice-row', 'slice', ['ms-slice-settings-note']],
   ['ms-measure-row', 'slice', ['ms-measure-toggle', 'ms-measure', 'ms-measure-head', 'ms-measure-warn', 'ms-measure-feats', 'ms-measure-layers-toggle',
-                               'ms-measure-copy', 'ms-measure-layers']],
-  ['ms-play-row', 'slice', ['ms-play-toggle', 'ms-play', 'ms-play-prev', 'ms-play-run', 'ms-play-next', 'ms-play-speed', 'ms-play-scrub', 'ms-play-read']]
+                               'ms-measure-copy', 'ms-measure-layers']]
 ];
+/* (2026-12-17) Play left the card: the toolpath bar is in the head (#ms-head), top centre, on every slice. */
+const BAR = ['ms-mv', 'ms-play-prev', 'ms-play-run', 'ms-play-next', 'ms-play-scrub', 'ms-play-span', 'ms-play-speed', 'ms-play-read'];
+/* ...and the Print settings box beside the slider, the Preview card (preview mode), web tools under the slider. */
+const SETTINGS = ['ms-settings', 'ms-settings-full', 'ms-settings-toggle', 'ms-settings-body'];
+const PREVIEW = ['ms-preview-card', 'ms-pv-file', 'ms-pv-head', 'ms-pv-export', 'ms-pv-back', 'ms-pv-tools'];
 const NORMAL_ROWS = ['ms-region-row', 'ms-whole-row'];
-const SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row'];
+const SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row'];
 /* Export: one card, from the corner, as it was. */
 const EXPORT_IDS = ['ms-btn-export-plate', 'ms-btn-export-stl', 'ms-btn-export-solid-plate', 'ms-btn-export-solid-stl',
                     'ms-btn-slice-export-plate', 'ms-btn-slice-export-stl'];
@@ -112,7 +116,7 @@ const EXPORT_GROUPS = { 'Selection': ['ms-btn-export-plate', 'ms-btn-export-stl'
                         'Sliced piece': ['ms-btn-slice-export-plate', 'ms-btn-slice-export-stl'],
                         'Whole plate': ['ms-btn-take-export-plate', 'ms-btn-take-export-stl'] };   // the last shows on a plate of pieces or a mesh, either plate
 const DOCK = ['ms-legend-float', 'ms-legend-title', 'ms-legend-toggle', 'ms-legend', 'ms-btn-show-all',
-              'ms-info-title', 'ms-info', 'ms-slice-readout', 'ms-slice-read', 'ms-hint-badge'];
+              'ms-slice-readout', 'ms-slice-read', 'ms-hint-badge'];
 const SLIDER = ['ms-zr', 'ms-zr-hi-read', 'ms-zr-track', 'ms-zr-fill', 'ms-zr-hi', 'ms-zr-lo', 'ms-zr-lo-read', 'ms-zr-count', 'ms-zr-card', 'ms-zr-all'];
 /* What round 1b took out of G-scope: no element keeps these ids. */
 const GONE_1B = ['ms-nav-render', 'ms-nav-overhangs', 'ms-nav-crop', 'ms-nav-slice', 'ms-card-render', 'ms-card-overhangs', 'ms-card-crop',
@@ -126,7 +130,9 @@ const GONE_2C = ['ms-sidebar', 'ms-card-select', 'ms-card-view', 'ms-nav-select'
 /* What the Print card took over (docs/PRINT-CARD.md): G-scope's own Slice settings fold and its fields. */
 const GONE_PRINT = ['ms-slice-settings-toggle', 'ms-slice-settings', 'ms-slice-nozzle', 'ms-slice-layer', 'ms-slice-walls',
                     'ms-slice-density', 'ms-slice-pattern', 'ms-slice-angle', 'ms-slice-surface', 'ms-slice-brim', 'ms-slice-raft', 'ms-slice-raft-gap'];
-const GONE = GONE_1B.concat(GONE_2C, GONE_PRINT);
+/* What 2026-12-17 took out: SELECTION / SEGMENT INFO (hover read-outs) and the folded Play row (now the head's bar). */
+const GONE_1217 = ['ms-info-title', 'ms-info', 'ms-play-row', 'ms-play-toggle', 'ms-play'];
+const GONE = GONE_1B.concat(GONE_2C, GONE_PRINT, GONE_1217);
 /* The ids the sidebar page had (claude-wip 6ca7251), less what rounds 1b and 2c retired: still here, once each. */
 const BEFORE = ['microscope', 'ms-sidebar', 'ms-title', 'ms-sub', 'ms-btn-back-producer', 'ms-btn-plate', 'ms-btn-open',
   'ms-close', 'ms-mode-select', 'ms-mode-line', 'ms-camera-row', 'ms-cam-normal',
@@ -269,7 +275,7 @@ const layout = page => page.evaluate(() => {
   return { W: innerWidth, H: innerHeight, card: R($('ms-main-card')), corner, badge: R($('ms-mode-badge')),
            zr: zr.hidden ? null : R(zr), left: R($('ms-dock-left')), panelTop: panel.top,
            cardVar: parseFloat(getComputedStyle($('microscope')).getPropertyValue('--ms-card-bottom')),
-           boxes: ['ms-info-title', 'ms-slice-readout'].map(id => $(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(R),
+           boxes: ['ms-slice-readout'].map(id => $(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(R),
            side: $('ms-main-card').dataset.side };
 });
 const overlaps = (a, b) => !!a && !!b && a.x < b.r - 0.5 && b.x < a.r - 0.5 && a.y < b.b - 0.5 && b.y < a.b - 0.5;
@@ -383,7 +389,16 @@ withApp(async (page, logs) => {
       !r.menu.inCard && r.menu.plateIn && r.menu.plateRole === 'menuitem' && r.menu.moreAria[0] === 'menu' && r.menu.moreAria[1] === 'ms-import-menu', J(r.menu));
     r.rows.forEach(([id, inRows, on, out]) => check('row #' + id + ': a .ms-row of the card, data-on "' + ROWS.find(x => x[0] === id)[1] + '", holding its controls',
       inRows && on && out.length === 0, out.length ? 'not in it: ' + out.join(',') : ''));
-    check('the card has exactly those seven rows', r.rowCount === ROWS.length, String(r.rowCount));
+    check('the card has exactly those six rows', r.rowCount === ROWS.length, String(r.rowCount));
+    const homes = await page.evaluate(([bar, set, pv]) => {
+      const $ = id => document.getElementById(id), once = id => document.querySelectorAll('#' + id).length === 1;
+      return { barOut: bar.filter(id => !once(id) || !$('ms-head').contains($(id))), barInCard: bar.filter(id => $('ms-main-card').contains($(id))),
+               setOut: set.filter(id => !once(id) || !$('ms-settings').contains($(id))), pvOut: pv.filter(id => !once(id) || !$('ms-preview-card').contains($(id))),
+               vp: ['ms-settings', 'ms-preview-card', 'ms-webtools'].filter(id => !$(id).closest('#ms-viewport')),
+               webInRow: !!$('ms-webtools').closest('#ms-readouts') };
+    }, [BAR, SETTINGS, PREVIEW]);
+    check('(2026-12-17) the toolpath bar is in the head, once each, none of it in the card; Print settings, the Preview card and web tools are the viewport\'s, web tools out of the bottom row',
+      homes.barOut.length === 0 && homes.barInCard.length === 0 && homes.setOut.length === 0 && homes.pvOut.length === 0 && homes.vp.length === 0 && !homes.webInRow, J(homes));
     check('every id the card, the corner, the dock, the slider and Export list appears exactly once, none twice inside #microscope',
       r.listedBad.length === 0 && r.dup.length === 0, (r.listedBad.concat(r.dup)).join(', ') || 'no duplicates');
     check('every other id the sidebar page had (less rounds 1b and 2c) is still there exactly once', r.missing.length === 0, r.missing.join(', ') || BEFORE.length + ' ids');
@@ -418,13 +433,13 @@ withApp(async (page, logs) => {
                group: R(document.querySelector('.ms-import')), sw: R($('ms-camera-row')), head: R(document.querySelector('.ms-main-head')),
                impFont: getComputedStyle($('ms-btn-open')).fontSize, mainFont: getComputedStyle(document.querySelector('#menu-import > summary')).fontSize,
                corner: ['ms-btn-back-producer', 'ms-nav-export', 'ms-close'].map(id => $(id).hidden ? null : R($(id))),
-               legend: R($('ms-legend-float')), fileBox: R($('ms-head')), badgeBox: R($('ms-mode-badge')), info: R($('ms-info')),
-               boxes: ['ms-info-title', 'ms-slice-readout'].map(id => $(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(R),
+               legend: R($('ms-legend-float')), fileBox: R($('ms-head')), badgeBox: R($('ms-mode-badge')), web: R($('ms-webtools')),
+               boxes: ['ms-slice-readout'].map(id => $(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(R),
                zr: $('ms-zr').hidden ? null : R($('ms-zr')), W: innerWidth, H: innerHeight,
                prof: window.NSO_GSCOPE_SLICE.profileDefaults(), note: $('ms-slice-settings-note').textContent,
                legendNote: (document.querySelector('#ms-legend .ms-legend-note') || {}).textContent || '',
                legendRows: document.querySelectorAll('#ms-legend .ms-legend-item').length, showAllOff: $('ms-btn-show-all').disabled,
-               sliceRead: $('ms-slice-read').textContent, sliceReadOut: getComputedStyle($('ms-slice-readout')).display, info1: $('ms-info').textContent };
+               sliceRead: $('ms-slice-read').textContent, sliceReadOut: getComputedStyle($('ms-slice-readout')).display };
     });
     check('the card is up, top-left: within 8 px of the viewport\'s top-left corner',
       st.up && g.card.x - g.vp.x >= 0 && g.card.x - g.vp.x <= 8 && g.card.y - g.vp.y >= 0 && g.card.y - g.vp.y <= 8, J([g.card.x - g.vp.x, g.card.y - g.vp.y]));
@@ -463,11 +478,12 @@ withApp(async (page, logs) => {
       !g.corner.some(c => c && c.x < g.fileBox.r && c.r > g.fileBox.x && c.y < g.fileBox.b && c.b > g.fileBox.y),
       J({ box: [g.fileBox.x, g.fileBox.y, g.fileBox.r, g.fileBox.b].map(Math.round), badge: [g.badgeBox.x, g.badgeBox.r].map(Math.round), card: [g.card.r].map(Math.round) }));
     check('...and the box is one flat row (under 50 px high)', g.fileBox.h < 50, J(g.fileBox.h));
-    check('the info box is along the bottom, to the right of the legend, bottom edges level',
-      g.info.x >= g.legend.r && g.info.b > g.H - 40 && g.info.b <= g.H, J([g.info.x, g.info.b]));
+    check('web tools sits bottom-right, as wide as the slider\'s column, under it (2026-12-17)',
+      g.web && Math.abs(g.W - g.web.r - 12) <= 1.5 && g.web.b > g.H - 20 && g.web.b <= g.H && Math.abs(g.web.w - 64) <= 1 && (!g.zr || g.web.y >= g.zr.b),
+      J({ web: g.web && [g.web.x, g.web.y, g.web.r, g.web.b].map(Math.round), zr: g.zr && Math.round(g.zr.b), W: g.W, H: g.H }));
     const row = g.boxes;
-    check('the bottom boxes sit side by side on one line, clear of the slider',
-      row.length >= 2 && row.every(b => Math.abs(b.b - row[0].b) < 2) && row.every((b, i) => i === 0 || b.x >= row[i - 1].r) && row[row.length - 1].r <= (g.zr ? g.zr.x : g.W),
+    check('the bottom boxes sit side by side on one line, right of the legend, clear of the slider',
+      row.length >= 1 && row[0].x >= g.legend.r && row.every(b => Math.abs(b.b - row[0].b) < 2) && row.every((b, i) => i === 0 || b.x >= row[i - 1].r) && row[row.length - 1].r <= (g.zr ? g.zr.x : g.W),
       J(row.map(b => [Math.round(b.x), Math.round(b.r), Math.round(b.b)])));
     check('the bottom row is short: its tallest box is under a quarter of the window', row.every(b => b.h < g.H / 4), row.map(b => Math.round(b.h)).join(','));
     check('the layer-range slider (when up) is clear of the corner row', !g.zr || g.zr.y >= g.corner[1].b, J(g.zr));
@@ -606,16 +622,17 @@ withApp(async (page, logs) => {
       seen.aria && seen.busyCls && seen.labels.every(l => l === 'Slice'), J({ aria: seen.aria, busyCls: seen.busyCls, labels: Array.from(new Set(seen.labels)) }));
     st = await cardState(page);
     check('the Slice side: data-side, cardSide() and viewMode() say slice', st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
-    check('...exactly 6 rows: REGION, TAKE BAND, Toolpath | Solid, the Slice note, Measure, Play', J(st.rows) === J(SLICE_ROWS), J(st.rows));
+    check('...exactly 5 rows: REGION, TAKE BAND, Toolpath | Solid, the Slice note, Measure', J(st.rows) === J(SLICE_ROWS), J(st.rows));
     check('...Slice active, Normal enabled (it goes back to the mesh) and not busy',
       st.slice.active && st.slice.pressed === 'true' && !st.normal.active && st.normal.pressed === 'false' && !st.normal.disabled && !st.busy && st.slice.text === 'Slice', J([st.normal, st.slice, st.busy]));
     check('...Whole part is not shown on the Slice side (Escape is its job there); Take band is enabled',
       !st.rows.includes('ms-whole-row') && !st.band.disabled, J([st.rows, st.band]));
     const rep = await page.evaluate(() => ({ text: document.getElementById('ms-slice-read').textContent, shown: getComputedStyle(document.getElementById('ms-slice-readout')).display }));
     check('the slice report is in the dock', rep.shown !== 'none' && rep.text.length > 20 && /layer|wall|infill|slice/i.test(rep.text), rep.text.slice(0, 90));
-    const reach4 = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-toggle', 'ms-cam-normal']);
-    check('...and every control the Slice side shows can be hit with a real click', reach4.blocked.length === 0 && reach4.hit.length === 7, J(reach4));
-    const cutS = await cutOff(page, ['ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-toggle']);
+    const reach4 = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-measure-toggle', 'ms-cam-normal',
+                                      'ms-play-prev', 'ms-play-run', 'ms-play-next', 'ms-play-scrub', 'ms-play-span', 'ms-play-speed']);
+    check('...and every control the Slice side shows, the head\'s toolpath bar too, can be hit with a real click', reach4.blocked.length === 0 && reach4.hit.length === 12, J(reach4));
+    const cutS = await cutOff(page, ['ms-btn-take-band', 'ms-render-toolpath', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-prev', 'ms-play-run', 'ms-play-next']);
     check('...none of the Slice side\'s buttons has its label cut', cutS.length === 0, cutS.join(', ') || 'whole');
     const docBefore = await page.evaluate(() => window.__s.plateSig('lens'));
     await clickFace(page, '#ms-cam-slice');
@@ -658,7 +675,7 @@ withApp(async (page, logs) => {
     await shotCard('card-slice-measure');
 
     // BACK: one step back along the view's own changes, beside the card
-    await page.evaluate(() => { NSO_MICROSCOPE.setMeasureOpen(false); NSO_MICROSCOPE.setPlayOpen(false); NSO_MICROSCOPE.clearSteps(); });
+    await page.evaluate(() => { NSO_MICROSCOPE.setMeasureOpen(false); NSO_MICROSCOPE.clearSteps(); });
     await frames(page);
     let bk = await page.evaluate(() => { const b = document.getElementById('ms-btn-step-back'), c = document.getElementById('ms-main-card').getBoundingClientRect(), r = b.getBoundingClientRect();
       return { n: document.querySelectorAll('#ms-btn-step-back').length, disabled: b.disabled, text: b.textContent, left: Math.round(r.left), top: Math.round(r.top), cardRight: Math.round(c.right), cardTop: Math.round(c.top), h: Math.round(r.height) }; });
@@ -668,20 +685,16 @@ withApp(async (page, logs) => {
     // so a right-click there cannot open the browser's menu): what is at its face is its own holder, nothing else
     check('...and a click can reach it (nothing over it but, while it is grey, its own holder)',
       rBk.blocked.every((x) => /^ms-btn-step-back \(covered by ms-step-back-hold\)$/.test(x)) && (rBk.blocked.length === 0 || bk.disabled), J(rBk));
-    await clickFace(page, '#ms-play-toggle'); await frames(page);
     await clickFace(page, '#ms-measure-toggle'); await frames(page);
     await page.evaluate(() => NSO_MICROSCOPE.setZRange(0, 5)); await frames(page);
-    bk = await page.evaluate(() => ({ disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
-    check('three changes (Play opened, Measure opened, the slider moved) leave three steps and wake BACK', !bk.disabled && bk.n === 3 && bk.play && bk.measure, J(bk));
+    bk = await page.evaluate(() => ({ disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
+    check('two changes (Measure opened, the slider moved) leave two steps and wake BACK', !bk.disabled && bk.n === 2 && bk.measure, J(bk));
     await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    let b1 = await page.evaluate(() => ({ play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
-    check('a real click on BACK takes the LATEST step back: the slider is full again, the two rows stay open', b1.play && b1.measure && !(b1.z && b1.z.lo === 0 && b1.z.hi === 5), J(b1));
+    let b1 = await page.evaluate(() => ({ measure: !document.getElementById('ms-measure').hidden, z: NSO_MICROSCOPE.zRange() }));
+    check('a real click on BACK takes the LATEST step back: the slider is full again, Measure stays open', b1.measure && !(b1.z && b1.z.lo === 0 && b1.z.hi === 5), J(b1));
     await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    b1 = await page.evaluate(() => ({ play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden }));
-    check('the next press shuts Measure', b1.play && !b1.measure, J(b1));
-    await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    b1 = await page.evaluate(() => ({ play: !document.getElementById('ms-play').hidden, measure: !document.getElementById('ms-measure').hidden, disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), open: !document.getElementById('microscope').hidden }));
-    check('the next shuts Play; BACK is grey at the starting point and G-scope is still open', !b1.play && !b1.measure && b1.disabled && b1.n === 0 && b1.open, J(b1));
+    b1 = await page.evaluate(() => ({ measure: !document.getElementById('ms-measure').hidden, disabled: document.getElementById('ms-btn-step-back').disabled, n: NSO_MICROSCOPE.stepCount(), open: !document.getElementById('microscope').hidden }));
+    check('the next shuts Measure; BACK is grey at the starting point and G-scope is still open', !b1.measure && b1.disabled && b1.n === 0 && b1.open, J(b1));
     // a step undone another way is skipped, not a dead press
     await clickFace(page, '#ms-measure-toggle'); await frames(page);
     await clickFace(page, '#ms-measure-toggle'); await frames(page);     // shut by its own button
@@ -705,21 +718,24 @@ withApp(async (page, logs) => {
     check('...BACK makes it whole again, and G-scope stays open', !ik.iso && ik.open, J(ik));
     await page.evaluate(() => { NSO_MICROSCOPE.setSelectionMoves([]); NSO_MICROSCOPE.clearSteps(); });
 
-    // PLAY: shut until opened; the slider's top layer, move by move
-    let pl = await page.evaluate(() => ({ hidden: document.getElementById('ms-play').hidden, st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent }));
-    check('PLAY is shut: the panel hidden, nothing drawn', pl.hidden && !pl.st.open && !pl.st.drawn && pl.read === '\u2014', J(pl));
-    await clickFace(page, '#ms-play-toggle'); await frames(page);
-    pl = await page.evaluate(() => ({ hidden: document.getElementById('ms-play').hidden, st: NSO_MICROSCOPE.playState(), max: +document.getElementById('ms-play-scrub').max,
-      val: +document.getElementById('ms-play-scrub').value, read: document.getElementById('ms-play-read').textContent, steps: NSO_MICROSCOPE.stepCount() }));
-    check('a real click on "Play" opens it on the slider\'s top layer, the whole layer drawn (scrubber at the end, in hundredths of a second), one step left', !pl.hidden && pl.st.open && pl.st.n > 0 && pl.st.pos === pl.st.n && pl.st.T > 0 && pl.max === Math.round(pl.st.T * 100) && pl.val === pl.max && pl.st.drawn && pl.steps === 1, J(pl));
+    // THE TOOLPATH BAR (2026-12-17): in the head on every slice; the slider's top layer, in time - the layer drawn up to
+    // the nozzle, the layer slider kept to whole layers. Or the whole print, layer by layer, on one clock.
+    await page.evaluate(() => { NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); }); await frames(page);
+    let pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), max: +document.getElementById('ms-play-scrub').max, val: +document.getElementById('ms-play-scrub').value,
+      read: document.getElementById('ms-play-read').textContent, span: document.getElementById('ms-play-span').value, scrub: NSO_MICROSCOPE.scrubState() }));
+    check('the bar is up on the slider\'s top layer, at its end - the whole layer, nothing part-drawn (scrubber in hundredths of a second, span Layer)',
+      pl.st.open && pl.st.n > 0 && pl.st.pos === pl.st.n && pl.st.T > 0 && pl.max === Math.round(pl.st.T * 100) && pl.val === pl.max && !pl.st.drawn && pl.scrub === null && pl.span === 'layer', J(pl));
     check('...the layer is played with what lays nothing: travels, retractions, unretractions between its moves', (pl.st.kinds.travel || 0) > 0 && (pl.st.kinds.retract || 0) + (pl.st.kinds.wipe || 0) > 0 && (pl.st.kinds.unretract || 0) > 0, J(pl.st.kinds));
-    check('...the readout names the layer, its Z and the move, and the clock', /^Layer \d+, Z \d+\.\d\d - move \d+ of \d+\n/.test(pl.read) && /\d+:\d\d\.\d\d of \d+:\d\d\.\d\d/.test(pl.read), pl.read.replace(/\n/g, ' | '));
-    await page.evaluate(() => NSO_MICROSCOPE.playSeek(0));
-    pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent }));
-    check('the scrubber at 0: only the nozzle marker is drawn', pl.st.pos === 0 && pl.st.children === 1 && /At the start/.test(pl.read), J(pl));
-    await page.evaluate(() => NSO_MICROSCOPE.playSeek(10));
-    pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent }));
-    check('at move 10: the path so far and the marker are drawn, the readout gives the move\'s line type, place and G-code line', pl.st.pos === 10 && pl.st.children >= 2 && /move 10 of /.test(pl.read) && /G-code line \d+/.test(pl.read), pl.read.replace(/\n/g, ' | '));
+    check('...the readout names the layer, its Z, the move and the clock, then that it is the whole layer',
+      /^Layer \d+, Z \d+\.\d\d - move \d+ of \d+ - \d+:\d\d\.\d\d of \d+:\d\d\.\d\d\n/.test(pl.read) && /The whole layer/.test(pl.read), pl.read.replace(/\n/g, ' | '));
+    await page.evaluate(() => NSO_MICROSCOPE.playSeek(0)); await frames(page);
+    pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent, scrub: NSO_MICROSCOPE.scrubState(), hi: document.getElementById('ms-zr-hi-read').textContent }));
+    check('the scrubber at 0: none of the layer drawn, only the nozzle; the slider\'s label still a whole layer (no %)',
+      pl.st.pos === 0 && pl.st.drawn && pl.scrub && pl.scrub.shown === 0 && /At the start/.test(pl.read) && /^Z \d+\.\d\d$/.test(pl.hi), J(pl));
+    await page.evaluate(() => NSO_MICROSCOPE.playSeek(10)); await frames(page);
+    pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), read: document.getElementById('ms-play-read').textContent, scrub: NSO_MICROSCOPE.scrubState() }));
+    check('at move 10: the layer drawn up to there with the nozzle and trail; the readout gives the step, its place and G-code line',
+      pl.st.pos === 10 && pl.st.drawn && pl.st.children >= 2 && pl.scrub && pl.scrub.shown >= 9 && pl.scrub.shown <= 11 && /move 10 of /.test(pl.read) && /line \d+/.test(pl.read), pl.read.replace(/\n/g, ' | '));
     // between moves the nozzle glides: a time part way through a long step puts it mid-step, not at either end
     const glide = await page.evaluate(() => {
       const M = NSO_MICROSCOPE, s0 = M.playState(), out = [];
@@ -732,68 +748,70 @@ withApp(async (page, logs) => {
     check('scrubbing by time, the nozzle is seen printing and travelling (and more) along the way', glide.some((g) => g.nozzle === 'print') && glide.some((g) => g.nozzle !== 'print'), J(glide));
     const st1 = await page.evaluate(() => { const M = NSO_MICROSCOPE; M.playSeek(10); const a = M.playState(); M.playStep(1); const b = M.playState(); M.playStep(-1); const c = M.playState(); return { a, b, c }; });
     check('▶ steps one step on (the time moves on), ◀ steps back to where it was', st1.b.t > st1.a.t && Math.abs(st1.c.t - st1.a.t) < 1e-6, J([st1.a.t, st1.b.t, st1.c.t, st1.b.nozzle]));
-    await page.evaluate(() => NSO_MICROSCOPE.playSeek(Math.round(NSO_MICROSCOPE.playState().n * 0.6))); await frames(page);
+    // a real drag of the scrubber: one BACK step, and BACK puts the layer back whole
+    await page.evaluate(() => { NSO_MICROSCOPE.playSeekTime(Infinity); NSO_MICROSCOPE.clearSteps(); }); await frames(page);
+    const sb = await page.evaluate(() => { const r = document.getElementById('ms-play-scrub').getBoundingClientRect(); return [r.left, r.right, r.top + r.height / 2]; });
+    await page.mouse.move(sb[1] - 4, sb[2]); await page.mouse.down();
+    await page.mouse.move(sb[0] + (sb[1] - sb[0]) * 0.6, sb[2], { steps: 6 }); await page.mouse.move(sb[0] + (sb[1] - sb[0]) * 0.4, sb[2], { steps: 6 });
+    await page.mouse.up(); await frames(page);
+    let sc = await page.evaluate(() => ({ st: NSO_MICROSCOPE.scrubState(), steps: NSO_MICROSCOPE.stepCount(), z: NSO_MICROSCOPE.zRange(), hi: document.getElementById('ms-zr-hi-read').textContent }));
+    check('a real drag of the bar part-draws the top layer (its first moves, the nozzle on them), the slider\'s handle and label stay on the whole layer, one BACK step',
+      sc.st && sc.st.part > 0 && sc.st.part < 1 && sc.st.shown > 0 && sc.st.shown < sc.st.moves && sc.st.lines === sc.st.shown && sc.st.head && /^Z \d+\.\d\d$/.test(sc.hi) && sc.steps === 1, J(sc));
     await shot('11-play-mid-layer');
-    await page.evaluate(() => { document.getElementById('ms-play-speed').value = '100'; });
+    await clickFace(page, '#ms-btn-step-back'); await frames(page);
+    sc = await page.evaluate(() => ({ st: NSO_MICROSCOPE.scrubState(), z: NSO_MICROSCOPE.zRange() }));
+    check('BACK puts the top layer back whole', sc.st === null && sc.z.part === 1, J(sc));
+    // isolated: the isolation's own moves
+    await page.evaluate(() => { const M = NSO_MICROSCOPE; M.selectVisible(); M.isolate(); M.playSeekTime(M.playState().T * 0.4); }); await frames(page);
+    sc = await page.evaluate(() => ({ st: NSO_MICROSCOPE.scrubState(), iso: NSO_MICROSCOPE.isIsolated() }));
+    check('isolated, the bar plays the isolation\'s own moves on the layer', sc.iso && sc.st && sc.st.shown > 0 && sc.st.shown <= sc.st.moves && sc.st.lines === sc.st.shown, J(sc));
+    await shot('12-scrub-isolated');
+    await page.evaluate(() => { const M = NSO_MICROSCOPE; M.back(); M.setSelectionMoves([]); M.setZRange(0, 99999); M.clearSteps(); }); await frames(page);
+    check('...whole again after', !(await page.evaluate(() => NSO_MICROSCOPE.isIsolated())));
+    // a layer stepped by key or API is whole again
+    await page.evaluate(() => NSO_MICROSCOPE.playSeekTime(NSO_MICROSCOPE.playState().T / 2));
+    await page.evaluate(() => { const z = NSO_MICROSCOPE.zRange(); NSO_MICROSCOPE.setZRange(z.lo, z.hi - 1); }); await frames(page);
+    sc = await page.evaluate(() => ({ z: NSO_MICROSCOPE.zRange(), st: NSO_MICROSCOPE.scrubState(), pl: NSO_MICROSCOPE.playState() }));
+    check('a step by layer (a key, setZRange) makes the new top layer whole, the bar at its end', sc.st === null && sc.z.part === 1 && sc.pl.pos === sc.pl.n, J([sc.z, sc.pl.pos, sc.pl.n]));
+    await page.evaluate(() => { NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); });
+    // Play runs the layer to its end and stops
+    await page.evaluate(() => { NSO_MICROSCOPE.playSeek(Math.round(NSO_MICROSCOPE.playState().n * 0.6)); document.getElementById('ms-play-speed').value = '100'; }); await frames(page);
     await clickFace(page, '#ms-play-run'); await frames(page);
     const ran = await page.waitForFunction(() => { const s = NSO_MICROSCOPE.playState(); return !s.running && s.pos === s.n; }, null, { timeout: 8000 }).then(() => true, () => false);
     pl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), btn: document.getElementById('ms-play-run').textContent }));
-    check('Play runs the layer to its end and stops, the button back to Play', ran && pl.btn === 'Play' && pl.st.pos === pl.st.n, J(pl));
-    await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    pl = await page.evaluate(() => ({ hidden: document.getElementById('ms-play').hidden, st: NSO_MICROSCOPE.playState() }));
-    check('BACK shuts Play: the panel, the path and the marker are gone', pl.hidden && !pl.st.open && !pl.st.drawn, J(pl));
-    await page.evaluate(() => NSO_MICROSCOPE.clearSteps());
-
-    // SCRUB: the top handle between layers - the piece printed as the handle goes up
-    await page.evaluate(() => { NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); });
-    const sc0 = await page.evaluate(() => ({ z: NSO_MICROSCOPE.zRange(), st: NSO_MICROSCOPE.scrubState() }));
-    check('SCRUB: a whole-layer slider has no part layer (part 1, nothing drawn extra)', sc0.z.part === 1 && sc0.st === null, J(sc0));
-    await page.evaluate(() => NSO_MICROSCOPE.setZHead(0.505)); await frames(page);
-    let sc = await page.evaluate(() => ({ z: NSO_MICROSCOPE.zRange(), st: NSO_MICROSCOPE.scrubState(), steps: NSO_MICROSCOPE.stepCount(), hi: document.getElementById('ms-zr-hi-read').textContent }));
-    check('the top handle half way up the track stands in a layer, part drawn: the layer\'s first moves, a nozzle on them', sc.st && sc.st.part > 0 && sc.st.part < 1 && sc.st.shown > 0 && sc.st.shown < sc.st.moves && sc.st.lines === sc.st.shown && sc.st.head, J(sc));
-    check('...the label gives the layer and how far through it, and one BACK step was left', /^Z \d+\.\d\d - \d+%$/.test(sc.hi) && sc.steps === 1, J(sc));
-    const first = sc.st;
-    await page.evaluate(() => NSO_MICROSCOPE.setZHead(NSO_MICROSCOPE.zRange().hi / (NSO_MICROSCOPE.zRange().steps) + 0.9 / NSO_MICROSCOPE.zRange().steps)); await frames(page);
-    sc = await page.evaluate(() => ({ st: NSO_MICROSCOPE.scrubState(), steps: NSO_MICROSCOPE.stepCount() }));
-    check('further up the same layer: more of it is drawn, and the drag is still the one BACK step', sc.st && sc.st.layer === first.layer && sc.st.shown > first.shown && sc.st.lines === sc.st.shown && sc.steps === 1, J([first, sc]));
-    await page.evaluate(() => NSO_MICROSCOPE.setZHead(1)); await frames(page);
-    sc = await page.evaluate(() => ({ z: NSO_MICROSCOPE.zRange(), st: NSO_MICROSCOPE.scrubState() }));
-    check('the top of the track is the last layer, whole', sc.st === null && sc.z.hi === sc.z.steps - 1 && sc.z.part === 1, J(sc));
-    // isolated: one piece's own moves
-    await page.evaluate(() => { const M = NSO_MICROSCOPE; M.selectVisible(); M.isolate(); M.setZHead(0.405); }); await frames(page);
-    sc = await page.evaluate(() => ({ st: NSO_MICROSCOPE.scrubState(), iso: NSO_MICROSCOPE.isIsolated() }));
-    check('isolated, the handle scrubs the isolation\'s own moves through the piece', sc.iso && sc.st && sc.st.shown > 0 && sc.st.shown <= sc.st.moves && sc.st.lines === sc.st.shown, J(sc));
-    await shot('12-scrub-isolated');
-    await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    sc = await page.evaluate(() => ({ st: NSO_MICROSCOPE.scrubState(), iso: NSO_MICROSCOPE.isIsolated(), z: NSO_MICROSCOPE.zRange() }));
-    check('BACK takes the handle back to where it stood (the whole top layer), still isolated', sc.st === null && sc.z.part === 1 && sc.iso, J(sc));
-    await clickFace(page, '#ms-btn-step-back'); await frames(page);
-    await page.evaluate(() => { NSO_MICROSCOPE.setSelectionMoves([]); NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); });
-    // a layer stepped by key or API is whole again
-    await page.evaluate(() => NSO_MICROSCOPE.setZHead(0.505)); await frames(page);
-    await page.evaluate(() => { const z = NSO_MICROSCOPE.zRange(); NSO_MICROSCOPE.setZRange(z.lo, z.hi); }); await frames(page);
-    sc = await page.evaluate(() => ({ z: NSO_MICROSCOPE.zRange(), st: NSO_MICROSCOPE.scrubState() }));
-    check('a step by layer (a key, setZRange) makes the top layer whole again', sc.st === null && sc.z.part === 1, J(sc));
-    await page.evaluate(() => { NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); });
+    check('Play (a real click) runs the layer to its end and stops, the button back to Play', ran && pl.btn === 'Play' && pl.st.pos === pl.st.n, J(pl));
+    // WHOLE PRINT: one clock over every layer; the slider's top handle follows
+    await page.selectOption('#ms-play-span', 'print'); await frames(page);
+    let wp = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), z: NSO_MICROSCOPE.zRange(), max: +document.getElementById('ms-play-scrub').max, speed: document.getElementById('ms-play-speed').value }));
+    check('Whole print: the bar spans the print (its scrubber the print\'s time), at its end, speed at least 100x',
+      wp.st.span === 'print' && wp.st.printTotal > wp.st.T && wp.max === Math.round(wp.st.printTotal * 100) && Math.abs(wp.st.printT - wp.st.printTotal) < 0.02 && +wp.speed >= 100, J(wp));
+    wp = await page.evaluate(() => { const M = NSO_MICROSCOPE, tot = M.playState().printTotal; M.printSeek(tot / 2);
+      return { st: M.playState(), z: M.zRange(), scrub: M.scrubState(), read: document.getElementById('ms-play-read').textContent }; });
+    check('...half way through the print: the top handle on a middle layer, that layer part drawn, the readout gives the print\'s clock and the layer of how many',
+      wp.z.hi > 0 && wp.z.hi < wp.z.steps - 1 && Math.abs(wp.st.printT - wp.st.printTotal / 2) < 0.05 && (wp.scrub === null || (wp.scrub.part > 0 && wp.scrub.part < 1)) &&
+      /^Whole print \d+:\d\d(:\d\d)? of \d+:\d\d(:\d\d)?/.test(wp.read) && /Layer \d+ of \d+/.test(wp.read), J([wp.z, wp.st.printT, wp.read.replace(/\n/g, ' | ')]));
+    await shot('13-play-whole-print');
+    const stepX = await page.evaluate(() => { const M = NSO_MICROSCOPE, pt = M.playState(); M.printSeek(pt.printTotal); M.setZRange(0, 3);
+      M.printSeek(0); const z0 = M.zRange().hi; let n = 0; while (M.zRange().hi === z0 && n++ < 5000) M.playStep(1); return { from: z0, to: M.zRange().hi, n }; });
+    check('...▶ steps on past a layer\'s end into the next layer', stepX.to === stepX.from + 1 && stepX.n < 5000, J(stepX));
+    await page.selectOption('#ms-play-span', 'layer');
+    await page.evaluate(() => { NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); }); await frames(page);
   }
 
   /* ------------------------------------------------------------------ 6 */
   console.log('\n=== 6. every removed control\'s job, at its new home ===');
   {
     // ---- Slice side ----
-    // LINE (SELECT > Line): the hover readout. Isolating one move from the UI is dropped (the contract); the API stays.
-    const base = await page.evaluate(() => document.getElementById('ms-info').textContent);
+    // LINE (SELECT > Line): no read-out since 2026-12-17 (SELECTION / SEGMENT INFO is gone); isolating one move from the UI is
+    // dropped (the contract); the API stays. A pointer on a move outlines nothing and picks nothing.
     const px = await page.evaluate(() => window.__s.pxTopMove());
     await page.mouse.move(px[0], px[1]);
-    const lineOk = await page.waitForFunction(() => /^Move \d+ - /.test(document.getElementById('ms-info').textContent), null, { timeout: 5000 }).then(() => true, () => false);
-    const hv = await page.evaluate(() => ({ info: document.getElementById('ms-info').textContent, sel: NSO_MICROSCOPE.selection().length, iso: NSO_MICROSCOPE.isIsolated(), src: NSO_MICROSCOPE.selectionSource() }));
-    check('Line -> the hover readout: hovering a move writes "Move N - feature, layer L, Z ... mm" into SELECTION / SEGMENT INFO',
-      lineOk && /^Move \d+ - [A-Za-z][A-Za-z ()-]*, layer \d+, Z \d+\.\d{3} mm/.test(hv.info), hv.info.slice(0, 90));
-    check('...and picks nothing (nothing selected, nothing isolated)', hv.sel === 0 && !hv.iso, J(hv));
+    await page.waitForTimeout(150);
+    const hv = await page.evaluate(() => ({ kids: NSO_MICROSCOPE.getView().hoverGroup.children.length, box: !!document.getElementById('ms-info'),
+      sel: NSO_MICROSCOPE.selection().length, iso: NSO_MICROSCOPE.isIsolated() }));
+    check('Line -> gone with its read-out: a pointer on a move outlines nothing, there is no segment info box, and it picks nothing', hv.kids === 0 && !hv.box && hv.sel === 0 && !hv.iso, J(hv));
     const empty = await page.evaluate(() => window.__s.emptyPx());
     if (empty) await page.mouse.move(empty[0], empty[1]);
-    const backOk = await page.waitForFunction(b => document.getElementById('ms-info').textContent === b, base, { timeout: 5000 }).then(() => true, () => false);
-    check('...off the move, the box says what it said before', !!empty && backOk, await page.evaluate(() => document.getElementById('ms-info').textContent.slice(0, 60)));
     check('isolate-one-move from the UI is dropped (no Line row, no "isolate this line"); its APIs pickLine / stepLine / pickLineAt remain',
       await page.evaluate(() => !document.getElementById('ms-btn-isolate-line') && !document.getElementById('ms-line-controls') &&
         ['pickLine', 'stepLine', 'pickLineAt'].every(k => typeof NSO_MICROSCOPE[k] === 'function')));
@@ -1037,12 +1055,12 @@ withApp(async (page, logs) => {
     layoutChecks(L, '1024 x 720, Slice side');
     const short = await page.evaluate(() => {
       const corner = Array.from(document.querySelectorAll('#ms-corner > button:not([hidden])')).map(b => b.getBoundingClientRect());
-      const boxes = ['ms-info-title', 'ms-slice-readout'].map(id => document.getElementById(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect());
+      const boxes = ['ms-slice-readout'].map(id => document.getElementById(id).closest('.ms-glass')).filter(e => getComputedStyle(e).display !== 'none').map(e => e.getBoundingClientRect());
       return { W: innerWidth, H: innerHeight, cornerR: Math.max(...corner.map(b => b.right)), rowTop: Math.min(...boxes.map(b => b.top)), rowR: Math.max(...boxes.map(b => b.right)) };
     });
     check('1024 x 720: the corner row stays inside', short.cornerR <= short.W, String(short.cornerR));
     check('1024 x 720: the bottom boxes are inside the window and clear of the slider', short.rowTop >= 0 && short.rowR <= short.W - 76, J([short.rowTop, short.rowR]));
-    const rr = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-toggle']);
+    const rr = await reach(page, ['ms-mode-select', 'ms-btn-take-band', 'ms-render-solid', 'ms-measure-toggle', 'ms-play-run']);
     check('1024 x 720: every control of the Slice side can be hit with a real click', rr.blocked.length === 0 && rr.hidden.length === 0, J(rr));
     await shot('09-short-slice');
     // Export needs a selection to have anything to show on a slice

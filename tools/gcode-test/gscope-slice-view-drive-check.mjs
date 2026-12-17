@@ -226,9 +226,9 @@ async function main() {
   });
   check('Slice shows a real slice of every piece, not the isolated one alone, with the profile\'s settings',
     [s0.kind, s0.sliced, out0.srcNames.length, out0.opts], ['toolpath', true, 2, [0.4, 0.2, 2, 0.15, 'grid', 30]]);
-  check('the card is on its Slice side: its six rows (no Whole part; Measure and Play, items 13 and 15), the switch on Slice, Normal enabled (a slice made here)',
+  check('the card is on its Slice side: its five rows (no Whole part; Measure, item 13 - Play is the toolpath bar in the head since 2026-12-17), the switch on Slice, Normal enabled (a slice made here)',
     [s0.side, s0.rows, s0.toggle, s0.off, s0.isolated],
-    ['slice', ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row'], [false, true], [false, false], false]);
+    ['slice', ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row'], [false, true], [false, false], false]);
 
   check('the Slice row says whose slice is shown: the Print card\'s, with its settings',
     await page.textContent('#ms-slice-settings-note'), 'A view of the plate\'s slice: the Print card\'s, made with its settings.');
@@ -385,7 +385,7 @@ async function main() {
   // round 2c: an imported slice is the Slice side now (it read Normal, with Slice view disabled).
   check('on an imported .gcode.3mf: the Slice side, Slice on and enabled, Normal disabled, the one Features list, no detector rows',
     [imp.side, imp.viewMode, imp.toggle, imp.off, imp.rows, imp.legendTitle, imp.tabsInPage, imp.detectorUI],
-    ['slice', 'slice', [false, true], [true, false], ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row'],
+    ['slice', 'slice', [false, true], [true, false], ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row'],
      'Features', false, false]);
   await page.evaluate(() => { window.__imp = window.NSO_MICROSCOPE.getDoc(); });
   await page.click('#ms-cam-slice');

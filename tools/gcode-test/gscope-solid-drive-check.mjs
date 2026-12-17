@@ -16,7 +16,7 @@
  *   2  IT FOLLOWS THE FILTERS. The slider and the Features list ("only"):
  *      the solid shown is the solid of the moves shown, rebuilt from the chain
  *      cache. In solid mode a real pointer on a bead still lands on that one
- *      move: the hover readout (SELECT > Line's home since round 2c) names it,
+ *      move: the hover finds it (no outline and no readout since 2026-12-17),
  *      and pickLineAt at that point picks it (the UI's isolate-one-move is
  *      dropped; the API stays).
  *   3  VOLUME. The same selection in both views: the toolpath export's
@@ -282,8 +282,8 @@ async function main() {
   check('"only Outer wall": the only solid drawn is the Outer wall\'s', solo, ['Outer wall']);
 
   // A real pointer on a line, in solid mode. SELECT > Line is gone (round 2c):
-  // its readout is the hover in SELECTION / SEGMENT INFO, and isolating one
-  // move from the UI is dropped - so the pointer must name the move, and
+  // its readout went with SELECTION / SEGMENT INFO (2026-12-17), and isolating
+  // one move from the UI is dropped - so the pointer must find the move, and
   // pickLineAt (the API) at that same point must pick it.
   const target = await page.evaluate(() => {
     const d = window.NSO_MICROSCOPE.getDoc();
@@ -299,12 +299,13 @@ async function main() {
   await page.evaluate(() => window.NSO_MICROSCOPE.setSelectionMoves([]));
   await page.mouse.move(px[0] - 40, px[1] - 40);
   await page.mouse.move(px[0], px[1], { steps: 4 });
-  const want = 'Move ' + (target.idx + 1) + '</b>';
-  const hovered = await page.waitForFunction((w) => document.getElementById('ms-info').innerHTML.includes(w), want, { timeout: 15000 })
-    .then(() => true, () => false);
-  const readout = await page.evaluate(() => document.getElementById('ms-info').textContent);
-  check('in the solid view a real pointer on a bead reads out that one move (SELECTION / SEGMENT INFO)', hovered, true);
-  console.log('       ' + readout);
+  // (2026-12-17) the hover reads out nothing and outlines nothing: SELECTION / SEGMENT INFO is gone and the pieces
+  // stay as drawn; the pointer still finds what a click would take
+  const hovered = await page.waitForFunction(() => !!window.NSO_MICROSCOPE.hoverInfo(), null, { timeout: 15000 }).then(() => true, () => false);
+  const hov = await page.evaluate(() => ({ info: window.NSO_MICROSCOPE.hoverInfo(), drawn: window.NSO_MICROSCOPE.getView().hoverGroup.children.length,
+    box: !!document.getElementById('ms-info') }));
+  check('in the solid view a real pointer on a bead finds what a click takes, draws no outline over it, and there is no segment info box', [hovered, hov.drawn, hov.box], [true, 0, false]);
+  console.log('       ' + JSON.stringify(hov.info));
   const picked = await page.evaluate((p) => {
     const M = window.NSO_MICROSCOPE, r = M.getView().renderer.domElement.getBoundingClientRect();
     M.pickLineAt((p[0] - r.left) / r.width * 2 - 1, -((p[1] - r.top) / r.height * 2 - 1));

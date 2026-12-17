@@ -42,8 +42,10 @@ withApp(async (page, logs) => {
   const toolpathOn = (plate) => page.waitForFunction((p) => { const d = NSO_MICROSCOPE.plateDoc(p); return d && d.kind === 'toolpath' && d.nsoPlateSlice; }, plate, { timeout: 180000 });
   const close = async () => { if (await page.evaluate(() => NSO_MICROSCOPE.isOpen())) await page.evaluate(() => NSO_MICROSCOPE.close()); };
   const read = () => page.evaluate(() => {
-    const M = NSO_MICROSCOPE, out = { plate: M.plate(), live: M.livePlates(), docs: {} };
-    out.live.forEach((n) => { const d = M.plateDoc(n); out.docs[n] = d ? { kind: d.kind, pieces: d.nsoPlateSlice ? d.nsoPlateSlice.pieces.map((p) => p.name) : null } : null; });
+    // every plate's document, standing or not: the Print card's Preview is preview mode, which stands only the previewed
+    // plate (2026-12-17) - the others keep their documents
+    const M = NSO_MICROSCOPE, out = { plate: M.plate(), live: M.livePlates(), preview: M.previewMode(), docs: {} };
+    ['lens', 'take', 'p3'].forEach((n) => { const d = M.plateDoc(n); out.docs[n] = d ? { kind: d.kind, pieces: d.nsoPlateSlice ? d.nsoPlateSlice.pieces.map((p) => p.name) : null } : null; });
     return out;
   });
 
@@ -53,7 +55,7 @@ withApp(async (page, logs) => {
   const p1 = await preview();
   await toolpathOn('lens');
   const one = await read();
-  check('one bed: Preview lands on plate 1', p1.ok && one.plate === 'lens' && one.docs.lens && J(one.docs.lens.pieces) === J(['bed1box']), J({ p1, one }));
+  check('one bed: Preview lands on plate 1, in preview mode, only that plate standing', p1.ok && one.preview && J(one.live) === J(['lens']) && one.plate === 'lens' && one.docs.lens && J(one.docs.lens.pieces) === J(['bed1box']), J({ p1, one }));
   const lens1 = await page.evaluate(() => { window.__lens1 = NSO_MICROSCOPE.plateDoc('lens'); return true; });
 
   console.log('\n=== 2. bed 2 ===');
@@ -66,7 +68,7 @@ withApp(async (page, logs) => {
   await toolpathOn('take');
   const two = await read();
   const kept1 = await page.evaluate(() => NSO_MICROSCOPE.plateDoc('lens') === window.__lens1);
-  check('bed 2\'s Preview lands on G-scope plate 2, the active one', p2.ok && two.plate === 'take' && J(two.docs.take.pieces) === J(['bed2box']), J({ p2, two }));
+  check('bed 2\'s Preview lands on G-scope plate 2, the active one, standing alone in preview mode', p2.ok && two.preview && J(two.live) === J(['take']) && two.plate === 'take' && J(two.docs.take.pieces) === J(['bed2box']), J({ p2, two }));
   check('...and plate 1 keeps bed 1\'s slice (the same document)', lens1 && kept1 && J(two.docs.lens.pieces) === J(['bed1box']), J(two.docs.lens));
   await page.evaluate(() => { window.__take2 = NSO_MICROSCOPE.plateDoc('take'); });
 
@@ -89,9 +91,12 @@ withApp(async (page, logs) => {
   await page.waitForFunction(() => state.placed.length >= 1, null, { timeout: 30000 });
   const p3 = await preview();
   await toolpathOn('p3');
+  const four0 = await read();
+  check('bed 3\'s Preview: preview mode stands plate 3 alone', four0.preview && J(four0.live) === J(['p3']), J(four0));
+  await page.evaluate(() => NSO_MICROSCOPE.setPreviewMode(false));     // All G-scope tools: every plate stands again
   const four = await read();
   const geo = await page.evaluate(() => { const M = NSO_MICROSCOPE; return { title: M.plateTitle('p3'), x: ['lens', 'take', 'p3'].map((n) => +M.plateOffset(n).toFixed(3)), side: M.plateSide() }; });
-  check('bed 3\'s Preview lands on G-scope plate 3, which now stands', p3.ok && four.plate === 'p3' && J(four.live) === J(['lens', 'take', 'p3']) && J(four.docs.p3.pieces) === J(['bed3box']), J({ p3, four }));
+  check('...and with the full tools plate 3 stands after plates 1 and 2', p3.ok && four.plate === 'p3' && J(four.live) === J(['lens', 'take', 'p3']) && J(four.docs.p3.pieces) === J(['bed3box']), J({ p3, four }));
   check('...labelled "Plate 3", right of plate 2 (plates a step apart, plate 3 active at the origin)', geo.title === 'Plate 3' && geo.x[2] === 0 && geo.x[1] < 0 && geo.x[0] < geo.x[1] && Math.abs((geo.x[1] - geo.x[0]) - (geo.x[2] - geo.x[1])) < 1e-6, J(geo));
   check('...plates 1 and 2 untouched', await page.evaluate(() => NSO_MICROSCOPE.plateDoc('lens') === window.__lens1 && NSO_MICROSCOPE.plateDoc('take') === window.__take2));
 

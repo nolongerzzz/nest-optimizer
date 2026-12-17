@@ -5,12 +5,14 @@
    VIEW cards are gone. In their place one permanent card, top-left:
      IMPORT ▾ (Read plate in the ▾) . the Normal | Slice switch
      the rows for the switch's side - Normal: REGION . WHOLE PART;
-     Slice: REGION . TAKE BAND . Toolpath | Solid . the Slice note . MEASURE . PLAY
+     Slice: REGION . TAKE BAND . Toolpath | Solid . the Slice note . MEASURE
+     (PLAY is the toolpath bar in the head since 2026-12-17)
      (the slice settings are the Print card's, docs/PRINT-CARD.md)
    The side is the document's: a toolpath is the Slice side.
 
    The view's own gesture is the PIECE:
-     hover   outlines what a click would take
+     hover   finds what a click would take - the cursor says so; nothing is
+             outlined (the owner, 2026-12-17: no cyan on hover)
      click   isolates it; click it again, or Escape, and it is whole again
      drag    pulls it onto TAKE (ticket 1's gesture) - LENS untouched
    and a press on bare plate orbits. REGION (item 7) arms the capture box: a
@@ -236,7 +238,6 @@ async function waitHover(page, frames) {
 const hoverSays = h => (h.info ? J(h.info) + ' - after ' : 'no hover after ') + h.frames + ' frames, ' + h.ms + ' ms';
 const lensState = page => page.evaluate(() => window.__t.state('lens'));
 const iso = page => page.evaluate(() => NSO_MICROSCOPE.isIsolated());
-const infoText = page => page.evaluate(() => document.getElementById('ms-info').textContent);
 
 async function drag(page, from, to) {
   await page.mouse.move(from[0], from[1]);
@@ -339,10 +340,10 @@ withApp(async (page, logs) => {
     check('an imported slice is the Slice side: the switch on Slice, Normal off (no mesh to go back to)',
       r.card.side === 'slice' && J(r.side) === J(['slice', 'slice']) && r.sw.sliceOn && J(r.sw.pressed) === J(['false', 'true']) && r.sw.normalOff && !r.sw.sliceOff, J([r.side, r.sw]));
     check('each row names its sides: REGION both, WHOLE PART Normal; TAKE BAND, Toolpath | Solid, Slice settings Slice',
-      J(r.rowsOn) === J(['ms-region-row:normal slice', 'ms-whole-row:normal', 'ms-band-row:slice', 'ms-compare-row:normal slice', 'ms-render-row:slice', 'ms-slice-row:slice', 'ms-measure-row:slice', 'ms-play-row:slice']), J(r.rowsOn));
+      J(r.rowsOn) === J(['ms-region-row:normal slice', 'ms-whole-row:normal', 'ms-band-row:slice', 'ms-compare-row:normal slice', 'ms-render-row:slice', 'ms-slice-row:slice', 'ms-measure-row:slice']), J(r.rowsOn));
     const shownRows = await rowsShown(page);
-    check('the Slice side shows exactly 6 rows: REGION, TAKE BAND, Toolpath | Solid, Slice settings, Measure, Play',
-      J(shownRows) === J(['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row']), J(shownRows));
+    check('the Slice side shows exactly 5 rows: REGION, TAKE BAND, Toolpath | Solid, Slice settings, Measure',
+      J(shownRows) === J(['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row']), J(shownRows));
     check('REGION\'s row: Region (off), Isolate, Clear boxes (both off with no box) and its note (hidden while not armed)',
       r.region.text === 'Region' && !r.region.off && r.region.pressed === 'false' && r.region.inRow && r.region.iso && r.region.clear && r.region.clearText === 'Clear boxes' && r.region.note, J(r.region));
     check('TAKE BAND and Toolpath | Solid keep their ids in their rows; WHOLE PART is "Whole part"', r.band && r.render && r.whole === 'Whole part', J([r.band, r.render, r.whole]));
@@ -376,7 +377,7 @@ withApp(async (page, logs) => {
     check('▾ opens the menu (Read plate shows); Escape shuts it and G-scope stays open', m1.open && m1.exp === 'true' && m1.shown && !m2.open && m2.exp === 'false' && m2.gs, J([m1, m2]));
     await page.click('#ms-btn-import-more'); await frames(page);
     const m3 = await menuOpen();
-    await page.click('#ms-info'); await frames(page);      // the SELECTION / SEGMENT INFO readout: outside the menu, does nothing itself
+    await page.click('#ms-title'); await frames(page);     // G-scope's title in the head: outside the menu, does nothing itself
     const m4 = await menuOpen();
     check('...a press outside the menu shuts it too', m3.open && !m4.open && m4.gs, J([m3, m4]));
   }
@@ -418,10 +419,10 @@ withApp(async (page, logs) => {
       } finally { window.__fakeHoverT = now; performance.now = realNow; Date.now = realDate; window.setTimeout = realSet; }
     }, seq);
     const a = await runSeq([[0, 'off'], [10, 'off'], [34, 'off'], [65, 'on']]);
-    check('a. the last move (onto the piece, 65 ms after a burst) is answered: the piece is outlined, no timer left', !!a.info && a.info.source === 'pick' && a.left === 0, J(a));
+    check('a. the last move (onto the piece, 65 ms after a burst) is answered: the piece is the hover target, no timer left', !!a.info && a.info.source === 'pick' && a.left === 0, J(a));
     await page.mouse.move(5, 5);
     const b = await runSeq([[0, 'off'], [38, 'on'], [41, 'off']]);
-    check('b. an older move is never answered after a newer one: off the piece at 41 ms, nothing outlined, no timer left', !b.info && b.left === 0, J(b));
+    check('b. an older move is never answered after a newer one: off the piece at 41 ms, no hover target, no timer left', !b.info && b.left === 0, J(b));
     await page.mouse.move(5, 5);
   }
 
@@ -474,7 +475,7 @@ withApp(async (page, logs) => {
     await page.mouse.move(px[0], px[1], { steps: 3 });
     const hv = await waitHover(page);
     const n = expect(want);
-    check(label + ': hover outlines what a click would take (' + n + ' move(s))', !!hv.info && hv.info.source === 'pick' && hv.kids > 0 && hv.cursor === 'pointer' && hv.info.count === n, hoverSays(hv));
+    check(label + ': hover finds what a click would take (' + n + ' move(s)), the pointer says so, nothing outlined', !!hv.info && hv.info.source === 'pick' && hv.kids === 0 && hv.cursor === 'pointer' && hv.info.count === n, hoverSays(hv));
     if (id === 'piece') await shot('02-hover-piece');
     const hoverCount = hv.info ? hv.info.count : -1;
     // click isolates
@@ -507,28 +508,18 @@ withApp(async (page, logs) => {
     await pullCheck(label, px, hv2 ? hv2.count : -1, 'the hovered ' + (id === 'feature' ? 'Outer wall moves of the piece' : 'piece'));
   }
 
-  // Line: its home is the hover readout (SELECTION / SEGMENT INFO); isolating one move from the UI is dropped.
+  // Line: no readout since 2026-12-17 (SELECTION / SEGMENT INFO is gone); isolating one move from the UI is dropped.
   {
-    const label = 'Line (the hover readout)';
+    const label = 'Line (a move under the pointer)';
     await fresh();
     const tgt = await page.evaluate(() => window.__t.segOf('Outer wall', 1));
     const want = await page.evaluate(() => window.__t.countWhere('Outer wall', 1));
-    const info0 = await infoText(page);
     const px = await page.evaluate(() => window.__t.pxSeg('Outer wall', 1));
     await page.mouse.move(px[0] - 40, px[1] - 40);
     await page.mouse.move(px[0], px[1], { steps: 3 });
     const hv = await waitHover(page);
-    const read = await infoText(page);
-    const m = /^Move (\d+) - ([^,]+), layer (\d+), Z ([\d.]+) mm/.exec(read);
-    const seg = m ? await page.evaluate(i => { const s = NSO_MICROSCOPE.getDoc().segments.find(g => g.mv.index === i); return s ? { feature: s.feature, layer: s.layer, z: s.z } : null; }, +m[1] - 1) : null;
-    check(label + ': hovering a move reads it out in SELECTION / SEGMENT INFO: "Move ' + (tgt.index + 1) + ' - Outer wall, layer 2, Z 0.400 mm ..."',
-      !!hv.info && !!m && +m[1] === tgt.index + 1 && !!seg && m[2] === seg.feature && +m[3] === seg.layer + 1 && Math.abs(+m[4] - seg.z) < 1e-6, J(read) + ' ' + hoverSays(hv));
-    await shot('02-hover-line-readout');
-    const empty = await page.evaluate(() => window.__t.emptyPx());
-    await page.mouse.move(empty[0], empty[1], { steps: 3 });
-    let back = '';
-    for (let t0 = Date.now(); Date.now() - t0 < 2000; await page.waitForTimeout(20)) { back = await infoText(page); if (!/^Move \d+/.test(back)) break; }
-    check(label + ': off the move, the readout says again what it said before', back === info0, J([info0.slice(0, 60), back.slice(0, 60)]));
+    check(label + ': hovering a move finds the piece a click would take, outlines nothing, and there is no segment info box to read it in',
+      !!hv.info && hv.info.source === 'pick' && hv.kids === 0 && !(await page.$('#ms-info')), hoverSays(hv));
     // a click on that move takes the piece: isolating one move from the UI is dropped
     await page.mouse.move(px[0] - 40, px[1] - 40);
     await page.mouse.move(px[0], px[1], { steps: 3 });
@@ -701,7 +692,7 @@ withApp(async (page, logs) => {
     check('the slider has a Range card, and the range (two handles) narrows what is shown', card[2] && want > 0 && want < full, want + ' of ' + full + ' moves');
     await page.mouse.move(card[0], card[1]);
     const hv = await waitHover(page);
-    check('hovering the card outlines the whole range', !!hv.info && hv.info.source === 'range' && hv.info.count === want && hv.kids > 0, hoverSays(hv));
+    check('hovering the card finds the whole range, and outlines nothing', !!hv.info && hv.info.source === 'range' && hv.info.count === want && hv.kids === 0, hoverSays(hv));
     await page.mouse.click(card[0], card[1]);
     await page.waitForTimeout(150);
     const c = await page.evaluate(() => ({ iso: NSO_MICROSCOPE.isIsolated(), sel: NSO_MICROSCOPE.selection().length, src: NSO_MICROSCOPE.selectionSource() }));
@@ -982,7 +973,7 @@ withApp(async (page, logs) => {
     const px = await page.evaluate(() => window.__t.pxObject());
     await page.mouse.move(px[0], px[1]);
     const hv = await waitHover(page);
-    check('Piece: hover outlines the piece', !!hv.info && hv.info.source === 'pick' && hv.info.count === 1 && hv.kids > 0, hoverSays(hv));
+    check('Piece: hover finds the piece, and outlines nothing', !!hv.info && hv.info.source === 'pick' && hv.info.count === 1 && hv.kids === 0, hoverSays(hv));
     await shot('08-plate-hover');
     await page.mouse.click(px[0], px[1]); await page.waitForTimeout(150);
     const w1 = await page.evaluate(() => ({ iso: NSO_MICROSCOPE.isIsolated(), n: NSO_MICROSCOPE.selection().length, whole: document.getElementById('ms-btn-back').disabled }));
@@ -1223,7 +1214,7 @@ withApp(async (page, logs) => {
       normalOff: document.getElementById('ms-cam-normal').disabled, label: document.getElementById('ms-cam-slice').textContent.trim() }));
     const srows = await rowsShown(page);
     check('the switch sliced it: the Slice side (6 rows), Normal on - a slice made here goes back to its mesh',
-      J(sw.side) === J(['slice', 'slice']) && sw.slice === 'true' && !sw.normalOff && sw.label === 'Slice' && J(srows) === J(['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row', 'ms-play-row']), J([sw, srows]));
+      J(sw.side) === J(['slice', 'slice']) && sw.slice === 'true' && !sw.normalOff && sw.label === 'Slice' && J(srows) === J(['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row']), J([sw, srows]));
     const rows = await page.evaluate(() => Array.from(document.querySelectorAll('#ms-legend .ms-legend-item')).map(r => ({
       name: r.dataset.group, label: r.querySelector('.ms-legend-label').textContent, check: !!r.querySelector('input.ms-legend-display') })));
     const names = rows.map(r => r.name), at = names.indexOf('Support');
