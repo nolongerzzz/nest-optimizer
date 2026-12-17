@@ -1023,9 +1023,14 @@
   function where() {
     return (el.panel && el.panel.parentNode && el.panel.parentNode.id === 'ms-viewport') ? 'gscope' : 'main';
   }
+  var wasInG = false;
   function rehome() {
     var h = hostEl();
     var inG = h.id === 'ms-viewport';
+    /* Into G-scope it starts collapsed to its bar, whatever main had (the
+       owner, 2026-12-17) - the pills still show; ▸ opens it. Back on main it
+       is as the viewer left it there (the stored preference). */
+    if (inG !== wasInG) { applyCollapsed(inG ? true : readCollapsed()); wasInG = inG; }
     [el.panel, el.report].forEach(function (n) {
       if (!n) return;
       if (n.parentNode !== h) h.appendChild(n);
@@ -1063,6 +1068,7 @@
      import, Close, Escape, Export to plate). Its callback runs as a microtask,
      so the panel has moved before the next frame is painted. */
   function installGscope() {
+    wasInG = false;              /* a start inside G-scope collapses it too */
     rehome();
     gsWas = gscopeOpen();
     installGscopeActions();
@@ -1349,7 +1355,7 @@
        the Features list; in preview mode the middle of the left wall, under
        the Preview card. The readouts along the bottom start past it:
        dockMetrics() publishes its width as --ms-watch-w on the viewport. */
-    '#nso-watch-panel.in-gscope{right:auto;left:calc(var(--shell-pad,8px) + 257px + 8px);bottom:12px;width:min(300px,calc(100% - 400px));max-height:40%}',
+    '#nso-watch-panel.in-gscope{right:auto;left:calc(var(--shell-pad,8px) + 257px + 8px);bottom:12px;width:min(410px,calc(100% - 400px));max-height:min(220px,40%)}',
     '#nso-watch-panel.in-gscope.is-collapsed{width:auto;max-width:calc(100% - 400px)}',
     '#microscope.ms-preview #nso-watch-panel.in-gscope{left:var(--shell-pad,8px);bottom:auto;top:calc(var(--ms-card-bottom,280px) + 12px);width:257px;max-height:calc(100% - var(--ms-card-bottom,280px) - 420px);min-height:120px}',
     '#microscope.ms-preview #nso-watch-panel.in-gscope #nso-watch-head{flex-wrap:wrap;row-gap:4px}',

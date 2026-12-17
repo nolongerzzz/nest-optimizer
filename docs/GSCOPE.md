@@ -716,7 +716,8 @@ no-op).
   readout shows beside it.
 - **Layout:** the toolpath bar is in the head, top centre, its own row under the file
   line. **web tools** is directly under the layer slider. **Watch's log** in G-scope sits
-  right of the Features list at the bottom (the readouts start past it); in preview mode it
+  right of the Features list at the bottom, 410 x 220 px (the readouts start past it), and starts
+  collapsed to its bar on every way into G-scope (main keeps its own setting); in preview mode it
   is the middle of the left wall, under the Preview card (nso-watch.js, `NSOWatch.dock()`).
 
 ## Checks
