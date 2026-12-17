@@ -693,6 +693,32 @@ shows what a click would take, and REGION's armed box keeps a faint grey wire. C
 isolate is unchanged. The SELECTION / SEGMENT INFO box is removed (`hoverLine` is a
 no-op).
 
+**Round 2 (the owner, 2026-12-17, after a drive through it).**
+
+- **Print settings:** the head is the print time alone, in bold. Filament weight and length
+  are a **Total** row under Filament; the layer count is a **Layers** row under Slice.
+  **Supports** reads what the moves are: NSO's supports are parts of the plate, so its
+  slices write `enable_support = 0` and still print supports - those read "Modelled on the
+  plate (NSO)", not Off.
+- **Full card / All settings** (a button in the box's head): the box runs top to bottom
+  beside the slider. On the plate's slice (Preview, or the Slice switch) it is the **Print
+  card itself**, copied with every value, every control disabled, every section open, the
+  Dial in panel and the action rows left out; when the card has changed since the slice it
+  says so. On an imported file, which the card did not make, it is **every setting the file
+  holds** (its CONFIG_BLOCK), with a filter; long values (the machine's G-code templates)
+  are cut to a line, whole on hover. `setSettingsFull(on)`.
+- **Whole print** (the bar's Layer | Whole print choice): one clock over every layer,
+  bottom to top - the slider's top handle follows, each layer printed in turn, the top one
+  up to the nozzle. Each layer's time is Play's timeline (`printTimes()`, built once a doc:
+  about 46 ms on 272 layers); `printSeek(t)`; ◀ ▶ step across layer ends; speeds run to
+  2500x (Whole print starts at 100x). The clock is the moves at their feed rates, without
+  acceleration or the start G-code, so it reads short of the file's own estimate, which the
+  readout shows beside it.
+- **Layout:** the toolpath bar is in the head, top centre, its own row under the file
+  line. **web tools** is directly under the layer slider. **Watch's log** in G-scope sits
+  right of the Features list at the bottom (the readouts start past it); in preview mode it
+  is the middle of the left wall, under the Preview card (nso-watch.js, `NSOWatch.dock()`).
+
 ## Checks
 
 | check | what it holds |

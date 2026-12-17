@@ -1033,18 +1033,21 @@
     });
     dockMetrics();
   }
-  /* The log docked bottom-right in G-scope takes room from the slider (above
-     it) and the readouts (to its left). The panel's size is published on the
-     viewport for styles.css; off, or on the main page, the variables go. */
+  /* The log docked bottom-left in G-scope, beside the Features list, takes
+     room from the readouts (to its right). Its width is published on the
+     viewport for styles.css; off, in preview mode, or on the main page, the
+     variables go. G-scope calls api.dock() when preview mode turns. */
   var dockObs = null;
   function dockMetrics() {
     var vp = document.getElementById('ms-viewport');
     if (!vp) return;
     var p = el.panel;
     var docked = !!(p && p.classList.contains('in-gscope') && p.offsetWidth > 0);
+    var g = document.getElementById('microscope');
+    if (docked && g && g.classList.contains('ms-preview')) docked = false;   /* in preview it is up the left wall, out of the row */
     if (docked) {
       vp.style.setProperty('--ms-watch-h', (p.offsetHeight + 12 + 8) + 'px');
-      vp.style.setProperty('--ms-watch-w', (p.offsetWidth + 12 - 76 > 0 ? p.offsetWidth + 12 - 76 : 0) + 'px');
+      vp.style.setProperty('--ms-watch-w', (p.offsetWidth + 8) + 'px');
     } else {
       vp.style.removeProperty('--ms-watch-h');
       vp.style.removeProperty('--ms-watch-w');
@@ -1342,12 +1345,14 @@
     '#nso-watch-report .wr-list{overflow:auto;flex:1 1 auto;padding:4px 0;overscroll-behavior:contain;min-height:0}',
     '#nso-watch-report .wr-run{padding:6px 9px 2px;color:#94a3b8;border-top:1px solid #26303f;margin-top:4px}',
     '#nso-watch-report .wr-note{padding:6px 9px;color:#94a3b8}',
-    /* Inside G-scope's viewport: bottom-right, UNDER the layer-range slider's
-       All button. The slider ends where the panel starts and the readouts along
-       the bottom stop short of it: dockMetrics() publishes the panel's size as
-       --ms-watch-h / --ms-watch-w on the viewport, and styles.css reads them. */
-    '#nso-watch-panel.in-gscope{left:auto;right:12px;bottom:12px;width:min(300px,calc(100% - 100px));max-height:40%}',
-    '#nso-watch-panel.in-gscope.is-collapsed{width:auto;max-width:calc(100% - 100px)}',
+    /* Inside G-scope's viewport (the owner, 2026-12-17): bottom-left, right of
+       the Features list; in preview mode the middle of the left wall, under
+       the Preview card. The readouts along the bottom start past it:
+       dockMetrics() publishes its width as --ms-watch-w on the viewport. */
+    '#nso-watch-panel.in-gscope{right:auto;left:calc(var(--shell-pad,8px) + 257px + 8px);bottom:12px;width:min(300px,calc(100% - 400px));max-height:40%}',
+    '#nso-watch-panel.in-gscope.is-collapsed{width:auto;max-width:calc(100% - 400px)}',
+    '#microscope.ms-preview #nso-watch-panel.in-gscope{left:var(--shell-pad,8px);bottom:auto;top:calc(var(--ms-card-bottom,280px) + 12px);width:257px;max-height:calc(100% - var(--ms-card-bottom,280px) - 420px);min-height:120px}',
+    '#microscope.ms-preview #nso-watch-panel.in-gscope #nso-watch-head{flex-wrap:wrap;row-gap:4px}',
     '#nso-watch-report.in-gscope{inset:12px 88px 12px 12px}'
   ].join('');
 
@@ -1688,6 +1693,8 @@
   /* ---------------- public api ---------------- */
   var api = {
     version: VERSION,
+    /* G-scope's preview mode moved the panel: publish its room again. */
+    dock: function () { dockMetrics(); },
 
     start: function () {
       if (on) return true;

@@ -5580,6 +5580,12 @@ var NSO_MICROSCOPE = (function () {
     if (!playOpen) { scrubHead = timelineGroup(playTimeline(t.list), t.t); view.scene.add(scrubHead); }
   }
 
+  /** 1:02:03 or 2:03 - a print's clock. */
+  function fmtHms(t) {
+    t = Math.max(0, Math.floor(t));
+    var h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
+  }
   function fmtSecs(t) {
     var m = Math.floor(t / 60), sec = t - m * 60;
     return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(2);
@@ -5591,10 +5597,14 @@ var NSO_MICROSCOPE = (function () {
     if (!doc || doc.kind !== 'toolpath') { el.textContent = '\u2014'; return; }
     if (!playMoves.length) { el.textContent = 'No moves on this layer.'; return; }
     var tl = playTimeline(playMoves), a = playMoves[0];
-    var head = 'Layer ' + (a.layer + 1) + ', Z ' + a.z.toFixed(2) + ' - move ' + playPos + ' of ' + playMoves.length + ' - ' +
+    var pt = playSpan === 'print' ? printTimes() : null;
+    var est = pt ? settingsModel(doc) : null; est = est && est.head.time;
+    var head = (pt ? 'Whole print ' + fmtHms(printNow()) + ' of ' + fmtHms(pt.total) + (est ? ' (at feed rates; the file estimates ' + est + ')' : '') + '\n' : '') +
+      'Layer ' + (a.layer + 1) + (pt ? ' of ' + zr.n : '') + ', Z ' + a.z.toFixed(2) + ' - move ' + playPos + ' of ' + playMoves.length + ' - ' +
       fmtSecs(playT) + ' of ' + fmtSecs(tl.T) + (tl.motions ? '' : ' (no travels or retractions in this parse)');
     var k = tlItemAt(tl, playT);
-    if (playT >= tl.T - 1e-9) { el.textContent = head + '\nThe whole layer. Drag the bar, or press Play, to see it printed.'; return; }
+    if (pt && printNow() >= pt.total - 1e-9) { el.textContent = head + '\nThe whole print. Drag the bar, or press Play, to watch it printed from the first layer.'; return; }
+    if (!pt && playT >= tl.T - 1e-9) { el.textContent = head + '\nThe whole layer. Drag the bar, or press Play, to see it printed.'; return; }
     if (k < 0) { el.textContent = head + '\nAt the start of the layer.'; return; }
     var it = tl.items[k], mms = it.f > 0 ? it.f / 60 : PLAY_FALLBACK_MMS[it.kind], what;
     var at = ' - X ' + it.x1.toFixed(2) + ' Y ' + it.y1.toFixed(2);
@@ -5606,6 +5616,59 @@ var NSO_MICROSCOPE = (function () {
     else if (it.kind === 'jump') what = 'Jump ' + it.len.toFixed(1) + ' mm (the moves between are not in view: isolated, cleared or at another Z)';
     else what = 'Travel' + at + ', ' + it.len.toFixed(1) + ' mm at ' + mms.toFixed(0) + ' mm/s' + (scrubHead && scrubHead.userData.retracted ? ', retracted' : '') + line;
     el.textContent = head + '\n' + what;
+  }
+
+  // --- WHOLE PRINT (the owner, 2026-12-17: "a FULL Play mode, so I can watch the entire print from start to finish") ---
+  // The bar's span: 'layer' (the top layer, as before) or 'print' (every layer, bottom to top, one clock). In print span
+  // the bar's time is the layers below's times added up plus the time into the top layer; moving it moves the layer
+  // slider's top handle with it, so the print grows layer by layer, the top one drawn up to the nozzle.
+  var playSpan = 'layer', printKept = null;
+  function playSpanKey() {
+    return plateName + ':' + docSerial(doc) + ':' + doc.segments.length + ':' + CLEARED.size + ':' + (isolated ? currentSelection.length : -1);
+  }
+  /** Each layer's time as Play times it, and the running total: { T: [..], cum: [..], total }. Built once a doc / view. */
+  function printTimes() {
+    if (!doc || doc.kind !== 'toolpath' || !zr) return null;
+    var key = playSpanKey();
+    if (printKept && printKept.key === key) return printKept;
+    var by = window.NSOGcodeLines.motionsByAfter(doc.parsed), n = zr.n, T = new Array(n), cum = new Array(n + 1), tot = 0;
+    cum[0] = 0;
+    for (var k = 0; k < n; k++) {
+      var list = layerDrawn(k);
+      T[k] = list.length ? window.NSOGcodeLines.playTimeline(list, by).T : 0;
+      tot += T[k]; cum[k + 1] = tot;
+    }
+    printKept = { key: key, T: T, cum: cum, total: tot };
+    return printKept;
+  }
+  /** Where the bar is in the whole print, in seconds. */
+  function printNow() {
+    var pt = printTimes();
+    return pt ? pt.cum[zr.hi] + Math.min(playT, pt.T[zr.hi]) : 0;
+  }
+  /** The whole print to time `g`: the layer it falls in on top, drawn up to there. */
+  function printSeek(g) {
+    var pt = printTimes();
+    if (!pt) return 0;
+    g = Math.max(0, Math.min(pt.total, Number(g) || 0));
+    var lo = 0, hi = zr.n - 1;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (pt.cum[mid] <= g) lo = mid; else hi = mid - 1; }
+    var k = lo;
+    while (k < zr.n - 1 && pt.T[k] <= 0 && pt.cum[k + 1] <= g) k++;     // an empty layer is passed, not stood on
+    var into = g - pt.cum[k];
+    if (k !== zr.hi) setZRange(Math.min(zr.lo, k), k, pt.T[k] > 0 && into < pt.T[k] - 1e-9 ? Math.max(0, into / pt.T[k]) : 1);
+    playSeekTime(into);
+    return printNow();
+  }
+  function setPlaySpan(span) {
+    playSpan = span === 'print' ? 'print' : 'layer';
+    var sel = $('ms-play-span');
+    if (sel && sel.value !== playSpan) sel.value = playSpan;
+    if (playRunning) playRunSet(false);
+    var sp = $('ms-play-speed');
+    if (sp && playSpan === 'print' && Number(sp.value) < 100) sp.value = '100';
+    syncBar();
+    return playSpan;
   }
 
   /** The bar to time `t` (seconds into the top layer): the layer drawn up to there, the nozzle where it is. */
@@ -5633,6 +5696,11 @@ var NSO_MICROSCOPE = (function () {
     if (!items.length) return;
     var end = k >= 0 ? items[k].t0 + items[k].dur : 0, atEnd = k >= 0 && playT >= end - 1e-9;
     var target = dir > 0 ? (atEnd ? k + 1 : k) : (atEnd ? k - 1 : k - 1);
+    if (playSpan === 'print') {                      // past the layer's end or start: the next / last layer
+      var pt = printTimes();
+      if (dir > 0 && target >= items.length && zr.hi < zr.n - 1) { printSeek(pt.cum[zr.hi + 1] + 1e-6); playStep(1); return; }
+      if (dir < 0 && target < 0 && playT <= 1e-9 && zr.hi > 0) { printSeek(pt.cum[zr.hi] - 1e-6); return; }
+    }
     if (dir > 0) { target = Math.max(0, target); if (target >= items.length) target = items.length - 1; }
     playSeekTime(target < 0 ? 0 : items[target].t0 + items[target].dur);
   }
@@ -5645,8 +5713,9 @@ var NSO_MICROSCOPE = (function () {
 
   function playRunSet(on) {
     if (on) syncBar();
-    on = !!on && playMoves.length > 0;
-    if (on && playT >= playTimeline(playMoves).T - 1e-9) playSeekTime(0);
+    on = !!on && (playMoves.length > 0 || playSpan === 'print');
+    if (on && playSpan === 'print') { var pt = printTimes(); on = !!pt && pt.total > 0; if (on && printNow() >= pt.total - 1e-9) printSeek(0); }
+    else if (on && playT >= playTimeline(playMoves).T - 1e-9) playSeekTime(0);
     if (playRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(playRaf);
     playRaf = 0; playRunning = on; playLast = 0;
     var b = $('ms-play-run');
@@ -5659,6 +5728,11 @@ var NSO_MICROSCOPE = (function () {
     if (!playLast) { playLast = ts; return; }
     var dt = Math.min(0.25, (ts - playLast) / 1000);     // a stalled tab does not leap
     playLast = ts;
+    if (playSpan === 'print') {
+      var pt = printTimes(), g = printSeek(printNow() + dt * playRate());
+      if (!pt || g >= pt.total - 1e-9) playRunSet(false);
+      return;
+    }
     playSeekTime(playT + dt * playRate());
     if (playT >= playTimeline(playMoves).T - 1e-9) playRunSet(false);
   }
@@ -5673,14 +5747,16 @@ var NSO_MICROSCOPE = (function () {
     if (box) box.hidden = !on;
     if (!on) { if (playRunning) playRunSet(false); playKey = ''; playMoves = []; playT = 0; playPos = 0; return; }
     var t = playLayerMoves();
-    if (!t.same) { if (playRunning) playRunSet(false); playMoves = t.list; playKey = t.key; }
+    if (!t.same) { if (playRunning && playSpan !== 'print') playRunSet(false); playMoves = t.list; playKey = t.key; }
     var tl = playTimeline(playMoves);
     playT = zr.part < 1 ? zr.part * tl.T : tl.T;
     playPos = tlMovesAt(tl, playT);
     var sc = $('ms-play-scrub');
+    var pt = playSpan === 'print' ? printTimes() : null;
     if (sc) {
-      sc.max = String(Math.round(tl.T * 100)); sc.disabled = !playMoves.length;
-      var v = Math.round(playT * 100);
+      sc.max = String(Math.round((pt ? pt.total : tl.T) * 100)); sc.disabled = pt ? !(pt.total > 0) : !playMoves.length;
+      sc.title = pt ? 'The whole print: the slider\'s top layer follows, drawn up to the nozzle' : 'Along the top layer: the layer drawn up to here, the nozzle where it is';
+      var v = Math.round((pt ? printNow() : playT) * 100);
       if (Number(sc.value) !== v) sc.value = String(v);
     }
     playReadout();
@@ -6213,6 +6289,8 @@ var NSO_MICROSCOPE = (function () {
         row(fr, used.length > 1 ? 'Slot ' + (k + 1) : 'Filament', sw + escHtml(nm) + (types[k] && nm.indexOf(types[k]) < 0 ? ' (' + escHtml(types[k]) + ')' : '') +
           (temps ? '<br><span class="ms-set-dim">' + temps + '</span>' : ''));
       });
+      var amt = [head.grams != null ? head.grams.toFixed(head.grams < 10 ? 2 : 1) + ' g' : null, head.mm != null ? (head.mm / 1000).toFixed(2) + ' m' : null].filter(Boolean).join(' &middot; ');
+      row(fr, 'Total', amt || null);
       if (fr.length) g.push(['Filament', fr]);
       // the slice
       var sl = [];
@@ -6222,13 +6300,20 @@ var NSO_MICROSCOPE = (function () {
       if (c.top_shell_layers || c.bottom_shell_layers) row(sl, 'Top / bottom', escHtml(c.top_shell_layers || '-') + ' / ' + escHtml(c.bottom_shell_layers || '-') + ' layers');
       if (c.sparse_infill_density) row(sl, 'Infill', escHtml(c.sparse_infill_density) + (c.sparse_infill_pattern ? ' ' + escHtml(String(c.sparse_infill_pattern).replace(/_/g, ' ')) : ''));
       row(sl, 'Seam', c.seam_position ? escHtml(c.seam_position) : null);
+      row(sl, 'Layers', head.layers ? String(head.layers) : null);
       if (c.spiral_mode === '1') row(sl, 'Vase mode', 'On');
       if (c.fuzzy_skin && c.fuzzy_skin !== 'none') row(sl, 'Fuzzy skin', escHtml(c.fuzzy_skin));
       if (c.ironing_type && c.ironing_type !== 'no ironing') row(sl, 'Ironing', escHtml(c.ironing_type));
       if (sl.length) g.push(['Slice', sl]);
       // supports and adhesion
       var su = [];
-      if (c.enable_support != null) row(su, 'Supports', c.enable_support === '1' ? escHtml(String(c.support_type || 'on').replace(/\(auto\)/, ' (auto)')) : 'Off');
+      // NSO's supports are parts of the plate (the Supports card's), so its slices say enable_support 0 and print supports all
+      // the same: what the moves are wins over the flag
+      var supMoves = 0;
+      (P.moves || []).forEach(function (mv) { if (mv.feature && /^Support/.test(mv.feature)) supMoves++; });
+      if (c.enable_support === '1') row(su, 'Supports', escHtml(String(c.support_type || 'on').replace(/\(auto\)/, ' (auto)')));
+      else if (supMoves) row(su, 'Supports', 'Modelled on the plate (NSO)' + (c.enable_support === '0' ? '<br><span class="ms-set-dim">the slicer\'s own generator off</span>' : ''));
+      else if (c.enable_support != null) row(su, 'Supports', 'Off');
       row(su, 'Brim', c.brim_type ? escHtml(BRIM_NAME[c.brim_type] || c.brim_type) : null);
       if (num(c.raft_layers) > 0) row(su, 'Raft', escHtml(c.raft_layers) + ' layers');
       if (c.enable_prime_tower === '1') row(su, 'Prime tower', 'On');
@@ -6240,30 +6325,108 @@ var NSO_MICROSCOPE = (function () {
   }
 
   /** "33m 55s - 21.53 g - 7.10 m - 136 layers", as html. */
-  function settingsHeadHtml(m) {
+  function settingsHeadHtml(m, timeOnly) {
     var h = m.head, bits = [];
-    if (h.time) bits.push('<b>' + escHtml(h.time) + '</b>');
+    if (timeOnly) return h.time ? '<b>' + escHtml(h.time) + '</b>' : '';
     if (h.grams != null) bits.push(h.grams.toFixed(h.grams < 10 ? 2 : 1) + ' g');
     if (h.mm != null) bits.push((h.mm / 1000).toFixed(2) + ' m');
+    if (h.mm != null) bits[bits.length - 1] += ' filament';
     if (h.layers) bits.push(h.layers + ' layers');
-    return bits.join(' &middot; ');
+    return (h.time ? '<b>' + escHtml(h.time) + '</b>' : '') + bits.join(' &middot; ');
   }
 
-  var settingsShut = false;
+  var settingsShut = false, settingsFull = false, cardSliceName = null;
+
+  // --- THE FULL CARD (the owner, 2026-12-17: "a toggle ... that switches over to show the entire print card w/ settings
+  // (read only)"). On the plate's slice it is the Print card itself, copied with every value and nothing that can be
+  // changed; on an imported file, which the card did not make, it is every setting the file holds.
+  function fullCardHtmlFor(d) {
+    var P = window.NSO_Print && window.NSO_Print.card, card = document.getElementById('supports-card');
+    if (card && cardSliceName && d.name === cardSliceName) {
+      var cl = card.cloneNode(true);
+      var src = card.querySelectorAll('input, select, textarea'), dst = cl.querySelectorAll('input, select, textarea');
+      for (var i = 0; i < dst.length && i < src.length; i++) {
+        var a = src[i], b = dst[i];
+        if (b.name) b.name = 'ms-ro-' + b.name;                     // radios out of the card's own groups first
+        if (b.type === 'checkbox' || b.type === 'radio') b.checked = a.checked;
+        else if (b.tagName === 'SELECT') b.selectedIndex = a.selectedIndex;
+        else b.value = a.value;
+        b.disabled = true;
+      }
+      ['#cal-panel', '.print-mode', '.sup-progress', '#slice-progress', '.sup-go-row', '.filament-add', '#slice-project', '.sup-preset-row']
+        .forEach(function (q) { cl.querySelectorAll(q).forEach(function (n) { n.remove(); }); });
+      cl.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+      cl.querySelectorAll('details').forEach(function (dd) { dd.open = true; });
+      cl.querySelectorAll('[id]').forEach(function (n) { n.id = 'ms-ro-' + n.id; });
+      cl.querySelectorAll('label[for]').forEach(function (n) { n.setAttribute('for', 'ms-ro-' + n.getAttribute('for')); });
+      cl.id = 'ms-ro-card'; cl.hidden = false; cl.removeAttribute('hidden');
+      var stale = P && P.fresh && !P.fresh();
+      var wrap = document.createElement('div');
+      wrap.innerHTML = '<p class="ms-note">' + (stale ? 'The Print card has changed since this slice: this is the card as it is now, not what the file was sliced with.'
+        : 'The Print card this slice was made with. Read only - Back to Print card to change it.') + '</p>';
+      wrap.appendChild(cl);
+      return wrap;
+    }
+    var c = (d.parsed && d.parsed.config) || {}, keys = Object.keys(c).sort();
+    var box = document.createElement('div');
+    if (!keys.length) { box.innerHTML = '<p class="ms-note">This file does not say what it was sliced with.</p>'; return box; }
+    box.innerHTML = '<p class="ms-note">Every setting in the file (' + keys.length + '), as the slicer that made it wrote them. Read only.</p>' +
+      '<input id="ms-ro-filter" class="ms-ro-filter" type="search" placeholder="Filter settings" aria-label="Filter settings">' +
+      '<dl class="ms-set-list ms-ro-all">' + keys.map(function (k) {
+        var v = String(c[k]), long = v.length > 140;                   // the machine's G-code templates run to pages
+        return '<dt data-k="' + escHtml(k) + '">' + escHtml(k.replace(/_/g, ' ')) + '</dt><dd data-k="' + escHtml(k) + '"' +
+          (long ? ' class="ms-ro-long" title="' + escHtml(v.slice(0, 2000)) + '"' : '') + '>' +
+          escHtml(long ? v.slice(0, 140) + '\u2026 (' + v.length + ' characters)' : v) + '</dd>';
+      }).join('') + '</dl>';
+    var f = box.querySelector('input');
+    f.addEventListener('input', function () {
+      var q = f.value.trim().toLowerCase();
+      box.querySelectorAll('dt, dd').forEach(function (n) {
+        var k = n.getAttribute('data-k'), hit = !q || k.indexOf(q.replace(/ /g, '_')) >= 0 || (n.tagName === 'DD' ? n : n.nextElementSibling).textContent.toLowerCase().indexOf(q) >= 0;
+        n.hidden = !hit;
+      });
+    });
+    return box;
+  }
+  function setSettingsFull(on) {
+    settingsFull = !!on;
+    if (settingsFull) settingsShut = false;
+    var body = $('ms-settings-body');
+    if (body) body.dataset.key = '';
+    syncSettings();
+    return settingsFull;
+  }
+
   function syncSettings() {
     var box = $('ms-settings'), body = $('ms-settings-body');
     if (!box || !body) return;
     var on = !!(doc && doc.kind === 'toolpath');
     box.hidden = !on;
     if (!on) return;
-    var m = settingsModel(doc), key = doc.name + '|' + (m ? 1 : 0);
+    var m = settingsModel(doc), key = doc.name + '|' + (m ? 1 : 0) + '|' + (settingsFull ? 'full' : 'sum');
     body.hidden = settingsShut;
+    box.classList.toggle('ms-settings-full', settingsFull && !settingsShut);
     var tg = $('ms-settings-toggle');
     if (tg) { tg.setAttribute('aria-expanded', String(!settingsShut)); tg.innerHTML = settingsShut ? '+' : '&minus;'; tg.title = settingsShut ? 'Show the settings' : 'Minimize the settings'; }
+    var fb = $('ms-settings-full');
+    if (fb) {
+      var isCard = !!(cardSliceName && doc.name === cardSliceName);
+      fb.textContent = settingsFull ? 'Summary' : (isCard ? 'Full card' : 'All settings');
+      fb.title = settingsFull ? 'Back to the summary' : (isCard ? 'The whole Print card this slice was made with, read only' : 'Every setting the file holds, read only');
+      fb.setAttribute('aria-pressed', String(settingsFull));
+    }
     if (body.dataset.key === key && body.dataset.doc === String(docSerial(doc))) return;
+    if (settingsFull) {
+      body.dataset.key = key; body.dataset.doc = String(docSerial(doc));
+      var hd = m ? '<div class="ms-set-head">' + settingsHeadHtml(m, true) + '</div>' : '';
+      body.innerHTML = hd;
+      body.appendChild(fullCardHtmlFor(doc));
+      syncPreviewCard();
+      return;
+    }
     body.dataset.key = key; body.dataset.doc = String(docSerial(doc));
     if (!m) { body.innerHTML = '<p class="ms-note">This file does not say what it was sliced with.</p>'; return; }
-    body.innerHTML = '<div class="ms-set-head">' + settingsHeadHtml(m) + '</div>' + m.groups.map(function (gr) {
+    body.innerHTML = '<div class="ms-set-head">' + settingsHeadHtml(m, true) + '</div>' + m.groups.map(function (gr) {
       return '<div class="ms-set-group"><div class="ms-set-title">' + escHtml(gr[0]) + '</div><dl class="ms-set-list">' +
         gr[1].map(function (r) { return '<dt>' + escHtml(r[0]) + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl></div>';
     }).join('');
@@ -6292,6 +6455,7 @@ var NSO_MICROSCOPE = (function () {
     syncPreviewCard();
     if (was !== on && view && doc) { placePlates(); drawDirty = true; }
     if (watchCardPut) watchCardPut();
+    if (window.NSOWatch && window.NSOWatch.dock) window.NSOWatch.dock();      // Watch's log moves with preview mode
     return previewMode;
   }
   function syncPreviewCard() {
@@ -7738,7 +7902,12 @@ var NSO_MICROSCOPE = (function () {
       var c = pv && !pv.hidden && pv.offsetParent ? pv : card;       // preview mode: its own card (2026-12-17)
       var cr = c.getBoundingClientRect(), pr = panel.getBoundingClientRect();
       if (!cr.height) return;                                // the panel is shut
-      panel.style.setProperty('--ms-card-bottom', Math.round(cr.bottom - pr.top) + 'px');
+      var v = Math.round(cr.bottom - pr.top) + 'px';
+      if (panel.style.getPropertyValue('--ms-card-bottom') === v) return;
+      // next frame: Watch's log (preview mode) is sized off this, and a resize inside this observer's callback is a
+      // ResizeObserver loop the browser reports as an error
+      var raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : function (f) { f(); };
+      raf(function () { panel.style.setProperty('--ms-card-bottom', v); });
     };
     watchCardPut = put;
     if (typeof ResizeObserver !== 'undefined') { new ResizeObserver(put).observe(card); if (pv) new ResizeObserver(put).observe(pv); }
@@ -7768,6 +7937,7 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-pv-back', 'click', previewBack);
     bind('ms-pv-tools', 'click', previewTools);
     bind('ms-settings-toggle', 'click', function () { settingsShut = !settingsShut; syncSettings(); });
+    bind('ms-settings-full', 'click', function () { setSettingsFull(!settingsFull); });
     bind('ms-btn-frame', 'click', function () { if (buildWorld()) frame(); });
     bind('ms-btn-take-export-plate', 'click', exportTakeToPlate);
     bind('ms-btn-take-export-stl', 'click', exportTakeAsSTL);
@@ -7804,7 +7974,12 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-play-run', 'click', function () { playRunSet(!playRunning); });
     bind('ms-play-prev', 'click', function () { playRunSet(false); playStep(-1); });
     bind('ms-play-next', 'click', function () { playRunSet(false); playStep(1); });
-    bind('ms-play-scrub', 'input', function () { playRunSet(false); playSeekTime(Number($('ms-play-scrub').value) / 100); });
+    bind('ms-play-scrub', 'input', function () {
+      playRunSet(false);
+      var v = Number($('ms-play-scrub').value) / 100;
+      if (playSpan === 'print') printSeek(v); else playSeekTime(v);
+    });
+    bind('ms-play-span', 'change', function () { setPlaySpan($('ms-play-span').value); });
     wireShell();
     bind('ms-btn-back', 'click', unIsolate);                  // WHOLE PART: back out of any isolate
     bind('ms-btn-show-all', 'click', checkAll);
@@ -7898,6 +8073,7 @@ var NSO_MICROSCOPE = (function () {
    */
   function openFile(filename, arrayBuffer, opts) {
     setPreviewMode(!!(opts && opts.preview));      // the Print card's Preview: preview mode; any other way in: the full tools
+    if (opts && opts.preview) cardSliceName = filename;
     openPanel();
     toBedPlate(opts);
     return load(filename, arrayBuffer).then(function (d) {
@@ -7914,9 +8090,10 @@ var NSO_MICROSCOPE = (function () {
     setPreviewMode: setPreviewMode,
     previewMode: function () { return previewMode; },
     /** What the file on the active plate was sliced with, as G-scope's Print settings shows it, or null. */
+    setSettingsFull: setSettingsFull,
     printSettings: function () { var m = settingsModel(doc); return m ? JSON.parse(JSON.stringify(m)) : null; },
     /** A slice the app made (the plate's one slice, for the Slice switch): opened as a file is, but not the IMPORTED file - it is the plate's. */
-    openSlice: function (filename, arrayBuffer, opts) { setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts); return loadFile(filename, arrayBuffer); },
+    openSlice: function (filename, arrayBuffer, opts) { cardSliceName = filename; setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts); return loadFile(filename, arrayBuffer); },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));
     },
@@ -8094,8 +8271,10 @@ var NSO_MICROSCOPE = (function () {
       var tl = playMoves.length ? playTimeline(playMoves) : null, kinds = {};
       if (tl) tl.items.forEach(function (it) { kinds[it.kind] = (kinds[it.kind] || 0) + 1; });
       return { open: playOpen, pos: playPos, n: playMoves.length, t: playT, T: tl ? tl.T : 0, kinds: kinds, nozzle: playGroup ? playGroup.userData.kind : null,
-        running: playRunning, drawn: !!playGroup, children: playGroup ? playGroup.children.length : 0 };
+        running: playRunning, drawn: !!playGroup, children: playGroup ? playGroup.children.length : 0,
+        span: playSpan, printT: playSpan === 'print' ? printNow() : null, printTotal: playSpan === 'print' && printTimes() ? printTimes().total : null };
     },
+    setPlaySpan: setPlaySpan, printSeek: printSeek,
     measureReport: measureReport, setMeasureOpen: setMeasureOpen, setMeasureLayers: setMeasureLayers, copyMeasure: copyMeasure,
     bandReason: function () { return bandReason(); },
     exportLabel: function () { return doc && currentSelection.length ? exportLabel() : null; },

@@ -3545,7 +3545,9 @@ select:focus, input:focus {
 .ms-main-card button.ms-disclose[aria-expanded="true"]::before { content: "\25BE"; }
 /* PLAY: closed until opened. */
 /* THE TOOLPATH BAR (2026-12-17): along the bottom, the top layer from its first move to its last. */
-.ms-readouts > .ms-mv { flex: 3 1 420px; max-width: 720px; }
+/* The toolpath bar in the head (2026-12-17, round 2): its own row under the file line, no box of its own */
+#ms-head { flex-wrap: wrap; row-gap: 6px; }
+#ms-head .ms-mv { flex: 1 0 100%; min-width: 0; padding-top: 6px; border-top: 1px solid var(--border); }
 .ms-mv-row { display: flex; gap: 6px; align-items: center; }
 .ms-mv-row button { min-width: 34px; flex: 0 0 auto; }
 .ms-mv-row select { width: auto; flex: 0 0 auto; }
@@ -3664,8 +3666,8 @@ select:focus, input:focus {
 }
 .ms-readouts {
   position: absolute;
-  left: calc(var(--shell-pad) + 257px + 8px);
-  right: calc(88px + var(--ms-watch-w, 0px));   /* clear of the layer-range slider, and of Watch's log */
+  left: calc(var(--shell-pad) + 257px + 8px + var(--ms-watch-w, 0px));   /* right of the Features list, and of Watch's log */
+  right: 88px;                                   /* clear of the layer-range slider */
   bottom: 12px;
   z-index: 5;
   display: flex;
@@ -3691,10 +3693,16 @@ select:focus, input:focus {
 #ms-hint-badge { pointer-events: auto; }
 /* G-scope's twin of the main HUD box: the only place the browser's right-click menu
    works in here. At the right end of the bottom row, by the layer-range slider. */
-.ms-readouts > .ms-webtools {
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 4px 9px;
+/* (2026-12-17) directly under the layer slider, as wide as it */
+.ms-webtools-dock {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 64px;
+  box-sizing: border-box;
+  text-align: center;
+  z-index: 6;
+  padding: 4px 0;
   font-size: 11px;
   color: var(--muted);
   cursor: context-menu;
@@ -3863,8 +3871,8 @@ button.ms-legend-btn:disabled { opacity: 0.4; cursor: default; }
   position: absolute;
   top: 56px;
   right: 12px;
-  /* Watch's log docks under the slider's All button (nso-watch.js sets --ms-watch-h) */
-  bottom: var(--ms-watch-h, 56px);
+  /* web tools sits under it (Watch's log moved to the bottom left, 2026-12-17) */
+  bottom: 48px;
   width: 64px;
   z-index: 6;
   display: flex;
@@ -5900,6 +5908,20 @@ select.ms-colour-by[hidden] { display: none; }
   border-radius: 4px; width: 22px; height: 20px; padding: 0; line-height: 1; cursor: pointer;
 }
 #ms-settings-body { margin-top: 6px; }
+.ms-settings-full-btn {
+  background: transparent; border: 1px solid var(--border); color: var(--text);
+  border-radius: 4px; height: 20px; padding: 0 7px; font-size: 11px; cursor: pointer;
+}
+.ms-settings-full-btn[aria-pressed="true"] { border-color: var(--accent, #3b82f6); }
+/* the full card: top to bottom of the view, beside the slider */
+.ms-settings.ms-settings-full { width: 340px; max-height: none; bottom: 12px; }
+.ms-settings.ms-settings-full #ms-ro-card { padding: 0; max-height: none; overflow: visible; position: static; width: auto; box-shadow: none; border: 0; background: transparent; }
+.ms-settings.ms-settings-full #ms-ro-card :disabled { cursor: default; }
+.ms-ro-filter { width: 100%; box-sizing: border-box; margin: 4px 0 8px; padding: 4px 6px; font-size: 12px;
+  background: rgba(0,0,0,0.25); border: 1px solid var(--border); color: var(--text); border-radius: 4px; }
+.ms-set-list.ms-ro-all { grid-template-columns: minmax(110px, 46%) 1fr; }
+.ms-set-list.ms-ro-all dt { white-space: normal; overflow-wrap: anywhere; }
+.ms-set-list.ms-ro-all dd.ms-ro-long { color: var(--muted); font-size: 11px; }
 .ms-set-head { color: var(--muted); margin-bottom: 8px; }
 .ms-set-head b { color: var(--text); font-size: 15px; font-weight: 600; }
 .ms-set-group + .ms-set-group { margin-top: 8px; }

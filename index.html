@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=abaf9c29" />
+  <link rel="stylesheet" href="styles.css?v=c54564ae" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -4647,6 +4647,41 @@
         <p class="ms-sub" id="ms-sub">The plate, or an STL, a 3MF or a sliced .gcode.3mf.</p>
         <!-- Compare's filament, side by side (app-microscope.js syncFilament): shown while the Compare plate holds two sliced pieces -->
         <div id="ms-head-fil" class="ms-head-fil" hidden></div>
+            <!-- THE TOOLPATH BAR (2026-12-17; Bambu Studio's horizontal move slider): the top layer, from its first move to its
+                 last. Drag it and the layer is drawn up to there, with the nozzle and its trail; Play runs it at a multiple of
+                 real time. The layer slider keeps to whole layers. A slice only. app-microscope.js owns it (syncBar).
+                 Since 2026-12-17 (round 2) it lives in the head, top centre, so the bottom left is the Features list and Watch. -->
+            <div id="ms-mv" class="ms-mv" hidden>
+              <div class="ms-mv-row">
+                <button id="ms-play-prev" type="button" title="Back one step - a move, a travel, a retraction, a wipe" aria-label="Back one step">&#9664;</button>
+                <button id="ms-play-run" type="button" aria-pressed="false"
+                        title="Play the top layer from where the bar is (from its start if the bar is at the end)">Play</button>
+                <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
+                <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0"
+                       aria-label="Along the top layer" title="Along the top layer: the layer drawn up to here, the nozzle where it is">
+                <select id="ms-play-span" aria-label="What the bar plays" title="The top layer, or the whole print from its first layer to its last">
+                  <option value="layer" selected>Layer</option>
+                  <option value="print">Whole print</option>
+                </select>
+                <select id="ms-play-speed" aria-label="Speed" title="Speed, as a multiple of real time (the file's feed rates, without acceleration)">
+                  <option value="0.05">0.05&times;</option>
+                  <option value="0.1">0.1&times;</option>
+                  <option value="0.25">0.25&times;</option>
+                  <option value="0.5">0.5&times;</option>
+                  <option value="1" selected>1&times;</option>
+                  <option value="2">2&times;</option>
+                  <option value="5">5&times;</option>
+                  <option value="10">10&times;</option>
+                  <option value="25">25&times;</option>
+                  <option value="100">100&times;</option>
+                  <option value="250">250&times;</option>
+                  <option value="500">500&times;</option>
+                  <option value="1000">1000&times;</option>
+                  <option value="2500">2500&times;</option>
+                </select>
+              </div>
+              <p class="ms-note" id="ms-play-read">&mdash;</p>
+            </div>
       </div>
 
       <!-- The top-right corner: Back (only when the document's producer gave
@@ -4673,6 +4708,8 @@
       <div id="ms-settings" class="ms-glass ms-settings" hidden>
         <div class="ms-legend-head">
           <div class="ms-section-title">Print settings</div>
+          <button id="ms-settings-full" type="button" class="ms-settings-full-btn" aria-pressed="false"
+                  title="The whole Print card this slice was made with, read only">Full card</button>
           <button id="ms-settings-toggle" type="button" aria-expanded="true" aria-controls="ms-settings-body"
                   title="Minimize the settings">&minus;</button>
         </div>
@@ -4973,43 +5010,18 @@
         <!-- Along the bottom, right of the legend: the boxes sit side by side
              so they stay low and clear of the piece. -->
         <div id="ms-readouts" class="ms-readouts">
-          <!-- THE TOOLPATH BAR (2026-12-17; Bambu Studio's horizontal move slider): the top layer, from its first move to its
-               last. Drag it and the layer is drawn up to there, with the nozzle and its trail; Play runs it at a multiple of
-               real time. The layer slider keeps to whole layers. A slice only. app-microscope.js owns it (syncBar). -->
-          <div id="ms-mv" class="ms-glass ms-mv" hidden>
-            <div class="ms-mv-row">
-              <button id="ms-play-prev" type="button" title="Back one step - a move, a travel, a retraction, a wipe" aria-label="Back one step">&#9664;</button>
-              <button id="ms-play-run" type="button" aria-pressed="false"
-                      title="Play the top layer from where the bar is (from its start if the bar is at the end)">Play</button>
-              <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
-              <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0"
-                     aria-label="Along the top layer" title="Along the top layer: the layer drawn up to here, the nozzle where it is">
-              <select id="ms-play-speed" aria-label="Speed" title="Speed, as a multiple of real time (the file's feed rates, without acceleration)">
-                <option value="0.05">0.05&times;</option>
-                <option value="0.1">0.1&times;</option>
-                <option value="0.25">0.25&times;</option>
-                <option value="0.5">0.5&times;</option>
-                <option value="1" selected>1&times;</option>
-                <option value="2">2&times;</option>
-                <option value="5">5&times;</option>
-                <option value="10">10&times;</option>
-                <option value="25">25&times;</option>
-                <option value="100">100&times;</option>
-              </select>
-            </div>
-            <p class="ms-note" id="ms-play-read">&mdash;</p>
-          </div>
           <div class="ms-glass ms-section" id="ms-slice-readout" style="display:none;">
             <p class="ms-note" id="ms-slice-read">&mdash;</p>
           </div>
           <div id="ms-hint-badge"></div>
-          <!-- The one place in G-scope the browser's own right-click menu works
-               (data-native-menu; app-core.js shuts it everywhere else). It sits at
-               the right end of the bottom row, the twin of the main view's HUD box. -->
-          <div id="ms-webtools" class="ms-glass ms-webtools" data-native-menu
-               title="Right-click here for the browser's web tools. Everywhere else the browser menu is off.">web tools</div>
         </div>
       </div>
+
+      <!-- The one place in G-scope the browser's own right-click menu works
+           (data-native-menu; app-core.js shuts it everywhere else). It sits
+           directly under the layer slider (2026-12-17), the twin of the main view's HUD box. -->
+      <div id="ms-webtools" class="ms-glass ms-webtools ms-webtools-dock" data-native-menu
+           title="Right-click here for the browser's web tools. Everywhere else the browser menu is off.">web tools</div>
 
       <!-- The layer-range slider, docked to the viewport's right edge. Two
            handles: the lower and upper Z the view draws. One step apart is one
@@ -5350,7 +5362,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=69dfec94"></script>
+  <script src="app-microscope.js?v=ad6198c0"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js
@@ -5405,7 +5417,7 @@
   <!-- Live watch: off until its button is pressed, and it patches nothing
        until then. Deleting this tag and the #btn-watch button above removes
        the feature completely. -->
-  <script src="nso-watch.js?v=82226940"></script>
+  <script src="nso-watch.js?v=252a1bf8"></script>
   <script src="app-cth-expose.js?v=d937a322"></script>
   <script type="module" src="app-cth.js?v=399036dd"></script>
 </body>
