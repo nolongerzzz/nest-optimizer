@@ -738,7 +738,7 @@
 
   /* the layers the First layers fan test covers, and the layer the cooling tiles' own fan starts after (the owner, 2026-12-10) */
   var FIRST_FAN_LAYERS = 2;
-  var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' };
+  var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '', outerSpeedTest: '', innerSpeedTest: '' };
   /* FLOW FROM START TO STOP (the owner, 2026-12-10: "allow all of the flow tests to have a start and stop point too. Can't seem to ever land
      on the numbers I want to test without extra numbers I don't need on the plate. Most tests are ranging from 90-120%"): a flow test's
      params with pct set are the values themselves, in per cent - Start 90, Step 5, Stop 120 is 0.90 ... 1.20 (first layer flow: 90 ... 120 %)
@@ -766,6 +766,88 @@
   var PA_TOWER = { band: 5 };
   /** A wall of exactly two lines w wide at layer height h: the outer line, and the inside one a line's spacing in (w - h (1 - pi / 4)) -
    *  no gap between them for gap infill. */
+  /* WALL SPEED TOWERS (wallSpeedTest): the shapes' sizes, and the most bands (a tower 10 x 5 mm, the PA tower's) */
+  var WALL_SPEED = { side: 40, radius: 25, band: 5, bands: 10, segs: 96 };
+  /** The most a wall can print at on the tower: { top, why } - the printer's top speed, the filament's max flow over the wall's bead (its
+   *  line and the layer, Studio's rounded-sides bead), and on the square what the wall's acceleration reaches up a side and back down. */
+  function wallSpeedTop(ctx, which, shape) {
+    var h = num(ctx.layerMm, 0.2), w = which === 'outer' ? num(ctx.wallMm, 0.42) : num(ctx.innerWallMm, num(ctx.wallMm, 0.42));
+    var bead = (w - h) * h + Math.PI * h * h / 4, mf = curr(ctx, 'maxFlow', 12);
+    var lims = [{ v: num(ctx.maxXY, 500), why: 'the printer\'s top speed' }, { v: mf / bead, why: 'the filament\'s max flow (' + mf + ' mm\u00b3/s)' }];
+    var acc = num(which === 'outer' ? ctx.outerAccel : ctx.innerAccel, 0);
+    if (shape !== 'round' && acc > 0) lims.push({ v: Math.sqrt(acc * (WALL_SPEED.side - 2)), why: 'what ' + acc + ' mm/s\u00b2 reaches along a ' + WALL_SPEED.side + ' mm side' });
+    return lims.reduce(function (a, b) { return b.v < a.v ? b : a; });
+  }
+  /* the tallies on a cylinder's front (radius r, facing -y): tallied's marks, each set into the curve at its own outer end - one face for all
+     stood the widest out 1.3 mm at its ends, a ledge the slicer slowed the outer wall for (2026-12-16) */
+  function talliedRound(out, bands, bandMm, r) {
+    var h = Math.min(1.2, bandMm - 0.8), u = TALLY.u;
+    for (var k = 0; k < bands; k++) {
+      var n = k + 1, dashes = Math.floor(n / 5), dots = n % 5, marks = [];
+      for (var d = 0; d < dashes; d++) marks.push(3 * u);
+      for (var e = 0; e < dots; e++) marks.push(u);
+      var w = marks.reduce(function (a, m) { return a + m; }, 0) + (marks.length - 1) * u, x = -w / 2, z0 = (k + 1) * bandMm - h;
+      marks.forEach(function (m) {
+        var far = Math.max(Math.abs(x), Math.abs(x + m));
+        wallBlock(x, x + m, z0, z0 + h, -(Math.sqrt(r * r - far * far) - 0.2), -1, TAG_RELIEF, out);
+        x += m + u;
+      });
+    }
+    return out;
+  }
+  function wallSpeedTest(id, which) {
+    var key = which === 'outer' ? 'outerSpeed' : 'innerSpeed', row = which + 'SpeedTest', Which = which === 'outer' ? 'Outer' : 'Inner';
+    return {
+      id: id, title: Which + ' wall speed',
+      fixes: which === 'outer'
+        ? 'The fastest the outer wall goes before its face drifts: ringing after the corners, a wavy or rippled face, a seam that wanders. Each band prints the outer wall at its own speed, the inner at the profile\'s.'
+        : 'The fastest the inner walls go before they show through: ribs or a wavy face on the outer wall, lines that pull apart. Each band prints the inner walls at its own speed, the outer at the profile\'s.',
+      extra: ['band'],
+      params: function (ctx) {
+        var shape = shapeIn(id, 'square'), top = wallSpeedTop(ctx, which, shape).v, cur = curr(ctx, key, which === 'outer' ? 200 : 300);
+        var n = WALL_SPEED.bands, start = Math.max(10, Math.round(Math.min(cur, top) * 0.5 / 10) * 10);
+        var step = Math.max(5, Math.round((top - start) / (n - 1) / 5) * 5);
+        while (n > 2 && start + (n - 1) * step > top + 1e-6) n--;
+        return { start: start, step: step, bands: n, band: WALL_SPEED.band, shape: shape };
+      },
+      plan: function (ctx, p) {
+        var B = clamp(num(p.band, WALL_SPEED.band), 2, 20), n = clamp(Math.round(p.bands), 2, 20), H = n * B, vs = [];
+        for (var k = 0; k < n; k++) vs.push(Math.max(1, Math.round(p.start + k * p.step)));
+        var round_ = p.shape === 'round', w = num(ctx.wallMm, 0.42), wi = num(ctx.innerWallMm, w), h = num(ctx.layerMm, 0.2);
+        /* FOUR LINES (2026-12-16): the PA tower's two-line wall is two outer walls - the outside's and the hole's - and no inner wall at all.
+           Two each side, an outer and an inner, as any part's wall: Studio's spacing, each line's width less h (1 - pi/4) where two touch */
+        var T = round(2 * w + 2 * wi - 3 * h * (1 - Math.PI / 4), 2), soup, R = WALL_SPEED.radius, S = WALL_SPEED.side;
+        if (round_) {
+          /* the tube, a floor, the seam's rib at the back inside and out, the tallies on the front (a hair into the curve: flat marks on it) */
+          soup = ringZ(R - T, R, 0, H, WALL_SPEED.segs);
+          pin(0, 0, R - T + EMBED, 0, 0.6, WALL_SPEED.segs, soup);
+          talliedRound(soup, n, B, R);
+          seamRib(soup, 0, R, H);
+          box(-RIB.w / 2, R - T - RIB.d, 0, RIB.w / 2, R - T + EMBED, H, soup);
+        } else {
+          soup = seamRib(tallied(cup(S, S, H, T, 0.6), n, B, -S / 2, -1), 0, S / 2, H);
+          box(-RIB.w / 2, S / 2 - T - RIB.d, 0, RIB.w / 2, S / 2 - T + EMBED, H, soup);
+        }
+        var top = wallSpeedTop(ctx, which, p.shape), over = vs.filter(function (v) { return v > top.v + 0.5; });
+        var rows = Object.assign({}, TEST_ROWS); rows[row] = [p.start, p.step, B].join(', ');
+        return {
+          pieces: [{ name: Which + ' wall speed ' + (round_ ? 'cylinder ' : 'tower ') + vs[0] + '-' + vs[n - 1] + ' mm/s', soup: soup, at: [0, 0] }],
+          rows: rows,
+          bands: vs.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm/s' + (v > top.v + 0.5 ? ' (held at ' + Math.round(top.v) + ')' : ''), value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
+          words: n + ' bands of ' + B + ' mm, the ' + which + ' wall' + (which === 'inner' ? 's' : '') + ' at ' + vs[0] + ' to ' + vs[n - 1] + ' mm/s, the wall four lines (' + T + ' mm: an outer and an inner each side), ' +
+            (round_ ? 'a ' + 2 * R + ' mm cylinder' : 'a ' + S + ' mm square') + '. No slowing for the layer\'s time; the rest of the layer at its own speeds. ' +
+            'The most it can reach here is ' + Math.round(top.v) + ' mm/s, ' + top.why + (over.length ? ': ' + over.length + ' band' + (over.length === 1 ? '' : 's') + ' past it print at it' : '') +
+            '. Lock Max flow and Pressure advance first.'
+        };
+      },
+      read: which === 'outer'
+        ? 'In raking light, look along the face band by band from the bottom (the tallies on the front count them). The first band where the face goes wavy, ripples after a corner, or the lines stop lying evenly on each other is past it. Pick the last clean band: its speed is saved.'
+        : 'Look at the outer face band by band from the bottom: the first band where the inner wall shows through - ribs, a wavy face, the two lines parting at the top edge - is past it. Pick the last clean band: its speed is saved.',
+      unit: 'mm/s', step: 5,
+      result: function (ctx, v) { var o = {}; o[key] = Math.round(clamp(v, 5, 1000)); return o; },
+      resultWords: function (r) { return which + ' wall speed ' + r[key] + ' mm/s'; }
+    };
+  }
   function paWall(w, h) { return round(2 * w - h * (1 - Math.PI / 4), 2); }
   function tempLimits(ctx, temps) {
     var b = (ctx && ctx.base) || {}, lo = num(b.rangeLow, -Infinity), hi = num(b.rangeHigh, Infinity);
@@ -973,6 +1055,17 @@
       result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
     },
+    /*
+     * WALL SPEEDS (the owner, 2026-12-16: "add calibration tests for inner/outer wall speeds, so we can find where quality starts to drift
+     * exactly"; Shape: both, a square and a round tower; two tests, each its own lock; the lock fills the Print card's Outer / Inner wall
+     * speed rows). A tower of four-line walls (an outer and an inner wall each side, nothing between) in bands of its own wall speed - the planner's
+     * outerSpeedTest / innerSpeedTest: that wall alone at the band's speed, no slowing for the layer's time, the rest at its own. Square: a 40 mm
+     * box, its seam on the rib at the back - ringing after the corners, wobble along the straights. Round: a 50 mm cylinder, no corners - an
+     * even curve, the speed held all the way round. The bands run from half the row's speed up to the most the wall can reach: the printer's
+     * top speed, the filament's max flow over the wall's bead, and (square) what the wall's acceleration reaches along a side.
+     */
+    wallSpeedTest('wallout', 'outer'),
+    wallSpeedTest('wallin', 'inner'),
     {
       id: 'flow', title: 'Flow ratio: full', brim: 'none',                /* 2 mm squares (and the quick one's) */
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',
@@ -1559,7 +1652,9 @@
     pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
     top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } },
     firstfan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
-    efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } }
+    efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } },
+    wallout: { step: 5, dp: 0, lims: function () { return [10, 1000]; } },
+    wallin: { step: 5, dp: 0, lims: function () { return [10, 1000]; } }
   };
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All locked: a verified default. */
@@ -1665,7 +1760,9 @@
                       /* ...and its floor (waveReach has no row: the Wave stair's steps take it) */
                       waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
                       waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
-                      waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap' };
+                      waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
+                      /* the wall speed towers' winners (the Print card's Speed rows) */
+                      outerSpeed: 'slice-set-outer-speed', innerSpeed: 'slice-set-inner-speed' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
@@ -1689,6 +1786,8 @@
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
+    if (rec.outerSpeed != null) p.push('outer wall ' + rec.outerSpeed + ' mm/s');
+    if (rec.innerSpeed != null) p.push('inner wall ' + rec.innerSpeed + ' mm/s');
     if (rec.waveSpeed != null) { var wv = {}; Object.keys(WAVE_KEYS).forEach(function (k) { wv[k] = rec[WAVE_KEYS[k]]; }); p.push('waves ' + waveLabel(waveValues(wv))); }
     return p.join(', ');
   }
@@ -1988,6 +2087,11 @@
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       layerMm: num(settings && settings.layer, num(raw('layer_height'), 0.2)), wallMm: num(raw('outer_wall_line_width'), 0.42), maxLayerMm: num(raw('max_layer_height'), 0),
       maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)), perAxis: String(raw('printer_structure') || '') === 'i3',
+      /* the walls' own line and acceleration (the wall speed towers' reach) */
+      innerWallMm: num(raw('inner_wall_line_width'), 0) > 0 ? num(raw('inner_wall_line_width'), 0.45) : num(raw('line_width'), 0.42),
+      /* (0: Studio's 'the default acceleration') */
+      outerAccel: num(raw('outer_wall_acceleration'), 0) > 0 ? num(raw('outer_wall_acceleration'), 0) : num(raw('default_acceleration'), 0),
+      innerAccel: num(raw('inner_wall_acceleration'), 0) > 0 ? num(raw('inner_wall_acceleration'), 0) : num(raw('default_acceleration'), 0),
       nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: mat, filament: fil, plateType: rowVal('slice-set-plate') || '',
       filamentLabel: pr && pr.FILAMENTS[fil] ? pr.FILAMENTS[fil].label : fil, spool: spool,
       filamentType: pr && pr.filamentType ? safe(function () { return pr.filamentType(fil); }) : null,
@@ -2018,7 +2122,7 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
   var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
-                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test',
+                 paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', outerSpeedTest: 'slice-set-outer-speed-test', innerSpeedTest: 'slice-set-inner-speed-test',
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
                  retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa',
                  /* the max flow tests' own layer and line (maxflowGeom) */
@@ -2354,7 +2458,7 @@
     var pk = $('cal-' + test.id + '-pick');
     if (pk) pk.querySelectorAll('input[type=checkbox]').forEach(function (b) { b.checked = false; });
     /* the test's own rows off again, the found values in */
-    var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest' }[cat];
+    var off = { temp: 'tempStep', maxflow: 'flowTest', pa: 'paTest', fan: 'fanTest', wallout: 'outerSpeedTest', wallin: 'innerSpeedTest' }[cat];
     if (off) setRow(ROW_OF[off], TEST_ROWS[off]);
     /* ...and every other row the test set back as it was (the PA tower's layer time, the clarity blocks' glass print) */
     restoreHeld(test);
@@ -2502,6 +2606,8 @@
         if (f !== 100) left.push('first layer flow ' + f + ' %' + (pl === ANY_PLATE ? ' (other plates)' : ' on the ' + plateWords(pl)) + ' (initial_layer_flow_ratio ' + (f / 100).toFixed(2) + ', where your slicer has it)'); });
       else if (r.firstFlow != null && r.firstFlow !== 100) left.push('first layer flow ' + r.firstFlow + ' % (initial_layer_flow_ratio ' + (r.firstFlow / 100).toFixed(2) + ', where your slicer has it)');
       if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
+      if (r.outerSpeed != null) left.push('outer wall speed ' + r.outerSpeed + ' mm/s (outer_wall_speed)');
+      if (r.innerSpeed != null) left.push('inner wall speed ' + r.innerSpeed + ' mm/s (inner_wall_speed)');
       if (left.length) notes.push(name + ':\n  ' + left.join('\n  '));
     });
     return { presets: out, notes: notes };

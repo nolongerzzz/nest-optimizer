@@ -82,8 +82,34 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
+       on the square the wall's acceleration along a side */
+    {
+      const wc = Object.assign({}, pla, { layerMm: 0.2, wallMm: 0.42, innerWallMm: 0.45, maxXY: 500, outerAccel: 5000, innerAccel: 5000,
+        rows: Object.assign({}, pla.rows, { outerSpeed: 200, innerSpeed: 300, maxFlow: 21 }) });
+      const wo = T('wallout'), wi = T('wallin'), po = wo.params(wc), pi = wi.params(wc);
+      const top = 21 / ((0.42 - 0.2) * 0.2 + Math.PI * 0.04 / 4), topI = 21 / ((0.45 - 0.2) * 0.2 + Math.PI * 0.04 / 4);
+      check('the outer wall tower: from half the row\'s 200 mm/s, 5 mm bands, its last band at or under the max flow\'s ' + Math.round(top) + ' mm/s over the outer bead',
+        po.start === 100 && po.band === 5 && po.shape === 'square' && po.start + (po.bands - 1) * po.step <= top && po.start + po.bands * po.step > top - po.step && po.bands >= 5, JSON.stringify(po));
+      check('...the inner: from half of the most it reaches when the row (300) is past it, up to the inner bead\'s ' + Math.round(topI),
+        pi.start === Math.round(topI * 0.05) * 10 && pi.start + (pi.bands - 1) * pi.step <= topI, JSON.stringify(pi));
+      const slow = wo.params(Object.assign({}, wc, { outerAccel: 500 }));
+      check('...a slow wall acceleration caps the square at what it reaches up a 40 mm side (sqrt(500 x 38) = 138 mm/s); the round has no corners to stop at',
+        slow.start + (slow.bands - 1) * slow.step <= Math.sqrt(500 * 38) + 1e-6 && wo.plan(Object.assign({}, wc, { outerAccel: 500 }), slow).words.indexOf('500 mm/s\u00b2') > 0 &&
+        wo.plan(Object.assign({}, wc, { outerAccel: 500 }), Object.assign({}, slow, { shape: 'round' })).words.indexOf('max flow') > 0, JSON.stringify(slow));
+      const so = wo.plan(wc, po), si = wi.plan(wc, Object.assign({}, pi, { shape: 'round' }));
+      check('...its rows: the outer wall speed test (start, step, band), every other test off; the inner\'s its own row',
+        so.rows.outerSpeedTest === [po.start, po.step, 5].join(', ') && so.rows.innerSpeedTest === '' && so.rows.paTest === '' &&
+        si.rows.innerSpeedTest === [pi.start, pi.step, 5].join(', ') && si.rows.outerSpeedTest === '', JSON.stringify([so.rows, si.rows]));
+      check('...a band a speed, named for it; a band past the reach says it is held', so.bands.length === po.bands && so.bands[1].value === po.start + po.step && so.bands[1].fromZ === 5 &&
+        / mm\/s$/.test(so.bands[0].label) && wo.plan(wc, { start: 250, step: 50, bands: 3, band: 5 }).bands[2].label.indexOf('held at ' + Math.round(top)) > 0, JSON.stringify(so.bands.slice(0, 2)));
+      check('...the square a 40 mm tower, the round a 50 mm cylinder: four-line walls (an outer and an inner each side)',
+        /^Outer wall speed tower /.test(so.pieces[0].name) && /^Inner wall speed cylinder /.test(si.pieces[0].name) && /four lines \(1\.61 mm/.test(so.words), so.words);
+      check('...locking writes the row\'s speed', JSON.stringify(wo.result(wc, 180)) === '{"outerSpeed":180}' && JSON.stringify(wi.result(wc, 240)) === '{"innerSpeed":240}' &&
+        CAL.RECORD_ROWS.outerSpeed === 'slice-set-outer-speed' && CAL.RECORD_ROWS.innerSpeed === 'slice-set-inner-speed');
+    }
     const p0 = T('temp').params(pla), pH = T('temp').params(Object.assign({}, pla, { nozzleMaterial: 'hardened' }));
     check('the tower starts 10 C over the filament\'s own (PLA 220 -> 230), 5 C a band, down towards its lowest',
       p0.start === 230 && p0.step === -5 && p0.bands >= 2, JSON.stringify(p0));
@@ -227,7 +253,7 @@ async function main() {
     check('...around a first layer flow already set (105): 95 ... 140, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,115,120,125,130,135,140]' &&
       PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
-    check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '' }));
+    check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '', outerSpeedTest: '', innerSpeedTest: '' }));
     const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
     check('a tag: 3 x 5 pixel digits, 1.2 mm a pixel - "+10" is 13.2 mm wide, its boxes on the pixel grid', Math.abs(tag.width - 13.2) < 1e-9 && tag.soup.length % 108 === 0, tag.width);
     check('...and fits the 20 mm flow squares\' tab ("1.08": 18 mm)', CAL.glyphs('1.08', 0, 0, 0, 1, 1.2).width <= 20 - 1e-9);
@@ -352,7 +378,7 @@ async function main() {
     const glowS = ctxFor('bambu-pla-glow');
     const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
     check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
-    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0]]) {
+    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0], ['wallout', 0], ['wallin:round', 0]]) {
       const [tid, shape] = id.split(':'), t = CAL.test(tid), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), Object.assign(t.params(glowS), shape ? { shape } : {})).pieces[0];
       const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
       const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
@@ -608,6 +634,28 @@ async function main() {
       if (!r.ok) throw new Error(r.reason);
       return { r, g: await gcodeOf(r) };
     };
+    /* WALL SPEED TESTS (nso-print-planner.js wallTests; the owner, 2026-12-16): each band's tested wall at its speed, held at the max flow
+       past it and said; the other walls at their own speed in every band - no slowing for the layer's time (the square's inner walls had
+       crawled at 41 mm/s, a little slower each band as the outer sped up) */
+    for (const [id, shape, feat, other] of [['wallout', 'square', 'Outer wall', 'Inner wall'], ['wallin', 'round', 'Inner wall', 'Outer wall']]) {
+      const t = CAL.test(id), pg = ctxFor('profile'), pl = t.plan(pg, { start: 60, step: 50, bands: 3, band: 3, shape });
+      const sl = await slice([{ name: pl.pieces[0].name, soup: new Float32Array(pl.pieces[0].soup), sourceId: id }], pl.rows);
+      const sp = {}; let z = 0, f = '', F = 0;
+      for (const l of body(sl.g).split('\n')) {
+        let m;
+        if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1];
+        if ((m = /^; FEATURE: (.*)/.exec(l))) f = m[1];
+        if ((m = /^G1 .*F(\d+)/.exec(l))) F = +m[1] / 60;
+        if (z > 0.3 && /^G1 X[\d.]+ Y[\d.]+ E[\d.]+/.test(l) && (f === feat || f === other)) { const k = Math.floor((z - 0.2 + 1e-6) / 3) + ' ' + f; (sp[k] = sp[k] || new Set()).add(Math.round(F)); }
+      }
+      const key = id === 'wallout' ? 'outerSpeedTest' : 'innerSpeedTest', bands = sl.r.stats[key] || [], cap = Math.round(bands[2] && bands[2].held);
+      const one = k => sp[k] && sp[k].size === 1 ? [...sp[k]][0] : null;
+      const marks = (sl.g.match(new RegExp('; NSO ' + (id === 'wallout' ? 'outer' : 'inner') + ' wall speed test: ', 'g')) || []).length;
+      check(id + ' (' + shape + '): 60, 110, 160 mm/s bands of 3 mm - the ' + feat.toLowerCase() + ' at 60 and 110, the third held at the max flow (' + cap + ' mm/s) and said; the ' + other.toLowerCase() + ' at one speed throughout',
+        bands.map(b => b.value).join() === '60,110,160' && bands[0].held == null && cap > 110 && cap < 160 && marks === 3 && /held at \d+ mm\/s/.test(sl.g) &&
+        one('0 ' + feat) === 60 && one('1 ' + feat) === 110 && one('2 ' + feat) === cap && one('0 ' + other) != null && one('0 ' + other) === one('1 ' + other) && one('1 ' + other) === one('2 ' + other),
+        JSON.stringify([bands, Object.fromEntries(Object.entries(sp).map(([k, v]) => [k, [...v]]))]));
+    }
     /* A WALL RISING OUT OF A FLAT TOP STANDS ON SOLID (ensure vertical shell thickness; the owner's PETG cooling steps, 2026-12-03: torn along
        every step's back edge, the next step's outer wall laid on sparse infill). On the first step's top layer (5 mm), the band under the
        second step's walls - 0 to 0.85 mm past their boundary - is solid infill, not sparse */

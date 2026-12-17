@@ -619,6 +619,23 @@ async function main() {
   check('"Strings and blobs": the spikes, then Retraction', [await val('cal-torture-shape'), await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id).sort())],
     ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-temp', 'cal-test-torture']]);
 
+  console.log('-- the wall speed towers (the owner, 2026-12-16): square and round, each its own row, the lock in the Print card\'s Speed rows');
+  {
+    await set('cal-wallout-shape', 'round'); await put('wallout');
+    const wName = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name)), wRow = await val('slice-set-outer-speed-test');
+    const wStart = await val('cal-wallout-start');
+    const wRead = await sliceNow(), wg = await gcodeOf();
+    check('Outer wall speed, Round: the cylinder on the plate, the row set from Start, sliced with a speed comment a band, the inner test row off',
+      [/^Outer wall speed cylinder /.test(wName[0] || ''), wRow.split(',')[0].trim() === wStart, /layers/i.test(wRead), /; NSO outer wall speed test: \d+ mm\/s from z /.test(wg), await val('slice-set-inner-speed-test')],
+      [true, true, true, true, '']);
+    const wChips = await chips('wallout'), wv = parseInt(wChips[2].replace(/^\d+ · /, ''), 10);
+    await tick('wallout', [wv]); await page.click('#cal-wallout-lock');
+    check('Lock the third band: the Outer wall speed row holds it, the test row off', [await val('slice-set-outer-speed'), await val('slice-set-outer-speed-test')], [String(wv), '']);
+    await set('cal-wallin-shape', 'square'); await put('wallin');
+    check('Inner wall speed, Square: the tower, its own row', [(await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name)))[0].indexOf('Inner wall speed tower ') === 0,
+      /^\d+, \d+, 5$/.test(await val('slice-set-inner-speed-test')), await val('slice-set-outer-speed-test')], [true, true, '']);
+  }
+
   check('no page error', errors, []);
   await browser.close(); if (served.srv && served.srv.close) served.srv.close();
   process.exit(check.report() ? 1 : 0);

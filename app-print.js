@@ -147,8 +147,9 @@
                            speedRamp: null,
                            /* CALIBRATION (docs/CALIBRATION.md, the card's Calibrate section). pa: the pressure advance K written at the first layer (M900),
                               null the printer's own flow dynamics calibration; fanMax: the most part fan (%) any layer, overhang or bridge gets, null the
-                              filament's own; fanTest / paTest: [start, step, every mm] - the fan or the K by band of height, null off */
-                           pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null,
+                              filament's own; fanTest / paTest: [start, step, every mm] - the fan or the K by band of height, null off; outerSpeedTest /
+                              innerSpeedTest: the same, the outer (inner) wall's speed in mm/s */
+                           pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null, outerSpeedTest: null, innerSpeedTest: null,
                            /* FIRST LAYER FLOW (%): the first layer's extrusion only, on top of the flow ratio; null the filament's own (100) */
                            firstFlow: null,
                            /* TOP SURFACE FLOW (a ratio over the flow ratio, the top surface only; null 1): Studio's top_solid_infill_flow_ratio */
@@ -278,6 +279,10 @@
     { key: 'wipeSpeed', id: 'slice-set-wipe-speed', cfg: 'wipe_speed', kind: 'pct', lo: 1, hi: 200, def: 80 },
     { key: 'wipeRole', id: 'slice-set-wipe-role', cfg: 'role_base_wipe_speed', kind: 'bool', def: true },
     /* the speed eased into and out of a slower wall beside it (Studio's Speed > Overhang speed rows) */
+    /* WALL SPEEDS (Speed > Outer wall / Inner wall; the owner, 2026-12-16): Studio's own keys, mm/s - what Calibrate's wall speed towers lock
+       for a printer, nozzle and filament */
+    { key: 'outerSpeed', id: 'slice-set-outer-speed', cfg: 'outer_wall_speed', kind: 'num', lo: 5, hi: 1000, def: 200 },
+    { key: 'innerSpeed', id: 'slice-set-inner-speed', cfg: 'inner_wall_speed', kind: 'num', lo: 5, hi: 1000, def: 300 },
     { key: 'smoothOn', id: 'slice-set-smooth-on', cfg: 'smooth_speed_discontinuity_area', kind: 'bool', def: true },
     { key: 'smoothCoef', id: 'slice-set-smooth-coef', cfg: 'smooth_coefficient', kind: 'int', lo: 0, hi: 1000, def: 80 }
   ];
@@ -704,7 +709,7 @@
       angle: o.supportThresholdDeg, brim: o.brimType, raft: Math.round(o.raftLayers || 0), raftGap: o.raftContactMm != null ? o.raftContactMm : 0.1, ifaceAngle: 'studio36', interfaceRule: null,
       filament: 'profile', nozzleTemp: null, firstTemp: null, bedTemp: null, maxFlow: null, tempStep: 0, tempBand: 10,
       bridgeSpeed: null, bridgeFlow: null, hangSpeed: null, bridgeFirst: null, flowRatio: null, retractLen: null, retractSpeed: null, retractBefore: null, zHop: null, bridgeTemp: null, bridgeTempFrom: null, coolWait: null, coolPillar: null, pauseAt: [], braceEvery: 0, flowTest: null, supExactGap: false, ifaceWait: 0, speedPct: 100, speedRamp: null,
-      pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: cfgRaw(config, 'curr_bed_type') || null,
+      pa: null, fanMax: null, firstFan: null, fanOff: null, fanTest: null, paTest: null, retractTest: null, outerSpeedTest: null, innerSpeedTest: null, firstFlow: null, topFlow: null, nozzleMat: null, plateType: cfgRaw(config, 'curr_bed_type') || null,
       /* the support rows start at the PROFILE's values (the owner's: the Print card's rows are the profile's until changed), read off Bambu's own
          keys; a key the profile does not hold is this slicer's own default */
       supDensity: pctOf(cfgRaw(config, 'raft_first_layer_density'), D0.supDensity), supExpand: numOf(cfgRaw(config, 'raft_first_layer_expansion'), D0.supExpand),
@@ -876,6 +881,8 @@
       fanTest: bandTriple(s.fanTest, 0, 100, 0, -50, 50, 0),
       paTest: bandTriple(s.paTest, 0, 2, 4, -0.5, 0.5, 4),
       retractTest: bandTriple(s.retractTest, 0, 10, 2, -2, 2, 2),
+      outerSpeedTest: bandTriple(s.outerSpeedTest, 1, 2000, 0, -500, 500, 0),
+      innerSpeedTest: bandTriple(s.innerSpeedTest, 1, 2000, 0, -500, 500, 0),
       supDensity: Math.round(n(s.supDensity, D.supDensity, 10, 100)),
       supExpand: (function (v) { return v < 0 ? -1 : r2(v); })(n(s.supExpand, D.supExpand, -1, 10)),
       supWalls: Math.round(n(s.supWalls, D.supWalls, -1, 5)),
@@ -1199,7 +1206,7 @@
 
   /** What the planner is told beside the config: the filament's cooling (the profile's own filament: the template's, profileCooling), its start G-code, the temperature steps. */
   function plannerExtras(config, settings) {
-    if (!settings) return { cooling: profileCooling(config), filamentStart: undefined, tempSteps: undefined, bridgeTemp: undefined, bridgeTempFrom: undefined, hangSpeed: undefined, coolWait: undefined, pauseAt: undefined, flowTest: undefined, interfaceWait: undefined, fanTest: undefined, paTest: undefined, retractTest: undefined, pressureAdvance: undefined };
+    if (!settings) return { cooling: profileCooling(config), filamentStart: undefined, tempSteps: undefined, bridgeTemp: undefined, bridgeTempFrom: undefined, hangSpeed: undefined, coolWait: undefined, pauseAt: undefined, flowTest: undefined, interfaceWait: undefined, fanTest: undefined, paTest: undefined, retractTest: undefined, outerSpeedTest: undefined, innerSpeedTest: undefined, pressureAdvance: undefined };
     var f = filamentOf(settings.filament), PL = lazy('nso-print-planner.js', 'NSOPrintPlanner'), CP = lazy('nso-cooling-profiles.js', 'NSOCoolingProfiles');
     var S = PL.settingsFrom(config);
     var fb = settings.pa == null || settings.fanMax == null || settings.firstFlow == null || settings.topFlow == null ? filamentBase(config, settings.filament) : null;
@@ -1211,6 +1218,8 @@
       fanTest: settings.fanTest ? { start: settings.fanTest[0], step: settings.fanTest[1], bandMm: settings.fanTest[2] } : undefined,
       paTest: settings.paTest ? { start: settings.paTest[0], step: settings.paTest[1], bandMm: settings.paTest[2] } : undefined,
       retractTest: settings.retractTest ? { start: settings.retractTest[0], step: settings.retractTest[1], bandMm: settings.retractTest[2] } : undefined,
+      outerSpeedTest: settings.outerSpeedTest ? { start: settings.outerSpeedTest[0], step: settings.outerSpeedTest[1], bandMm: settings.outerSpeedTest[2] } : undefined,
+      innerSpeedTest: settings.innerSpeedTest ? { start: settings.innerSpeedTest[0], step: settings.innerSpeedTest[1], bandMm: settings.innerSpeedTest[2] } : undefined,
       pressureAdvance: pa != null ? pa : undefined,
       firstLayerFlow: firstFlow != null && firstFlow !== 100 ? firstFlow / 100 : undefined,
       topSurfaceFlow: topFlow != null && Math.abs(topFlow - 1) > 1e-9 ? topFlow : undefined,
@@ -1798,7 +1807,7 @@
          nso_layer_hook_blocks = 0, not among the changes from the profile */
       var hookConfig = settings && !settings.timelapse ? withOverlay(config, { nso_layer_hook_blocks: '0' }) : config;
       return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: hookConfig, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
-                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined }).then(function (out) {
+                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, outerSpeedTest: ex.outerSpeedTest, innerSpeedTest: ex.innerSpeedTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */
         out.plan.layers.forEach(function (l) { l.features.forEach(function (f) { seen[f] = 1; }); });
@@ -1808,7 +1817,7 @@
           layerSeconds: out.plan.layers.map(function (l) { return l.printSeconds; }),                  // each layer's time as it prints (slowed, ramped)
           labels: labels.map(function (l) { return { id: l.id, name: l.name, index: l.index }; }),     // the gcode's OBJECT_ID of each object, in the order they were given
           stats: { layers: st.layers, seconds: st.seconds.total, startSeconds: st.seconds.start, grams: st.grams, filamentMm: st.filamentMm, maxZ: st.maxZ, tempBands: st.tempBands || null, bridgeTemp: st.bridgeTemp || null, coolWait: st.coolWait || null, speedPct: st.speedPct || null, speedRamp: st.speedRamp || null, waveTemp: st.waveTemp || null, nonplanar: st.nonplanar || null, coolPillar: pillar ? pillar.info : null, pauses: st.pauses || null, flowTest: st.flowTest || null, interfaceWait: st.interfaceWait || null,
-                   fanTest: st.fanTest || null, paTest: st.paTest || null, retractTest: st.retractTest || null, pressureAdvance: st.pressureAdvance != null ? st.pressureAdvance : null, objectFlow: st.objectFlow || null, firstLayerFlow: st.firstLayerFlow || null, topSurfaceFlow: st.topSurfaceFlow || null, objectTopFlow: st.objectTopFlow || null,
+                   fanTest: st.fanTest || null, paTest: st.paTest || null, retractTest: st.retractTest || null, outerSpeedTest: st.outerSpeedTest || null, innerSpeedTest: st.innerSpeedTest || null, pressureAdvance: st.pressureAdvance != null ? st.pressureAdvance : null, objectFlow: st.objectFlow || null, firstLayerFlow: st.firstLayerFlow || null, topSurfaceFlow: st.topSurfaceFlow || null, objectTopFlow: st.objectTopFlow || null,
                    changes: st.changes ? st.changes.length : 0, tower: st.tower || null, towerNote: st.towerNote || null },
           tune: settings ? tuneWords(config, ex.hangSpeed) : null,                                                             // the bridge and retraction numbers it prints with
           filament: filamentWords(config, settings),                                                             // what it prints with, in words
@@ -2015,7 +2024,7 @@
                  'slice-set-filament', 'slice-set-plate', 'slice-set-nozzle-temp', 'slice-set-first-temp', 'slice-set-bed-temp', 'slice-set-max-flow',
                  'slice-set-temp-step', 'slice-set-temp-band',
                  'slice-set-bridge-speed', 'slice-set-bridge-flow', 'slice-set-hang-speed', 'slice-set-bridge-temp', 'slice-set-bridge-temp-from', 'slice-set-flow-ratio', 'slice-set-retract-len', 'slice-set-retract-speed', 'slice-set-retract-before', 'slice-set-zhop',
-                 'slice-set-pa', 'slice-set-fan-max', 'slice-set-first-fan', 'slice-set-fan-off', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-first-flow', 'slice-set-top-flow', 'cal-nozzle-material',
+                 'slice-set-pa', 'slice-set-fan-max', 'slice-set-first-fan', 'slice-set-fan-off', 'slice-set-fan-test', 'slice-set-pa-test', 'slice-set-retract-test', 'slice-set-outer-speed-test', 'slice-set-inner-speed-test', 'slice-set-first-flow', 'slice-set-top-flow', 'cal-nozzle-material',
                  /* Bambu's Advanced support rows, on the Supports card (docs/SUPPORT-ADVANCED.md) */
                  'slice-set-sup-density', 'slice-set-sup-expand', 'slice-set-sup-walls', 'slice-set-sup-topz', 'slice-set-sup-bottomz', 'slice-set-sup-base',
                  'slice-set-sup-base-spacing', 'slice-set-sup-angle', 'slice-set-sup-iface-pattern', 'slice-set-sup-iface-spacing', 'slice-set-sup-expansion',
@@ -2278,7 +2287,7 @@
       bedTemp: v('slice-set-bed-temp'), maxFlow: v('slice-set-max-flow'), tempStep: v('slice-set-temp-step'), tempBand: v('slice-set-temp-band'),
       bridgeSpeed: v('slice-set-bridge-speed'), bridgeFlow: v('slice-set-bridge-flow'), hangSpeed: v('slice-set-hang-speed'), bridgeTemp: v('slice-set-bridge-temp'), bridgeTempFrom: v('slice-set-bridge-temp-from'), coolWait: v('slice-set-cool-wait'), coolPillar: v('slice-set-cool-pillar'), pauseAt: v('slice-set-pause-at'), braceEvery: v('slice-set-brace'), flowTest: v('slice-set-flow-test'), supExactGap: v('slice-set-sup-exact'), ifaceWait: v('slice-set-sup-iface-wait'), speedPct: v('slice-set-speed-pct'), speedRamp: v('slice-set-speed-ramp'),
       nozzleMat: v('cal-nozzle-material'), plateType: v('slice-set-plate') || null,
-      pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFan: v('slice-set-first-fan'), fanOff: v('slice-set-fan-off'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'),
+      pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFan: v('slice-set-first-fan'), fanOff: v('slice-set-fan-off'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'), outerSpeedTest: v('slice-set-outer-speed-test'), innerSpeedTest: v('slice-set-inner-speed-test'),
       colour1: v('slice-set-colour1'), extraFil: readFilRows(),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
       project: S.project, studioSupports: false
@@ -2318,6 +2327,8 @@
     set('slice-set-fan-test', st.fanTest ? st.fanTest.join(', ') : '');
     set('slice-set-pa-test', st.paTest ? st.paTest.join(', ') : '');
     set('slice-set-retract-test', st.retractTest ? st.retractTest.join(', ') : '');
+    set('slice-set-outer-speed-test', st.outerSpeedTest ? st.outerSpeedTest.join(', ') : '');
+    set('slice-set-inner-speed-test', st.innerSpeedTest ? st.innerSpeedTest.join(', ') : '');
     set('slice-set-sup-exact', !!st.supExactGap);
     set('slice-set-sup-iface-wait', st.ifaceWait ? st.ifaceWait : '');
     set('slice-set-speed-pct', st.speedPct > 0 ? st.speedPct : 100);
@@ -3002,6 +3013,8 @@
               (r.stats.fanTest && r.stats.fanTest.length ? ' - fan test ' + r.stats.fanTest.map(function (b) { return b.value; }).join(', ') + ' %' : '') +
               (r.stats.paTest && r.stats.paTest.length ? ' - PA test K ' + r.stats.paTest[0].value + ' to ' + r.stats.paTest[r.stats.paTest.length - 1].value : '') +
               (r.stats.retractTest && r.stats.retractTest.length ? ' - retraction test ' + r.stats.retractTest[0].value + ' to ' + r.stats.retractTest[r.stats.retractTest.length - 1].value + ' mm' : '') +
+              [['outerSpeedTest', 'outer'], ['innerSpeedTest', 'inner']].map(function (w) { var b = r.stats[w[0]];
+                return b && b.length ? ' - ' + w[1] + ' wall speed test ' + b[0].value + ' to ' + b[b.length - 1].value + ' mm/s' + (b.some(function (x) { return x.held != null; }) ? ' (the top bands held at the printer\'s or the filament\'s limit)' : '') : ''; }).join('') +
               (r.stats.pressureAdvance != null ? ' - pressure advance K ' + r.stats.pressureAdvance : '') +
               (r.stats.firstLayerFlow ? ' - first layer flow ' + Math.round(r.stats.firstLayerFlow * 100) + ' %' : '') +
               (r.stats.objectFlow ? ' - flow squares ' + r.stats.objectFlow.filter(function (m) { return m !== 1; }).length : '') +
@@ -3464,7 +3477,7 @@
    */
   function studioLayerCodes() {
     var st = readSettings(), cfg = knownConfig();
-    if (!st || !(st.tempStep || st.fanTest || st.paTest || st.flowTest || st.retractTest)) return null;
+    if (!st || !(st.tempStep || st.fanTest || st.paTest || st.flowTest || st.retractTest || st.outerSpeedTest || st.innerSpeedTest)) return null;
     var pieces = null; try { pieces = readPieces(); } catch (e) { pieces = null; }
     /* the tallest piece, from the plate (its lowest point: the viewport may hold a piece a hair above it) */
     var top = 0, bot = Infinity; (pieces || []).forEach(function (p) { var q = p.soup || []; for (var i = 2; i < q.length; i += 3) { if (q[i] > top) top = q[i]; if (q[i] < bot) bot = q[i]; } });
@@ -3489,6 +3502,7 @@
     }
     if (st.paTest) bands(st.paTest[2], function (k, z) { codes.push({ z: z, gcode: 'M900 K' + (+Math.max(0, st.paTest[0] + k * st.paTest[1]).toFixed(4)) + ' L1000 M10' }); });
     if (st.retractTest) notes.push('The retraction test changes the retraction length band by band; Studio cannot be told that by a G-code line, so its file carries no retraction bands.');
+    if (st.outerSpeedTest || st.innerSpeedTest) notes.push('The wall speed test changes the wall\'s speed band by band; Studio cannot be told that by a G-code line, so its file carries no speed bands.');
     if (st.flowTest) notes.push('The max flow test changes speed band by band; Studio cannot be told that by a G-code line, so its file carries no flow bands.');
     return codes.length ? { codes: codes, notes: notes } : (notes.length ? { codes: [], notes: notes } : null);
   }

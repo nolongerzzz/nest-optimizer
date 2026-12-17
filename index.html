@@ -617,10 +617,79 @@
                           <button id="cal-paline-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
+                    <details class="cal-sec" id="cal-sec-speed">
+                      <summary class="cal-sec-head" title="How fast the walls go before the face starts to drift.">Wall speed</summary>
+                      <div class="cal-test" id="cal-test-wallout">
+                        <p class="cal-test-head"><span class="cal-n">15</span> Outer wall speed</p>
+                        <p class="hint cal-fixes">The fastest the outer wall goes before its face drifts: ringing after the corners, a wavy or rippled face, a seam that wanders. Each band prints the outer wall at its own speed, the inner at the profile's.</p>
+                        <label class="vp-bend-field" for="cal-wallout-start">Start
+                          <input type="number" id="cal-wallout-start" step="5" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-wallout-step">Step
+                          <input type="number" id="cal-wallout-step" step="5" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-wallout-stop">Stop
+                          <input type="number" id="cal-wallout-stop" step="5" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-wallout-band">Band
+                          <input type="number" id="cal-wallout-band" step="1" min="2" max="20" inputmode="decimal" autocomplete="off" title="How tall each speed's band is."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-wallout-shape">Shape
+                          <select id="cal-wallout-shape" class="vp-select" autocomplete="off" title="Square: a 40 mm box, its four straight sides - ringing after the corners and wobble along the straights. Round: a 50 mm cylinder, no corners - the even face of a long curve, and the speed reached all the way round.">
+                            <option value="square" selected>Square</option>
+                            <option value="round">Round</option>
+                          </select></label>
+                        <div class="cal-put-row">
+                          <button id="cal-wallout-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-wallout-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-wallout-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light, look along the face band by band from the bottom (the tallies on the front count them). The first band where the face goes wavy, ripples after a corner, or the lines stop lying evenly on each other is past it. Pick the last clean band: its speed is saved.</p>
+                        <p id="cal-wallout-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-wallout-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-wallout-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-wallout-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-wallout-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-wallout-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-wallout-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-wallout-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-wallin">
+                        <p class="cal-test-head"><span class="cal-n">16</span> Inner wall speed</p>
+                        <p class="hint cal-fixes">The fastest the inner walls go before they show through: ribs or a wavy face on the outer wall, lines that pull apart. Each band prints the inner walls at its own speed, the outer at the profile's.</p>
+                        <label class="vp-bend-field" for="cal-wallin-start">Start
+                          <input type="number" id="cal-wallin-start" step="5" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-wallin-step">Step
+                          <input type="number" id="cal-wallin-step" step="5" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-wallin-stop">Stop
+                          <input type="number" id="cal-wallin-stop" step="5" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-wallin-band">Band
+                          <input type="number" id="cal-wallin-band" step="1" min="2" max="20" inputmode="decimal" autocomplete="off" title="How tall each speed's band is."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-wallin-shape">Shape
+                          <select id="cal-wallin-shape" class="vp-select" autocomplete="off" title="Square: a 40 mm box, its four straight sides - ringing after the corners and wobble along the straights. Round: a 50 mm cylinder, no corners - the even face of a long curve, and the speed reached all the way round.">
+                            <option value="square" selected>Square</option>
+                            <option value="round">Round</option>
+                          </select></label>
+                        <div class="cal-put-row">
+                          <button id="cal-wallin-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-wallin-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-wallin-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at the outer face band by band from the bottom: the first band where the inner wall shows through - ribs, a wavy face, the two lines parting at the top edge - is past it. Pick the last clean band: its speed is saved.</p>
+                        <p id="cal-wallin-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-wallin-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-wallin-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-wallin-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-wallin-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-wallin-widen" class="btn btn-secondary cal-widen" type="button" disabled style="grid-column: 1 / -1;" title="Nothing stood out: a wider round, the plate's whole range again on each side, to find where it gets worse - the winner is between.">Can't call it: widen</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-wallin-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-wallin-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                    </details>
                     <details class="cal-sec" id="cal-sec-retract">
                       <summary class="cal-sec-head" title="Starts and stops: strings, blobs and gaps after a travel.">Retraction</summary>
                       <div class="cal-test" id="cal-test-retract">
-                        <p class="cal-test-head"><span class="cal-n">15</span> Retraction: pillars</p>
+                        <p class="cal-test-head"><span class="cal-n">17</span> Retraction: pillars</p>
                         <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.</p>
                         <label class="vp-bend-field" for="cal-retract-start">Start
                           <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
@@ -646,7 +715,7 @@
                           <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-retcone">
-                        <p class="cal-test-head"><span class="cal-n">16</span> Retraction: cones</p>
+                        <p class="cal-test-head"><span class="cal-n">18</span> Retraction: cones</p>
                         <p class="hint cal-fixes">The pillars' follow-up, for filament that strings only on slim parts: cones a travel apart, each band its own retraction length about the one the pillars locked. Cones for parts that end in points, Needles for fine details, Cluster for many small parts.</p>
                         <label class="vp-bend-field" for="cal-retcone-start">Start
                           <input type="number" id="cal-retcone-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
@@ -681,7 +750,7 @@
                     <details class="cal-sec" id="cal-sec-special">
                       <summary class="cal-sec-head" title="The NSO-only tests: waves, the wave stair and the torture test.">Special tests</summary>
                       <div class="cal-test" id="cal-test-waves">
-                        <p class="cal-test-head"><span class="cal-n">17</span> Waves</p>
+                        <p class="cal-test-head"><span class="cal-n">19</span> Waves</p>
                         <p class="hint cal-fixes">The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
                         <label class="vp-bend-field" for="cal-waves-speed">Speed
                           <input type="number" id="cal-waves-speed" step="0.5" inputmode="decimal" autocomplete="off" title="The fronts' speed (Wave speed)."><span>mm/s</span></label>
@@ -736,7 +805,7 @@
                           <button id="cal-waves-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-stair">
-                        <p class="cal-test-head"><span class="cal-n">18</span> Wave stair</p>
+                        <p class="cal-test-head"><span class="cal-n">20</span> Wave stair</p>
                         <p class="hint cal-fixes">A floating staircase at the card's wave settings - the Waves test's winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.</p>
                         <label class="vp-bend-field" for="cal-stair-shape">Shape
                           <select id="cal-stair-shape" class="vp-select" autocomplete="off" title="Straight: steps out from a post on pillars. Round: rings round a round post, each on a ring wall. Spiral: treads round a column, each held by the column alone. Open treads: two saw-tooth stringers stood up, the treads across between them, each laid as waves from one to the other.">
@@ -761,7 +830,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-torture">
-                        <p class="cal-test-head"><span class="cal-n">19</span> Torture test</p>
+                        <p class="cal-test-head"><span class="cal-n">21</span> Torture test</p>
                         <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
                         <label class="vp-bend-field" for="cal-torture-shape">Print
                           <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
@@ -783,7 +852,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
-                        <p class="cal-test-head"><span class="cal-n">20</span> Clarity: glass</p>
+                        <p class="cal-test-head"><span class="cal-n">22</span> Clarity: glass</p>
                         <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -989,6 +1058,12 @@
                   <label class="vp-bend-field" for="slice-set-speed-pct">Print speed
                     <input type="number" id="slice-set-speed-pct" value="100" min="10" max="300" step="5" inputmode="numeric"
                            title="The whole print faster or slower: every line of every layer but the first at this share of its own speed (the filament's max flow still holds it), before the slowing for layer time. 100: as the profile has it." autocomplete="off"><span>%</span></label>
+                  <label class="vp-bend-field" for="slice-set-outer-speed">Outer wall speed
+                    <input type="number" id="slice-set-outer-speed" value="200" min="5" max="1000" step="5" inputmode="numeric"
+                           title="The outer wall's speed, mm/s (Bambu's outer_wall_speed) - the face you see. Starts at the profile's; Calibrate's Outer wall speed tower finds the fastest this printer, nozzle and filament print it before the surface starts to drift, and Lock puts it here." autocomplete="off"><span>mm/s</span></label>
+                  <label class="vp-bend-field" for="slice-set-inner-speed">Inner wall speed
+                    <input type="number" id="slice-set-inner-speed" value="300" min="5" max="1000" step="5" inputmode="numeric"
+                           title="The inner walls' speed, mm/s (Bambu's inner_wall_speed) - what the outer wall is laid against. Starts at the profile's; Calibrate's Inner wall speed tower finds the fastest that still leaves the outer wall clean, and Lock puts it here." autocomplete="off"><span>mm/s</span></label>
                   <label class="vp-bend-field" for="slice-set-small-perim-speed">Small perimeters
                     <input type="number" id="slice-set-small-perim-speed" value="50" min="5" max="100" step="5" inputmode="numeric"
                            title="A wall loop small enough (the next row) goes at this share of its own speed - digits, pins, small holes. Bambu's small_perimeter_speed." autocomplete="off"><span>%</span></label>
@@ -1035,6 +1110,12 @@
                   <label class="vp-bend-field" for="slice-set-retract-test">Retraction test
                     <input type="text" id="slice-set-retract-test" placeholder="off" inputmode="decimal"
                            title="A retraction tower from any model: start, step, every - e.g. 0.2, 0.2, 4 retracts 0.2 mm up to 4 mm, then 0.4, 0.6 ... Two towers apart make the nozzle retract and travel every layer; the band with the fewest strings and no blob where it starts again is the length. Empty: off." autocomplete="off"><span>mm</span></label>
+                  <label class="vp-bend-field" for="slice-set-outer-speed-test">Outer wall speed test
+                    <input type="text" id="slice-set-outer-speed-test" placeholder="off" inputmode="decimal"
+                           title="An outer wall speed tower from any model: start, step, every - e.g. 100, 20, 5 prints the outer wall at 100 mm/s up to 5 mm, then 120, 140 ... the rest of the layer at its own speeds, no slowing for layer time. A band past the printer's top speed or the filament's max flow is held there, and the file says so. The highest band before the surface drifts is the speed. Empty: off." autocomplete="off"><span>mm/s</span></label>
+                  <label class="vp-bend-field" for="slice-set-inner-speed-test">Inner wall speed test
+                    <input type="text" id="slice-set-inner-speed-test" placeholder="off" inputmode="decimal"
+                           title="The same for the inner walls: start, step, every - the inner walls at the band's speed, the outer wall at its own. Read the outer face: the highest band before it shows the inner wall through it (ribbing, a wavy face) is the speed. Empty: off." autocomplete="off"><span>mm/s</span></label>
                   <label class="vp-check" for="slice-set-timelapse" title="Bambu's per-layer blocks: the timelapse photo and the nozzle-clog check (Nozzle Clumping Detection). The printer skips their insides when those are off on its screen, but the retraction, wipe, lift and travel back around them still run - on the A1 mini in the middle of every layer, after its first run of walls. Off: neither block is written; the layer runs straight through.">
                     <input type="checkbox" id="slice-set-timelapse" autocomplete="off"> Timelapse &amp; clog-check blocks</label>
                   <label class="vp-bend-field" for="slice-set-pause-at">Pause at
@@ -5014,7 +5095,7 @@
        nso_tube_edge.js, nso_bend.js and nso_rod_branch.js (its booleans). See docs/TUBE-EDGE.md, "Square tubes". -->
   <script src="nso_square_tube.js?v=dcd49d4b"></script>
   <script src="nso_thread.js?v=9cdaffce"></script>
-  <script src="nso_fittings.js?v=b8b58426"></script>
+  <script src="nso_fittings.js?v=07397f66"></script>
   <script src="nso_custom_shape.js?v=f299015d"></script>
   <script src="nso_wallplate.js?v=465ba3bf"></script>
   <script src="nso_wallstrip.js?v=709bb75b"></script>
@@ -5061,7 +5142,7 @@
   <script src="app-stock.js?v=8288f941"></script>
   <script src="app-piece-preview.js?v=399ded2f"></script>
   <script src="nso_thread_extend.js?v=0420cd94"></script>
-  <script src="app-fittings.js?v=3674079c"></script>
+  <script src="app-fittings.js?v=b6b66ddb"></script>
   <script src="app-custom-shape.js?v=f0799424"></script>
   <script src="app-wallplate.js?v=a82097f0"></script>
   <script src="app-wallstrip.js?v=2d8e6f9c"></script>
@@ -5182,15 +5263,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=a7c5e40d"></script>
+  <script src="nso-print-planner.js?v=2e822fd0"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=ce5f263e"></script>
+  <script src="app-print.js?v=afae0ae2"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=3a14cb0f"></script>
+  <script src="app-calibrate.js?v=6a1e6806"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

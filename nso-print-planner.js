@@ -2422,6 +2422,14 @@
     /* retractTest { start, step, bandMm } (mm): the retraction length of every layer at start + step x (its band) - the strings and the
        blobs where the nozzle starts again, band by band (the owner, 2026-12-04: the P1S's marks are all where it lifts and moves) */
     var retractTest = bandOf(opts.retractTest, 0, 10, 2), retractBands = [];
+    /* WALL SPEED TESTS (outerSpeedTest / innerSpeedTest { start, step, bandMm }, mm/s; the owner, 2026-12-16: "find where quality starts to
+       drift exactly"): every outer (inner) wall line of a layer after the first at start + step x (its band), no layer-time slowing - the rest
+       of the layer at its own speeds. A band asks no more than the printer's top speed or the filament's max flow over the wall's bead: past
+       either it is held there, said in the G-code and the stats (held), so a band that printed alike is not read as a speed */
+    var wallTests = [['outerSpeedTest', 'Outer wall', 'outer'], ['innerSpeedTest', 'Inner wall', 'inner']].map(function (w) {
+      var t = bandOf(opts[w[0]], 1, 2000, 0);
+      return t ? { key: w[0], feature: w[1], word: w[2], t: t, bands: [] } : null;
+    }).filter(Boolean);
     var bandValue = function (t, pl) {
       var v = t.start + t.step * Math.floor((pl.printZ - pl.h + 1e-6) / t.bandMm);
       return +Math.max(t.lo, Math.min(t.hi, v)).toFixed(t.dp);
@@ -3124,6 +3132,8 @@
       if (fanTestNow == null && st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
       st.layerFan = fan;
       var aux = auxFanFor(S, pj);
+      /* (a wall speed test's layer: every line's speed before the slowing for the layer's time, put back below) */
+      if (wallTests.length && !first) items.forEach(function (it) { it.vPre = it.v; });
       if (cool.cap != null) {
         items.forEach(function (it) {
           if (it.keep) return;
@@ -3143,6 +3153,25 @@
           if (it.feature === 'Outer wall' && (paSpeed == null || v > paSpeed)) paSpeed = v;     /* the speed the corners are read at */
         });
       }
+      /* WALL SPEED TESTS: the band's speed on its walls, held at the printer's top speed and the filament's max flow */
+      var wallNow = wallTests.map(function (W) {
+        if (first) return null;
+        var v0 = bandValue(W.t, pl), held = null, maxF = S.filament.maxVolumetric > 0 ? S.filament.maxVolumetric : 12;
+        items.forEach(function (it) {
+          if (it.feature !== W.feature || !it.bead || !(it.bead.area > 0)) return;
+          var v = Math.min(v0, S.maxXY, maxF / it.bead.area);          /* (the max flow's cap as every other line has it) */
+          if (v < v0 - 0.5 && pathLength(it.pts) > 5) held = held == null ? v : Math.min(held, v);
+          it.v = v; it.keep = true;
+        });
+        return { value: v0, held: held };
+      });
+      /* ...and the rest of a test layer at its own speeds, unslowed: slowed for the layer's time, the other walls went slower as the tested
+         one went faster, band by band (the square's inner walls at 41 mm/s on the A1 mini) - two things changing at once */
+      if (wallTests.length && !first) items.forEach(function (it) {
+        if (wallTests.some(function (W) { return W.feature === it.feature; })) return;
+        if (it.vPre != null) it.v = it.vPre;
+        it.keep = true;
+      });
       /* PA LINES (objPA): a line object's paths fast in the middle half, slow in the quarters either side, held there (no layer-time slowing) */
       if (objPA) {
         items.forEach(function (it) {
@@ -3286,6 +3315,14 @@
           put(paLine(paNow) + ' ; NSO PA test: K ' + paNow + ' from z ' + fc(pl.printZ - pl.h, 4) + (paSpeed != null ? ', lines at ' + Math.round(paSpeed) + ' mm/s' : ''));
         }
       }
+      wallTests.forEach(function (W, k) {
+        var w = wallNow[k];
+        if (!w) return;
+        var isNew = notePush(W.bands, w.value, pl, layerNo), lb = W.bands[W.bands.length - 1];
+        if (w.held != null) lb.held = Math.round(lb.held != null ? Math.min(lb.held, w.held) : w.held);
+        if (isNew) put('; NSO ' + W.word + ' wall speed test: ' + w.value + ' mm/s from z ' + fc(pl.printZ - pl.h, 4) +
+          (w.held != null ? ' - held at ' + Math.round(w.held) + ' mm/s by the printer\'s top speed or the filament\'s max flow' : ''));
+      });
       if (fanTestNow != null && notePush(fanBands, fanTestNow, pl, layerNo)) put('; NSO fan test: ' + fanTestNow + ' % from z ' + fc(pl.printZ - pl.h, 4));
       /* ...not when the layer's first part has its own fan (objectFan): it sets that itself, before its first line */
       var ownFirst = (fanTestNow == null && objFan && items[0] && objFan[items[0].obj] != null && pj >= S.fan.closeFirst) ||
@@ -3677,6 +3714,8 @@
         flowTest: flowTest ? flowBands : null,
         fanTest: fanTest ? fanBands : null,                    // [{ value (%), fromZ, toZ, layerFrom }]
         paTest: paTest ? paBands : null,
+        outerSpeedTest: wallTests.filter(function (W) { return W.key === 'outerSpeedTest'; }).map(function (W) { return W.bands; })[0] || null,   // [{ value (mm/s), fromZ, toZ, layerFrom, held? }]
+        innerSpeedTest: wallTests.filter(function (W) { return W.key === 'innerSpeedTest'; }).map(function (W) { return W.bands; })[0] || null,
         retractTest: retractTest ? retractBands : null,       // [{ value (mm), fromZ, toZ, layerFrom }]                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow,

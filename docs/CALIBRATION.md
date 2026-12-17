@@ -668,3 +668,31 @@ locked on the plate still wins; TPU, with no range stated, keeps its preset's.
 shows, so the first layer flow is locked per plate now, as the bed is: `firstFlowByPlate { plate: % }`. The lock and the record name the plate;
 another plate's lock isn't carried over, and its test is open. A first layer flow locked before plates were kept apart stays, under `'*'`, for any
 plate with none of its own ("locked before plates were kept apart"). Unlock takes away this plate's only. The Studio preset notes list each plate's.
+
+## Wall speeds: outer and inner (2026-12-16)
+
+"I'd like to add calibration tests for inner/outer wall speeds, so we can find where quality starts to drift exactly." The owner's answers:
+both shapes, a Shape choice; two separate tests, each with its own lock; the lock fills new Print card rows.
+
+- **The Print card's Speed rows** now hold **Outer wall speed** and **Inner wall speed** (`outer_wall_speed` / `inner_wall_speed`,
+  `EXTRA_ROWS` in app-print.js). They start at the profile's own values (the A1 mini's 200 / 300 mm/s), and the file carries them only when they
+  are moved off it. A lock puts the winner there for this printer, nozzle, filament and spool (`RECORD_ROWS.outerSpeed` / `innerSpeed`). The
+  Studio preset notes list them as process settings (they are not filament keys).
+- **The test rows** are **Outer wall speed test** and **Inner wall speed test**: start, step, every (mm/s, mm), as the PA test row. In the
+  planner (`wallTests`, nso-print-planner.js), every layer after the first prints that wall at start + step × (its band). It is never faster
+  than the printer's top speed or the filament's max flow over the wall's bead, the cap every other line has. A band past either is held
+  there; the G-code comment says so (`; NSO outer wall speed test: 180 mm/s from z 20 - held at 162 mm/s ...`), and so do the stats (`held`)
+  and the readout. Everything else on a test layer prints at its own speed, with no slowing for the layer's time. With that slowing, the
+  square's inner walls ran at 41 mm/s on the A1 mini and got slower each band as the outer wall sped up, so two things changed at once.
+- **The towers** (Calibrate > Wall speed, `wallSpeedTest` in app-calibrate.js): **Square** is a 40 mm box, read for ringing after the corners
+  and wobble along the straights. **Round** is a 50 mm cylinder with no corners, read for an even curve, the speed held all the way round.
+  - Each wall is four lines: an outer and an inner wall on each side (2 × outer + 2 × inner widths, less 3 × h (1 - π/4)). The PA tower's
+    two-line wall is two *outer* walls, the outside's and the hole's, with no inner wall to test.
+  - Each has a seam rib at the back and tally marks on the front. On the cylinder each mark is set into the curve at its own outer end
+    (`talliedRound`). One flat face for all of them stood the widest out 1.3 mm, a ledge the planner slowed the outer wall for.
+  - The bands run from half the row's speed up to the most the wall can reach, about ten bands of 5 mm. The reach is the lowest of: the
+    printer's top speed; the filament's max flow over the wall's bead; on the square, what the wall's acceleration reaches up a 38 mm side and
+    back down (√(a × 38)). The card's words say which one it is.
+  - Read the outer face from the bottom. The last clean band's speed is locked as it is, with no margin taken off: the drift point is the
+    reading.
+- Not in the dial-in order (`DIAL`), so a filament locked before stays a verified default. Lock Max flow and Pressure advance first.
