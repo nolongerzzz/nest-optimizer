@@ -99,7 +99,13 @@ function setup() {
   check('...feet on the part\'s floor (z 2) under the middle', !!fl && fl.rests.length >= 1 && fl.rests.every(r => Math.abs(r.z - (last.p.plateZ + 2)) < 1e-4), fl ? fl.rests.length + ' foot/feet on the part, ' + fl.trunks.length + ' on the plate' : '');
   check('...the Advanced numbers went with it, each held to its range (gather 7 -> 1)', !!fl && JSON.stringify(last.opts.flowKnobs) === JSON.stringify({ tipDropMm: 2, gather: 7, bottomGapMm: 0.3 }) &&
     fl.advGiven.gather === 1 && fl.advGiven.tipDropMm === 2 && fl.adv.bottomGapMm === 0.3, fl ? JSON.stringify(fl.advGiven) : '');
-  check('...and the tips stand 2 mm of column, as asked', !!fl && fl.branches.filter(x => x.tip != null && !x.twig).every(x => x.pts[0][2] - x.pts[1][2] >= 1.99 && x.pts[0][2] - x.pts[1][2] < 2.45));
+  /* PLATE FIRST (41841e8, the owner, 2026-12-18: "Had to fix the supports landing on the part"): a tip whose spot has a way down to the plate within
+     the branch angle leans out and down to it, as with rest off, deeper than the drop asked; one straight down stands the drop asked */
+  const tipsOf = fl ? fl.branches.filter(x => x.tip != null && !x.twig).map(x => ({ drop: x.pts[0][2] - x.pts[1][2], lean: Math.hypot(x.pts[0][0] - x.pts[1][0], x.pts[0][1] - x.pts[1][1]) })) : [];
+  const straight = tipsOf.filter(t => t.lean < 0.05), leaned = tipsOf.filter(t => t.lean >= 0.05);
+  check('...and the tips stand 2 mm of column, as asked: straight down, 2 mm; leaned out for the plate, at least 2 mm and within the branch angle (' + straight.length + ' straight, ' + leaned.length + ' leaned)',
+    straight.length > 0 && leaned.length > 0 && straight.every(t => t.drop >= 1.99 && t.drop < 2.45) && leaned.every(t => t.drop >= 1.99 && t.lean <= t.drop * Math.tan(60 * Math.PI / 180) + 0.3),
+    JSON.stringify(tipsOf.map(t => [+t.drop.toFixed(2), +t.lean.toFixed(2)])));
   const sup = app.allSupports();
   check('...one support, closed', sup.length === 1 && lib.closedAndWound(Array.from(app.soupOf(sup[0].id))).closed !== false);
 
