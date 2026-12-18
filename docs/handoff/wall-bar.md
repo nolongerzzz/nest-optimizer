@@ -15,3 +15,10 @@ Pockets behind every covered non-tab slot: slot + fit, down by catch - seat, `ta
 turn about y (not mirrored) onto its back; `origin` + `shift` undo it (the test's `back()`).
 
 **Not done:** tabs in more than one row; a hollow bar.
+
+**2026-12-18, the rail does it too:** `nso_wallstrip.js` rail spec gains `tab`, `tabs`, `pad`, `pocketFit`; `make(.., { pattern,
+hook })` builds them via `railPlate(P, pattern, hook)` (NSO_WallBar.plan for the rail's band, `dy` plate y -> rail y,
+`topPlateTop` from the top screw row) and turns them half a turn about y onto the rail; the rail then prints on its back.
+Parts from `make` now carry `origin` + `shift`. app-wallstrip.js passes the locked pattern and the Hook spec
+(`makeOpts`), draws `#ws-rail-map` and toggles `rail.tabs` (`nsoWallStrip.toggleRailTab`). Without a pattern nothing changes.
+

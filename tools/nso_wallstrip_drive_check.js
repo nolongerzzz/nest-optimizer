@@ -124,7 +124,8 @@ withApp(async (page) => {
   await page.click('#btn-ws-addset');
   await page.waitForFunction(n => state.placed.length === n + 5, before, { timeout: 60000 });
   const sizes = await page.evaluate(n => state.models.slice(-n).map(m => ({ name: m.name, y: +(m.size && m.size.y).toFixed(2) })), 5);
-  check('Add set drops the five: foot 56, strip base and top 16, bracket 28 on its side, rail 16', sizes.map(s => s.y).join() === '56,16,16,28,16' && /^Foot/.test(sizes[0].name) && /^Shelf bracket/.test(sizes[3].name) && /^Header rail/.test(sizes[4].name), JSON.stringify(sizes));
+  /* the rail is made for the plate the card fits (a pad and tabs: it lies on its back, taller than the strip's 16) */
+  check('Add set drops the five: foot 56, strip base and top 16, bracket 28 on its side, the rail made for the plate on its back', sizes.slice(0, 4).map(s => s.y).join() === '56,16,16,28' && sizes[4].y > 16 && /^Foot/.test(sizes[0].name) && /^Shelf bracket/.test(sizes[3].name) && /^Header rail/.test(sizes[4].name), JSON.stringify(sizes));
   await shot(page, '5-set');
   await page.evaluate(() => undoLast());
   await page.waitForTimeout(300);

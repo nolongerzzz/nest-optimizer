@@ -4220,6 +4220,19 @@
                 <label class="vp-clone" title="Strip to strip, centre to centre, mm (the plate width and its gap). The rail is this less the strip width.">Across <input type="number" id="inp-ws-across" class="vp-num" min="40" max="1000" step="0.001" value="251" aria-label="Across"></label>
                 <label class="vp-clone" title="How tall the rail is on the wall, mm (40 takes a 1 1/2 in tape)">High <input type="number" id="inp-ws-railh" class="vp-num" min="20" max="200" step="1" value="40" aria-label="Rail height"></label>
               </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="Tabs that come forward through the top plate's top row of slots and turn up in front of its face: the plate drops onto them and its top cannot pull forward. Made for the locked plate."><input type="checkbox" id="chk-ws-railtab" checked> Tabs for the plate</label>
+                <label class="vp-check" title="A pad on the rail's front that fills the gap behind the plate, with a pocket behind every slot for hooks: the plate's top pushed back lands on the rail."><input type="checkbox" id="chk-ws-railpad" checked> Pad</label>
+              </div>
+              <div class="cs-editor-wrap">
+                <div class="cs-editor-bar">
+                  <span class="cs-editor-title">Top plate <span id="ws-rail-size" class="cs-size">—</span></span>
+                  <button id="btn-ws-railall" class="cs-mini" type="button" title="A tab in every ringed slot">All</button>
+                  <button id="btn-ws-railnone" class="cs-mini" type="button" title="No tabs">None</button>
+                </div>
+                <canvas id="ws-rail-map" class="cs-editor" width="264" height="120" style="height:120px" aria-label="The top plate's top from the front, the rail behind it, the tabs"></canvas>
+                <p class="cs-hint" id="ws-rail-note">Click a ringed slot to give it a tab (amber) or take it away - leave the cradles' slots without.</p>
+              </div>
               </div>
               <div class="cs-editor-wrap" id="ws-map-wrap">
                 <div class="cs-editor-bar">
@@ -5282,7 +5295,7 @@
   <script src="nso_fittings.js?v=07397f66"></script>
   <script src="nso_custom_shape.js?v=f299015d"></script>
   <script src="nso_wallplate.js?v=465ba3bf"></script>
-  <script src="nso_wallstrip.js?v=709bb75b"></script>
+  <script src="nso_wallstrip.js?v=6e963d6a"></script>
   <script src="app-tube-edge.js?v=39531bd5"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -5329,7 +5342,7 @@
   <script src="app-fittings.js?v=b6b66ddb"></script>
   <script src="app-custom-shape.js?v=f0799424"></script>
   <script src="app-wallplate.js?v=a82097f0"></script>
-  <script src="app-wallstrip.js?v=2d8e6f9c"></script>
+  <script src="app-wallstrip.js?v=3b6ab7f1"></script>
   <script src="nso_wallpattern.js?v=8af78f4a"></script>
   <script src="nso_wallhook.js?v=e7952e36"></script>
   <script src="app-wallhook.js?v=ad6f3828"></script>
