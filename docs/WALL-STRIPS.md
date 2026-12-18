@@ -90,3 +90,19 @@ dovetails, turned over. Each part is moved to stand beside the last on z = 0.
   the defaults fit a P1S, not an A1 mini (the readout says so).
 - Every top piece gets a rail socket in both sides; on the last strip of a run the outer one is unused.
 - The leg is as wide as the bracket (28) and lies over the seam between two plates: it covers 14 mm of each plate's edge.
+
+## The rail made for the top plate (2026-12-18)
+
+With a plate locked (Wall mount card), the Rail part makes the header rail for the TOP plate between its strips too:
+
+- **Pad** - its front fills the gap behind the plate (the posts' standoff less 0.2), so the plate's top pushed back lands on
+  the rail. A pocket behind every slot it covers lets hooks (a cradle's too) go in and hang.
+- **Tabs for the plate** - the Bar part's tabs (docs/WALL-BAR.md): forward through picked slots of the plate's top row, up in
+  front of its face. Hold the plate a catch (5.5) high, push it back over them, drop it, then the screws. Pick them on the
+  *Top plate* view (click a ringed slot); leave the cradles' slots without.
+
+The rail's band is the strip's top; the plate's top is worked out from the top screw row (with a bracket, 0.5 under the
+strips' tops). With a pad or tabs it prints on its back, a little support under the dovetails' ends and the catches. Both off,
+or no plate locked: the plain rail, front face down. Tested in tools/nso_wallbar_test.js (section 7) and
+tools/nso_wallbar_drive_check.js (section 5).
+

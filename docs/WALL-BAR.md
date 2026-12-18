@@ -15,6 +15,12 @@ A plate is screwed to its strips at its corners. A cradle (docs/WALL-CRADLE.md) 
 top forward and pushes its bottom back, and a shell plate bends (found 2026-12-17, with the AMS on two cradles). A bar
 velcroed to the wall behind the plate takes both, without a screw and without changing the plate.
 
+## Bar or rail
+
+Where the top plate sits between strips with a **header rail**, the rail itself carries the pad and tabs (Rail part,
+*Tabs for the plate*, docs/WALL-STRIPS.md) - use the Bar there only as the backer under the plate's bottom, or for a plate
+with no rail above it.
+
 ## What it is
 
 A block **Length** x **High** x **Depth**, its back flat for velcro (40 high takes 1.5 inch velcro). It goes between the

@@ -7,7 +7,9 @@
    2. the picker: clicking the drawn slots takes tabs away and gives them back; None makes it a backer; All puts them back
    3. the fields: At Bottom with Tabs off is a backer; Make Mirrored pair is two bars, the second's tabs mirrored; a bar too
       shallow for its pockets is refused in words
-   4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each */
+   4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each
+   5. the Rail part made for the locked plate: a pad and seven tabs, two taken away with clicks on its own view, Tabs and
+      Pad off make it plain again, Add rail drops it on its back */
 'use strict';
 
 const { withApp } = require('./nso_app_harness');
@@ -95,6 +97,30 @@ withApp(async (page) => {
   await page.waitForFunction(n => state.placed.length === n + 1, before, { timeout: 60000 });
   check('One: Bar 1', await page.evaluate(() => state.models[state.models.length - 1].name === 'Bar 1'));
   await page.evaluate(() => undoLast());
+
+  console.log('5. the Rail part, made for the plate');
+  await page.click('#wm-part-row [data-part="rail"]');
+  const railReady = () => settled(page, () => { const s = nsoWallStrip.state(); return s.last && s.last.part === 'rail' && !document.getElementById('ws-readout').textContent.startsWith('Building'); });
+  await railReady();
+  let rs = await page.evaluate(() => nsoWallStrip.state());
+  check('the rail has a pad and seven tabs for the locked plate', rs.ok && rs.last.info.railPad && rs.last.info.railTabs === 7, JSON.stringify(rs.last && rs.last.info));
+  check('it says how it prints and goes up', /on its back/.test(await page.evaluate(() => document.getElementById('ws-readout').textContent)));
+  const railPt = x => page.evaluate(wx => {
+    const F = nsoWallStrip.railFit(), B = F.bar, c = document.getElementById('ws-rail-map'), r = c.getBoundingClientRect(), q = B.cand.find(s => Math.abs(s.wall - wx) < 0.06);
+    const W = +B.pattern.w, k = Math.min((r.width - 12) / W, (r.height - 12) / 70);
+    return { x: r.left + r.width / 2 + q.wall * k, y: r.top + 6 + (+B.pattern.h / 2 - q.y) * k };
+  }, x);
+  for (const x of [96, 64]) { const pt = await railPt(x); await page.mouse.click(pt.x, pt.y); await railReady(); }
+  rs = await page.evaluate(() => nsoWallStrip.state());
+  check('two clicks on its view take two tabs away', rs.last.info.railTabs === 5 && await page.evaluate(() => JSON.stringify(nsoWallStrip.spec().rail.tabs) === '[32,0,-32,-64,-96]'), await page.evaluate(() => JSON.stringify(nsoWallStrip.spec().rail.tabs)));
+  const n0 = await page.evaluate(() => state.placed.length);
+  await page.click('#btn-ws-add');
+  await page.waitForFunction(n => state.placed.length === n + 1, n0, { timeout: 60000 });
+  check('Add rail: one piece on its back, 29.2 tall', await page.evaluate(() => Math.abs(state.models[state.models.length - 1].size.y - 29.2) < 0.01));
+  await page.evaluate(() => undoLast());
+  await setField(page, 'chk-ws-railtab', false); await setField(page, 'chk-ws-railpad', false);
+  await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.last.part === 'rail' && s.last.info.railTabs === 0 && !s.last.info.railPad; });
+  check('Tabs and Pad off: the plain rail again', /front face down/.test(await page.evaluate(() => document.getElementById('ws-readout').textContent)));
 }).then(() => {
   console.log(fails ? '\nFAIL: ' + fails + ' gate(s)' : '\nall gates held');
   process.exit(fails ? 1 : 0);

@@ -12,7 +12,10 @@
    4. a cradle on that plate, its columns left without tabs: going in held high, dropping and hung, it touches neither the
       bar nor its tabs - the pockets take its hooks
    5. a backer at the bottom: the cradle's lowest hooks clear it; the plate pushed back lands on it
-   6. the fields: a mirrored pair; the depth from the strips; refusals in words */
+   6. the fields: a mirrored pair; the depth from the strips; refusals in words
+   7. the HEADER RAIL made for the plate (nso_wallstrip.js, o.pattern): its pad and tabs hold the top plate the same way -
+      the plate goes on and drops touching nothing, cannot come forward or back, a cradle hangs over it; plain without a
+      plate; on its back */
 'use strict';
 
 const path = require('path');
@@ -21,6 +24,7 @@ const WP = require('../nso_wallplate.js');
 const PT = require('../nso_wallpattern.js');
 const WB = require('../nso_wallbar.js');
 const WC = require('../nso_wallcradle.js');
+const WS = require('../nso_wallstrip.js');
 
 let fails = 0;
 const check = (name, cond, detail) => {
@@ -136,6 +140,33 @@ const SHOP = { w: 250, h: 220, thick: 5, edge: 'round', edgeR: 0.5, body: 'shell
     check('refused: off the plate', /lie on the plate/.test(why({ inset: 200 })), why({ inset: 200 }));
     check('refused: no plate', /no plate/.test(WB.plan({}, null, {}).reason));
     check('refused: no kernel', /kernel/.test(WB.make(null, {}, pat, {}).reason));
+  }
+
+  console.log('7. the header rail');
+  {
+    const r = WS.make(wasm, { rail: { tabs: cradleTabs } }, { only: 'rail', pattern: pat, hook: { click: 0 } });
+    check('made for the plate: five tabs and a pad', r.ok && r.info.railTabs === 5 && r.info.railPad && r.parts.length === 1 && closed(r.parts[0].soup) === 0, r.ok ? JSON.stringify(r.info) : r.reason);
+    const RF = WS.railPlate(r.plan, pat, { click: 0 }), q = r.parts[0], R = r.plan.rail, D = r.plan.d, rf = pat.thick + RF.stand;
+    check('with a bracket the plate\'s top is 0.5 under the strips\' tops; the rail\'s band reaches it', RF.ok && RF.e === 0.5 && near(RF.high, 39.5, 1e-9));
+    check('on its back: 29.2 tall (16 + the 4.8 pad + tabs), 40 high', near(q.size.z, 29.2, 0.01) && near(q.size.y, 40, 0.01), JSON.stringify(q.size));
+    /* the rail back in its own frame (z = 0 its wall side), then in the plate's */
+    const rail = solidOf(q.soup).translate([q.origin[0] - q.shift, q.origin[1], q.origin[2]]).translate([-R.len / 2, -RF.dy, -(D + rf)]).rotate([0, 180, 0]);
+    let push = 0, drop = 0;
+    for (let out = 20; out >= 0; out -= 0.5) push = Math.max(push, hit(rail, plateAt(5.5, out)));
+    for (let lift = 5.5; lift >= 0; lift -= 0.25) drop = Math.max(drop, hit(rail, plateAt(lift, 0)));
+    check('the plate held high, pushed over the rail\'s tabs and dropped, touches nothing', push < 0.1 && drop < 0.1, push.toExponential(1) + ' / ' + drop.toExponential(1));
+    check('hanging, it cannot come forward (catches) or go back (the pad)', hit(rail, plateAt(0, 0.5)) > 5 && hit(rail, plateAt(0, -0.5)) > 50, hit(rail, plateAt(0, 0.5)).toFixed(2) + ' / ' + hit(rail, plateAt(0, -0.5)).toFixed(1) + ' mm³');
+    let worst = 0;
+    for (let out = 12; out >= 0; out -= 1) worst = Math.max(worst, hit(rail, cradleAt(5.5, out)));
+    for (let lift = 5.5; lift >= 0; lift -= 0.5) worst = Math.max(worst, hit(rail, cradleAt(lift, 0)));
+    check('a cradle goes in, drops and hangs over the rail touching nothing', worst < 0.01, worst.toExponential(1));
+    const plain = WS.make(wasm, {}, { only: 'rail' });
+    check('without a plate the rail is as before: plain, front face down, 16 tall', plain.ok && plain.info.railTabs === 0 && near(plain.parts[0].size.z, 16, 0.01));
+    const off = WS.make(wasm, { rail: { tab: false, pad: false } }, { only: 'rail', pattern: pat });
+    check('Tabs and Pad off: plain', off.ok && off.info.railTabs === 0 && !off.info.railPad && near(off.parts[0].size.z, 16, 0.01));
+    const nb = WS.make(wasm, { bracket: { on: false }, rail: { tabs: cradleTabs } }, { only: 'rail', pattern: pat, hook: { click: 0 } });
+    const RF2 = WS.railPlate(nb.plan, pat, {});
+    check('no bracket: the top plate sits by the top screw row; the rail still reaches its top row', nb.ok && nb.info.railTabs === 5 && RF2.ok, nb.ok ? 'e ' + RF2.e : nb.reason);
   }
 
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall gates held');

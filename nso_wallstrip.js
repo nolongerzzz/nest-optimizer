@@ -46,7 +46,15 @@
    THE HEADER RAIL lies across the wall between two strips, level with their tops, its back flat for tape like theirs. A
    dovetail on each end drops, from the front, into a socket in the side of each strip that has a floor on the wall side: the
    rail lies over those floors, so its tape holds the strips' tops to the wall, and the dovetails stop the strips spreading or
-   racking. It prints front face down. */
+   racking. It prints front face down.
+
+   MADE FOR A PLATE (make's o.pattern, the locked plate's pattern, and o.hook, the Hook part's fit) the rail also holds the
+   TOP PLATE between its strips - see railPlate(). A PAD on its front fills the gap behind the plate (the posts' standoff,
+   less 0.2), so the plate's top pushed back lands on the rail, with a POCKET behind every slot it covers so hooks still go
+   in; and TABS (nso_wallbar.js's, the Hook part's neck and tab turned round) come forward through picked slots of the
+   plate's top row and turn up in front of its face: the plate is held a catch high, pushed back over them and dropped, and
+   its top cannot pull forward. `tabs` lists the slots by their x in the wall view (null = every slot that can take one).
+   With a pad or tabs the rail prints on its back, a little support under the dovetails' ends and the tabs' catches. */
 
 (function (root) {
   'use strict';
@@ -66,7 +74,7 @@
       foot: { on: true, out: 40, w: 60, toe: 8 },
       plate: { thick: 5, standoff: 5, inset: 8, rows: 204 },
       bracket: { on: true, arm: 240, leg: 220, thick: 28, armT: 10, legT: 8, web: 8, lip: 6, deck: true, cap: 5, tab: 18, screws: true, screwD: 4.2, head: 8.5 },
-      rail: { on: true, across: 251, h: 40, len: 6, neck: 12, tip: 17, floor: 3 }
+      rail: { on: true, across: 251, h: 40, len: 6, neck: 12, tip: 17, floor: 3, tab: true, tabs: null, pad: true, pocketFit: 0.5 }
     };
   }
 
@@ -269,6 +277,7 @@
     return {
       ok: true, spec: s, height: H, w: W, d: D, maxLen: maxLen, footTop: footTop, base: base, foot: F.on ? { out: +F.out, w: +F.w, toe: +F.toe, h: footTop } : null, seams: seams, segs: segs,
       holeYs: ys, holeXs: xs, holeR: hr, onGrid: onGrid, lost: lost, bracket: br, pocket: pocket, rail: rail, plateTop: B.on && ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : null,
+      topPlateTop: ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : H,
       shelfTop: br ? H + br.armT : null, warnings: warnings
     };
   }
@@ -322,7 +331,7 @@
         var bb = solid.boundingBox();
         solid = k(solid.translate([cursor - bb.min[0], -bb.min[1], -bb.min[2]]));
         var size = { x: bb.max[0] - bb.min[0], y: bb.max[1] - bb.min[1], z: bb.max[2] - bb.min[2] }, vol = solid.volume();
-        parts.push({ label: label, kind: kind, soup: soupOf(solid.getMesh()), size: size, volume: vol });
+        parts.push({ label: label, kind: kind, soup: soupOf(solid.getMesh()), size: size, volume: vol, origin: [bb.min[0], bb.min[1], bb.min[2]], shift: cursor });
         cursor += size.x + GAP; total += vol;
       };
 
@@ -377,12 +386,28 @@
         put(body, 'Shelf bracket', 'bracket');
       }
 
+      var railFor = null, railNote = null;
       if (P.rail && wants('rail')) {
         var R = P.rail, zt = R.floor + fit;
         var rs = k(k(CS.square([R.len, R.h], false)).extrude(D));
         var ends = [k(k(k(railR.translate([R.len, R.h / 2])).extrude(D - zt)).translate([0, 0, zt])), k(k(k(railL.translate([0, R.h / 2])).extrude(D - zt)).translate([0, 0, zt]))];
         rs = k(MF.union([rs].concat(ends)));
-        put(k(rs.rotate([180, 0, 0])), 'Header rail', 'rail');      // front face down: the dovetails are on the bed
+        railFor = opts && opts.pattern && (s.rail.tab || s.rail.pad) ? railPlate(P, opts.pattern, opts.hook) : null;
+        if (railFor && !railFor.ok) { railNote = 'the rail is plain: ' + railFor.reason; railFor = null; }
+        if (railFor) {
+          /* the plate's features are worked out in the plate's frame (z = 0 its face, +z to the wall, x as the Plate part
+             draws it); half a turn about y and a move bring them onto the rail (z = 0 its wall side, x along it) */
+          var RF = railFor, bp = RF.bar, box = function (x0, x1, y0, y1, z0, z1) { return k(k(MF.cube([x1 - x0, y1 - y0, z1 - z0])).translate([x0, y0, z0])); };
+          var plateBack = bp.z0 - bp.spec.BACK0, rf = plateBack + RF.stand;
+          var adds = [], cuts2 = [];
+          if (s.rail.pad) adds.push(box(bp.x0, bp.x1, bp.y0, bp.y1, bp.z0, rf + 0.5));
+          RF.set.geom.forEach(function (g) { adds.push(box(g.x0, g.x1, g.stem.y0, g.stem.y1, g.stem.z0, rf + 1)); adds.push(box(g.x0, g.x1, g.catch.y0, g.catch.y1, g.catch.z0, g.catch.z1)); });
+          if (s.rail.pad) RF.set.pockets.forEach(function (q) { cuts2.push(box(q.x0, q.x1, q.y0, q.y1, q.z0, q.z1)); });
+          var toRail = function (m) { return k(k(m.rotate([0, 180, 0])).translate([R.len / 2, RF.dy, D + rf])); };
+          if (cuts2.length) { var pads = adds.length && s.rail.pad ? k(adds.shift().subtract(k(MF.union(cuts2)))) : null; if (pads) adds.unshift(pads); }
+          if (adds.length) rs = k(rs.add(toRail(k(MF.union(adds)))));
+          put(rs, 'Header rail', 'rail');                            // on its back: the pad and tabs stand up
+        } else put(k(rs.rotate([180, 0, 0])), 'Header rail', 'rail');      // front face down: the dovetails are on the bed
       }
 
       if (!parts.length) { free(); return { ok: false, reason: only ? 'that part is switched off' : 'nothing was left to make' }; }
@@ -392,8 +417,10 @@
         ', ' + pts + ' screw point' + (pts === 1 ? '' : 's') + (P.foot ? ', foot' : '') +
         (P.bracket ? ', bracket - shelf top ' + fmt(P.shelfTop) + ' mm up' : '') + (P.rail ? ', rail' : '') + ', ' + fmt(total / 1000) + ' cm³';
       var warnings = P.warnings.slice();
+      if (railNote) warnings.push(railNote);
+      if (railFor) railFor.set.warnings = railFor.bar.warnings; if (railFor) railFor.bar.warnings.forEach(function (w) { warnings.push('rail: ' + w); });
       free();
-      return { ok: true, parts: parts, info: { pieces: nSeg, screwPoints: pts, foot: !!P.foot, bracket: !!P.bracket, legScrews: P.bracket && P.bracket.legScrew ? P.bracket.legScrew.xs.length : 0, rail: !!P.rail, plateTop: P.plateTop, volume: total, shelfTop: P.shelfTop, seams: P.seams.slice() }, text: text, warnings: warnings, plan: P };
+      return { ok: true, parts: parts, info: { pieces: nSeg, screwPoints: pts, foot: !!P.foot, bracket: !!P.bracket, legScrews: P.bracket && P.bracket.legScrew ? P.bracket.legScrew.xs.length : 0, rail: !!P.rail, railTabs: railFor ? railFor.set.tabs.length : 0, railPad: !!(railFor && s.rail.pad), plateTop: P.plateTop, volume: total, shelfTop: P.shelfTop, seams: P.seams.slice() }, text: text, warnings: warnings, plan: P };
     } catch (err) {
       free();
       if (typeof process !== 'undefined' && process.env && process.env.WS_DEBUG) console.error(err);
@@ -401,7 +428,27 @@
     }
   }
 
-  var api = { defaults: defaults, merge: merge, plan: plan, make: make, fitPlate: fitPlate, BEDS: BEDS, fmt: fmt, LEG_CLEAR: LEG_CLEAR, RAIL_END: RAIL_END };
+  /* The rail made for the top plate between its strips: NSO_WallBar.plan for the rail's band (the rail's top is the strip's,
+     the plate's top is plan().topPlateTop - with a bracket, level with it), its tabs and pockets in the plate's frame, and
+     `dy` - plate y + dy = rail y. { ok, bar, set, stand, dy, inset, high } or { ok:false, reason }. */
+  function railPlate(P, pattern, hookSpec) {
+    var WB = typeof NSO_WallBar !== 'undefined' ? NSO_WallBar : (typeof require === 'function' ? require('./nso_wallbar.js') : null);
+    if (!WB) return { ok: false, reason: 'the bar engine (nso_wallbar.js) is not loaded' };
+    if (!P || !P.ok || !P.rail) return { ok: false, reason: 'no rail' };
+    var s = P.spec, R = P.rail, e = P.height - P.topPlateTop, Hh = +pattern.h;
+    var inset = e < 0 ? -e : 0, high = e > 0 ? R.h - e : R.h;
+    if (high < 15) return { ok: false, reason: 'the top plate\'s top is ' + fmt(e) + ' mm under the strips\' tops - the rail does not reach it' };
+    var stand = +pattern.standoff > 0 ? +pattern.standoff : +s.plate.standoff;
+    if (!(stand - WB.BACK >= 1.5)) return { ok: false, reason: 'the plate stands only ' + fmt(stand) + ' mm off the strips - no room for a pad' };
+    var bp = WB.plan({ at: 'top', inset: inset, high: high, len: R.len, depth: 50, tab: !!s.rail.tab, tabs: s.rail.tabs, pocketFit: s.rail.pocketFit }, pattern, hookSpec || {});
+    if (!bp.ok) return { ok: false, reason: bp.reason };
+    bp.spec.BACK0 = WB.BACK;
+    /* plate y (its top Hh / 2 - inset when inset > 0) to rail y (its top R.h) */
+    var dy = R.h - (e > 0 ? e : 0) - (Hh / 2 - inset);
+    return { ok: true, bar: bp, set: bp.sets[0], stand: stand, dy: dy, inset: inset, high: high, e: e };
+  }
+
+  var api = { defaults: defaults, merge: merge, plan: plan, make: make, fitPlate: fitPlate, railPlate: railPlate, BEDS: BEDS, fmt: fmt, LEG_CLEAR: LEG_CLEAR, RAIL_END: RAIL_END };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.NSO_WallStrip = api;
 })(typeof window !== 'undefined' ? window : globalThis);

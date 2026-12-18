@@ -52,7 +52,11 @@
     ['inp-ws-across', 'rail', 'across'], ['inp-ws-railh', 'rail', 'h']
   ];
   var CHECKS = [['chk-ws-holes', 'holes', 'on'], ['chk-ws-foot', 'foot', 'on'], ['chk-ws-bracket', 'bracket', 'on'], ['chk-ws-deck', 'bracket', 'deck'], ['chk-ws-rail', 'rail', 'on'],
-    ['chk-ws-tab', 'ends', 'tab'], ['chk-ws-socket', 'ends', 'socket'], ['chk-ws-legscrews', 'bracket', 'screws']];
+    ['chk-ws-tab', 'ends', 'tab'], ['chk-ws-socket', 'ends', 'socket'], ['chk-ws-legscrews', 'bracket', 'screws'], ['chk-ws-railtab', 'rail', 'tab'], ['chk-ws-railpad', 'rail', 'pad']];
+  /* the plate the rail is made for (the locked one) and the Hook part's fit - the rail's pad and tabs */
+  function plateFor() { var src = window.nsoWallMount && window.nsoWallMount.pattern ? window.nsoWallMount.pattern() : null; return src && src.pattern ? src.pattern : null; }
+  function hookFor() { return window.nsoWallHook && window.nsoWallHook.spec ? window.nsoWallHook.spec() : {}; }
+  function makeOpts(only) { var o = { pattern: plateFor(), hook: hookFor() }; if (only) o.only = only; return o; }
 
   /* ================================================================ the spec */
 
@@ -110,6 +114,7 @@
     syncFields();
     S.plan = WS().plan(S.spec);
     draw();
+    drawRail();
     sizeLine();
     if (!S.plan.ok) { if (PV()) PV().clear(OWNER); setAdd(false); setSet(false); readout('Wall mount: ' + S.plan.reason, true); return; }
     setAdd(false); setSet(true);
@@ -129,7 +134,8 @@
   }
 
   var HOW = { strip: 'Prints on its back, no supports.', foot: 'Prints on its back, no supports - TPU takes up vibration.',
-    bracket: 'Prints on its side, with support under the tab only.', rail: 'Prints front face down, no supports.' };
+    bracket: 'Prints on its side, with support under the tab only.', rail: 'Prints front face down, no supports.',
+    railPlate: 'Prints on its back, a little support under its dovetails\' ends and the tabs\' catches. Velcro it, drop its dovetails into the strips, then hold the top plate a catch high, push it back over the tabs and let it drop.' };
   var OFF = { foot: 'The strip does not stand on a foot - tick "Strips stand on a foot" to make one.', bracket: 'Bracket is off - tick it to make one.', rail: 'Header rail is off - tick it to make one.' };
 
   function refresh() {
@@ -144,7 +150,7 @@
     }
     return kernel().then(function (wasm) {
       if (seq !== S.seq) return null;                          // a newer change is on its way
-      var r = WS().make(wasm, spec, { only: part });
+      var r = WS().make(wasm, spec, makeOpts(part));
       r.part = part;
       S.last = r;
       if (!r.ok) {
@@ -158,8 +164,9 @@
       var vol = 0, sizes = r.parts.map(function (q) { vol += q.volume; return fm(q.size.x) + ' x ' + fm(q.size.y) + ' x ' + fm(q.size.z); });
       var head = part === 'strip' ? fm(r.plan.height - r.plan.base) + ' mm strip' + (r.plan.foot ? ' on a ' + fm(r.plan.base) + ' mm foot' : '') + ', ' + (r.parts.length === 1 ? 'one piece' : r.parts.length + ' pieces') + ', ' + r.info.screwPoints + ' screw points'
         : part === 'bracket' ? 'Bracket, shelf top ' + fm(r.plan.shelfTop) + ' mm up' + (r.info.legScrews ? ', ' + r.info.legScrews + ' heel screws through the plates at ' + fm(r.plan.bracket.legScrew.y) + ' mm (about ' + fm(Math.ceil((r.plan.bracket.legT + (+spec.plate.thick || 0) + (+spec.plate.standoff || 0) + 11) / 5) * 5) + ' mm long)' : ', no heel screws')
-        : part === 'foot' ? 'Foot, ' + fm(r.plan.base) + ' mm tall under the strip' : 'Header rail for strips ' + fm(r.plan.rail.across) + ' mm apart';
-      readout(head + ': ' + sizes.join(' / ') + ' mm on the bed, ' + fm(vol / 1000) + ' cm³' + (r.warnings.length ? '. ' + r.warnings.join('; ') : '') + '. ' + HOW[part], false);
+        : part === 'foot' ? 'Foot, ' + fm(r.plan.base) + ' mm tall under the strip' : 'Header rail for strips ' + fm(r.plan.rail.across) + ' mm apart' + (r.info.railPad || r.info.railTabs ? ', made for the plate: ' + (r.info.railPad ? 'a pad behind its top' : 'no pad') + ', ' + r.info.railTabs + ' tab' + (r.info.railTabs === 1 ? '' : 's') : '');
+      var how = part === 'rail' && (r.info.railPad || r.info.railTabs) ? HOW.railPlate : HOW[part];
+      readout(head + ': ' + sizes.join(' / ') + ' mm on the bed, ' + fm(vol / 1000) + ' cm³' + (r.warnings.length ? '. ' + r.warnings.join('; ') : '') + '. ' + how, false);
       return r;
     }).catch(function (err) {
       setAdd(false);
@@ -296,7 +303,7 @@
   function add(what) {
     var only = what === 'set' ? null : (PART_NAMES[what] ? what : S.part);
     return kernel().then(function (wasm) {
-      var r = WS().make(wasm, clone(S.spec), only ? { only: only } : null);
+      var r = WS().make(wasm, clone(S.spec), makeOpts(only));
       if (!r.ok) { say('Wall mount refused - nothing added: ' + r.reason, true); return { ok: false, reason: r.reason }; }
       if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function') { say('Wall mount needs the viewport', true); return { ok: false, reason: 'no ingest path' }; }
       var editBefore = state.editId, cutBefore = state.cutT, ids = [], names = [], first = -1, onBed = true;
@@ -337,6 +344,52 @@
     }).catch(function (err) { say('Wall mount: ' + (err && err.message ? err.message : err), true); return { ok: false, reason: String(err) }; });
   }
 
+  /* ================================================================ the rail's tabs: the top plate from the front */
+
+  var RV = null;
+  function railFit() { var pat = plateFor(); return S.plan && S.plan.ok && S.plan.rail && pat ? WS().railPlate(S.plan, pat, hookFor()) : null; }
+  function drawRail() {
+    var c = $('ws-rail-map'), note = $('ws-rail-note'); if (!c) return;
+    var g = c.getContext('2d'), dpr = window.devicePixelRatio || 1, w = c.clientWidth || 264, h = c.clientHeight || 120;
+    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    RV = null;
+    var F = railFit(), on = S.spec.rail.tab || S.spec.rail.pad;
+    if (note) note.textContent = !plateFor() ? 'Lock a plate to make the rail for it.' : !on ? 'Plain rail.' : F && !F.ok ? 'The rail stays plain: ' + F.reason : '';
+    if (!F || !F.ok || !on) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var B = F.bar, p = B.pattern, W = +p.w, top = +p.h / 2, show = 70, pad = 6;
+    var k = Math.min((w - 2 * pad) / W, (h - 2 * pad) / show), ox = w / 2, oy = pad;
+    var X = function (xw) { return ox + xw * k; }, Y = function (y) { return oy + (top - y) * k; };
+    g.fillStyle = '#334155'; g.fillRect(X(-W / 2), Y(top), W * k, show * k);
+    g.fillStyle = 'rgba(124, 106, 46, 0.55)'; g.fillRect(X(-B.len / 2), Y(B.y1), B.len * k, B.high * k);
+    var sw = +p.slot.w * k, sl = +p.slot.l * k, A = F.set;
+    p.slots.forEach(function (q) { if (q[1] < top - show - 10) return; g.fillStyle = '#0b1220'; g.fillRect(X(-q[0]) - sw / 2, Y(q[1]) - sl / 2, sw, sl); });
+    g.lineWidth = 1.25;
+    if (S.spec.rail.tab) B.cand.forEach(function (q) {
+      var x = X(q.wall), y = Y(q.y), t = A.tabs.indexOf(q) >= 0;
+      if (t) { g.fillStyle = '#f59e0b'; g.fillRect(x - sw / 2, y - sl / 2, sw, sl); }
+      g.strokeStyle = t ? '#f59e0b' : '#94a3b8'; g.strokeRect(x - sw / 2 - 2, y - sl / 2 - 2, sw + 4, sl + 4);
+    });
+    RV = { F: F, X: X, Y: Y, sl: sl };
+    var sz = $('ws-rail-size'); if (sz) sz.textContent = (S.spec.rail.tab ? A.tabs.length + ' tab' + (A.tabs.length === 1 ? '' : 's') : 'no tabs') + (S.spec.rail.pad ? ' · pad' : '');
+  }
+  function pickRail(ev) {
+    if (!RV || !S.spec.rail.tab) return;
+    var r = ev.currentTarget.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top, best = null, bd = 1e9;
+    RV.F.bar.cand.forEach(function (q) { var d = Math.hypot(RV.X(q.wall) - mx, RV.Y(q.y) - my); if (d < bd) { bd = d; best = q; } });
+    if (!best || bd > Math.max(10, RV.sl)) return;
+    toggleRailTab(best.wall);
+  }
+  function toggleRailTab(wallX) {
+    var F = railFit(); if (!F || !F.ok) return;
+    var now = S.spec.rail.tabs ? S.spec.rail.tabs.slice() : F.bar.cand.map(function (q) { return q.wall; });
+    var i = now.findIndex(function (k2) { return Math.abs(k2 - wallX) < 0.06; });
+    if (i >= 0) now.splice(i, 1); else now.push(Math.round(wallX * 10) / 10);
+    S.spec.rail.tabs = now;
+    changed(false);
+  }
+
   /* ================================================================ wiring */
 
   function wire() {
@@ -353,10 +406,14 @@
     $('btn-ws-reset').addEventListener('click', function () { S.spec = WS().merge({}); S.fitNote = ''; changed(true); });
     $('btn-ws-add').addEventListener('click', function () { add(); });
     $('btn-ws-addset').addEventListener('click', function () { add('set'); });
+    var rc = $('ws-rail-map'); if (rc) rc.addEventListener('click', pickRail);
+    var ra = $('btn-ws-railall'); if (ra) ra.addEventListener('click', function () { S.spec.rail.tabs = null; changed(true); });
+    var rn = $('btn-ws-railnone'); if (rn) rn.addEventListener('click', function () { S.spec.rail.tabs = []; changed(true); });
+    window.addEventListener('nso-wallmount-plate', function () { if (isOpen()) changed(true); });
     var c = cv();
     if (c && typeof ResizeObserver === 'function') new ResizeObserver(function () { if (isOpen()) draw(); }).observe(c);
     var onToggle = function () {
-      if (isOpen()) { syncFields(); S.plan = WS().plan(S.spec); draw(); sizeLine(); refresh(); }
+      if (isOpen()) { syncFields(); S.plan = WS().plan(S.spec); draw(); drawRail(); sizeLine(); refresh(); }
       else { if (PV()) PV().clear(OWNER); }
     };
     for (var d = m; d; d = d.parentElement && d.parentElement.closest('details')) d.addEventListener('toggle', onToggle);
@@ -370,6 +427,7 @@
 
   /* Exposed so a drive check runs the same paths a click runs. */
   window.nsoWallStrip = {
+    toggleRailTab: toggleRailTab, railFit: railFit,
     spec: function () { return clone(S.spec); },
     setSpec: function (sp) { S.spec = WS().merge(sp); S.fitNote = ''; changed(true); return clone(S.spec); },
     plan: function () { return S.plan; },
