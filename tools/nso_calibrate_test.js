@@ -299,7 +299,8 @@ async function main() {
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
     check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '', outerSpeedTest: '', innerSpeedTest: '' }));
     const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
-    check('a tag: 3 x 5 pixel digits, 1.2 mm a pixel - "+10" is 13.2 mm wide, its boxes on the pixel grid', Math.abs(tag.width - 13.2) < 1e-9 && tag.soup.length % 108 === 0, tag.width);
+    check('a tag: stroke digits in the 3 x 5 unit box, 1.2 mm a unit - "+10" is 13.2 mm wide, its lines 0.86 mm, one tag group of closed shells', Math.abs(tag.width - 13.2) < 1e-9 &&
+      tag.soup.texts.length === 1 && tag.soup.shells.length > 6 && CAL.shellSoups(tag.soup).every(sh => shellCheck(sh).open === 0 && shellCheck(sh).vol > 0) && Math.abs(CAL.strokeOutline('+10', 1.2, 0, 0.45).sw - 0.864) < 1e-9, tag.width);
     check('...and fits the 20 mm flow squares\' tab ("1.08": 18 mm)', CAL.glyphs('1.08', 0, 0, 0, 1, 1.2).width <= 20 - 1e-9);
     const qt = CAL.test('qtemp'), qp = qt.params(pla), qplan = qt.plan(pla, qp);
     /* the owner, 2026-12-10: "from base nozzle temp up above max an extra 10 degrees" - PLA's 220 up to 250 (its stated top 240, and 10) */
@@ -432,6 +433,35 @@ async function main() {
         ', ' + (hangs ? hangs + ' downward faces (' + why + ')' : 'nothing hangs'), (r.merged ? r.parts === 1 : (pc.soup.shells || [0]).length <= 1) && clean && verdictOk && hanging(r.soup) === hangs,
         JSON.stringify({ merged: r.merged, parts: r.parts, verdict: d.verdict, nm: d.nonManifoldEdges, pierce: d.pierce, comp: d.components, hang: hanging(r.soup) }));
     }
+  }
+
+  section('2f2. The stroke font: every glyph, flat and on a wall, at the tags\' sizes - one solid the checker passes, nothing hanging');
+  {
+    /* the owner, 2026-12-18: "let's switch everything to stroke font". A wall tag's lines lean 45 deg under (leanMesh), a flat one stands
+       straight up, a stamped one is cut in (a shell wound inward) */
+    const vmx = require('vm'), sbx = { window: {} }; vmx.createContext(sbx);
+    for (const f of ['NSO_Repair.js', 'nso-defects.js']) vmx.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sbx, { filename: f });
+    const DEF = sbx.window.NSO_Defects, CSG = require('./nso_csg_node.js').csgContext().NSO_CSG;
+    const down = so => { let n = 0; for (let t = 0; t < so.length; t += 9) { const a = [so[t + 3] - so[t], so[t + 4] - so[t + 1], so[t + 5] - so[t + 2]], b = [so[t + 6] - so[t], so[t + 7] - so[t + 1], so[t + 8] - so[t + 2]];
+      const nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], nz); if (L > 0 && nz / L < -Math.cos(Math.PI / 6) && Math.min(so[t + 2], so[t + 5], so[t + 8]) > 0.05) n++; } return n; };
+    const sets = ['0123456789', '+-.ABCDEF', 'GHIJKLMNO', 'PQRSTUVWXYZ'], bad = [];
+    for (const u of [0.6, 0.88, 1.1, 1.2]) for (const t of sets) {
+      const w = []; CAL.box(-60, -2, 0, 60, 0, 8, w); CAL.faceTag(t, 0, 4, -2, u, w);
+      const rw = await CAL.solidify(w, CSG), dw = DEF.locate(rw.soup, {});
+      if (!(rw.merged && rw.parts === 1 && dw.verdict === 'PASS' && down(rw.soup) === 0)) bad.push('wall ' + t + ' @' + u + ' ' + dw.verdict + ' down ' + down(rw.soup));
+      const f = []; CAL.box(-60, -6, 0, 60, 6, 2, f); CAL.faceTagFlat(t, 0, 0, 1.8, 2.4, u, 110, f);
+      const rf = await CAL.solidify(f, CSG), df = DEF.locate(rf.soup, {});
+      if (!(rf.merged && rf.parts === 1 && df.verdict === 'PASS')) bad.push('flat ' + t + ' @' + u + ' ' + df.verdict);
+    }
+    check('every glyph (0-9 + - . A-Z), 0.6 / 0.88 / 1.1 / 1.2 mm units: on a wall one solid, the checker passes it, no face hangs; flat the same', bad.length === 0, JSON.stringify(bad));
+    for (const v of ['0.95', '1.05', '+10', '-5']) {
+      const st = []; CAL.stampedTab(-15, 15, -5, 5, v, 1.2, st);
+      const r = await CAL.solidify(st, CSG), d = DEF.locate(r.soup, {});
+      let floor = false; for (let k = 0; k < r.soup.length; k += 9) if (Math.abs(r.soup[k + 2] - 0.6) < 1e-6 && Math.abs(r.soup[k + 5] - 0.6) < 1e-6 && Math.abs(r.soup[k + 8] - 0.6) < 1e-6) floor = true;
+      check('a stamped "' + v + '": the lines cut 0.6 into the 1.2 mm tab, one solid the checker passes', r.merged && r.parts === 1 && d.verdict === 'PASS' && floor, JSON.stringify([r.merged, r.parts, d.verdict]));
+    }
+    const fl = CAL.faceTag('8', 0, 4, -2, 1.2, []), lean = fl.texts && fl.texts[0];
+    check('...a wall tag\'s soup unmerged: straight prisms (an unmerged slicer reads them), marked to lean (by EMBED, the sunk part)', lean && lean.lean === 0.2 && !lean.inside);
   }
 
   section('2g. The wave stair\'s shapes and the Waves band with its floor: one closed solid each (the owner, 2026-12-08: "rounds and spirals")');

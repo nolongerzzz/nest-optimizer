@@ -110,7 +110,7 @@ no stick, uneven - each moving the bed, the first layer's temperature or the flo
   (`First layer flow test -4.76 % (100)`, read by `objectFlowOf` as for the flow ratio squares) and the row's own first layer flow applies on
   top.
 - **The tags**: every square has a 9 mm tab in front of it (the printer's front, -y), one first layer like the square, carrying its value in
-  raised 3 x 5 pixel digits (1.2 mm a pixel, 0.4 mm high: the two layers after). The tab is the square's own piece, so the value stays with
+  raised digits, 0.4 mm high (the two layers after); since 2026-12-18 in the stroke font (see The stroke font below). The tab is the square's own piece, so the value stays with
   it off the plate. The numbers are the row's own: the tag that looked best is the number typed into First layer flow, and the list offers
   exactly those. The Flow ratio squares (quick and full) carry their ratio the same way, on a 0.6 mm tab (`0.93`), at two decimals: the
   ratio saved is the tag's.
@@ -134,7 +134,7 @@ filaments"), and the Print side's note says when a filament (Bambu PLA Glow) ask
 ### The towers' tags (2026-12-02)
 
 The owner, with the Temperature tower on the plate: *"no temp tagging on the model levels"*. Every band of the temperature tower and the
-cooling box now carries its value raised on the front face (the printer's front, -y), in the same 3 x 5 pixel font as the flat tags:
+cooling box now carries its value raised on the front face (the printer's front, -y), in the same font as the flat tags (the 3 x 5 pixel font until 2026-12-18, the stroke font since):
 `faceTag()`, each pixel `tagPx(band)` = (band - 0.6) / 5 mm, at most 1.2 (0.88 mm at the quick tests' 5 mm bands), standing 0.6 mm out
 of the face, centred in its band (none crosses a band's edge). The tower's posts are widened to fit three digits (38 mm wide at 5 mm
 bands; the bridge's gap is still 14 mm); the cooling box's fan % sits at the left end of its front wall. The pressure advance tower (2 mm
@@ -774,7 +774,33 @@ rows at most), the top row's feature size, the point distance (the Print card's 
 type, thickness and feature size rows (`recordRows` passes the noise type, the one word a record holds). Octaves and persistence are the
 Print card's.
 
-The lettering: faceTag's 3 x 5 pixels, a font of its own (FONT_ABC: FONT's other tags drop letters, so none of them change). No two pixels
-touch at a corner alone (the merged solid's edge there is non-manifold), so the letters are blocky, and a pixel is 1.1 mm - at 0.7 mm the
-front of a raised pixel's 45 deg underside was 0.14 mm, the checker's thin wall. A whole name at 1.1 mm is wider than a column: three
-letters. "F" for Studio's feature size; an S without a corner-only contact is a 5. The default wall is 92 x 137 mm, about 55 g.
+The lettering is the stroke font (below), 1.1 mm a unit; a whole name at that is wider than a column: three letters. "F" for Studio's
+feature size. The default wall is 92 x 137 mm, about 55 g.
+
+## The stroke font (2026-12-18)
+
+The owner: "Are we stuck with blocky font for all of our tests? ... would it hurt to add some cleaner letters and digits going forward?",
+then "let's switch everything to stroke font". Every tag a test model carries - the towers' and cooling steps' wall tags, the flow
+squares' tabs, the PA line numbers, the torture test's, the fuzzy wall's - is drawn in lines (STROKE, app-calibrate.js): each glyph a few
+polylines on a 2 x 4 grid (0-9, + - . / and A-Z, with real diagonals: 2 4 7 K M N V W X Y Z), laid in the 3 x 5 unit box the pixel font
+had, a unit between glyphs, the point one unit wide - so every tag keeps the size and place it had. A line is bars, its bends bevelled,
+its free ends squared off (strokeOutline). Flat lines are 0.72 of a unit (0.86 mm at the tabs' 1.2 mm), never under 0.45; on a wall 0.8
+(0.62 - 1 mm). The tallies stay as they were, and so does the dot tab (the first layer test's holes are a dot matrix by design: a stroke
+cut through one layer would drop the middle of a 0).
+
+How it merges. A tag's pieces (bars, bevels) overlap; merged as dozens of 3D shells they left the slivers, pinched edges and spikes the
+app's checker fails. So `out.texts` marks where each tag's shells sit in the soup, and solidify() merges a tag's outlines in 2D (Manifold's
+CrossSection, Clipper2), cleans the rings (no repeated point, spike or point on a straight run: cleanRings), and stands the one outline
+up as one solid. It reads the plane and the depth off the shells themselves, so a soup turned in place (the fuzzy wall) merges right.
+
+- Flat: straight up.
+- On a wall (strokeWall, leanMesh): built whole, no boolean in it - straight to just short of the wall's face, then the outline with
+  every edge facing down moved up as far as the tag stands out, each corner where two moved lines (or a moved and a kept one) now meet.
+  The undersides lean 45 deg, the tops stay level, an inside corner under a bar (a 7's, a Z's) comes out cut clean along the line below
+  it, and every face is flat. An edge the lean would turn over shrinks to a point, as a straight skeleton's. A level line keeps sw - d of
+  its height at the front, so the tag stands sw - 0.47 mm out (0.2 - 0.5 mm; the pixel tags stood 0.6): the checker's 0.42 mm wall.
+- Stamped (clear filament): the lines are shells wound inward - solidify() takes them out of the 1.2 mm tab, 0.6 deep; an unmerged
+  slicer's Positive fill rule reads them as empty all the same.
+
+The PA line numbers' pad runs 1.5 mm past the first and last lines: the first K (6 mm tall over a 3.5 mm line) hung off its end.
+tools/nso_calibrate_test.js 2f2 puts every glyph through the checker, on a wall and flat, at the tags' units (0.6, 0.88, 1.1, 1.2).

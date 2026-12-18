@@ -47,27 +47,172 @@
     return out.filter(function (a) { return a.length >= 36; });
   }
   /**
-   * The model as ONE solid: its shells merged by the app's boolean kernel (nso_csg.js NSO_CSG: Manifold). A Promise of { ok, soup, merged };
-   * with no kernel (or one shell) the soup as it is, merged false.
+   * The model as ONE solid: its shells merged by the app's boolean kernel (nso_csg.js NSO_CSG: Manifold), and any shell wound inward (a
+   * cut: a stamped tag's lines) taken out of it. A Promise of { ok, soup, merged }; with no kernel (or one shell) the soup as it is, merged
+   * false (the slicer's Positive fill rule reads a cut as empty all the same).
    */
+  function shellVolume(sh) {
+    var v = 0;
+    for (var t = 0; t + 8 < sh.length; t += 9) {
+      v += sh[t] * (sh[t + 4] * sh[t + 8] - sh[t + 5] * sh[t + 7]) - sh[t + 1] * (sh[t + 3] * sh[t + 8] - sh[t + 5] * sh[t + 6]) + sh[t + 2] * (sh[t + 3] * sh[t + 7] - sh[t + 4] * sh[t + 6]);
+    }
+    return v / 6;
+  }
+  /* a shell wound inward (a stamped tag's lines): turned outward, to be taken away */
+  function turned(sh) { var o = Float32Array.from(sh); for (var t = 0; t + 8 < o.length; t += 9) for (var k = 0; k < 3; k++) { var a = o[t + 3 + k]; o[t + 3 + k] = o[t + 6 + k]; o[t + 6 + k] = a; } return o; }
+  /* a text group's shells as one manifold: its outlines (each shell's lo ring, read off its side triangles) unioned in the plane of the first
+     one's, stood up along the first one's lo -> hi */
+  function textManifold(wasm, soup, g, starts) {
+    var sub = function (a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }, cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
+    var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }, unit = function (a) { var l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+    var V = function (t, k) { var i = t * 9 + k * 3; return [soup[i], soup[i + 1], soup[i + 2]]; };
+    var rings = [], e = null, o = null, ex = null, ey = null;
+    starts.forEach(function (st, si) {
+      var en = si + 1 < starts.length ? starts[si + 1] : g.end;
+      if (st < g.start || st >= g.end) return;
+      var t0 = st / 9, T = (en - st) / 9, n = (T + 4) / 4, lo = [];
+      for (var i = 0; i < n; i++) lo.push(V(t0 + 2 * (n - 2) + 2 * i, 0));
+      if (!e) {
+        e = sub(V(t0, 0), V(t0 + 1, 0)); o = lo[0];
+        var nrm = unit(cross(sub(lo[1], lo[0]), sub(lo[2], lo[0])));
+        ex = unit(sub(lo[1], lo[0])); ey = cross(nrm, ex);
+        if (dot(cross(ex, ey), e) < 0) ey = [-ey[0], -ey[1], -ey[2]];
+      }
+      var q = lo.map(function (p) { var d = sub(p, o); return [dot(d, ex), dot(d, ey)]; }), a2 = 0;
+      for (var k = 0; k < q.length; k++) { var p1 = q[k], p2 = q[(k + 1) % q.length]; a2 += p1[0] * p2[1] - p2[0] * p1[1]; }
+      rings.push(a2 < 0 ? q.reverse() : q);
+    });
+    /* the union keeps the pieces' corners that now lie along a straight side; extruded, each is an edge the mesh pinches at - gone */
+    var cs0 = new wasm.CrossSection(rings, 'Positive'), cs1 = cs0.simplify(1e-4), clean = cleanRings(cs1.toPolygons());
+    cs0.delete(); cs1.delete();
+    var cs = new wasm.CrossSection(clean, 'Positive');
+    var lm = g.lean != null ? leanMesh(wasm, clean, o, ex, ey, e, g.lean) : null;
+    if (lm) { cs.delete(); return lm; }
+    /* flat (or a wall tag whose lean would turn a line over: straight out, as a last resort) */
+    var ext = cs.extrude(1), m = ext.transform([ex[0], ex[1], ex[2], 0, ey[0], ey[1], ey[2], 0, e[0], e[1], e[2], 0, o[0], o[1], o[2], 1]);
+    cs.delete(); ext.delete();
+    return m;
+  }
+  /*
+   * A WALL TAG'S SOLID, built whole (no boolean in it): the outline at the back (inside the wall) and at the front, joined by a flat face
+   * along each edge. The front is the outline with every edge facing down moved up as far as the tag stands out (and sunk), each corner where
+   * two moved lines, or a moved and a kept one, now meet - so each underside leans 45 deg up and out, the tops stay level, and an inside
+   * corner under a bar comes out cut clean along the line below it, not a ledge over a slot. Every side face is flat (an edge moved, or
+   * shortened along its own line). Null if an edge would turn over (a line shorter than the lean - STROKE_W.keep keeps them longer).
+   */
+  /* rings without repeated points, spikes (a point the ring turns straight back at) or points on a straight run - each extruded is an edge
+     the mesh pinches at */
+  function cleanRings(polys) {
+    return polys.map(function (ring) {
+      var q = ring.map(function (p) { return [p[0], p[1]]; }), changed = true;
+      while (changed && q.length > 2) {
+        changed = false;
+        for (var i = 0; i < q.length && q.length > 2; i++) {
+          var a = q[(i + q.length - 1) % q.length], b = q[i], c = q[(i + 1) % q.length];
+          var ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - b[0], vy = c[1] - b[1], lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+          if (lu < 1e-6 || lv < 1e-6 || Math.abs(ux * vy - uy * vx) < 1e-6 * lu * lv) { q.splice(i, 1); changed = true; i--; }
+        }
+      }
+      return q;
+    }).filter(function (q) {
+      var a = 0; for (var i = 0; i < q.length; i++) { var p = q[i], r = q[(i + 1) % q.length]; a += p[0] * r[1] - r[0] * p[1]; }
+      return q.length > 2 && Math.abs(a) > 1e-6;
+    });
+  }
+  function leanMesh(wasm, polys, o, ex, ey, e, sunk) {
+    var L = Math.hypot(e[0], e[1], e[2]), wm = Math.max(0, sunk - 0.05) / L;     /* straight to 0.05 short of the face, leaned from there */
+    var up = [ex[2], ey[2]], ul = Math.hypot(up[0], up[1]);
+    up = [up[0] / ul, up[1] / ul];
+    var lift = [up[0] * L * (1 - wm), up[1] * L * (1 - wm)];
+    var his = [], ok = true;
+    polys.forEach(function (ring) {
+      var n = ring.length, lines = [], gone = [];
+      for (var i = 0; i < n; i++) {
+        var a = ring[i], b = ring[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+        var down = (dy * up[0] - dx * up[1]) / len < -0.01;          /* its outward normal (right of the way: the material is left) */
+        lines.push({ p: down ? [a[0] + lift[0], a[1] + lift[1]] : a, d: [dx / len, dy / len], down: down });
+        gone.push(false);
+      }
+      var meet = function (k) {
+        var pi = (k + n - 1) % n, qi = k, c = 0;
+        while (gone[pi] && c++ < n) pi = (pi + n - 1) % n;
+        c = 0; while (gone[qi] && c++ < n) qi = (qi + 1) % n;
+        var l1 = lines[pi], l2 = lines[qi];
+        if (pi === (k + n - 1) % n && qi === k && !l1.down && !l2.down) return ring[k];
+        var den = l1.d[0] * l2.d[1] - l1.d[1] * l2.d[0];
+        if (Math.abs(den) < 1e-9) return l1.down || l2.down ? [ring[k][0] + lift[0], ring[k][1] + lift[1]] : ring[k];
+        var wx = l2.p[0] - l1.p[0], wy = l2.p[1] - l1.p[1], tt = (wx * l2.d[1] - wy * l2.d[0]) / den;
+        return [l1.p[0] + l1.d[0] * tt, l1.p[1] + l1.d[1] * tt];
+      };
+      /* an edge the lean would turn over (shorter than the lean: a short side between two undersides) shrinks to a point - its neighbours'
+         lines meet across it, as a straight skeleton's would - one at a time, the worst first */
+      var hi;
+      for (var round = 0; round <= n; round++) {
+        hi = []; for (var k = 0; k < n; k++) hi.push(meet(k));
+        var worst = -1, wv = 0.005;
+        for (var q = 0; q < n; q++) {
+          if (gone[q]) continue;
+          var h1 = hi[q], h2 = hi[(q + 1) % n], dd = lines[q].d, v = (h2[0] - h1[0]) * dd[0] + (h2[1] - h1[1]) * dd[1];
+          if (v < wv) { wv = v; worst = q; }
+        }
+        if (worst < 0) break;
+        gone[worst] = true;
+        if (round === n) ok = false;
+      }
+      his.push(hi);
+    });
+    if (!ok) return null;
+    var P = function (q, w) { return [o[0] + q[0] * ex[0] + q[1] * ey[0] + w * e[0], o[1] + q[0] * ex[1] + q[1] * ey[1] + w * e[1], o[2] + q[0] * ex[2] + q[1] * ey[2] + w * e[2]]; };
+    var verts = [], tris = [], base = [];
+    polys.forEach(function (ring, r) { base.push(verts.length / 3); ring.forEach(function (q) { verts.push.apply(verts, P(q, 0)); }); });
+    var midBase = verts.length / 3;
+    polys.forEach(function (ring) { ring.forEach(function (q) { verts.push.apply(verts, P(q, wm)); }); });
+    var hiBase = verts.length / 3;
+    his.forEach(function (ring) { ring.forEach(function (q) { verts.push.apply(verts, P(q, 1)); }); });
+    var loT = wasm.triangulate(polys), hiT = wasm.triangulate(his);
+    loT.forEach(function (t) { tris.push(t[0], t[2], t[1]); });
+    hiT.forEach(function (t) { tris.push(hiBase + t[0], hiBase + t[1], hiBase + t[2]); });
+    polys.forEach(function (ring, r) {
+      var n = ring.length, b0 = base[r], m0 = midBase + base[r], h0 = hiBase + base[r];
+      for (var i = 0; i < n; i++) {
+        var j = (i + 1) % n;
+        tris.push(b0 + i, b0 + j, m0 + j, b0 + i, m0 + j, m0 + i, m0 + i, m0 + j, h0 + j);
+        var hr = his[r], hp = hr[i], hq = hr[j];
+        if (Math.hypot(hp[0] - hq[0], hp[1] - hq[1]) > 1e-7) tris.push(m0 + i, h0 + j, h0 + i);
+      }
+    });
+    var mesh = new wasm.Mesh({ numProp: 3, vertProperties: new Float32Array(verts), triVerts: new Uint32Array(tris) });
+    mesh.merge();
+    return new wasm.Manifold(mesh);
+  }
   function solidify(soup, CSG) {
-    var shells = shellSoups(soup);
-    if (!CSG || typeof CSG.load !== 'function' || shells.length < 2) return Promise.resolve({ ok: true, soup: Float32Array.from(soup), merged: false });
+    var starts = (soup && soup.shells && soup.shells.length) ? soup.shells.slice() : [0], groups = (soup && soup.texts) || [];
+    var inGroup = function (st) { return groups.some(function (g) { return st >= g.start && st < g.end; }); };
+    var shells = [], cuts = [];
+    starts.forEach(function (st, i) {
+      if (inGroup(st)) return;
+      var sh = Float32Array.from(soup.slice(st, i + 1 < starts.length ? starts[i + 1] : soup.length));
+      if (sh.length < 36) return;
+      if (shellVolume(sh) < 0) cuts.push(turned(sh)); else shells.push(sh);
+    });
+    if (!CSG || typeof CSG.load !== 'function' || shells.length + cuts.length + groups.length < 2) return Promise.resolve({ ok: true, soup: Float32Array.from(soup), merged: false });
     return CSG.load().then(function (wasm) {
-      var mans = [], u = null;
+      var made = [], keep = function (m) { made.push(m); if (m.status && m.status() !== 'NoError') throw new Error(m.status()); return m; };
       try {
-        shells.forEach(function (sh) { mans.push(CSG.soupToManifold(wasm, sh)); });
-        mans.forEach(function (m, i) { if (m.status && m.status() !== 'NoError') throw new Error('shell ' + i + ': ' + m.status()); });
-        u = wasm.Manifold.union(mans);
-        if (u.status && u.status() !== 'NoError') throw new Error(u.status());
-        var parts = typeof u.decompose === 'function' ? (function () { var b = u.decompose(), n = b.length; b.forEach(function (x) { x.delete(); }); return n; })() : 1;
-        return { ok: true, soup: CSG.manifoldToSoup(u), merged: true, parts: parts };
+        var pos = shells.map(function (sh) { return keep(CSG.soupToManifold(wasm, sh)); });
+        var neg = cuts.map(function (sh) { return keep(CSG.soupToManifold(wasm, sh)); });
+        groups.forEach(function (g) { (g.inside ? neg : pos).push(keep(textManifold(wasm, soup, g, starts))); });
+        var r = keep(wasm.Manifold.union(pos));
+        if (neg.length) r = keep(r.subtract(keep(wasm.Manifold.union(neg))));
+        var parts = typeof r.decompose === 'function' ? (function () { var b = r.decompose(), n = b.length; b.forEach(function (x) { x.delete(); }); return n; })() : 1;
+        return { ok: true, soup: CSG.manifoldToSoup(r), merged: true, parts: parts };
       } finally {
-        mans.forEach(function (m) { try { m.delete(); } catch (e) { /* gone */ } });
-        if (u) { try { u.delete(); } catch (e) { /* gone */ } }
+        made.forEach(function (m) { try { m.delete(); } catch (e) { /* gone */ } });
       }
     }).catch(function (err) { return { ok: false, soup: Float32Array.from(soup), merged: false, reason: String(err && err.message || err) }; });
   }
+
+
 
   /**
    * A prism along x (x0 to x1) over a convex outline in the (y, z) plane, counter-clockwise seen from +x: one closed shell.
@@ -321,42 +466,24 @@
   }
 
   /**
-   * A BAND'S TAG on a front face (the face at y = yFace, facing -y: the printer's front): `text` in the 3 x 5 pixel font, centred on (cx, zc),
-   * each pixel `px` square standing TAG_RELIEF out of the face - read left to right from the front, as the flat tags are. The pixel is the
-   * band's height over 5 and a little margin, at most 1.2 mm.
+   * A BAND'S TAG on a front face (the face at y = yFace, facing -y: the printer's front): `text` in the stroke font (STROKE), centred on
+   * (cx, zc), its unit `px` (the 3 x 5 box of the pixel font it replaced), standing TAG_RELIEF out of the face - read left to right from the
+   * front, as the flat tags are. The unit is the band's height over 5 and a little margin, at most 1.2 mm.
    */
   var TAG_RELIEF = 0.6;
   function tagPx(bandMm) { return Math.min(1.2, Math.max(0.6, (bandMm - 0.6) / 5)); }
   /* maxW: the face's width - a tag wider is drawn smaller to fit, about its centre (the owner, 2026-12-08: max flow at a 1.1 step, "32.5"
-     on the 9 mm fin, its last digit past the edge in the air). The point is one column, not three */
-  function faceTag(text, cx, zc, yFace, px, out, maxW, font) {
-    font = font || FONT;
-    var chars = String(text).split('').filter(function (c) { return font[c]; });
-    var cols = function (c) { return c === '.' ? [1] : [0, 1, 2]; };
-    var unitsW = chars.reduce(function (a, c) { return a + cols(c).length; }, 0) + Math.max(0, chars.length - 1);
-    if (maxW > 0 && unitsW * px > maxW) px = maxW / unitsW;
-    var w = unitsW * px, x = cx - w / 2, top = zc + 2.5 * px;
-    /* a block for each COLUMN's run of pixels (not each row's): nothing in a column stands on a block of its own, so a run's sloped
-       underside never meets the top of the run below it along a line - the merged mesh stays clean */
-    chars.forEach(function (c) {
-      var G = font[c], cs = cols(c);
-      cs.forEach(function (k, j) {
-        for (var r = 0; r < 5; r++) {
-          if (G[r][k] !== '1') continue;
-          var e = r; while (e + 1 < 5 && G[e + 1][k] === '1') e++;
-          wallBlock(x + j * px, x + (j + 1) * px, top - (e + 1) * px, top - r * px, yFace, -1, TAG_RELIEF, out);
-          r = e;
-        }
-      });
-      x += (cs.length + 1) * px;
-    });
+     on the 9 mm fin, its last digit past the edge in the air). The point is one unit wide, not three */
+  function faceTag(text, cx, zc, yFace, px, out, maxW) {
+    strokeWall(text, cx, zc, yFace, -1, TAG_RELIEF, px, maxW, out);
     return out;
   }
 
+
   /**
    * TAGS (the owner, 2026-12-02: "tagged markings that match the flow input settings so there's no confusion, and can be referenced during
-   * printing and off the plate"). A 3 x 5 pixel font, each pixel a box `px` square: the strokes overlap nothing but each other, and the
-   * slicer's Positive fill rule unions them. Glyphs for the digits, + - and the point.
+   * printing and off the plate"). The 3 x 5 pixel font the tags were drawn in to 2026-12-18; the dot tab's holes still are (a dot matrix
+   * by design), every other tag is in the stroke font below.
    */
   var FONT = {
     '0': ['111', '101', '101', '101', '111'], '1': ['010', '110', '010', '010', '111'], '2': ['111', '001', '111', '100', '111'],
@@ -365,24 +492,162 @@
     '9': ['111', '101', '111', '001', '111'], '+': ['000', '010', '111', '010', '000'], '-': ['000', '000', '111', '000', '000'],
     '.': ['000', '000', '000', '000', '010']
   };
-  /** `text` as raised pixels centred on (cx, cy), from z0 to z1: a soup, and its width. Each row's run of pixels is one box. */
-  function glyphs(text, cx, cy, z0, z1, px, out) {
-    out = out || [];
-    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
-    var w = chars.length * 3 * px + Math.max(0, chars.length - 1) * px, x = cx - w / 2, top = cy + 2.5 * px;
+  /**
+   * THE STROKE FONT (the owner, 2026-12-18: "Are we stuck with blocky font for all of our tests? ... would it hurt to add some cleaner
+   * letters and digits going forward?" - then "let's switch everything to stroke font"). Every tag a test model carries is drawn in lines,
+   * not pixels: each glyph a few polylines on a 2 x 4 grid, laid in the same 3 x 5 unit box the pixel font had (a point 1 unit wide, a unit
+   * between glyphs), so every tag keeps its size and place. A line is bars `sw` wide, its bends bevelled, its free ends squared off.
+   * Flat, the line is 0.72 of a unit (0.86 mm at the tags' 1.2 mm), never under 0.45; on a wall 0.8 of a unit (0.62 - 1 mm), a little
+   * bolder, as its underside leans away under it (strokeWall). The whole font goes through the app's mesh checker in
+   * tools/nso_calibrate_test.js 2f2, on a wall and flat, at every unit the tags use.
+   */
+  var STROKE = {
+    '0': [[[0, 0], [2, 0], [2, 4], [0, 4], [0, 0]]],
+    '1': [[[0.3, 3.3], [1, 4], [1, 0]], [[0.2, 0], [1.8, 0]]],
+    '2': [[[0, 3.3], [0.6, 4], [1.4, 4], [2, 3.3], [2, 2.5], [0, 0], [2, 0]]],
+    '3': [[[0, 3.5], [0.5, 4], [1.5, 4], [2, 3.5], [2, 2.6], [1.5, 2.1], [0.7, 2.1]], [[1.5, 2.1], [2, 1.6], [2, 0.5], [1.5, 0], [0.5, 0], [0, 0.5]]],
+    '4': [[[1.5, 0], [1.5, 4], [0, 1.2], [2, 1.2]]],
+    '5': [[[2, 4], [0, 4], [0, 2.3], [1.4, 2.3], [2, 1.7], [2, 0.6], [1.4, 0], [0, 0]]],
+    '6': [[[1.8, 4], [0.8, 4], [0, 3], [0, 0.5], [0.5, 0], [1.5, 0], [2, 0.5], [2, 1.8], [1.5, 2.3], [0, 2.3]]],
+    '7': [[[0, 4], [2, 4], [0.6, 0]]],
+    '8': [[[0.5, 2.2], [0, 2.7], [0, 3.5], [0.5, 4], [1.5, 4], [2, 3.5], [2, 2.7], [1.5, 2.2], [0.5, 2.2], [0, 1.7], [0, 0.5], [0.5, 0], [1.5, 0], [2, 0.5], [2, 1.7], [1.5, 2.2]]],
+    '9': [[[0.2, 0], [1.2, 0], [2, 1], [2, 3.5], [1.5, 4], [0.5, 4], [0, 3.5], [0, 2.2], [0.5, 1.7], [2, 1.7]]],
+    '+': [[[0, 2], [2, 2]], [[1, 1], [1, 3]]],
+    '-': [[[0, 2], [2, 2]]],
+    '.': [[[1, 0]]],
+    '/': [[[0, 0], [2, 4]]],
+    ' ': [],
+    A: [[[0, 0], [0, 3], [1, 4], [2, 3], [2, 0]], [[0, 1.8], [2, 1.8]]],
+    B: [[[0, 0], [0, 4], [1.4, 4], [2, 3.4], [2, 2.6], [1.4, 2], [0, 2]], [[1.4, 2], [2, 1.4], [2, 0.6], [1.4, 0], [0, 0]]],
+    C: [[[2, 3.5], [1.5, 4], [0.5, 4], [0, 3.5], [0, 0.5], [0.5, 0], [1.5, 0], [2, 0.5]]],
+    D: [[[0, 0], [0, 4], [1.2, 4], [2, 3.2], [2, 0.8], [1.2, 0], [0, 0]]],
+    E: [[[2, 4], [0, 4], [0, 0], [2, 0]], [[0, 2], [1.5, 2]]],
+    F: [[[2, 4], [0, 4], [0, 0]], [[0, 2], [1.5, 2]]],
+    G: [[[2, 3.5], [1.5, 4], [0.5, 4], [0, 3.5], [0, 0.5], [0.5, 0], [1.5, 0], [2, 0.5], [2, 1.8], [1.1, 1.8]]],
+    H: [[[0, 0], [0, 4]], [[2, 0], [2, 4]], [[0, 2], [2, 2]]],
+    I: [[[0.3, 4], [1.7, 4]], [[1, 4], [1, 0]], [[0.3, 0], [1.7, 0]]],
+    J: [[[2, 4], [2, 0.5], [1.5, 0], [0.5, 0], [0, 0.5], [0, 1]]],
+    K: [[[0, 0], [0, 4]], [[2, 4], [0.3, 2], [2, 0]]],
+    L: [[[0, 4], [0, 0], [2, 0]]],
+    M: [[[0, 0], [0, 4], [1, 2], [2, 4], [2, 0]]],
+    N: [[[0, 0], [0, 4], [2, 0], [2, 4]]],
+    O: [[[0.6, 0], [1.4, 0], [2, 0.6], [2, 3.4], [1.4, 4], [0.6, 4], [0, 3.4], [0, 0.6], [0.6, 0]]],
+    P: [[[0, 0], [0, 4], [1.4, 4], [2, 3.4], [2, 2.4], [1.4, 1.8], [0, 1.8]]],
+    Q: [[[0.6, 0], [1.4, 0], [2, 0.6], [2, 3.4], [1.4, 4], [0.6, 4], [0, 3.4], [0, 0.6], [0.6, 0]], [[1.2, 0.8], [2, 0]]],
+    R: [[[0, 0], [0, 4], [1.4, 4], [2, 3.4], [2, 2.4], [1.4, 1.8], [0, 1.8]], [[1, 1.8], [2, 0]]],
+    S: [[[2, 3.5], [1.5, 4], [0.5, 4], [0, 3.5], [0, 2.6], [0.5, 2.1], [1.5, 1.9], [2, 1.4], [2, 0.5], [1.5, 0], [0.5, 0], [0, 0.5]]],
+    T: [[[0, 4], [2, 4]], [[1, 4], [1, 0]]],
+    U: [[[0, 4], [0, 0.5], [0.5, 0], [1.5, 0], [2, 0.5], [2, 4]]],
+    V: [[[0, 4], [1, 0], [2, 4]]],
+    W: [[[0, 4], [0.4, 0], [1, 2.2], [1.6, 0], [2, 4]]],
+    X: [[[0, 4], [2, 0]], [[0, 0], [2, 4]]],
+    Y: [[[0, 4], [1, 2], [2, 4]], [[1, 2], [1, 0]]],
+    Z: [[[0, 4], [2, 4], [0, 0], [2, 0]]]
+  };
+  var STROKE_W = { k: 0.72, flat: 0.45, max: 0.9, wallK: 0.8, wall: 0.62, wallMax: 1, keep: 0.42 };
+  /**
+   * `text`'s outline as convex pieces about (0, 0) - the box's middle - in the plane of the text (a to the right, b up): { pieces: [[a, b]...]
+   * each counter-clockwise, width, height, u, sw }. Glyphs the font has not got are dropped. maxW > 0: a tag wider is drawn smaller to fit.
+   */
+  function strokeOutline(text, u, maxW, minSw, k, maxSw) {
+    text = String(text).toUpperCase();
+    var chars = text.split('').filter(function (c) { return STROKE[c]; });
+    var wOf = function (c) { return c === '.' ? 1 : 3; };
+    var units = chars.reduce(function (a, c) { return a + wOf(c); }, 0) + Math.max(0, chars.length - 1);
+    if (maxW > 0 && units * u > maxW) u = maxW / units;
+    var sw = Math.min(maxSw || STROKE_W.max, Math.max(minSw, (k || STROKE_W.k) * u)), r = sw / 2, W = units * u, H = 5 * u, pieces = [];
+    var x = -W / 2;
     chars.forEach(function (c) {
-      FONT[c].forEach(function (row, r) {
-        for (var k = 0; k < 3; k++) {
-          if (row[k] !== '1') continue;
-          var e = k; while (e + 1 < 3 && row[e + 1] === '1') e++;
-          box(x + k * px, top - (r + 1) * px, z0, x + (e + 1) * px, top - r * px, z1, out);
-          k = e;
+      var cw = wOf(c) * u, sx = c === '.' ? 0 : (cw - sw) / 2, sy = (H - sw) / 4;
+      var at = function (g) { return c === '.' ? [x + cw / 2, -H / 2 + r + g[1] * sy] : [x + r + g[0] * sx, -H / 2 + r + g[1] * sy]; };
+      var lines = STROKE[c].map(function (line) { return line.map(at); }), seen = {};
+      var key = function (p) { return p[0].toFixed(4) + ',' + p[1].toFixed(4); };
+      lines.forEach(function (pts) { pts.forEach(function (p) { seen[key(p)] = (seen[key(p)] || 0) + 1; }); });
+      lines.forEach(function (pts) {
+        if (pts.length === 1) { var p = pts[0]; pieces.push([[p[0] - r, p[1] - r], [p[0] + r, p[1] - r], [p[0] + r, p[1] + r], [p[0] - r, p[1] + r]]); return; }
+        var n = pts.length, closed = key(pts[0]) === key(pts[n - 1]);
+        var dir = function (a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); return [dx / L, dy / L]; };
+        for (var i = 0; i + 1 < n; i++) {
+          var a = pts[i], b = pts[i + 1], d = dir(a, b), nx = -d[1] * r, ny = d[0] * r;
+          /* a free end (no other line there) squared off r past its point; an end on another line stops at the point */
+          var e0 = i === 0 && !closed && seen[key(a)] === 1 ? r : 0, e1 = i + 2 === n && !closed && seen[key(b)] === 1 ? r : 0;
+          var A = [a[0] - d[0] * e0, a[1] - d[1] * e0], B = [b[0] + d[0] * e1, b[1] + d[1] * e1];
+          pieces.push([[A[0] - nx, A[1] - ny], [B[0] - nx, B[1] - ny], [B[0] + nx, B[1] + ny], [A[0] + nx, A[1] + ny]]);
+        }
+        /* each bend bevelled: the triangle between the two bars' outer corners - no corner of anything sticks out past the line */
+        for (var k = closed ? 0 : 1; k < (closed ? n - 1 : n - 1); k++) {
+          var P = pts[k], d1 = dir(k ? pts[k - 1] : pts[n - 2], P), d2 = dir(P, pts[k + 1]), cr = d1[0] * d2[1] - d1[1] * d2[0];
+          if (Math.abs(cr) < 1e-6) continue;
+          var sgn = cr > 0 ? -1 : 1;                                   /* the outer side: right of a left turn, left of a right one */
+          var o1 = [-sgn * d1[1] * r, sgn * d1[0] * r], o2 = [-sgn * d2[1] * r, sgn * d2[0] * r], om = Math.hypot(o1[0] + o2[0], o1[1] + o2[1]) || 1;
+          /* its third corner a little inside the bend, not on it: no side of it along a bar's end (the union leaves a spike there) */
+          var ap = [P[0] - (o1[0] + o2[0]) / om * r * 0.5, P[1] - (o1[1] + o2[1]) / om * r * 0.5];
+          pieces.push([ap, [P[0] + o1[0], P[1] + o1[1]], [P[0] + o2[0], P[1] + o2[1]]]);
         }
       });
-      x += 4 * px;
+      x += cw + u;
     });
-    return { soup: out, width: w };
+    return { pieces: pieces, width: W, height: H, u: u, sw: sw };
   }
+  /*
+   * A TAG'S PIECES AS ONE (out.texts: where each tag's shells start and end in the soup). Dozens of bars and octagons overlapping in one
+   * plane, merged in 3D, leave the mesh slivers and edges the checker fails; solidify() merges a tag's outlines in 2D (Manifold's
+   * CrossSection: Clipper2) and stands the one outline up as one prism instead. It reads the plane, the lean and the outlines off the shells
+   * themselves (loftShell's own order), so a soup turned or moved in place (the fuzzy wall) still merges right.
+   */
+  function textGroup(out, start, inside) { if (out.length > start) (out.texts = out.texts || []).push({ start: start, end: out.length, inside: !!inside }); }
+  /** a closed shell between two matching outlines (lo and hi: [x, y, z] each, the same convex polygon moved), wound outward */
+  function loftShell(lo, hi, out, inside) {
+    markShell(out, out.length);
+    var n = lo.length, tris = [];
+    for (var k = 1; k + 1 < n; k++) { tris.push([hi[0], hi[k], hi[k + 1]], [lo[0], lo[k + 1], lo[k]]); }
+    for (var i = 0; i < n; i++) { var j = (i + 1) % n; tris.push([lo[i], lo[j], hi[j]], [lo[i], hi[j], hi[i]]); }
+    /* its signed volume says which way it came out; `inside`: wound inward (a cut, solidify() takes it away) */
+    var v = 0;
+    tris.forEach(function (t) { var a = t[0], b = t[1], c = t[2]; v += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); });
+    var flip = (v < 0) !== !!inside;
+    tris.forEach(function (t) { var q = flip ? [t[0], t[2], t[1]] : t; q.forEach(function (p) { out.push(p[0], p[1], p[2]); }); });
+    return out;
+  }
+  /** `text` on a flat top, from z0 up to z1, centred on (cx, cy), read from the front (-y). inside: as cuts (a stamped tag) */
+  function strokeFlat(text, cx, cy, z0, z1, u, maxW, out, inside) {
+    out = out || [];
+    var o = strokeOutline(text, u, maxW, STROKE_W.flat), start = out.length;
+    o.pieces.forEach(function (pc) {
+      loftShell(pc.map(function (p) { return [cx + p[0], cy + p[1], z0]; }), pc.map(function (p) { return [cx + p[0], cy + p[1], z1]; }), out, inside);
+    });
+    textGroup(out, start, inside);
+    o.soup = out;
+    return o;
+  }
+  /**
+   * `text` standing d out of a wall's face at y = yFace (s -1: the face looks to -y, read from the front; +1: to +y, read from behind),
+   * centred on (cx, zc), sunk EMBED into the wall so it is one solid with it once merged. Its lines' tops are level and their undersides
+   * lean 45 deg up and out, as wallBlock's (nothing flat hangs): solidify() builds it whole (leanMesh). A level line keeps sw - d of its
+   * height at the front, so d is held to sw - STROKE_W.keep (the checker's 0.42 mm wall). The soup's own shells are straight prisms, as an
+   * unmerged slicer reads them.
+   */
+  function strokeWall(text, cx, zc, yFace, s, d, u, maxW, out) {
+    out = out || [];
+    var o = strokeOutline(text, u, maxW, STROKE_W.wall, STROKE_W.wallK, STROKE_W.wallMax), start = out.length;
+    d = Math.max(0.2, Math.min(d, o.sw - STROKE_W.keep - 0.05));
+    o.pieces.forEach(function (pc) {
+      var mx = function (p) { return s < 0 ? p[0] : -p[0]; };
+      var lo = pc.map(function (p) { return [cx + mx(p), yFace - s * EMBED, zc + p[1]]; });
+      var hi = pc.map(function (p) { return [cx + mx(p), yFace + s * d, zc + p[1]]; });
+      loftShell(lo, hi, out);
+    });
+    if (out.length > start) (out.texts = out.texts || []).push({ start: start, end: out.length, inside: false, lean: EMBED });
+    o.soup = out; o.relief = d;
+    return o;
+  }
+
+  /** `text` raised from z0 to z1 in the stroke font, centred on (cx, cy), its unit px: a soup, and its width. */
+  function glyphs(text, cx, cy, z0, z1, px, out) {
+    var o = strokeFlat(text, cx, cy, z0, z1, px, 0, out || []);
+    return { soup: o.soup, width: o.width };
+  }
+
   /**
    * A test square with its tag: the square w x d, h tall, and in front of it (-y) a tab the square's width, tabH tall, carrying `text`
    * raised digitH over it. The tab is the square's own piece, so the value stays with it off the plate.
@@ -398,58 +663,30 @@
     needles: { name: 'needles', r0: 2, r1: 0.5, apart: 15, words: 'two needles 15 mm apart' },
     cluster: { name: 'cluster', r0: 4, r1: 0.75, apart: 12, count: 5, words: 'five cones in a ring, 14 mm apart' }
   };
-  /** `text` raised from z0 to z1 on a flat top, centred at (cx, cy), its pixels px (shrunk to fit maxW). */
+  /** `text` raised from z0 to z1 on a flat top, centred at (cx, cy), in the stroke font at unit px (shrunk to fit maxW). */
   function faceTagFlat(text, cx, cy, z0, z1, px, maxW, out) {
-    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
-    var cols = function (c) { return c === '.' ? 1 : 3; };             /* the point one column, as faceTag's */
-    var units = chars.reduce(function (a, c) { return a + cols(c); }, 0) + Math.max(0, chars.length - 1);
-    if (maxW > 0 && units * px > maxW) px = maxW / units;
-    var x = cx - units * px / 2, top = cy + 2.5 * px;
-    chars.forEach(function (c) {
-      var k0 = c === '.' ? 1 : 0;
-      FONT[c].forEach(function (row, r) {
-        for (var k = k0; k < k0 + cols(c); k++) {
-          if (row[k] !== '1') continue;
-          var e = k; while (e + 1 < k0 + cols(c) && row[e + 1] === '1') e++;
-          box(x + (k - k0) * px, top - (r + 1) * px, z0, x + (e + 1 - k0) * px, top - r * px, z1, out);
-          k = e;
-        }
-      });
-      x += (cols(c) + 1) * px;
-    });
+    strokeFlat(text, cx, cy, z0, z1, px, maxW, out);
     return out;
   }
 
+
   /*
    * STAMPED TAGS (the owner, 2026-12-04, on JAYO PETG - Clear: raised digits in clear plastic vanish, "the stringing, if any, blends right
-   * into the edge"). The digits sunk into the tab instead of standing on it: a STAMP.floor slab under all of it, and over it a STAMP.depth
-   * layer of every cell but the digits' pixels - one solid once merged. A recess's sharp inside edges catch the light, and a marker rubbed
+   * into the edge"). The digits sunk into the tab instead of standing on it: the tab STAMP.floor + STAMP.depth thick, the digits' lines cut
+   * STAMP.depth into it (the stroke font, 2026-12-18; to then every cell but the digits' pixels over a floor slab) - one solid once merged. A recess's sharp inside edges catch the light, and a marker rubbed
    * over it stays in the digits and wipes off the flat. The tab is STAMP.floor + STAMP.depth thick (1.2 mm: three solid layers under every
    * digit at 0.2), thicker than a raised tab, so it holds.
    */
   var STAMP = { floor: 0.6, depth: 0.6 };
   function stampedTab(x0, x1, y0, y1, text, px, out) {
-    var z0 = STAMP.floor, z1 = STAMP.floor + STAMP.depth, cy = (y0 + y1) / 2;
-    box(x0, y0, 0, x1, y1, z0, out);
-    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
-    var cols = chars.length * 4 - 1, gw = cols * px, gx = -gw / 2, gyTop = cy + 2.5 * px, gyBot = cy - 2.5 * px;
-    /* around the digits: the tab's strips to its left, right, behind and in front of them */
-    if (gx > x0 + 1e-6) box(x0, y0, z0, gx, y1, z1, out);
-    if (-gx < x1 - 1e-6) box(-gx, y0, z0, x1, y1, z1, out);
-    if (gyTop < y1 - 1e-6) box(gx, gyTop, z0, -gx, y1, z1, out);
-    if (gyBot > y0 + 1e-6) box(gx, y0, z0, -gx, gyBot, z1, out);
-    /* ...and among them: each row's run of cells that are not a digit's pixel (the gaps between digits included) */
-    var lit = function (col, row) { var ch = Math.floor(col / 4), k = col % 4; return k < 3 && ch < chars.length && FONT[chars[ch]][row][k] === '1'; };
-    for (var r = 0; r < 5; r++) {
-      for (var c = 0; c < cols; c++) {
-        if (lit(c, r)) continue;
-        var e = c; while (e + 1 < cols && !lit(e + 1, r)) e++;
-        box(gx + c * px, gyTop - (r + 1) * px, z0, gx + (e + 1) * px, gyTop - r * px, z1, out);
-        c = e;
-      }
-    }
+    var z0 = STAMP.floor, z1 = STAMP.floor + STAMP.depth;
+    box(x0, y0, 0, x1, y1, z1, out);
+    /* the lines as cuts (shells wound inward), from the floor to past the top: solidify() takes them out of the tab, and the slicer's
+       Positive fill rule leaves them empty even unmerged */
+    strokeFlat(text, (x0 + x1) / 2, (y0 + y1) / 2, z0, z1 + 0.2, px, x1 - x0 - 2, out, true);
     return out;
   }
+
   /*
    * A DOT TAB (the owner, 2026-12-04, of the first layer flow test: "would it work without a built-up tab? lots of extra filament/time going
    * into just the tab, while the layers are long finished"). The tab in the square's own one layer, the number cut through it as a dot
@@ -837,17 +1074,8 @@
    * the A1 mini's bed swinging it edge on, not face on.
    */
   var FUZZY_WALL = { tile: 12, gapX: 6, pitch: 21, wall: 3.2, rise: 2, side: 4, base: 7, head: 11, foot: 2, footD: 44, px: 1.1, max: 8 };
-  /* each type: its Studio name, its tag over the column (three letters: a whole name at a printable pixel is wider than the column) */
+  /* each type: its Studio name, its tag over the column (three letters: a whole name at a readable size is wider than the column) */
   var FUZZY_TYPES = [['billow', 'Billow', 'BIL'], ['perlin', 'Perlin', 'PER'], ['ridgedmulti', 'Ridged', 'RID'], ['voronoi', 'Voronoi', 'VOR'], ['classic', 'Classic', 'CLA']];
-  /* the letters the wall's tags need, in faceTag's 3 x 5 pixels (a font of their own: FONT's tags drop every letter they are given). No two
-     pixels touch at a corner alone - the merged solid's edge there is non-manifold - so the letters are blocky; and a raised pixel is no
-     less than 1.1 mm, or the front of its 45 deg underside is a sliver (0.7 mm left 0.14 mm: the checker's thin wall) */
-  var FONT_ABC = Object.assign({}, FONT, {
-    B: ['110', '111', '101', '111', '110'], C: ['111', '100', '100', '100', '111'], D: ['110', '111', '101', '111', '110'], E: ['111', '100', '111', '100', '111'],
-    F: ['111', '100', '111', '100', '100'], I: ['111', '010', '010', '010', '111'], L: ['100', '100', '100', '100', '111'], A: ['111', '101', '111', '101', '101'],
-    O: ['111', '101', '101', '101', '111'], P: ['111', '101', '111', '100', '100'], R: ['111', '101', '111', '111', '101'], T: ['111', '010', '010', '010', '010'],
-    V: ['101', '101', '101', '111', '010'], ' ': ['000', '000', '000', '000', '000']
-  });
   /* a tile's type, thickness and feature size as one number for the pick and the lock: type x 10^7 + thickness in hundredths x 10^4 + size in tenths */
   var fuzzyCode = function (ti, t, sc) { return ti * 1e7 + Math.round(t * 100) * 1e4 + Math.round(sc * 10); };
   var fuzzyOf = function (v) { var ti = Math.floor(v / 1e7), r = v - ti * 1e7, ty = FUZZY_TYPES[ti] || FUZZY_TYPES[0]; return { type: ty[0], name: ty[1], t: Math.floor(r / 1e4) / 100, s: (r % 1e4) / 10 }; };
@@ -879,9 +1107,9 @@
       var zTop = r === nr - 1 ? H : rowZ(r + 1), ceil = wind([[0, zb + F.rise], [C, zb + F.rise + C], [C, zTop], [0, zTop]]);
       for (var q = 0; q < xs.length; q += 2) box(xs[q], 0, za, xs[q + 1], C, zTop, wall);
       for (q = 1; q + 1 < xs.length; q += 2) prismX(ceil, xs[q], xs[q + 1], wall);
-      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) / 2, 0, F.px, wall, 3 * S + 2 * F.gapX, FONT_ABC);   /* under its row */
+      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) / 2, 0, F.px, wall, 3 * S + 2 * F.gapX);   /* under its row */
     });
-    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - F.head / 2, 0, F.px, wall, S + F.gapX - 3, FONT_ABC); });
+    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - F.head / 2, 0, F.px, wall, S + F.gapX - 3); });
     var tiles = [];
     rows.forEach(function (rw, r) {
       FUZZY_TYPES.forEach(function (ty, c) {
@@ -1182,7 +1410,8 @@
           return { name: 'PA line K' + v, soup: so, at: [0, y0 + k * Y] };
         });
         /* the numbers' pad, as thick as the lines' pad: every other line's K raised a layer on it, level with its line */
-        var padH = ks.length * Y, pad = box(-padW / 2, -padH / 2, 0, padW / 2, padH / 2, T);
+        /* 1.5 mm past the first and last lines: their K (5 x 1.2 mm tall, over 3.5 mm lines) sits on the pad, not off its end */
+        var padH = ks.length * Y + 3, pad = box(-padW / 2, -padH / 2, 0, padW / 2, padH / 2, T);
         ks.forEach(function (v, k) { if (k % 2 === 0) faceTagFlat(String(v), 0, y0 + k * Y, T, T + h, px, padW - 2, pad); });
         pieces.push({ name: 'PA line numbers', soup: pad, at: [x1 + 1 + padW / 2, 0] });
         return {
@@ -2165,7 +2394,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
