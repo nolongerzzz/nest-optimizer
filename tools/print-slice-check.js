@@ -971,8 +971,9 @@ async function main() {
           const thin = PRINT.pieceObjects([{ name: 'thin', file: 'thin.stl', soup: stl(path.join(ROOT, 'models/wave-reach/wave_reach_30_thin.stl')), sourceId: 61 }], a1.bed);
           const tS = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, waveSpacing: 0.35, waveFlow: 0.15 }) });
           const ms = await movesAt(tS, 5.2), xs = [...new Set(ms.map(m => m.x1.toFixed(3)))].map(Number).sort((p2, q2) => p2 - q2);
-          const gaps = xs.slice(1).map((v, i) => v - xs[i]), even = gaps.every(gp => Math.abs(gp - 0.35) < 0.02);
-          check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint',
+          /* (the first strand: along the back edge itself, closer - the owner, 2026-12-18: "a gap at the back edge of the pillar") */
+          const gaps = xs.slice(1).map((v, i) => v - xs[i]), even = gaps.slice(1).every(gp => Math.abs(gp - 0.35) < 0.02) && gaps[0] > 0.02 && gaps[0] <= 0.35 + 0.02;
+          check('...the cap on a straight-edged post: one band of straight strands from the post\'s back edge to the tip (' + xs.length + ' strands, ' + (xs[xs.length - 1] - xs[0]).toFixed(1) + ' mm), every one 0.35 from the last across the joint, the first along the edge itself ' + gaps[0].toFixed(3) + ' from the next',
             tS.ok && even && xs.length > 90 && [...new Set(ms.map(m => m.ft))].join() === 'Overhang wall', JSON.stringify([gaps.filter(gp => Math.abs(gp - 0.35) >= 0.02).slice(0, 5), [...new Set(ms.map(m => m.ft))]]));
           /* THE LAYER HOOK BLOCKS off: no timelapse photo and no clog check in any layer, and no mid-layer retraction for them */
           const tT = await PRINT.build(thin, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false }) });
@@ -1036,8 +1037,8 @@ async function main() {
           const between = highX.filter(x => lowX.some(a => Math.abs(x - a - 0.175) < 0.01) && lowX.some(a => Math.abs(a - x - 0.175) < 0.01)).length;
           const d30 = await band('band_double_30', { waveTie: true }), glD = L.text(await L.R.openZip(d30.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zD = 0; const xs54 = [];
           glD.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zD = +m[1]; if (Math.abs(zD - 5.4) < 1e-6 && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs54.push(+m[1]); });
-          check('...Tie each wave above: ' + highX.length + ' ties at Z 5.4 over ' + lowX.length + ' fronts at 5.2, ' + between + ' of them halfway between two fronts; on a two-layer band the layer over it is the post\'s top alone (out to X ' + Math.max(...xs54) + ')',
-            tieB.r.ok && highX.length > 70 && between >= highX.length - 2 && d30.r.ok && Math.max(...xs54) < 96 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
+          check('...Tie each wave above: ' + highX.length + ' ties at Z 5.4 over ' + lowX.length + ' fronts at 5.2, ' + between + ' of them halfway between two fronts; on a two-layer band the layer over it has nothing left to lay, the post\'s top tied in the same sweep (' + xs54.length + ' lines)',
+            tieB.r.ok && highX.length > 70 && between >= highX.length - 2 && d30.r.ok && xs54.length === 0 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
           /* ...and G-scope draws the ties up there, a layer over the fronts - not flat on them, the band's next layer looking empty (the owner,
              2026-12-18: "I don't see a step up at all in the slice") */
           { const pm = Lines.parseGcode(glTi.join('\n')).moves.filter(q => q.e > 0 && Math.max(q.x0 !== undefined ? q.x0 : 0, q.x1 !== undefined ? q.x1 : 0) > 96.3);
@@ -1058,19 +1059,23 @@ async function main() {
             const r3 = await PRINT.build(PRINT.pieceObjects([{ name: 'tied3', soup: new Float32Array([].concat(bx(-3, 3, -20, 20, 0, 5), bx(-3, 33, -20, 20, 5, 5.8))), sourceId: 93 }], a1.bed), { config: tpl, printer: a1 },
               { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false, waveTie: true, waveFloorLayers: 3 }) });
             const gl3 = r3.ok ? L.text(await L.R.openZip(r3.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
-            let z = 0, zh = 0, px = 0, postX = -Infinity, near = Infinity; const lv = { '5.2': 0, '5.4': 0, '5.6': 0, '5.8': 0 }, laid = [], aboveX = [], seq = [];
+            let z = 0, zh = 0, px = 0, postX = -Infinity, postX0 = Infinity, near = Infinity; const liftX0 = {}; const lv = { '5.2': 0, '5.4': 0, '5.6': 0, '5.8': 0 }, laid = [], aboveX = [], seq = [];
             gl3.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { z = +m[1]; zh = z; } if ((m = /^G1 Z([\d.]+)$/.exec(l))) zh = +m[1];
               if (!(m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) return; const x = +m[1], e = / E[\d.]/.test(m[3]);
-              if (e && Math.abs(z - 4.8) < 1e-6) postX = Math.max(postX, x);
+              if (e && Math.abs(z - 4.8) < 1e-6) { postX = Math.max(postX, x); postX0 = Math.min(postX0, x); }
+              if (e && Math.abs(z - 5.2) < 1e-6 && zh > 5.3) liftX0[zh.toFixed(1)] = Math.min(liftX0[zh.toFixed(1)] === undefined ? Infinity : liftX0[zh.toFixed(1)], x);
               if (e && z > 5.3 && z < 5.9) aboveX.push(x);
               if (e && Math.abs(z - 5.2) < 1e-6 && x > postX + 0.5 && Math.abs(x - px) < 0.01) {
                 const k = zh.toFixed(1); if (k in lv) lv[k]++; if (!seq.length || seq[seq.length - 1] !== k) seq.push(k);
                 laid.forEach(q => { if (q.t > zh + 1e-6) near = Math.min(near, Math.abs(q.x - x)); }); laid.push({ x, t: zh }); }
               px = x; });
             const stairs = seq.join(' ').split('5.2 5.4 5.6 5.8').length - 1;
-            check('...every floor tied as it grows, 3 floors: lines at Z 5.2 / 5.4 / 5.6 / 5.8 ' + [lv['5.2'], lv['5.4'], lv['5.6'], lv['5.8']].join(' / ') + ', ' + stairs + ' climbs front-5.4-5.6-5.8; the layers over it out to X ' + Math.max(...aboveX).toFixed(2) +
-                  ' (the post to ' + postX.toFixed(2) + '); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
-                  r3.ok && lv['5.2'] > 80 && lv['5.4'] > 80 && lv['5.6'] > 80 && lv['5.8'] > 80 && stairs > 60 && Math.max(...aboveX) < postX + 0.5 && near >= 0.6, JSON.stringify([lv, stairs, near, postX, Math.max(...aboveX)]));
+            /* ...ONE SWEEP FROM THE BACK EDGE (the owner, 2026-12-18: "a gap at the back edge of the pillar ... Then dropping back to draw some
+               infill"): every floor starts at the post's back edge, laid in the same sweep - nothing left for the layers over the wave to draw */
+            const fromBack = ['5.4', '5.6', '5.8'].every(k => liftX0[k] !== undefined && liftX0[k] < postX0 + 0.5);
+            check('...every floor tied as it grows, 3 floors: lines at Z 5.2 / 5.4 / 5.6 / 5.8 ' + [lv['5.2'], lv['5.4'], lv['5.6'], lv['5.8']].join(' / ') + ', ' + stairs + ' climbs front-5.4-5.6-5.8; each floor from the post\'s back edge (X ' +
+                  ['5.4', '5.6', '5.8'].map(k => liftX0[k] !== undefined ? liftX0[k].toFixed(2) : '-').join(' / ') + ', the post from ' + postX0.toFixed(2) + '), nothing left for the layers over it (' + aboveX.length + ' lines); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
+                  r3.ok && lv['5.2'] > 80 && lv['5.4'] > 80 && lv['5.6'] > 80 && lv['5.8'] > 80 && stairs > 60 && fromBack && aboveX.length === 0 && near >= 0.6, JSON.stringify([lv, stairs, near, postX0, liftX0, aboveX.length]));
           }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the
@@ -1159,7 +1164,7 @@ async function main() {
           let zS = 0; const eOf = []; let wipes = 0;
           glS.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zS = +m[1]; if (Math.abs(zS - 5.2) > 1e-6) return;
             if ((m = /^G1 X([\d.]+) Y[\d.]+ E([\d.]+)$/.exec(l))) eOf.push([+m[1], +m[2]]); if (/^G1 X.* E-/.test(l)) wipes++; });
-          const onPost = eOf.filter(q => q[0] < 95.5), out2 = eOf.filter(q => q[0] > 96.5), r2 = onPost.length && out2.length ? onPost[0][1] / out2[0][1] : 0;
+          const onPost = eOf.filter(q => q[0] < 95.5), out2 = eOf.filter(q => q[0] > 96.5), r2 = onPost.length > 1 && out2.length ? onPost[1][1] / out2[0][1] : 0;   /* (onPost[0]: the back edge's own strand) */
           check('...the cap\'s strands on the post are filled to the gap, ' + (r2 * 100).toFixed(0) + ' % of a strand in the air (0.07 of 0.15), and no strand ends in a wipe back along it',
             Math.abs(r2 - 0.07 / 0.15) < 0.03 && wipes <= 3, JSON.stringify([r2, wipes]));
         }

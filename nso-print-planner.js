@@ -1083,6 +1083,7 @@
 
   /** Travel from the end of item k-1 to the start of item k: whether it
    *  retracts, hops, and how far. Fills `it.travel`. */
+  var WAVE_STEP_MM = 4;      // wave strands this close step to the next unretracted (planTravels)
   function planTravels(items, S, from, retractAtEnd) {
     var pos = from;
     items.forEach(function (it, k) {
@@ -1096,6 +1097,9 @@
       else if (d < S.retract.minTravel - EPS) retract = false;
       else if (sameObj && travelInside(it.rings, pos, start)) retract = false;
       else if (sameObj && it.glide) retract = false;   /* run to run inside one fill piece (the slicer's path.glide: a top run, a monotonic line, a gap woven in) */
+      /* (wave strand to wave strand a few mm apart - a front, the tie's climb over it, down to the next front: the nozzle steps straight up or
+         down and on, no retract and hop - the owner, 2026-12-18: a retract, a hop and a blob at the start of every front) */
+      else if (sameObj && it.wave && prev && prev.wave && d < WAVE_STEP_MM) retract = false;
       else retract = true;
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under

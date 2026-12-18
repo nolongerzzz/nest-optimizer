@@ -4913,6 +4913,44 @@
        excess squeezed up beside every strand and plowed by the next. Speed and fan stay the wave's, one rhythm from the back edge to the tip */
     var capArea = sp * h;
     var deferred = null, capIsland = null;
+    /* (the tie's levels: see EVERY FLOOR TIED AS IT GROWS below) */
+    var tieLevels = o.waveTie ? (o._tieAbove && o._tieAbove.length ? o._tieAbove : [null]) : [];
+    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -w / 2))) : roomPolys; });
+    /* ONE SWEEP FROM THE BACK EDGE (the owner, 2026-12-18: "It's starting off with a gap at the back edge of the pillar. And now it's leaving
+       another one ... Then dropping back to draw some infill, like it's no problem"): where the post's cap and the fronts are all straight and
+       parallel - one band off one straight edge - the wave layer is one run of strands from the post's back edge to the tip, and the floors are
+       tied over ALL of it, the post's top too: each strand laid on the wave layer (cap or front) is a row, and after each row the nozzle climbs,
+       a floor a level, WAVE_TIE_LAG rows further back each. Every floor is one sheet from the back edge to the tip, laid in the same sweep - no
+       joint where the post's own floor would meet the band's, nothing drawn on the post afterwards (the layers above leave the whole of it) */
+    var tieA = null;
+    if (tieLevels.length && frontPieces.length) {
+      var tOk = true;
+      frontPieces.forEach(function (pcs) { pcs.forEach(function (pc) {
+        var P0 = pc.pts[0], P1 = pc.pts[pc.pts.length - 1], Lf = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
+        if (Lf < 1e-6) return;
+        if (pc.pts.some(function (q) { return Math.abs((q[0] - P0[0]) * (P1[1] - P0[1]) - (q[1] - P0[1]) * (P1[0] - P0[0])) / Lf > 0.05; })) { tOk = false; return; }
+        var a = Math.atan2(P1[1] - P0[1], P1[0] - P0[0]);
+        if (tieA == null) tieA = a; else if (Math.abs(Math.sin(a - tieA)) > 0.02) tOk = false;
+      }); });
+      if (!tOk) tieA = null;
+    }
+    var tcs = Math.cos(tieA || 0), tsn = Math.sin(tieA || 0), tieYs = [];
+    var yRot = function (q) { return -q[0] * tsn + q[1] * tcs; };
+    var tieLine = function (yT, j, v, area) {
+      if (!tieRoom[j - 1] || !tieRoom[j - 1].length) return;
+      var a = [-1e4 * tcs - yT * tsn, -1e4 * tsn + yT * tcs], b = [1e4 * tcs - yT * tsn, 1e4 * tsn + yT * tcs];
+      var tp = clipLine([a, b], tieRoom[j - 1]).filter(function (pc) { return pathLenW(pc.pts) > w; });
+      if (tp.length) lay(tp, area || capArea, v, h * j);
+    };
+    /* (odd levels over the joints of the rows under them, even ones over the rows: bricks; the first row's odd bead fills half a gap only) */
+    var tieRow = function (r, j, v) {
+      if (j % 2 && r === 0) tieLine(tieYs[0], j, v, capArea / 2);
+      else tieLine(j % 2 ? (tieYs[r - 1] + tieYs[r]) / 2 : tieYs[r], j, v);
+    };
+    var rowDone = function (y, v) {
+      tieYs.push(y);
+      for (var j = 1; j <= tieLevels.length; j++) { var rr = tieYs.length - 1 - j * WAVE_TIE_LAG; if (rr >= 0) tieRow(rr, j, v); }
+    };
     if (cap) {
       /* EACH POST ITS OWN CAP (2026-12-05: two posts, a band across - the first front two pieces, one off each post's edge): every island of
          the cap is matched to the first-front piece nearest it, and capped from that piece - straight strands phased to it if it is one straight
@@ -4958,7 +4996,21 @@
           }
           var byY = [];
           lines.forEach(function (ln) { var last = byY[byY.length - 1]; if (last && Math.abs(last.y - ln.y) < 1e-6) last.pieces.push(ln); else byY.push({ y: ln.y, pieces: [ln] }); });
-          byY.forEach(function (row) { lay(row.pieces.map(function (ln) { return { pts: ln.pts }; }), capArea); });
+          /* THE BACK EDGE (the owner, 2026-12-18: "starting off with a gap at the back edge of the pillar"): the strands are phased to the first
+             front, so the last one at the far side can land up to a spacing in from the edge - with the outline off, nothing filled that. A strand
+             along the edge itself, filled to the gap it closes */
+          if (near.length === 1 && !nearFirst && byY.length) {
+            var ysI = isl.map(yOf), sgn = byY[0].y > yF ? 1 : -1, yX = sgn > 0 ? Math.max.apply(null, ysI) : Math.min.apply(null, ysI), gapE = Math.abs(yX - byY[0].y);
+            if (gapE > 0.05 * sp && gapE < 1.5 * sp) {
+              var yE = yX - sgn * 0.01, pE = function (xr) { return [xr * cs - yE * sn, xr * sn + yE * cs]; };
+              var eP = clipLine([pE(-1e4), pE(1e4)], islPolys).filter(function (pc) { return pathLenW(pc.pts) > w; });
+              if (eP.length) byY.unshift({ y: yE, pieces: eP, area: h * (w / 2 + gapE / 2) });
+            }
+          }
+          byY.forEach(function (row) {
+            lay(row.pieces.map(function (ln) { return { pts: ln.pts, area: row.area }; }), capArea);
+            if (tieA != null) rowDone(yRot(row.pieces[0].pts[0]), null);
+          });
         } else {
           var islCs = g.of(islPolys, 'EvenOdd'), rings = [];
           for (var dd = w / 2; rings.length < WAVE_MAX_FRONTS; dd += sp) {
@@ -5003,8 +5055,6 @@
        climbs - the first floor over the joint WAVE_TIE_LAG fronts back, the second over the first's joints WAVE_TIE_LAG further back, and so
        on - then comes down for the next front. Each floor is laid on the one under it while the band is still growing, never over a finished
        band; the layers over it leave what the ties laid (wave.tied, one region a level). Each level's beads stay inside its own layer */
-    var tieLevels = o.waveTie ? (o._tieAbove && o._tieAbove.length ? o._tieAbove : [null]) : [];
-    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -w / 2))) : roomPolys; });
     var tieAfter = function (k, j) {
       if (!o.waveTie || k < 0 || k >= frontD.length || !tieRoom[j - 1] || !tieRoom[j - 1].length) return;
       var dT = frontD[k] - (j % 2 ? sp / 2 : 0);          /* (odd levels over the joints below them, even ones over the fronts: bricks) */
@@ -5016,7 +5066,7 @@
     };
     var climb = function (k) { for (var j = 1; j <= tieLevels.length; j++) tieAfter(k - j * WAVE_TIE_LAG, j); };
     frontPieces.forEach(function (pcs, k) {
-      if (!heldOut) { lay(pcs, null, speedAt(k)); climb(k); fronts++; return; }
+      if (!heldOut) { lay(pcs, null, speedAt(k)); if (tieA != null) rowDone(yRot(pcs[0].pts[0]), speedAt(k)); else climb(k); fronts++; return; }
       var air = [], held = [];
       pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
       air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });
@@ -5024,17 +5074,26 @@
          wall, its gap, its far wall - not the air first and then a trip back for the held ends) */
       held.forEach(function (pc) { pc.area = capArea; });
       if (air.length || held.length) lay(air.concat(held), null, speedAt(k));
-      climb(k);
+      if (tieA != null) rowDone(yRot(pcs[0].pts[0]), speedAt(k)); else climb(k);
       fronts++;
     });
     /* the last fronts' ties: each level out to the tip, the lowest first - each laid on a finished one under it */
     var nF = frontPieces.length;
-    for (var jt = 1; jt <= tieLevels.length; jt++) for (var kt = Math.max(0, nF - jt * WAVE_TIE_LAG); kt < nF; kt++) tieAfter(kt, jt);
+    if (tieA != null) {
+      /* (one sweep: each level out to the tip, the lowest first; an odd level's last bead over the last row, half a gap) */
+      var nR = tieYs.length;
+      for (var jt = 1; jt <= tieLevels.length; jt++) {
+        for (var rt = Math.max(0, nR - jt * WAVE_TIE_LAG); rt < nR; rt++) tieRow(rt, jt, null);
+        if (jt % 2 && nR > 1) tieLine(tieYs[nR - 1], jt, null, capArea / 2);
+      }
+    } else for (var jt2 = 1; jt2 <= tieLevels.length; jt2++) for (var kt = Math.max(0, nF - jt2 * WAVE_TIE_LAG); kt < nF; kt++) tieAfter(kt, jt2);
     /* what the ties laid, a layer up: from half a spacing behind the first front's tie out to the zone's edge (the last front's tie and the hair
        past it) - the next layer leaves it */
     var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;
     if (tied && g.isEmpty(tied)) tied = null;
     if (tied) tied = tieLevels.map(function () { return tied; });
+    /* (one sweep: the levels cover the post's top too - each its whole layer over the cap and the band) */
+    if (tieA != null && tieYs.length) tied = tieLevels.map(function (reg) { var t = g.union(zone, cap || g.empty()); return reg ? g.inter(t, reg) : t; });
 
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
