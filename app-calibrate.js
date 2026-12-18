@@ -1129,8 +1129,11 @@
       for (v = 0; v < soup.length; v += 3) { soup[v] -= cx; soup[v + 1] -= cy; }
       return [round(cx, 4), round(cy, 4)];
     };
+    /* a tile's bottom over the wall's (the wall's on the bed): the plate holds it there (liftY) - not seated on the bed, where every row's
+       tiles once landed in the bottom row's windows, the rows above printing empty (the owner, 2026-12-18) */
+    var lowZ = function (soup) { var z = Infinity; for (var v = 2; v < soup.length; v += 3) z = Math.min(z, soup[v]); return round(z, 4); };
     var pieces = [{ name: 'Fuzzy skin wall', soup: wall, at: place(wall) }];
-    tiles.forEach(function (t) { t.at = place(t.soup); pieces.push(t); });
+    tiles.forEach(function (t) { t.at = place(t.soup); t.lift = lowZ(t.soup); pieces.push(t); });
     return { pieces: pieces, W: W, H: H };
   }
   function fuzzyTest() {
@@ -2629,7 +2632,9 @@
       var made = s.models.find(function (x) { return x && x.id === id; });
       if (made && pc.printOver) made.nsoPrintOver = Object.assign({}, pc.printOver);      /* the piece's own settings (a cooling tile's fan) */
       /* the plate's display frame is Y up: a piece's plate Y is the display's -Z */
-      if (made && typeof placeModelMovable === 'function') placeModelMovable(made, pc.at[0], -pc.at[1]);   // eslint-disable-line no-undef
+      var ent = made && typeof placeModelMovable === 'function' ? placeModelMovable(made, pc.at[0], -pc.at[1]) : null;   // eslint-disable-line no-undef
+      /* a piece that stands off the bed (a fuzzy tile in its window): held pc.lift over the bed, as the bridge holds a piece (liftY) */
+      if (ent && pc.lift > 0 && typeof settlePlacedOnBed === 'function') { ent.liftY = pc.lift; settlePlacedOnBed(ent); }   // eslint-disable-line no-undef
       ids.push(id);
     });
     if (!ids.length) { say('The test piece came out empty - nothing added.', true); return { ok: false, said: '' }; }
