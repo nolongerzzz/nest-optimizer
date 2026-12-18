@@ -140,8 +140,8 @@ async function main() {
         /* facing -x: the wall thin in x, long in y; Billow at +y (the reader's left, looking at it from -x), the rows up z */
         const bb = so => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = 0; i < so.length; i += 3) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], so[i + k]); b[k + 3] = Math.max(b[k + 3], so[i + k]); } return b; };
         const wb = bb(fpl.pieces[0].soup), tb = bb(sw[0].soup), tb5 = bb(sw[5].soup);
-        check('...standing, facing -x (the A1 mini\'s bed swings it edge on): the wall 92 mm along y, the tiles out of its -x face, Billow at +y, the rows going up',
-          Math.round(wb[4] - wb[1]) === 92 && wb[5] > 100 && sw[0].at[1] > sw[4].at[1] && Math.abs(sw[0].at[0] + tb[0] + 2) < 0.01 && Math.abs(sw[0].at[0] + tb[3] - 3.2) < 0.01 && tb5[2] > tb[2] + 10,
+        check('...standing, facing -x (the A1 mini\'s bed swings it edge on): the wall 84 mm along y, the tiles out of its -x face, Billow at +y, the rows going up',
+          Math.round(wb[4] - wb[1]) === 84 && wb[5] > 100 && sw[0].at[1] > sw[4].at[1] && Math.abs(sw[0].at[0] + tb[0] + 2) < 0.01 && Math.abs(sw[0].at[0] + tb[3] - 3.2) < 0.01 && tb5[2] > tb[2] + 10,
           JSON.stringify([wb, sw[0].at, tb]));
         check('...a pick a tile: its type, thickness and feature size; locking writes the three rows',
           fpl.bands.length === 30 && fpl.bands[7].label === 'Ridged \u00b7 F0.4 T0.2' && JSON.stringify(fz.result(pla, fpl.bands[7].value)) === '{"fuzzyNoise":"ridgedmulti","fuzzyScale":0.4,"fuzzyThick":0.2}' &&

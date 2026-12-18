@@ -1073,7 +1073,9 @@
    * the window half the thickness wider each side, as the flat card's. Built facing -y, then turned to face -x: the wall's plane along y,
    * the A1 mini's bed swinging it edge on, not face on.
    */
-  var FUZZY_WALL = { tile: 12, gapX: 6, pitch: 21, wall: 3.2, rise: 2, side: 4, base: 7, head: 11, foot: 2, footD: 44, px: 1.1, max: 8 };
+  /* compact (the owner, 2026-12-18: "tighter margins between the rows ... as compact as possible without shrinking tile size"): between two rows
+     the band is the tile's 45 deg top (rise + wall) and 1.2 mm over it at the back, its face the row's label at 0.8 mm a unit (3.8 mm tall), 0.2 over the middle: 0.4 off the window's ceiling read thin */
+  var FUZZY_WALL = { tile: 12, gapX: 4, pitch: 18.6, wall: 3.2, rise: 2, side: 4, base: 5, head: 9, foot: 2, footD: 44, px: 1.1, rowPx: 0.8, max: 8 };
   /* each type: its Studio name, its tag over the column (three letters: a whole name at a readable size is wider than the column) */
   var FUZZY_TYPES = [['billow', 'Billow', 'BIL'], ['perlin', 'Perlin', 'PER'], ['ridgedmulti', 'Ridged', 'RID'], ['voronoi', 'Voronoi', 'VOR'], ['classic', 'Classic', 'CLA']];
   /* a tile's type, thickness and feature size as one number for the pick and the lock: type x 10^7 + thickness in hundredths x 10^4 + size in tenths */
@@ -1107,9 +1109,9 @@
       var zTop = r === nr - 1 ? H : rowZ(r + 1), ceil = wind([[0, zb + F.rise], [C, zb + F.rise + C], [C, zTop], [0, zTop]]);
       for (var q = 0; q < xs.length; q += 2) box(xs[q], 0, za, xs[q + 1], C, zTop, wall);
       for (q = 1; q + 1 < xs.length; q += 2) prismX(ceil, xs[q], xs[q + 1], wall);
-      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) / 2, 0, F.px, wall, 3 * S + 2 * F.gapX);   /* under its row */
+      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) / 2 + 0.2, 0, F.rowPx, wall, 3 * S + 2 * F.gapX);   /* under its row */
     });
-    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - F.head / 2, 0, F.px, wall, S + F.gapX - 3); });
+    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - (F.head - F.rise) / 2, 0, F.px, wall, S + F.gapX - 1);   /* on the face over the top row's slope */ });
     var tiles = [];
     rows.forEach(function (rw, r) {
       FUZZY_TYPES.forEach(function (ty, c) {

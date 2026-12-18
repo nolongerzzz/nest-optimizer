@@ -775,7 +775,13 @@ type, thickness and feature size rows (`recordRows` passes the noise type, the o
 Print card's.
 
 The lettering is the stroke font (below), 1.1 mm a unit; a whole name at that is wider than a column: three letters. "F" for Studio's
-feature size. The default wall is 92 x 137 mm, about 55 g.
+feature size. The default wall is 84 x 121 mm.
+
+Compacted (the owner, 2026-12-18: "Tighter margins between the rows ... as compact as possible without shrinking tile size"): the rows
+18.6 mm apart, not 21 - between two rows only the tile's 45 deg top (2 + 3.2 mm) and 1.2 mm of band over it at the back, the row's label
+on the band's face at 0.8 mm a unit (3.8 mm tall, 0.2 mm over the middle: centred, its foot 0.35 mm off the window's ceiling read thin); 4
+mm between the columns, not 6; the base 5 mm and the head 9. The tiles are 12 mm as before. Each tile is held at its own height on the
+plate (liftY, as a bridged piece): seated on the bed, as every test piece had been, all 30 dropped into the bottom row's windows.
 
 ## The stroke font (2026-12-18)
 
