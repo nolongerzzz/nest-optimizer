@@ -863,6 +863,8 @@
                           <input type="checkbox" id="cal-waves-fillFirst" autocomplete="off"> Floor fill before walls</label>
                         <label class="vp-check" for="cal-waves-along" title="The floor's fill laid parallel to the waves, like a second layer of waves.">
                           <input type="checkbox" id="cal-waves-along" autocomplete="off"> Floor along the waves</label>
+                        <label class="vp-check" for="cal-waves-tie" title="Step up as it grows: after each wave front the nozzle goes up a layer and lays a bead over the joint two fronts back, so the first floor layer is built with the band, not laid on it once it has cooled.">
+                          <input type="checkbox" id="cal-waves-tie" autocomplete="off"> Tie above as it grows</label>
                         <label class="vp-bend-field" for="cal-waves-dash">Floor wall dash
                           <input type="number" id="cal-waves-dash" step="1" inputmode="decimal" autocomplete="off" title="The floor walls laid as dashes this long, staggered layer to layer like brickwork. 0: whole walls."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-gap">Dash gap
@@ -5470,7 +5472,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=e40c12fd"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=6a5ee18f"></script>
+  <script src="app-calibrate.js?v=e206597c"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

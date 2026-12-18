@@ -587,6 +587,9 @@ async function main() {
   check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15 + 2 floors', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15 + 2 floors']);
   await tick('waves', [0]); await page.click('#cal-waves-lock');
   check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15 + 2 floors']);
+  await page.check('#cal-waves-tie'); await put('waves');
+  check('Tick "Tie above as it grows": the next print ties each front in a layer up, named so', (await chips('waves')).join(' | '), '4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above + 2 floors');
+  await page.uncheck('#cal-waves-tie');
   console.log('-- the wave stair');
   await put('stair');
   const stair = await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; let z0 = Infinity, z1 = -Infinity, x0 = Infinity, x1 = -Infinity; for (let i = 0; i < p.soup.length; i += 3) { z0 = Math.min(z0, p.soup[i + 2]); z1 = Math.max(z1, p.soup[i + 2]); x0 = Math.min(x0, p.soup[i]); x1 = Math.max(x1, p.soup[i]); }

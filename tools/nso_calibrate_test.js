@@ -485,6 +485,8 @@ async function main() {
     const wp = Object.assign(CAL.test('waves').params(ctx), { floors: 3, reach: 40 }), wplan = CAL.test('waves').plan(ctx, wp), wb = bbox(wplan.pieces[0].soup);
     check('the Waves band 40 mm out with 3 floor layers: 46 mm long, 0.8 mm thick over the 5 mm post, the floor rows set with it', Math.round(wb[3] - wb[0]) === 46 && Math.abs(wb[5] - 5.8) < 1e-6 &&
       wplan.rows.waveFloorLayers === 3 && wplan.rows.waveFloorFillFirst === false && /\+ 3 floors/.test(wplan.pieces[0].name), JSON.stringify([wb, wplan.pieces[0].name]));
+    { const tp = Object.assign(CAL.test('waves').params(ctx), { tie: 1 }), tplan = CAL.test('waves').plan(ctx, tp), dplan = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
+      check('the Waves Tie lever: ticked, the band ties each front in a layer up as it grows (wave_overhang_tie on), named "tied above"; left off by default', tplan.rows.waveTie === true && /, tied above/.test(tplan.pieces[0].name) && dplan.rows.waveTie === false && !/tied above/.test(dplan.pieces[0].name), JSON.stringify([tplan.rows.waveTie, tplan.pieces[0].name, dplan.rows.waveTie])); }
   }
 
   section('2h. The torture test: NSO\'s own modules, one closed solid each, and the symptoms that pick them');
