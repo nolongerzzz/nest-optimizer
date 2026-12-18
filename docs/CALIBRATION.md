@@ -736,3 +736,21 @@ I'd like Can't call it: widen to be turned into Widen: Up / Widen: Down ... Wide
   - The old button spread the plate's whole span again on each side, in a coarser step.
 - **A round keeps the plate's extras:** a narrowed or widened round keeps the plate's band height and shape (`plateParams` handed to
   `narrow` / `widen`). Before, the owner's 10 mm bands went back to the default 5.
+
+## The wall speed tower sized for the layer time (2026-12-18)
+
+The owner's 40 mm outer wall speed tower came off with both front corners twisted like a rope, the full height. The G-code was the same
+every layer and the fan steady at 80 %: the layers were too quick. A test layer is not slowed for its time (the band's speed is the test),
+and at 100 - 159 mm/s a 40 mm tower's four wall loops went by in about 4 s against the filament's 8 s (`slow_down_layer_time`) - each
+layer laid on corners still soft from the last. The owner: "Why don't we just make the tests layers take 8 seconds, rather than adding a
+pause in because the test itself creates the problem?" - and, of a bigger tower or two side by side, "One bigger tower."
+
+`wallSpeedSize` (app-calibrate.js) makes the tower as big as its fastest band needs for a layer of the filament's own layer time: the
+layer's wall length (square 8 (a - T), round 2 pi (a - T) for a tower a across with a T-thick wall: two loops outside, two round the hole)
+over the speeds the walls print at - the tested wall at the fastest band's (held to `wallSpeedTop` at that size), the other at its own row,
+held the same way - counted with no slowing into the corners, so a little over, not under. Never smaller than the stock 40 mm square or
+50 mm cylinder (slow bands, or a filament with layer slowing off); never more than the plate takes (150 mm, or the bed less 40 mm), and
+then the card says what the fastest band's layer takes and that a Cool wait of the filament's time on the Print card makes up the rest.
+The cylinder's facets grow in number with it, as wide as the stock cylinder's (96 over 137 mm put the tallies across 4.5 mm flats, and
+the merged solid's checker found a piercing pair). The owner's A1 mini tower, 100 - 300 by 25, the top held at 159 mm/s by 12 mm³/s:
+82 mm square, every band's layer 8.5 s or more, about 60 g. With a 21 mm³/s filament the same range is about 136 mm.

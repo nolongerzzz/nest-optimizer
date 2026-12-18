@@ -770,13 +770,42 @@
   var WALL_SPEED = { side: 40, radius: 25, band: 5, bands: 10, segs: 96 };
   /** The most a wall can print at on the tower: { top, why } - the printer's top speed, the filament's max flow over the wall's bead (its
    *  line and the layer, Studio's rounded-sides bead), and on the square what the wall's acceleration reaches up a side and back down. */
-  function wallSpeedTop(ctx, which, shape) {
+  function wallSpeedTop(ctx, which, shape, side) {
+    side = side || WALL_SPEED.side;
     var h = num(ctx.layerMm, 0.2), w = which === 'outer' ? num(ctx.wallMm, 0.42) : num(ctx.innerWallMm, num(ctx.wallMm, 0.42));
     var bead = (w - h) * h + Math.PI * h * h / 4, mf = curr(ctx, 'maxFlow', 12);
     var lims = [{ v: num(ctx.maxXY, 500), why: 'the printer\'s top speed' }, { v: mf / bead, why: 'the filament\'s max flow (' + mf + ' mm\u00b3/s)' }];
     var acc = num(which === 'outer' ? ctx.outerAccel : ctx.innerAccel, 0);
-    if (shape !== 'round' && acc > 0) lims.push({ v: Math.sqrt(acc * (WALL_SPEED.side - 2)), why: 'what ' + acc + ' mm/s\u00b2 reaches along a ' + WALL_SPEED.side + ' mm side' });
+    if (shape !== 'round' && acc > 0) lims.push({ v: Math.sqrt(acc * (side - 2)), why: 'what ' + acc + ' mm/s\u00b2 reaches along a ' + Math.round(side) + ' mm side' });
     return lims.reduce(function (a, b) { return b.v < a.v ? b : a; });
+  }
+  /**
+   * THE TOWER'S SIZE (the owner, 2026-12-18, the corners twisted like a rope up a 40 mm tower: "Why don't we just make the tests layers take
+   * 8 seconds, rather than adding a pause in because the test itself creates the problem?" - "One bigger tower."): a test layer is not slowed
+   * for its time, so at the bands' speeds a 40 mm tower's layer went by in 4 s, the corners still soft under the next. The tower is made as
+   * big as its fastest band needs for a layer of the filament's own layer time (slow_down_layer_time): its walls' length over their speeds -
+   * the tested wall at the band's, the other at its own - counted without the slowing into the corners (a little over, not under). Never
+   * smaller than the stock tower; no bigger than the plate allows (the card says what the fastest band's layer then takes).
+   * vTop: the fastest band. { side (square) or radius (round), size (mm across), top (wallSpeedTop at that size), need (s), layerS (s), short }
+   */
+  function wallSpeedSize(ctx, which, shape, vTop, T) {
+    var c = ctx.cooling || {}, need = String(c.slow_down_for_layer_cooling) === '0' ? 0 : num(c.slow_down_layer_time, 8);
+    var other = which === 'outer' ? 'inner' : 'outer', vOther0 = curr(ctx, other + 'Speed', other === 'outer' ? 200 : 300);
+    var round_ = shape === 'round', maxAcross = Math.max(round_ ? 2 * WALL_SPEED.radius : WALL_SPEED.side, Math.min(150, num(ctx.bedMm, 180) - 40));
+    var across = round_ ? 2 * WALL_SPEED.radius : WALL_SPEED.side, top, vo, vi, perS;
+    /* a layer's wall per mm across: two loops outside and two round the hole, the hole 2T narrower - square 8 (a - T), round 2 pi (a - T) */
+    var lenOf = function (a) { return (round_ ? 2 * Math.PI : 8) * (a - T); };
+    for (var it = 0; it < 4; it++) {
+      top = wallSpeedTop(ctx, which, shape, round_ ? null : across);
+      vo = Math.min(vTop, top.v); vi = Math.min(vOther0, wallSpeedTop(ctx, other, shape, round_ ? null : across).v);
+      perS = 1 / vo + 1 / vi;
+      var want = need > 0 ? need / perS / (round_ ? 2 * Math.PI : 8) + T : 0;
+      var next = Math.min(maxAcross, Math.max(round_ ? 2 * WALL_SPEED.radius : WALL_SPEED.side, Math.ceil(want)));
+      if (next === across) break;
+      across = next;
+    }
+    var layerS = lenOf(across) * perS;
+    return { side: across, radius: across / 2, size: across, top: top, need: need, layerS: layerS, short: need > 0 && layerS < need - 0.05 };
   }
   /* the tallies on a cylinder's front (radius r, facing -y): tallied's marks, each set into the curve at its own outer end - one face for all
      stood the widest out 1.3 mm at its ends, a ledge the slicer slowed the outer wall for (2026-12-16) */
@@ -892,11 +921,14 @@
         var round_ = p.shape === 'round', w = num(ctx.wallMm, 0.42), wi = num(ctx.innerWallMm, w), h = num(ctx.layerMm, 0.2);
         /* FOUR LINES (2026-12-16): the PA tower's two-line wall is two outer walls - the outside's and the hole's - and no inner wall at all.
            Two each side, an outer and an inner, as any part's wall: Studio's spacing, each line's width less h (1 - pi/4) where two touch */
-        var T = round(2 * w + 2 * wi - 3 * h * (1 - Math.PI / 4), 2), soup, R = WALL_SPEED.radius, S = WALL_SPEED.side;
+        var T = round(2 * w + 2 * wi - 3 * h * (1 - Math.PI / 4), 2), soup;
+        var size = wallSpeedSize(ctx, which, p.shape, Math.max.apply(null, vs), T), R = size.radius, S = size.side;
         if (round_) {
           /* the tube, a floor, the seam's rib at the back inside and out, the tallies on the front (a hair into the curve: flat marks on it) */
-          soup = ringZ(R - T, R, 0, H, WALL_SPEED.segs);
-          pin(0, 0, R - T + EMBED, 0, 0.6, WALL_SPEED.segs, soup);
+          /* the facets as wide as the stock cylinder's, however big it is (a 137 mm one on 96 had the tallies' marks across 4.5 mm flats) */
+          var segs = Math.max(WALL_SPEED.segs, Math.ceil(WALL_SPEED.segs * R / WALL_SPEED.radius / 4) * 4);
+          soup = ringZ(R - T, R, 0, H, segs);
+          pin(0, 0, R - T + EMBED, 0, 0.6, segs, soup);
           talliedRound(soup, n, B, R);
           seamRib(soup, 0, R, H);
           box(-RIB.w / 2, R - T - RIB.d, 0, RIB.w / 2, R - T + EMBED, H, soup);
@@ -904,7 +936,7 @@
           soup = seamRib(tallied(cup(S, S, H, T, 0.6), n, B, -S / 2, -1), 0, S / 2, H);
           box(-RIB.w / 2, S / 2 - T - RIB.d, 0, RIB.w / 2, S / 2 - T + EMBED, H, soup);
         }
-        var top = wallSpeedTop(ctx, which, p.shape), over = vs.filter(function (v) { return v > top.v + 0.5; });
+        var top = size.top, over = vs.filter(function (v) { return v > top.v + 0.5; });
         var rows = Object.assign({}, TEST_ROWS); rows[row] = [p.start, p.step, B].join(', ');
         return {
           pieces: [{ name: Which + ' wall speed ' + (round_ ? 'cylinder ' : 'tower ') + vs[0] + '-' + vs[n - 1] + ' mm/s', soup: soup, at: [0, 0] }],
@@ -912,6 +944,9 @@
           bands: vs.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm/s' + (v > top.v + 0.5 ? ' (held at ' + Math.round(top.v) + ')' : ''), value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, the ' + which + ' wall' + (which === 'inner' ? 's' : '') + ' at ' + vs[0] + ' to ' + vs[n - 1] + ' mm/s, the wall four lines (' + T + ' mm: an outer and an inner each side), ' +
             (round_ ? 'a ' + 2 * R + ' mm cylinder' : 'a ' + S + ' mm square') + '. No slowing for the layer\'s time; the rest of the layer at its own speeds. ' +
+            (size.need > 0 ? (size.short
+              ? 'Even this big (the most the plate takes) the fastest band\'s layer takes about ' + size.layerS.toFixed(1) + ' s, under the filament\'s ' + size.need + ' s - a Cool wait of ' + size.need + ' s on the Print card makes up the rest. '
+              : 'Sized so the fastest band\'s layer takes the filament\'s ' + size.need + ' s or more, the corners cool before the next layer. ') : '') +
             'The most it can reach here is ' + Math.round(top.v) + ' mm/s, ' + top.why + (over.length ? ': ' + over.length + ' band' + (over.length === 1 ? '' : 's') + ' past it print at it' : '') +
             '. Lock Max flow and Pressure advance first.'
         };

@@ -105,8 +105,28 @@ async function main() {
         si.rows.innerSpeedTest === [pi.start, pi.step, 5].join(', ') && si.rows.outerSpeedTest === '', JSON.stringify([so.rows, si.rows]));
       check('...a band a speed, named for it; a band past the reach says it is held', so.bands.length === po.bands && so.bands[1].value === po.start + po.step && so.bands[1].fromZ === 5 &&
         / mm\/s$/.test(so.bands[0].label) && wo.plan(wc, { start: 250, step: 50, bands: 3, band: 5 }).bands[2].label.indexOf('held at ' + Math.round(top)) > 0, JSON.stringify(so.bands.slice(0, 2)));
-      check('...the square a 40 mm tower, the round a 50 mm cylinder: four-line walls (an outer and an inner each side)',
+      check('...a square tower and a round cylinder: four-line walls (an outer and an inner each side)',
         /^Outer wall speed tower /.test(so.pieces[0].name) && /^Inner wall speed cylinder /.test(si.pieces[0].name) && /four lines \(1\.61 mm/.test(so.words), so.words);
+      /* THE TOWER'S SIZE (the owner, 2026-12-18: "make the tests layers take 8 seconds" - "One bigger tower"): as big as the fastest band needs
+         for a layer of the filament's own layer time - its walls' length over their speeds - never under the stock 40 mm / 50 mm, no more than the plate takes */
+      {
+        const across = pl => { const so2 = pl.pieces[0].soup; let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < so2.length; i += 3) { x0 = Math.min(x0, so2[i]); x1 = Math.max(x1, so2[i]); } return x1 - x0; };
+        const cool = t => Object.assign({}, wc, { cooling: { slow_down_for_layer_cooling: '1', slow_down_layer_time: String(t) }, bedMm: 180, outerSpeed: 200, innerSpeed: 300 });
+        const p3 = { start: 100, step: 25, bands: 9, band: 10, shape: 'square' }, Tw = 1.61, vTop = Math.min(300, top), vIn = Math.min(300, topI);
+        const want = 8 / (1 / vTop + 1 / vIn) / 8 + Tw, s8 = across(wo.plan(cool(8), p3)), s4 = across(wo.plan(cool(4), p3));
+        const layerS = side => 8 * (side - Tw) * (1 / vTop + 1 / vIn);
+        check('...the square sized for the filament\'s 8 s a layer at its fastest band (' + Math.round(s8) + ' mm: ' + layerS(s8).toFixed(1) + ' s), half that for 4 s, said so',
+          s8 >= want - 0.01 && s8 < want + 2 && layerS(s8) >= 8 && s4 < s8 && /takes the filament's 8 s or more/.test(wo.plan(cool(8), p3).words), JSON.stringify({ s8, s4, want }));
+        const off = Object.assign(cool(8), { cooling: { slow_down_for_layer_cooling: '0', slow_down_layer_time: '8' } }), slowBands = { start: 10, step: 5, bands: 3, band: 5, shape: 'square' };
+        check('...the stock 40 mm with no layer time to make, and for bands slow enough already; the round 50 mm',
+          Math.round(across(wo.plan(off, p3))) === 40 && Math.round(across(wo.plan(cool(8), slowBands))) === 40 &&
+          Math.round(across(wo.plan(cool(8), Object.assign({}, slowBands, { shape: 'round' })))) === 50, JSON.stringify([across(wo.plan(off, p3)), across(wo.plan(cool(8), slowBands))]));
+        const tiny = Object.assign(cool(30), { bedMm: 120 }), tp = wo.plan(tiny, p3);
+        check('...no bigger than the plate takes (a 120 mm plate: 80 mm), and then it says the layer falls short and the Cool wait makes it up',
+          Math.round(across(tp)) === 80 && /Even this big .* under the filament's 30 s - a Cool wait of 30 s/.test(tp.words), tp.words);
+        const rp = wi.plan(cool(8), Object.assign({}, pi, { shape: 'round' })), segsAcross = across(rp);
+        check('...the round grows the same way, its facets no wider than the stock cylinder\'s (' + Math.round(segsAcross) + ' mm)', segsAcross > 50 && /mm cylinder/.test(rp.words), rp.words);
+      }
       /* THE FUZZY SKIN CARD (the owner, 2026-12-17): thickness rows by point distance columns, a block a swatch, each its own fuzzy skin */
       {
         const fz = T('fuzzy'), fp = fz.params(pla), fpl = fz.plan(pla, fp), sw = fpl.pieces.slice(1);
