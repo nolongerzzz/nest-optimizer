@@ -821,3 +821,20 @@ up as one solid. It reads the plane and the depth off the shells themselves, so 
 
 The PA line numbers' pad runs 1.5 mm past the first and last lines: the first K (6 mm tall over a 3.5 mm line) hung off its end.
 tools/nso_calibrate_test.js 2f2 puts every glyph through the checker, on a wall and flat, at the tags' units (0.6, 0.88, 1.1, 1.2).
+
+## Small perimeters (2026-12-18)
+
+The owner: "I'd like to now move to some small perimeter tests" - a speed sweep at a fixed threshold, the swatches pins and holes.
+
+Studio slows a wall loop no longer than a circle of `small_perimeter_threshold`'s radius (a loop of 2 pi r or less) to
+`small_perimeter_speed`, a share of that wall's own speed. Bambu ships 50 % with the threshold at 0, which is off. The planner did this
+for the plate already (`nso-print-planner.js`, the Print card's Small perimeters row); it now takes a part's own as well:
+`objectSmallPerim` (app-print.js `objectSmallPerimOf`, from a piece's `printOver.smallPerimSpeed` / `smallPerimR`, both in `PART_KEYS`).
+
+`smallPerimTest` (app-calibrate.js), in the Wall speed section after the inner wall: a swatch a speed (25 - 100 % by 15 to begin with),
+each a 1.2 mm slab with five pins standing on it and a block behind them with five holes through it, both 2, 3, 4, 6 and 8 mm across, 8 mm
+tall, its value on the tab in front. The threshold is held at 5 mm (`SMALLP.r`), so every pin and hole slows (loops under 10 mm across) and
+the block's outside does not: it prints at the wall's speed on every swatch, a control. Sliced on the A1 mini's PLA profile the 25 % swatch
+lays its pins and holes at 50 mm/s outer and 75 inner (a quarter of 200 and 300); the 100 % swatch at the wall's own, the max flow's cap.
+Read in raking light: round and smooth with the seam a dot is right, a pin leaning, wobbly or blobbed or a hole gone oval or rough is too
+fast; the fastest swatch as good as the slowest is the one. Lock writes the Small perimeters rows (speed, and up to 5 mm).

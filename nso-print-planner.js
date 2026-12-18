@@ -1023,9 +1023,11 @@
         }
         /* a small wall loop (S.speed.smallPerim): the digits on a tag, a pin - slower, as Studio does when its threshold is set (the owner,
            2026-12-05: the tags' digits "still a little sloppy", laid at the walls' full speed) */
-        if (p.closed && S.speed.smallPerimR > 0 && (p.feature === 'Outer wall' || p.feature === 'Inner wall' || p.feature === 'Overhang wall') &&
-            pathLength(p.pts) <= 2 * Math.PI * S.speed.smallPerimR) {
-          var spv = /%$/.test(S.speed.smallPerim) ? fs.v * parseFloat(S.speed.smallPerim) / 100 : parseFloat(S.speed.smallPerim);
+        /* ...an object's own (S.objSmallPerim: Calibrate's small perimeters swatches, each its speed) over the plate's */
+        var spo = S.objSmallPerim && S.objSmallPerim[oi] ? S.objSmallPerim[oi] : null, spR = spo ? spo.r : S.speed.smallPerimR, spS = spo ? spo.speed : S.speed.smallPerim;
+        if (p.closed && spR > 0 && (p.feature === 'Outer wall' || p.feature === 'Inner wall' || p.feature === 'Overhang wall') &&
+            pathLength(p.pts) <= 2 * Math.PI * spR) {
+          var spv = /%$/.test(spS) ? fs.v * parseFloat(spS) / 100 : parseFloat(spS);
           if (spv > 0) fs = { v: Math.min(fs.v, spv), a: fs.a };
         }
         /* ...and a wave floor's (path.floorSpeed): never faster than that */
@@ -2492,6 +2494,12 @@
        hard to read) - the pad under it prints as any part, at the locked K */
     var objPATop = objPA ? res.objects.map(function (ob) { var t = -1; (ob.layers || []).forEach(function (L, j) { if (L && L.paths && L.paths.length) t = j; }); return t; }) : null;
     var objFlow = Array.isArray(opts.objectFlow) ? opts.objectFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
+    /* objectSmallPerim [{ speed: '35%' or mm/s, r: mm } per object, null: the plate's] - small_perimeter_speed / _threshold a part's own
+       (Calibrate's small perimeters swatches: pins and holes, each swatch its speed) */
+    S.objSmallPerim = Array.isArray(opts.objectSmallPerim) ? opts.objectSmallPerim.map(function (v) {
+      return v && +v.r >= 0 && v.speed != null && parseFloat(v.speed) > 0 ? { speed: String(v.speed), r: +v.r } : null;
+    }) : null;
+    if (S.objSmallPerim && !S.objSmallPerim.some(Boolean)) S.objSmallPerim = null;
     /* INTERFACE WAIT (opts.interfaceWait, s): before the first layer of a part laid over a support's top (its last Support interface layer), a
        wait off the part, the fan on, so the interface has set before the part goes down on it (the owner's CR-TPU shelves, 2026-11-25: peeling
        is easy at every gap; the question is how clean). One wait at each such layer, whatever the number of supports under it. */
@@ -3761,7 +3769,7 @@
         innerSpeedTest: wallTests.filter(function (W) { return W.key === 'innerSpeedTest'; }).map(function (W) { return W.bands; })[0] || null,
         retractTest: retractTest ? retractBands : null,       // [{ value (mm), fromZ, toZ, layerFrom }]                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
-        objectFlow: objFlow,
+        objectFlow: objFlow, objectSmallPerim: S.objSmallPerim,
         objectFan: objFan, partFanWaits: fanWaits,
         objectFirstFan: objFirst,
         firstLayerFlow: firstK !== 1 ? firstK : null,

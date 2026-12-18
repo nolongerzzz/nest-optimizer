@@ -1185,6 +1185,63 @@
     tiles.forEach(function (t) { t.at = place(t.soup); t.lift = lowZ(t.soup); pieces.push(t); });
     return { pieces: pieces, W: W, H: H };
   }
+  /**
+   * SMALL PERIMETERS (the owner, 2026-12-18: "I'd like to now move to some small perimeter tests" - a speed sweep at a fixed threshold, the
+   * swatches pins and holes). Studio slows a wall loop no longer than a circle of small_perimeter_threshold's radius to
+   * small_perimeter_speed (a % of the wall's); Bambu ships 50 % with the threshold 0 - off. A swatch a speed: a 1.2 mm slab, five pins
+   * standing on it and a block behind them with five holes through it, both 2, 3, 4, 6 and 8 mm across (every loop under SMALLP.r's
+   * circle: all slowed), SMALLP.h tall, its value on the tab in front. Each swatch is its own piece (printOver: smallPerimSpeed and
+   * smallPerimR - the planner's objectSmallPerim); the block's outside is no small loop, so it prints at the wall's speed on every swatch.
+   */
+  var SMALLP = { dia: [2, 3, 4, 6, 8], h: 8, base: 1.2, gap: 1.6, side: 2, block: 12, apart: 10, r: 5 };
+  /* a hole: a pin's shell wound inward (a cut: solidify() takes it away) */
+  function hole(cx, cy, r, z0, z1, out) {
+    var tmp = pin(cx, cy, r, z0, z1, 48, []);
+    markShell(out, out.length);
+    for (var t = 0; t < tmp.length; t += 9) out.push(tmp[t], tmp[t + 1], tmp[t + 2], tmp[t + 6], tmp[t + 7], tmp[t + 8], tmp[t + 3], tmp[t + 4], tmp[t + 5]);
+    return out;
+  }
+  function smallPerimSwatch(text, style) {
+    var P = SMALLP, n = P.dia.length, W = 2 * P.side + P.dia.reduce(function (a, b) { return a + b; }, 0) + (n - 1) * P.gap, big = Math.max.apply(null, P.dia);
+    var yPin = P.side + big / 2, y0 = P.side + big + P.side, D = y0 + P.block, yHole = y0 + P.block / 2;
+    var out = tagged(W, D, P.base, text, 0.6, 0.4, style), x = -W / 2 + P.side;
+    box(-W / 2, y0, 0, W / 2, D, P.h, out);
+    P.dia.forEach(function (d) {
+      pin(x + d / 2, yPin, d / 2, 0, P.h, 48, out);
+      hole(x + d / 2, yHole, d / 2, -1, P.h + 1, out);
+      x += d + P.gap;
+    });
+    return { soup: out, W: W, D: D };
+  }
+  function smallPerimTest() {
+    return {
+      id: 'smallperim', title: 'Small perimeters', brim: 'none',
+      fixes: 'Pins and holes 2 to 8 mm across, a swatch at each small-perimeter speed (a share of the wall speed for every loop under 10 mm across): which speed keeps small round features round and smooth.',
+      params: function () { return { start: 25, step: 15, bands: 6 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 2, 10), vals = [];
+        for (var k = 0; k < n; k++) { var v = clamp(Math.round(p.start + k * p.step), 5, 100); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return clamp(Math.round(v), 5, 100); }).slice(0, 10);
+        var m = vals.length, sw = smallPerimSwatch('0', 'raised'), G = SMALLP.apart, Dt = sw.D + TAG.depth;
+        var fit = Math.max(1, Math.floor(((ctx.bedMm || 180) - 30 + G) / (sw.W + G))), perRow = Math.ceil(m / Math.ceil(m / fit)), rows = Math.ceil(m / perRow);
+        return {
+          pieces: vals.map(function (v, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
+            return { name: 'Small perimeters ' + v + ' %', soup: smallPerimSwatch(String(v), ctx.tagStyle).soup, printOver: { smallPerimSpeed: v, smallPerimR: SMALLP.r },
+                     at: [(c - (cols - 1) / 2) * (sw.W + G), (r - (rows - 1) / 2) * (Dt + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: vals.map(function (v) { return { label: v + ' %', value: v }; }),
+          words: m + ' swatches, each five pins and five holes (' + SMALLP.dia.join(', ') + ' mm across), ' + SMALLP.h + ' mm tall, every loop under ' + 2 * SMALLP.r +
+            ' mm across at its swatch\'s share of the wall speed: ' + vals.join(', ') + ' %. Each tab says its speed. The blocks\' outsides print at the wall speed on all of them.'
+        };
+      },
+      read: 'In raking light, look round each pin and into each hole, the small ones most: round and smooth with the seam a dot is right; a pin leaning, wobbly or blobbed, or a hole gone oval or rough, is too fast. Pick the fastest swatch that looks as good as the slowest.',
+      unit: '%', step: 5,
+      result: function (ctx, v) { return { smallPerimSpeed: Math.round(clamp(v, 5, 100)), smallPerimR: SMALLP.r }; },
+      resultWords: function (r) { return 'small perimeters ' + r.smallPerimSpeed + ' % (loops under ' + 2 * r.smallPerimR + ' mm across)'; }
+    };
+  }
   function fuzzyTest() {
     return {
       id: 'fuzzy', title: 'Fuzzy skin wall', brim: 'none',
@@ -1489,6 +1546,8 @@
      */
     wallSpeedTest('wallout', 'outer'),
     wallSpeedTest('wallin', 'inner'),
+    /* SMALL PERIMETERS (smallPerimTest; the owner, 2026-12-18) */
+    smallPerimTest(),
     /* THE FUZZY SKIN CARD (fuzzyTest; the owner, 2026-12-17) */
     fuzzyTest(),
     {
@@ -2078,6 +2137,7 @@
     top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } },
     firstfan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
     efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } },
+    smallperim: { step: 5, dp: 0, lims: function () { return [5, 100]; } },
     /* (up to what the wall can reach on the tower: past it every band prints alike - wallSpeedTop) */
     wallout: { step: 5, dp: 0, lims: function (ctx) { return [10, Math.floor(wallSpeedTop(ctx, 'outer', shapeIn('wallout', 'square')).v)]; } },
     wallin: { step: 5, dp: 0, lims: function (ctx) { return [10, Math.floor(wallSpeedTop(ctx, 'inner', shapeIn('wallin', 'square')).v)]; } }
@@ -2133,7 +2193,7 @@
     if (R.down) values.reverse();
     /* (the plate's own extras - the band's height, the shape - carried into the next round: the owner's 10 mm bands went back to 5) */
     var d = Object.assign({}, test.params(ctx), base || {}), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot') params = Object.assign({}, d, { values: values });
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot' || test.id === 'smallperim') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
   }
@@ -2163,7 +2223,7 @@
     if (R.down) values.reverse();
     /* (the plate's own extras - the band's height, the shape - carried into the next round: the owner's 10 mm bands went back to 5) */
     var d = Object.assign({}, test.params(ctx), base || {}), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot') params = Object.assign({}, d, { values: values });
+    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot' || test.id === 'smallperim') params = Object.assign({}, d, { values: values });
     else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
     return { values: values, params: params };
   }
@@ -2184,6 +2244,7 @@
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len',
                       firstFan: 'slice-set-first-fan', fanOff: 'slice-set-fan-off', efComp: 'slice-set-ef-comp',
+                      smallPerimSpeed: 'slice-set-small-perim-speed', smallPerimR: 'slice-set-small-perim-r',
                       /* the Waves test's winner: this filament's wave settings */
                       waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan', waveSpacing: 'slice-set-wave-spacing',
                       waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed',
@@ -2218,6 +2279,7 @@
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
+    if (rec.smallPerimSpeed != null) p.push('small perimeters ' + rec.smallPerimSpeed + ' %' + (rec.smallPerimR ? ' under ' + 2 * rec.smallPerimR + ' mm' : ''));
     if (rec.outerSpeed != null) p.push('outer wall ' + rec.outerSpeed + ' mm/s');
     if (rec.innerSpeed != null) p.push('inner wall ' + rec.innerSpeed + ' mm/s');
     if (rec.fuzzyThick != null) p.push(rec.fuzzyNoise ? 'fuzzy skin ' + fuzzyTypeWord(rec.fuzzyNoise) + ' ' + rec.fuzzyThick + ' mm' + (rec.fuzzyNoise !== 'classic' && rec.fuzzyScale != null ? ' / size ' + rec.fuzzyScale + ' mm' : '') : 'fuzzy skin ' + rec.fuzzyThick + ' / ' + rec.fuzzyDist + ' mm');
@@ -3050,6 +3112,7 @@
       if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
       if (r.outerSpeed != null) left.push('outer wall speed ' + r.outerSpeed + ' mm/s (outer_wall_speed)');
       if (r.innerSpeed != null) left.push('inner wall speed ' + r.innerSpeed + ' mm/s (inner_wall_speed)');
+      if (r.smallPerimSpeed != null) left.push('small perimeters ' + r.smallPerimSpeed + ' %, threshold ' + r.smallPerimR + ' mm (small_perimeter_speed, small_perimeter_threshold: loops under ' + 2 * r.smallPerimR + ' mm across)');
       if (r.fuzzyThick != null) left.push(r.fuzzyNoise
         ? 'fuzzy skin ' + fuzzyTypeWord(r.fuzzyNoise) + ', thickness ' + r.fuzzyThick + ' mm' + (r.fuzzyNoise !== 'classic' ? ', feature size ' + r.fuzzyScale + ' mm' : '') + ' (fuzzy_skin_noise_type, fuzzy_skin_thickness, fuzzy_skin_scale; fuzzy_skin on the parts you want rough)'
         : 'fuzzy skin thickness ' + r.fuzzyThick + ' mm, point distance ' + r.fuzzyDist + ' mm (fuzzy_skin_thickness, fuzzy_skin_point_distance; fuzzy_skin on the parts you want rough)');

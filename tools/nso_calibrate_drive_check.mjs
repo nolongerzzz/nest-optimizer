@@ -469,6 +469,15 @@ async function main() {
   check('six blocks, 0 to 0.25 mm by 0.05, each its own Elephant foot, and it slices', [efT, /layers/i.test(efRead)], [[0, 0.05, 0.1, 0.15, 0.2, 0.25], true]);
   await tick('efoot', [0.15]); await page.click('#cal-efoot-lock');
   check('Lock 0.15: the Elephant foot row holds it', [await val('slice-set-ef-comp'), await text('cal-efoot-done')], ['0.15', 'Locked: elephant foot 0.15 mm']);
+  console.log('-- small perimeters (each swatch its own small-perimeter speed, the threshold 5 mm)');
+  await put('smallperim');
+  const spT = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.printOver ? p.printOver.smallPerimSpeed + '/' + p.printOver.smallPerimR : ''));
+  const spRead = await sliceNow();
+  check('six swatches, 25 to 100 % by 15, each its own speed under 5 mm, and it slices', [spT, /layers/i.test(spRead)], [['25/5', '40/5', '55/5', '70/5', '85/5', '100/5'], true]);
+  await tick('smallperim', [55]); await page.click('#cal-smallperim-lock');
+  check('Lock 55: the Small perimeters rows hold 55 % up to 5 mm', [await val('slice-set-small-perim-speed'), await val('slice-set-small-perim-r'), await text('cal-smallperim-done')],
+    ['55', '5', 'Locked: small perimeters 55 % (loops under 10 mm across)']);
+  await set('slice-set-small-perim-r', 0);   /* (off again: the tests after it print as they did) */
   console.log('-- bed temperature: one value a print, every print kept');
   await set('cal-bed-value', 65); await put('bed');
   check('a 65 °C pad: the Bed row at 65, one pad, one choice', [await val('slice-set-bed-temp'), await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name)), await chips('bed')], ['65', ['Bed temperature pad 65 C'], ['65 °C']]);

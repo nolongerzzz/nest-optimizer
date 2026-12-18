@@ -631,7 +631,7 @@
                       </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-speed">
-                      <summary class="cal-sec-head" title="How fast the walls go before the face starts to drift.">Wall speed</summary>
+                      <summary class="cal-sec-head" title="How fast the walls go before the face starts to drift, and how slow small loops - pins and holes - want to go.">Wall speed</summary>
                       <div class="cal-test" id="cal-test-wallout">
                         <p class="cal-test-head"><span class="cal-n">15</span> Outer wall speed</p>
                         <p class="hint cal-fixes">The fastest the outer wall goes before its face drifts: ringing after the corners, a wavy or rippled face, a seam that wanders. Each band prints the outer wall at its own speed, the inner at the profile's.</p>
@@ -700,11 +700,38 @@
                         <p class="cal-done-row"><span id="cal-wallin-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-wallin-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test" id="cal-test-smallperim">
+                        <p class="cal-test-head"><span class="cal-n">17</span> Small perimeters</p>
+                        <p class="hint cal-fixes">Pins and holes 2 to 8 mm across, a swatch at each small-perimeter speed (a share of the wall speed for every loop under 10 mm across): which speed keeps small round features round and smooth.</p>
+                        <label class="vp-bend-field" for="cal-smallperim-start">Start
+                          <input type="number" id="cal-smallperim-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-smallperim-step">Step
+                          <input type="number" id="cal-smallperim-step" step="any" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-smallperim-stop">Stop
+                          <input type="number" id="cal-smallperim-stop" step="any" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>%</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-smallperim-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-smallperim-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-smallperim-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light, look round each pin and into each hole, the small ones most: round and smooth with the seam a dot is right; a pin leaning, wobbly or blobbed, or a hole gone oval or rough, is too fast. Pick the fastest swatch that looks as good as the slowest.</p>
+                        <p id="cal-smallperim-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-smallperim-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-smallperim-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-smallperim-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-smallperim-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-smallperim-widen-down" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes down from the plate's lowest, as many bands at the same step, to find where it gets worse.">Widen: down</button>
+                          <button id="cal-smallperim-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-smallperim-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-smallperim-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-retract">
                       <summary class="cal-sec-head" title="Starts and stops: strings, blobs and gaps after a travel.">Retraction</summary>
                       <div class="cal-test" id="cal-test-retract">
-                        <p class="cal-test-head"><span class="cal-n">17</span> Retraction: pillars</p>
+                        <p class="cal-test-head"><span class="cal-n">18</span> Retraction: pillars</p>
                         <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.</p>
                         <label class="vp-bend-field" for="cal-retract-start">Start
                           <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
@@ -731,7 +758,7 @@
                           <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-retcone">
-                        <p class="cal-test-head"><span class="cal-n">18</span> Retraction: cones</p>
+                        <p class="cal-test-head"><span class="cal-n">19</span> Retraction: cones</p>
                         <p class="hint cal-fixes">The pillars' follow-up, for filament that strings only on slim parts: cones a travel apart, each band its own retraction length about the one the pillars locked. Cones for parts that end in points, Needles for fine details, Cluster for many small parts.</p>
                         <label class="vp-bend-field" for="cal-retcone-start">Start
                           <input type="number" id="cal-retcone-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
@@ -767,7 +794,7 @@
                     <details class="cal-sec" id="cal-sec-surface">
                       <summary class="cal-sec-head" title="How the walls' face looks: a texture laid on purpose.">Surface</summary>
                       <div class="cal-test" id="cal-test-fuzzy">
-                        <p class="cal-test-head"><span class="cal-n">19</span> Fuzzy skin wall</p>
+                        <p class="cal-test-head"><span class="cal-n">20</span> Fuzzy skin wall</p>
                         <p class="hint cal-fixes">Which fuzzy skin to print with: a standing wall of tiles, a column each noise type (Billow, Perlin, Ridged, Voronoi, Classic), each row thicker and coarser than the one under it, read side by side.</p>
                         <label class="vp-bend-field" for="cal-fuzzy-start">Thickness from
                           <input type="number" id="cal-fuzzy-start" step="0.05" inputmode="decimal" autocomplete="off" title="The bottom row's fuzzy skin thickness."><span>mm</span></label>
@@ -801,7 +828,7 @@
                     <details class="cal-sec" id="cal-sec-special">
                       <summary class="cal-sec-head" title="The NSO-only tests: waves, the wave stair and the torture test.">Special tests</summary>
                       <div class="cal-test" id="cal-test-waves">
-                        <p class="cal-test-head"><span class="cal-n">20</span> Waves</p>
+                        <p class="cal-test-head"><span class="cal-n">21</span> Waves</p>
                         <p class="hint cal-fixes">The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
                         <label class="vp-bend-field" for="cal-waves-speed">Speed
                           <input type="number" id="cal-waves-speed" step="0.5" inputmode="decimal" autocomplete="off" title="The fronts' speed (Wave speed)."><span>mm/s</span></label>
@@ -856,7 +883,7 @@
                           <button id="cal-waves-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-stair">
-                        <p class="cal-test-head"><span class="cal-n">21</span> Wave stair</p>
+                        <p class="cal-test-head"><span class="cal-n">22</span> Wave stair</p>
                         <p class="hint cal-fixes">A floating staircase at the card's wave settings - the Waves test's winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.</p>
                         <label class="vp-bend-field" for="cal-stair-shape">Shape
                           <select id="cal-stair-shape" class="vp-select" autocomplete="off" title="Straight: steps out from a post on pillars. Round: rings round a round post, each on a ring wall. Spiral: treads round a column, each held by the column alone. Open treads: two saw-tooth stringers stood up, the treads across between them, each laid as waves from one to the other.">
@@ -881,7 +908,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-torture">
-                        <p class="cal-test-head"><span class="cal-n">22</span> Torture test</p>
+                        <p class="cal-test-head"><span class="cal-n">23</span> Torture test</p>
                         <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
                         <label class="vp-bend-field" for="cal-torture-shape">Print
                           <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
@@ -903,7 +930,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
-                        <p class="cal-test-head"><span class="cal-n">23</span> Clarity: glass</p>
+                        <p class="cal-test-head"><span class="cal-n">24</span> Clarity: glass</p>
                         <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -5422,15 +5449,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=23c345b1"></script>
+  <script src="nso-print-planner.js?v=0f17df03"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=4cab31aa"></script>
+  <script src="app-print.js?v=e40c12fd"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=c93455af"></script>
+  <script src="app-calibrate.js?v=6a5ee18f"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

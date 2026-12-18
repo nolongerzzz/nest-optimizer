@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -1075,6 +1075,26 @@ async function main() {
       const pf = await slice(one, { filament: 'bambu-petg-basic', partFan: 35 });
       const pfs = fanSeq(pf.g).slice(closeFirst + 1, -1).filter(Boolean), pfAll = [].concat(...pfs).map(x => +x.split(':')[1]);
       check('the plate\'s Fan row (35 %): 35 from the fan\'s first layer to the end, nothing else', pfAll.length > 0 && pfAll.every(v => v === 35), JSON.stringify(fanSeq(pf.g).map((a, i) => a && a.length ? i + ' ' + a.join(' ') : '').filter(Boolean)));
+    }
+    /* SMALL PERIMETERS (the owner, 2026-12-18: a speed sweep, the swatches pins and holes): each swatch its own small_perimeter_speed
+       (objectSmallPerimOf -> the planner's objectSmallPerim) - the 25 % swatch's pins and holes at a quarter of the walls' speeds */
+    {
+      const CSGs = require('./nso_csg_node.js').csgContext().NSO_CSG, sp = CAL.test('smallperim'), spc = Object.assign({}, ctxFor('profile'), { bedMm: 180 });
+      const spp = sp.plan(spc, Object.assign(sp.params(spc), { values: [25, 100] })), spl = [];
+      for (const pc of spp.pieces) { const so = new Float32Array((await CAL.solidify(pc.soup, CSGs)).soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } spl.push({ name: pc.name, soup: so, sourceId: pc.name, printOver: pc.printOver }); }
+      const osp = PRINT.objectSmallPerimOf(spl.map(q => ({ name: q.name })), spl);
+      check('small perimeters: each swatch its own speed and the 5 mm threshold', JSON.stringify(osp) === '[{"speed":"25%","r":5},{"speed":"100%","r":5}]', JSON.stringify(osp));
+      const rs = await PRINT.build(PRINT.pieceObjects(spl, a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { brim: 'none' }, spp.rows) });
+      const gs = rs.ok ? await gcodeOf(rs) : '', lay = body(gs).split('; CHANGE_LAYER'), mid = lay[Math.floor(lay.length * 0.6)] || '';
+      let ft = '', F = 0; const by = {};
+      mid.split('\n').forEach(l => { const m = /^; FEATURE: (.*)/.exec(l); if (m) ft = m[1]; const f = /^G1 .*F([\d.]+)/.exec(l); if (f) F = +f[1]; if (/^G1 X[\d.]+ Y[\d.]+ E/.test(l)) (by[ft] = by[ft] || new Set()).add(Math.round(F / 60)); });
+      const ow = +tpl.outer_wall_speed[0], iw = +tpl.inner_wall_speed[0];
+      check('...sliced: the 25 % swatch\'s pins and holes at a quarter of the walls\' speeds (outer ' + ow / 4 + ', inner ' + iw / 4 + ' mm/s), the rest faster',
+        rs.ok && by['Outer wall'] && by['Outer wall'].has(ow / 4) && by['Inner wall'] && by['Inner wall'].has(iw / 4) && Math.max(...by['Outer wall']) > ow / 2,
+        rs.ok ? JSON.stringify(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, [...v]]))) : rs.reason);
+      check('...the swatches: 6 of them, 25 - 100 %, pins and holes 2 - 8 mm, locking writes the speed and the threshold',
+        sp.plan(spc, sp.params(spc)).pieces.length === 6 && JSON.stringify(sp.plan(spc, sp.params(spc)).bands.map(b => b.value)) === '[25,40,55,70,85,100]' &&
+        JSON.stringify(sp.result(spc, 55)) === '{"smallPerimSpeed":55,"smallPerimR":5}' && CAL.RECORD_ROWS.smallPerimSpeed === 'slice-set-small-perim-speed' && CAL.RECORD_ROWS.smallPerimR === 'slice-set-small-perim-r');
     }
     /* THE 0.2 MM NOZZLE'S TRACK, SMOOTH ROUND (the owner, 2026-12-13, the A1 mini on a 0.2 nozzle: "The max flow racetrack has a few bumps in
        the track in the back, that act like a second seam"): its wall 0.225 mm, three raster pixels across - the centreline's points that
