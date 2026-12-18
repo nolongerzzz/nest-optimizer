@@ -1029,7 +1029,7 @@ async function main() {
           check('...a round post: the waves on the band\'s layer only (' + [...hangZ].join(', ') + '), none buried in the post below', rd.r.ok && hangZ.size === 1 && hangZ.has(5.2), JSON.stringify([...hangZ]));
           /* ...TIE EACH WAVE ABOVE: after each front a bead a layer up over its joint with the one before, then down for the next; the layer
              over a two-layer band leaves what the ties laid */
-          const tieB = await band('band_reach_40', { waveTie: true, waveSpeed: 6 }), glTi = L.text(await L.R.openZip(tieB.r.bytes).read('Metadata/plate_1.gcode')).split('\n');
+          const tieB = await band('band_double_30', { waveTie: true, waveSpeed: 6 }), glTi = L.text(await L.R.openZip(tieB.r.bytes).read('Metadata/plate_1.gcode')).split('\n');
           let zT = 0, zH = 0; const lowX = [], highX = [];
           glTi.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { zT = +m[1]; zH = zT; } if (Math.abs(zT - 5.2) > 1e-6) return; if ((m = /^G1 Z([\d.]+)$/.exec(l))) zH = +m[1];
             if ((m = /^G1 X([\d.]+) Y[\d.]+ E([\d.]+)$/.exec(l)) && +m[1] > 96.3) (Math.abs(zH - 5.4) < 1e-6 ? highX : lowX).push(+m[1]); });
@@ -1037,12 +1037,36 @@ async function main() {
           const d30 = await band('band_double_30', { waveTie: true }), glD = L.text(await L.R.openZip(d30.r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let zD = 0; const xs54 = [];
           glD.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zD = +m[1]; if (Math.abs(zD - 5.4) < 1e-6 && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs54.push(+m[1]); });
           check('...Tie each wave above: ' + highX.length + ' ties at Z 5.4 over ' + lowX.length + ' fronts at 5.2, ' + between + ' of them halfway between two fronts; on a two-layer band the layer over it is the post\'s top alone (out to X ' + Math.max(...xs54) + ')',
-            tieB.r.ok && highX.length > 100 && between >= highX.length - 2 && d30.r.ok && Math.max(...xs54) < 96 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
+            tieB.r.ok && highX.length > 70 && between >= highX.length - 2 && d30.r.ok && Math.max(...xs54) < 96 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
           /* ...and G-scope draws the ties up there, a layer over the fronts - not flat on them, the band's next layer looking empty (the owner,
              2026-12-18: "I don't see a step up at all in the slice") */
           { const pm = Lines.parseGcode(glTi.join('\n')).moves.filter(q => q.e > 0 && Math.max(q.x0 !== undefined ? q.x0 : 0, q.x1 !== undefined ? q.x1 : 0) > 96.3);
             const up = pm.filter(q => Math.abs(q.z - 5.4) < 1e-6).length, flat = pm.filter(q => Math.abs(q.z - 5.2) < 1e-6).length;
             check('...G-scope draws the ' + highX.length + ' ties at Z 5.4 (' + up + ' drawn there), the fronts at 5.2 (' + flat + ')', up >= highX.length && flat >= lowX.length, JSON.stringify([up, flat, highX.length, lowX.length])); }
+          /* ...EVERY FLOOR TIED AS IT GROWS (the owner, 2026-12-18: "we need multi level tie, only ... a wave and 2-3 floors tied in while
+             building outward"): a band 3 floors thick over its wave - after each front the nozzle climbs, a floor a level, each WAVE_TIE_LAG
+             fronts further back, and comes down for the next; the layers over the wave hold the post alone (the band's floors are laid); no
+             bead already laid higher than the nozzle within 0.6 mm of it; and none laid over the part's own top (a one-layer band ties nothing) */
+          {
+            const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
+              [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return t; };
+            const r3 = await PRINT.build(PRINT.pieceObjects([{ name: 'tied3', soup: new Float32Array([].concat(bx(-3, 3, -20, 20, 0, 5), bx(-3, 33, -20, 20, 5, 5.8))), sourceId: 93 }], a1.bed), { config: tpl, printer: a1 },
+              { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: false, timelapse: false, waveTie: true, waveFloorLayers: 3 }) });
+            const gl3 = r3.ok ? L.text(await L.R.openZip(r3.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+            let z = 0, zh = 0, px = 0, postX = -Infinity, near = Infinity; const lv = { '5.2': 0, '5.4': 0, '5.6': 0, '5.8': 0 }, laid = [], aboveX = [], seq = [];
+            gl3.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { z = +m[1]; zh = z; } if ((m = /^G1 Z([\d.]+)$/.exec(l))) zh = +m[1];
+              if (!(m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) return; const x = +m[1], e = / E[\d.]/.test(m[3]);
+              if (e && Math.abs(z - 4.8) < 1e-6) postX = Math.max(postX, x);
+              if (e && z > 5.3 && z < 5.9) aboveX.push(x);
+              if (e && Math.abs(z - 5.2) < 1e-6 && x > postX + 0.5 && Math.abs(x - px) < 0.01) {
+                const k = zh.toFixed(1); if (k in lv) lv[k]++; if (!seq.length || seq[seq.length - 1] !== k) seq.push(k);
+                laid.forEach(q => { if (q.t > zh + 1e-6) near = Math.min(near, Math.abs(q.x - x)); }); laid.push({ x, t: zh }); }
+              px = x; });
+            const stairs = seq.join(' ').split('5.2 5.4 5.6 5.8').length - 1;
+            check('...every floor tied as it grows, 3 floors: lines at Z 5.2 / 5.4 / 5.6 / 5.8 ' + [lv['5.2'], lv['5.4'], lv['5.6'], lv['5.8']].join(' / ') + ', ' + stairs + ' climbs front-5.4-5.6-5.8; the layers over it out to X ' + Math.max(...aboveX).toFixed(2) +
+                  ' (the post to ' + postX.toFixed(2) + '); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
+                  r3.ok && lv['5.2'] > 80 && lv['5.4'] > 80 && lv['5.6'] > 80 && lv['5.8'] > 80 && stairs > 60 && Math.max(...aboveX) < postX + 0.5 && near >= 0.6, JSON.stringify([lv, stairs, near, postX, Math.max(...aboveX)]));
+          }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the
              block holding none of them. Each grows from its own column outward, every option; before, all three grew from the block, sideways */

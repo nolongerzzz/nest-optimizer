@@ -3316,7 +3316,7 @@
           var h = PL[i].h;
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
-          if (P._waveTied) { if (!g.isEmpty(region)) region = g.diff(region, P._waveTied); P._waveTied = null; }
+          if (P._waveTied && P._waveTied.length) { var tL = P._waveTied.shift(); if (tL && !g.isEmpty(region)) region = g.diff(region, tL); }
           /* ELEPHANT FOOT COMPENSATION (Studio's elefant_foot_compensation; the owner, 2026-12-08: "the first layer slightly smaller than the
              next"): a part's first layer pulled in all round - its outline in, its holes out - so the squash that spreads it lands on the wall
              above. Each part its own (Calibrate's elephant foot tiles) */
@@ -3943,9 +3943,13 @@
             waveFloor.left--;
           }
           if (waveZone) {
-            var wv = wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, o, waveCap);
+            /* (tied above: one level a floor layer, each kept inside the layer it is laid on) */
+            var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
+            if (o.waveTie) for (var ta = 1; ta <= Math.max(1, flT) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
+            var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
+            var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, o, { waveTie: false }), waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
-            if (wv.tied) P._waveTied = wv.tied;
+            if (wv.tied) P._waveTied = wv.tied.slice();
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
@@ -4798,7 +4802,7 @@
             var r = wavePaths(g, zg, regionFull, below, w, h, o1, mine.length ? g.unionAll(mine) : null);
             res.paths = res.paths.concat(r.paths); res.fronts += r.fronts || 0;
             if (res.angle == null && r.angle != null) res.angle = r.angle;
-            if (r.tied) res.tied = res.tied ? g.union(res.tied, r.tied) : r.tied;
+            if (r.tied) res.tied = res.tied ? res.tied.map(function (t, j) { return r.tied[j] ? g.union(t, r.tied[j]) : t; }).concat(r.tied.slice(res.tied.length)) : r.tied;
           });
           return res;
         }
@@ -4993,17 +4997,26 @@
        (a spacing wide, a layer high), like the cap's; the next layer leaves what the ties laid (wave.tied) */
     /* ...a few fronts back (WAVE_TIE_LAG): the nozzle laying the next front is wider than its bore - its flat tip, then its cone - and a tie
        over the newest joint, 1.5 spacings behind it, would be in its way a layer up. Two fronts back the tie's edge is past the tip */
-    var tieAfter = function (k) {
-      if (!o.waveTie || k < 0) return;
-      var dT = frontD[k] - sp / 2;
+    /* EVERY FLOOR TIED AS IT GROWS (the owner, 2026-12-18: "we need multi level tie, only. A flat wave will lay, but absolutely nothing can be
+       built on it ... a wave and 2-3 floors tied in while building outward"): not one tie layer but a staircase of them, one per floor layer
+       (o._tieAbove, the layers over this one the caller gives: the floor layers, as far as the part goes up). After each front the nozzle
+       climbs - the first floor over the joint WAVE_TIE_LAG fronts back, the second over the first's joints WAVE_TIE_LAG further back, and so
+       on - then comes down for the next front. Each floor is laid on the one under it while the band is still growing, never over a finished
+       band; the layers over it leave what the ties laid (wave.tied, one region a level). Each level's beads stay inside its own layer */
+    var tieLevels = o.waveTie ? (o._tieAbove && o._tieAbove.length ? o._tieAbove : [null]) : [];
+    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -w / 2))) : roomPolys; });
+    var tieAfter = function (k, j) {
+      if (!o.waveTie || k < 0 || k >= frontD.length || !tieRoom[j - 1] || !tieRoom[j - 1].length) return;
+      var dT = frontD[k] - (j % 2 ? sp / 2 : 0);          /* (odd levels over the joints below them, even ones over the fronts: bricks) */
       if (!(dT > 0)) return;
       var tp = [];
-      ringsOf(g.offset(src, dT)).forEach(function (r) { tp = tp.concat(clipLine(r, roomPolys)); });
+      ringsOf(g.offset(src, dT)).forEach(function (r) { tp = tp.concat(clipLine(r, tieRoom[j - 1])); });
       tp = tp.filter(function (pc) { return pathLenW(pc.pts) > w; });
-      if (tp.length) lay(tp, capArea, speedAt(k), h);
+      if (tp.length) lay(tp, capArea, speedAt(k), h * j);
     };
+    var climb = function (k) { for (var j = 1; j <= tieLevels.length; j++) tieAfter(k - j * WAVE_TIE_LAG, j); };
     frontPieces.forEach(function (pcs, k) {
-      if (!heldOut) { lay(pcs, null, speedAt(k)); tieAfter(k - WAVE_TIE_LAG); fronts++; return; }
+      if (!heldOut) { lay(pcs, null, speedAt(k)); climb(k); fronts++; return; }
       var air = [], held = [];
       pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
       air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });
@@ -5011,14 +5024,17 @@
          wall, its gap, its far wall - not the air first and then a trip back for the held ends) */
       held.forEach(function (pc) { pc.area = capArea; });
       if (air.length || held.length) lay(air.concat(held), null, speedAt(k));
-      tieAfter(k - WAVE_TIE_LAG);
+      climb(k);
       fronts++;
     });
-    for (var kt = Math.max(0, frontPieces.length - WAVE_TIE_LAG); kt < frontPieces.length; kt++) tieAfter(kt);   /* the last fronts' ties */
+    /* the last fronts' ties: each level out to the tip, the lowest first - each laid on a finished one under it */
+    var nF = frontPieces.length;
+    for (var jt = 1; jt <= tieLevels.length; jt++) for (var kt = Math.max(0, nF - jt * WAVE_TIE_LAG); kt < nF; kt++) tieAfter(kt, jt);
     /* what the ties laid, a layer up: from half a spacing behind the first front's tie out to the zone's edge (the last front's tie and the hair
        past it) - the next layer leaves it */
     var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;
     if (tied && g.isEmpty(tied)) tied = null;
+    if (tied) tied = tieLevels.map(function () { return tied; });
 
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran

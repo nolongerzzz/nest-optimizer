@@ -3535,13 +3535,16 @@
             if (!atHop && prev && it.obj !== prev.obj) fanAhead(it, t.from, pt, t.hop ? z + R.hop : null);
             /* (to a curved line the head is already up, as high as the surface between needs: straight across at that height) */
             if (atHop || (it.np && k > 0 && items[k - 1].np)) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
-            else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + R.hop) + ' F' + fmt(travelV(first) * 60, 0));
+            else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + R.hop + Math.max(st.zLift || 0, it.lift > 0 ? it.lift : 0)) + ' F' + fmt(travelV(first) * 60, 0));   /* (over the ties: a hop above them) */
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             /* (a wipe rose, and no hop takes the nozzle down again: down to the layer before the line starts) */
             /* ...a curved line: down to its own start on the surface, and only then the filament pushed back - not into the air above it */
             if (it.np) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
-            else if (atHop || t.hop || st.wipeLifted) put('G1 Z' + fx(z));
-            st.wipeLifted = false; st.z = z; st.zLift = 0;
+            /* ...a tie above (it.lift): down only to its own height - the floors under it are laid already (the multi-level tie) */
+            var wentDown = !it.np && (atHop || t.hop || st.wipeLifted);
+            if (wentDown) put('G1 Z' + fx(z + (it.lift > 0 ? it.lift : 0)));
+            st.zLift = it.lift > 0 && !it.np && (wentDown || st.zLift === it.lift) ? it.lift : 0;
+            st.wipeLifted = false; st.z = z;
             deretract();
           } else if (it.np && st.npStep && !atHop) {
             /* a curved line's step from the one before (npStep): straight to its start and its height, no lift */

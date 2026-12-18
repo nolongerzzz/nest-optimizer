@@ -1831,7 +1831,7 @@
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) ' + L + ' mm out and 40 wide' + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
-            '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle steps up a layer and lays a bead over the joint two fronts back, so the first floor layer grows with the band instead of going down on it once it is done.' : '')
+            '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '')
         };
       },
       choiceOf: function (p) { var v = waveValues(p); return { label: waveLabel(v) }; },
