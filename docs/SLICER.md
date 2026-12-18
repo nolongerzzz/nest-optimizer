@@ -1581,9 +1581,16 @@ retract or wipe, and the layer change has no z hop, no travel (or a step along t
 
 Studio's Fuzzy skin keys, its classic displacement (PrusaSlicer's `fuzzy_polygon`): `fuzzy_skin` (none / external / all / allwalls),
 `fuzzy_skin_thickness`, `fuzzy_skin_point_distance` and `fuzzy_skin_first_layer`. These are read by `engineOptions` and turned into the slicer
-options `fuzzySkin`, `fuzzySkinThicknessMm`, `fuzzySkinPointDistMm` and `fuzzySkinFirstLayer`. The other noise types and modes Studio has
-(`fuzzy_skin_noise_type`, `fuzzy_skin_mode`) are not built.
+options `fuzzySkin`, `fuzzySkinThicknessMm`, `fuzzySkinPointDistMm` and `fuzzySkinFirstLayer`. Its noise types (2026-12-18) too:
+`fuzzy_skin_noise_type` (classic / perlin / billow / ridgedmulti / voronoi), `fuzzy_skin_scale`, `fuzzy_skin_octaves` and
+`fuzzy_skin_persistence` -> `fuzzySkinNoise`, `fuzzySkinScale`, `fuzzySkinOctaves`, `fuzzySkinPersistence`. Studio's `fuzzy_skin_mode`
+(displacement / extrusion / combined) is not built: displacement only.
 
+- The noise types (`fuzzyNoise`): Classic pushes each point by a random amount. The others read a noise field at the point's x, y and the
+  layer's z, so neighbouring points and layers are pushed alike and the wall shows a texture: libnoise's modules as Studio builds them -
+  frequency 1 / scale, each octave twice the frequency and `persistence` times the amplitude. Perlin sums the octaves' gradient noise;
+  Billow folds each (2 |n| - 1); Ridged is libnoise's ridged multifractal (1 - |n| squared, each octave weighted by the last); Voronoi cuts
+  space into cells round jittered seeds, each cell one height. The noise is held to -1 ... 1 and times the thickness.
 - A pass after the layers (and after the vase's spiral) redraws a part's walls. The new points are a random 3/4 to 5/4 of the point distance
   apart along the old line, and each is pushed off it, square to the line, by a random amount up to the thickness either way. The loop keeps
   its first point, so the seam stays where it was placed.

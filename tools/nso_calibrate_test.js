@@ -82,7 +82,7 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, the fuzzy skin card, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
       CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
@@ -127,18 +127,29 @@ async function main() {
         const rp = wi.plan(cool(8), Object.assign({}, pi, { shape: 'round' })), segsAcross = across(rp);
         check('...the round grows the same way, its facets no wider than the stock cylinder\'s (' + Math.round(segsAcross) + ' mm)', segsAcross > 50 && /mm cylinder/.test(rp.words), rp.words);
       }
-      /* THE FUZZY SKIN CARD (the owner, 2026-12-17): thickness rows by point distance columns, a block a swatch, each its own fuzzy skin */
+      /* THE FUZZY SKIN WALL (the owner, 2026-12-18): a standing wall, a column each noise type, rows thickness and feature size together */
       {
         const fz = T('fuzzy'), fp = fz.params(pla), fpl = fz.plan(pla, fp), sw = fpl.pieces.slice(1);
-        check('the fuzzy card: 16 swatches, thickness 0.1 - 0.4 by point distance 0.2 - 1.1, the card first and smooth, each block Contour at its pair',
-          fpl.pieces.length === 17 && fpl.pieces[0].name === 'Fuzzy skin card' && !fpl.pieces[0].printOver && sw.length === 16 &&
-          JSON.stringify(sw[0].printOver) === JSON.stringify({ fuzzy: 'external', fuzzyThick: 0.1, fuzzyDist: 0.2, fuzzyFirst: false }) &&
-          JSON.stringify(sw[15].printOver) === JSON.stringify({ fuzzy: 'external', fuzzyThick: 0.4, fuzzyDist: 1.1, fuzzyFirst: false }) &&
-          sw[1].at[0] > sw[0].at[0] && sw[4].at[1] > sw[0].at[1] && sw[4].at[0] === sw[0].at[0], JSON.stringify(sw.map(p => [p.name, p.at])));
-        check('...a pick a swatch, its pair; locking writes both rows', fpl.bands.length === 16 && fpl.bands[6].label === '0.2 / 0.8 mm' &&
-          JSON.stringify(fz.result(pla, fpl.bands[6].value)) === '{"fuzzyThick":0.2,"fuzzyDist":0.8}' && CAL.RECORD_ROWS.fuzzyThick === 'slice-set-fuzzy-thick' && CAL.RECORD_ROWS.fuzzyDist === 'slice-set-fuzzy-dist', JSON.stringify(fpl.bands.slice(0, 7)));
-        const big = fz.plan(pla, { start: 0.1, step: 0.05, bands: 9, dstart: 0.3, dstep: 0.1, dstop: 2 });
-        check('...five rows and five columns at most (the plate\'s room)', big.pieces.length === 26, big.pieces.length);
+        const names = ['Billow', 'Perlin', 'Ridged', 'Voronoi', 'Classic'];
+        check('the fuzzy wall: 30 tiles, 5 noise types by 6 rows - thickness 0.1 - 0.6 with feature size 0.1, 0.4, 0.9, 1.6, 2.5, 3.6 (the photo\'s), the wall first and smooth, each tile Contour at its own',
+          fpl.pieces.length === 31 && fpl.pieces[0].name === 'Fuzzy skin wall' && !fpl.pieces[0].printOver && sw.length === 30 &&
+          JSON.stringify(sw.slice(0, 5).map(p => p.printOver.fuzzyNoise)) === '["billow","perlin","ridgedmulti","voronoi","classic"]' &&
+          JSON.stringify(sw.filter((p, k) => k % 5 === 0).map(p => [p.printOver.fuzzyThick, p.printOver.fuzzyScale])) === '[[0.1,0.1],[0.2,0.4],[0.3,0.9],[0.4,1.6],[0.5,2.5],[0.6,3.6]]' &&
+          sw.every(p => p.printOver.fuzzy === 'external' && p.printOver.fuzzyDist === 0.8 && p.printOver.fuzzyFirst === false) && sw[0].name === 'Fuzzy skin Billow F0.1 T0.1',
+          JSON.stringify(sw.slice(0, 6).map(p => [p.name, p.at, p.printOver])));
+        /* facing -x: the wall thin in x, long in y; Billow at +y (the reader's left, looking at it from -x), the rows up z */
+        const bb = so => { const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; for (let i = 0; i < so.length; i += 3) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], so[i + k]); b[k + 3] = Math.max(b[k + 3], so[i + k]); } return b; };
+        const wb = bb(fpl.pieces[0].soup), tb = bb(sw[0].soup), tb5 = bb(sw[5].soup);
+        check('...standing, facing -x (the A1 mini\'s bed swings it edge on): the wall 92 mm along y, the tiles out of its -x face, Billow at +y, the rows going up',
+          Math.round(wb[4] - wb[1]) === 92 && wb[5] > 100 && sw[0].at[1] > sw[4].at[1] && Math.abs(sw[0].at[0] + tb[0] + 2) < 0.01 && Math.abs(sw[0].at[0] + tb[3] - 3.2) < 0.01 && tb5[2] > tb[2] + 10,
+          JSON.stringify([wb, sw[0].at, tb]));
+        check('...a pick a tile: its type, thickness and feature size; locking writes the three rows',
+          fpl.bands.length === 30 && fpl.bands[7].label === 'Ridged \u00b7 F0.4 T0.2' && JSON.stringify(fz.result(pla, fpl.bands[7].value)) === '{"fuzzyNoise":"ridgedmulti","fuzzyScale":0.4,"fuzzyThick":0.2}' &&
+          JSON.stringify(fz.result(pla, fpl.bands[29].value)) === '{"fuzzyNoise":"classic","fuzzyScale":3.6,"fuzzyThick":0.6}' &&
+          CAL.RECORD_ROWS.fuzzyNoise === 'slice-set-fuzzy-noise' && CAL.RECORD_ROWS.fuzzyScale === 'slice-set-fuzzy-scale' && CAL.RECORD_ROWS.fuzzyThick === 'slice-set-fuzzy-thick',
+          JSON.stringify(fpl.bands.slice(5, 8)));
+        const big = fz.plan(pla, { start: 0.05, step: 0.05, bands: 12, dstart: 2, dstep: 0.5 });
+        check('...eight rows at most; the point distance the field\'s', big.pieces.length === 41 && big.pieces[1].printOver.fuzzyDist === 0.5, big.pieces.length);
       }
       check('...locking writes the row\'s speed', JSON.stringify(wo.result(wc, 180)) === '{"outerSpeed":180}' && JSON.stringify(wi.result(wc, 240)) === '{"innerSpeed":240}' &&
         CAL.RECORD_ROWS.outerSpeed === 'slice-set-outer-speed' && CAL.RECORD_ROWS.innerSpeed === 'slice-set-inner-speed');
@@ -727,6 +738,20 @@ async function main() {
       check('fuzzy skin: the fuzzy block\'s outer wall at z 1 is ~120 points (60 mm at 0.5 apart), off its face by up to 0.3 mm; the plain block 5 or fewer, on its face; the first layer plain',
         f1 && p1 && f0 && f1.length > 90 && f1.length < 160 && off(f1, 12) > 0.15 && off(f1, 12) <= 0.35 && p1.length <= 6 && off(p1, -12) < 0.05 && f0.length <= 6,
         JSON.stringify([f1 && f1.length, f1 && off(f1, 12), p1 && p1.length, p1 && off(p1, -12), f0 && f0.length]));
+      /* THE NOISE TYPES (fuzzyNoise; the owner, 2026-12-18): Classic pushes each point at random - its neighbours' pushes unrelated; Perlin
+         reads a field through the part - neighbouring points along the wall, and the same spot a layer up, pushed alike */
+      const signed = (pts, x0) => pts.map(([x, y]) => Math.max(Math.abs(x - cx - x0), Math.abs(y - a1.bed.y / 2)) - (7.5 - 0.21));
+      const corr = v => { const m = v.reduce((a, b) => a + b, 0) / v.length; let n = 0, d = 0; for (let i = 0; i + 1 < v.length; i++) n += (v[i] - m) * (v[i + 1] - m); for (const x of v) d += (x - m) * (x - m); return n / d; };
+      const lag = {};
+      for (const [type, scale] of [['classic', 1], ['perlin', 3], ['billow', 3], ['ridgedmulti', 3], ['voronoi', 3]]) {
+        const s2 = await slice([Object.assign(blk('n', 12), { printOver: { fuzzy: 'external', fuzzyThick: 0.3, fuzzyDist: 0.5, fuzzyNoise: type, fuzzyScale: scale } })]);
+        const L2 = {}; let z2 = 0, f2 = '';
+        for (const l of body(s2.g).split('\n')) { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z2 = +m[1]; if ((m = /^; FEATURE: (.*)/.exec(l))) f2 = m[1]; if (f2 === 'Outer wall' && (m = /^G1 X([\d.]+) Y([\d.]+) E/.exec(l))) (L2[z2] = L2[z2] || []).push([+m[1], +m[2]]); }
+        const v = signed(L2[1] || [], 12);
+        lag[type] = { along: +corr(v).toFixed(2), max: +Math.max(...v.map(Math.abs)).toFixed(2), n: v.length };
+      }
+      check('fuzzy noise types: Classic\'s neighbouring pushes unrelated (along the wall), Perlin\'s, Billow\'s, Ridged\'s and Voronoi\'s at a 3 mm feature size alike; each within the thickness - ' + JSON.stringify(lag),
+        Math.abs(lag.classic.along) < 0.3 && ['perlin', 'billow', 'ridgedmulti', 'voronoi'].every(t => lag[t].along > 0.6 && lag[t].max <= 0.32 && lag[t].n > 90) && lag.classic.max <= 0.32, JSON.stringify(lag));
     }
     /* A WALL RISING OUT OF A FLAT TOP STANDS ON SOLID (ensure vertical shell thickness; the owner's PETG cooling steps, 2026-12-03: torn along
        every step's back edge, the next step's outer wall laid on sparse infill). On the first step's top layer (5 mm), the band under the

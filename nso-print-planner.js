@@ -406,6 +406,9 @@
       fuzzySkin: ({ external: 'external', all: 'all', allwalls: 'allwalls' })[raw(config, 'fuzzy_skin')] || 'none',
       fuzzySkinThicknessMm: Math.max(0, num(config, 'fuzzy_skin_thickness', 0.3)), fuzzySkinPointDistMm: Math.max(0.05, num(config, 'fuzzy_skin_point_distance', 0.8)),
       fuzzySkinFirstLayer: num(config, 'fuzzy_skin_first_layer', 0) === 1,
+      fuzzySkinNoise: ({ perlin: 'perlin', billow: 'billow', ridgedmulti: 'ridgedmulti', voronoi: 'voronoi' })[raw(config, 'fuzzy_skin_noise_type')] || 'classic',
+      fuzzySkinScale: Math.max(0.1, num(config, 'fuzzy_skin_scale', 1)), fuzzySkinOctaves: Math.max(1, Math.min(10, Math.round(num(config, 'fuzzy_skin_octaves', 4)))),
+      fuzzySkinPersistence: Math.max(0.01, Math.min(1, num(config, 'fuzzy_skin_persistence', 0.5))),
       waveFlowMm3: num(config, 'wave_overhang_flow_mm3_per_mm', 0.15),
       waveSpeedMm: num(config, 'wave_overhang_print_speed', 4),   /* (NSO's 4 since 2026-12-07 - the owner's clean setting; Unlayered's 2) */
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),

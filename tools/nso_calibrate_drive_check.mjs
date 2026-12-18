@@ -643,18 +643,19 @@ async function main() {
       /^\d+, \d+, 5$/.test(await val('slice-set-inner-speed-test')), await val('slice-set-outer-speed-test')], [true, true, '']);
   }
 
-  console.log('-- the fuzzy skin card (the owner, 2026-12-17): a card and its swatches, each its own fuzzy skin, the lock in the Fuzzy skin rows');
+  console.log('-- the fuzzy skin wall (the owner, 2026-12-18): a wall and its tiles, each its own noise type, thickness and feature size, the lock in the Fuzzy skin rows');
   {
     await put('fuzzy');
-    const fz = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.fuzzyThick + '/' + p.printOver.fuzzyDist : '']));
-    check('Put on plate: the card and 16 swatches, each block its own thickness and point distance', [fz.length, fz[0][0], fz.filter((x) => x[1]).length, fz.some((x) => x[1] === '0.3/0.8')],
-      [17, 'Fuzzy skin card', 16, true]);
+    const fz = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.fuzzyNoise + '/' + p.printOver.fuzzyThick + '/' + p.printOver.fuzzyScale : '']));
+    check('Put on plate: the wall and 30 tiles, each its own noise type, thickness and feature size', [fz.length, fz[0][0], fz.filter((x) => x[1]).length, fz.some((x) => x[1] === 'voronoi/0.3/0.9')],
+      [31, 'Fuzzy skin wall', 30, true]);
     const fRead = await sliceNow(), fg = await gcodeOf();
     let ft = '', ow = 0; fg.split('\n').forEach((l) => { const m = /^; FEATURE: (.*)/.exec(l); if (m) ft = m[1]; else if (ft === 'Outer wall' && /^G1 X[\d.]+ Y[\d.]+ E/.test(l)) ow++; });
-    check('...it slices, the swatches\' walls rough: tens of thousands of outer wall moves (smooth, about 3000)', [/layers/i.test(fRead), ow > 20000], [true, true]);
+    check('...it slices, the tiles\' walls rough: tens of thousands of outer wall moves', [/layers/i.test(fRead), ow > 20000], [true, true]);
     const fc = await chips('fuzzy');
-    await tick('fuzzy', [await page.evaluate(() => document.querySelectorAll('#cal-fuzzy-pick input')[6].value)]); await page.click('#cal-fuzzy-lock');
-    check('Lock the 0.2 / 0.8 swatch: the Fuzzy skin thickness and point distance rows hold it', [fc[6], await val('slice-set-fuzzy-thick'), await val('slice-set-fuzzy-dist')], ['0.2 / 0.8 mm', '0.2', '0.8']);
+    await tick('fuzzy', [await page.evaluate(() => document.querySelectorAll('#cal-fuzzy-pick input')[7].value)]); await page.click('#cal-fuzzy-lock');
+    check('Lock the Ridged F0.4 T0.2 tile: the Fuzzy skin noise type, thickness and feature size rows hold it',
+      [fc[7], await val('slice-set-fuzzy-noise'), await val('slice-set-fuzzy-thick'), await val('slice-set-fuzzy-scale')], ['Ridged \u00b7 F0.4 T0.2', 'ridgedmulti', '0.2', '0.4']);
   }
 
   check('no page error', errors, []);

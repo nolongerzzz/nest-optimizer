@@ -343,7 +343,8 @@
       waveOverhangs: false,                // open air that no bridge holds grown out from its held edge a front at a time, not supported (waveZoneOf)
       waveInsteadOfBridges: false,         // ...open air a bridge would hold too (Unlayered's wave_overhangs_instead_of_bridges)
       elephantFootMm: 0,                                          // the first layer's outline pulled in this far (Studio's elefant_foot_compensation)
-      fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
+      fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
+      fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
@@ -1982,16 +1983,73 @@
     var a = seed >>> 0;
     return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   }
-  function fuzzyPath(pts, closed, thick, dist, rnd) {
-    var minD = dist * 3 / 4, range = dist / 2, out = [pts[0]], n = pts.length, left = rnd() * minD / 2;
+  /*
+   * THE NOISE TYPES (Studio's fuzzy_skin_noise_type; the owner, 2026-12-18, a card of Billow / Perlin / Ridged / Voronoi / Classic): classic
+   * is a random push at each point; the others push each point by a noise field read at the point's x, y and the layer's z - so neighbouring
+   * points and layers move together and the wall shows a texture rather than grain. libnoise's modules, as Studio builds them: frequency
+   * 1 / scale (mm), each octave at twice the frequency and `persistence` times the amplitude. Perlin: the octaves' gradient noise summed.
+   * Billow: each octave folded (2 |n| - 1), lumps. Ridged: libnoise's ridged multifractal (1 - |n|, squared, each octave weighted by the
+   * last), sharp crests. Voronoi: space cut into cells round jittered seeds, each cell one height - flat facets with steps between. The push is
+   * the noise (held to -1 ... 1) times the thickness.
+   */
+  function fuzzyNoise(type, scale, octaves, persistence, seed) {
+    var perm = new Uint8Array(512), rnd = fuzzyRand(seed || 1), i, j, t;
+    for (i = 0; i < 256; i++) perm[i] = i;
+    for (i = 255; i > 0; i--) { j = Math.floor(rnd() * (i + 1)); t = perm[i]; perm[i] = perm[j]; perm[j] = t; }
+    for (i = 0; i < 256; i++) perm[i + 256] = perm[i];
+    var fade = function (u) { return u * u * u * (u * (u * 6 - 15) + 10); };
+    var grad = function (h, x, y, z) { h &= 15; var u = h < 8 ? x : y, v = h < 4 ? y : (h === 12 || h === 14 ? x : z); return ((h & 1) ? -u : u) + ((h & 2) ? -v : v); };
+    /* improved Perlin gradient noise, about -1 ... 1 */
+    function gn(x, y, z) {
+      var X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); x -= X; y -= Y; z -= Z; X &= 255; Y &= 255; Z &= 255;
+      var u = fade(x), v = fade(y), w = fade(z), A = perm[X] + Y, AA = perm[A] + Z, AB = perm[A + 1] + Z, B = perm[X + 1] + Y, BA = perm[B] + Z, BB = perm[B + 1] + Z;
+      var l = function (a, b, f) { return a + f * (b - a); };
+      return l(l(l(grad(perm[AA], x, y, z), grad(perm[BA], x - 1, y, z), u), l(grad(perm[AB], x, y - 1, z), grad(perm[BB], x - 1, y - 1, z), u), v),
+               l(l(grad(perm[AA + 1], x, y, z - 1), grad(perm[BA + 1], x - 1, y, z - 1), u), l(grad(perm[AB + 1], x, y - 1, z - 1), grad(perm[BB + 1], x - 1, y - 1, z - 1), u), v), w);
+    }
+    /* a cell's own value, -1 ... 1 */
+    var cellVal = function (X, Y, Z) { var n = Math.imul(X, 1619) + Math.imul(Y, 31337) + Math.imul(Z, 6971) + Math.imul(seed | 0, 1013); n = (n >> 13) ^ n; n = (Math.imul(n, Math.imul(Math.imul(n, n), 60493) + 19990303) + 1376312589) & 0x7fffffff; return 1 - n / 1073741824; };
+    var f0 = 1 / Math.max(0.01, scale), oct = Math.max(1, Math.min(10, Math.round(octaves) || 1)), pers = persistence;
+    var clamp1 = function (v) { return v < -1 ? -1 : v > 1 ? 1 : v; };
+    if (type === 'perlin' || type === 'billow') return function (x, y, z) {
+      var v = 0, a = 1, f = f0;
+      for (var o = 0; o < oct; o++) { var n = gn(x * f + o * 31.7, y * f + o * 17.3, z * f + o * 11.1); v += (type === 'billow' ? 2 * Math.abs(n) - 1 : n) * a; a *= pers; f *= 2; }
+      return clamp1(type === 'billow' ? v + 0.5 : v);
+    };
+    if (type === 'ridgedmulti') return function (x, y, z) {
+      var v = 0, wgt = 1, f = f0, sw = 1;
+      for (var o = 0; o < oct; o++) {
+        var sg = 1 - Math.abs(gn(x * f + o * 31.7, y * f + o * 17.3, z * f + o * 11.1)); sg *= sg; sg *= wgt;
+        wgt = Math.max(0, Math.min(1, sg * 2)); v += sg * sw; sw /= 2; f *= 2;
+      }
+      return clamp1(v * 1.25 - 1);
+    };
+    if (type === 'voronoi') return function (x, y, z) {
+      x *= f0; y *= f0; z *= f0;
+      var X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), best = Infinity, bv = 0;
+      for (var dz = -2; dz <= 2; dz++) for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) {
+        var cx = X + dx, cy = Y + dy, cz = Z + dz;
+        var px = cx + (cellVal(cx, cy, cz) + 1) / 2, py = cy + (cellVal(cx, cy, cz + 7919) + 1) / 2, pz = cz + (cellVal(cx, cy, cz + 104729) + 1) / 2;
+        var d = (px - x) * (px - x) + (py - y) * (py - y) + (pz - z) * (pz - z);
+        if (d < best) { best = d; bv = cellVal(Math.floor(px), Math.floor(py), Math.floor(pz)); }
+      }
+      return bv;
+    };
+    return null;
+  }
+  /* field: null for classic (a random push), else fuzzyNoise's - read at the point and z */
+  function fuzzyPath(pts, closed, thick, dist, rnd, field, z) {
+    var minD = dist * 3 / 4, range = dist / 2, n = pts.length, left = rnd() * minD / 2;
+    var push = function (x, y) { return field ? field(x, y, z) * thick : rnd() * thick * 2 - thick; };
+    var out = [pts[0]];
     var segs = closed ? n : n - 1;
     for (var k = 0; k < segs; k++) {
       var p0 = pts[k], p1 = pts[(k + 1) % n], dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy);
       if (len < 1e-9) continue;
       var nx = -dy / len, ny = dx / len, last = -Infinity, d;
       for (d = left; d < len; d += minD + rnd() * range) {
-        var r = rnd() * thick * 2 - thick;
-        out.push([p0[0] + dx * d / len + nx * r, p0[1] + dy * d / len + ny * r]);
+        var bx = p0[0] + dx * d / len, by = p0[1] + dy * d / len, r = push(bx, by);
+        out.push([bx + nx * r, by + ny * r]);
         last = d;
       }
       left = last === -Infinity ? left - len : d - len;
@@ -2005,12 +2063,13 @@
       var o = P.partOver ? Object.assign({}, oPlate, P.partOver) : oPlate;
       var mode = o.fuzzySkin, thick = +o.fuzzySkinThicknessMm, dist = +o.fuzzySkinPointDistMm;
       if (!(mode === 'external' || mode === 'all' || mode === 'allwalls') || !(thick > 0) || !(dist > 0)) return;
+      var field = fuzzyNoise(o.fuzzySkinNoise, +o.fuzzySkinScale || 1, +o.fuzzySkinOctaves || 4, o.fuzzySkinPersistence != null ? +o.fuzzySkinPersistence : 0.5, 1);
       P.layers.forEach(function (L, li) {
         if (L.spiral || (li === 0 && !o.fuzzySkinFirstLayer)) return;
         L.paths.forEach(function (p, k) {
           var on = p.feature === 'Outer wall' ? (mode !== 'external' || !p.hole) : p.feature === 'Inner wall' && mode === 'allwalls';
           if (!on || p.thinWall || p.variable || !p.pts || p.pts.length < 2) return;
-          p.pts = fuzzyPath(p.pts, p.closed !== false, thick, Math.max(0.05, dist), fuzzyRand((pi + 1) * 1000003 + li * 7919 + k * 104729));
+          p.pts = fuzzyPath(p.pts, p.closed !== false, thick, Math.max(0.05, dist), fuzzyRand((pi + 1) * 1000003 + li * 7919 + k * 104729), field, L.printZ);
           p.fuzzy = true;
         });
       });

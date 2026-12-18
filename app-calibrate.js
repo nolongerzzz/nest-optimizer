@@ -329,8 +329,9 @@
   function tagPx(bandMm) { return Math.min(1.2, Math.max(0.6, (bandMm - 0.6) / 5)); }
   /* maxW: the face's width - a tag wider is drawn smaller to fit, about its centre (the owner, 2026-12-08: max flow at a 1.1 step, "32.5"
      on the 9 mm fin, its last digit past the edge in the air). The point is one column, not three */
-  function faceTag(text, cx, zc, yFace, px, out, maxW) {
-    var chars = String(text).split('').filter(function (c) { return FONT[c]; });
+  function faceTag(text, cx, zc, yFace, px, out, maxW, font) {
+    font = font || FONT;
+    var chars = String(text).split('').filter(function (c) { return font[c]; });
     var cols = function (c) { return c === '.' ? [1] : [0, 1, 2]; };
     var unitsW = chars.reduce(function (a, c) { return a + cols(c).length; }, 0) + Math.max(0, chars.length - 1);
     if (maxW > 0 && unitsW * px > maxW) px = maxW / unitsW;
@@ -338,7 +339,7 @@
     /* a block for each COLUMN's run of pixels (not each row's): nothing in a column stands on a block of its own, so a run's sloped
        underside never meets the top of the run below it along a line - the merged mesh stays clean */
     chars.forEach(function (c) {
-      var G = FONT[c], cs = cols(c);
+      var G = font[c], cs = cols(c);
       cs.forEach(function (k, j) {
         for (var r = 0; r < 5; r++) {
           if (G[r][k] !== '1') continue;
@@ -824,82 +825,112 @@
     }
     return out;
   }
-  /*
-   * THE FUZZY SKIN CARD (the owner, 2026-12-17: "a fuzzy-skin calibration card type test. One printable card with different fuzzy settings in
-   * square swatches throughout the card"; the grid thickness x point distance, raised blocks). A 1.6 mm card with a square window a swatch,
-   * and in each window a 15 mm block standing 5 mm over the card - a part of its own, its own fuzzy skin (printOver: Contour, the row's
-   * thickness, the column's point distance), read on its four sides. The card itself is smooth. Rows run front to back by thickness (raised
-   * on the left margin), columns left to right by point distance (on the front margin). A block stands in its window from the plate up, so
-   * the card holds it on all four sides.
+  /**
+   * THE FUZZY SKIN WALL (the owner, 2026-12-18, with a photo of a printed one: "make the fuzzy skin test a vertical wall with fuzzy tiles
+   * that pop out of the side ... It has a couple different styles of skin" - fuzzy skin is a wall's alone, so the flat card's swatches showed
+   * it only round their sides). A wall standing on a foot, a tile a swatch: a column each noise type (Studio's fuzzy_skin_noise_type -
+   * Billow, Perlin, Ridged, Voronoi, Classic, three letters over the column), a row each thickness from the bottom up, and with it the feature size
+   * (fuzzy_skin_scale), growing as the square of the row - a tenth of the top row's at the bottom of six, the photo's S 0.1 ... 3.6 - each row
+   * named under it ("F3.6 T0.6": Studio's feature size and thickness). A tile is a part of its own (its fuzzy skin in printOver: Contour, its type, size and thickness, the
+   * card's point distance), through a window in the wall, flush with its back and standing `rise` out of its front, its underside at 45 deg;
+   * the window half the thickness wider each side, as the flat card's. Built facing -y, then turned to face -x: the wall's plane along y,
+   * the A1 mini's bed swinging it edge on, not face on.
    */
-  var FUZZY_CARD = { swatch: 15, gap: 5, card: 1.6, rise: 5, left: 11, front: 9, edge: 4, px: 0.8, relief: 0.6, max: 5 };
-  function fuzzyAxis(start, step, n, lo, hi) {
-    var out = [];
-    for (var k = 0; k < n && out.length < FUZZY_CARD.max; k++) { var v = round(clamp(start + k * step, lo, hi), 2); if (out.indexOf(v) < 0) out.push(v); }
-    return out;
+  var FUZZY_WALL = { tile: 12, gapX: 6, pitch: 21, wall: 3.2, rise: 2, side: 4, base: 7, head: 11, foot: 2, footD: 44, px: 1.1, max: 8 };
+  /* each type: its Studio name, its tag over the column (three letters: a whole name at a printable pixel is wider than the column) */
+  var FUZZY_TYPES = [['billow', 'Billow', 'BIL'], ['perlin', 'Perlin', 'PER'], ['ridgedmulti', 'Ridged', 'RID'], ['voronoi', 'Voronoi', 'VOR'], ['classic', 'Classic', 'CLA']];
+  /* the letters the wall's tags need, in faceTag's 3 x 5 pixels (a font of their own: FONT's tags drop every letter they are given). No two
+     pixels touch at a corner alone - the merged solid's edge there is non-manifold - so the letters are blocky; and a raised pixel is no
+     less than 1.1 mm, or the front of its 45 deg underside is a sliver (0.7 mm left 0.14 mm: the checker's thin wall) */
+  var FONT_ABC = Object.assign({}, FONT, {
+    B: ['110', '111', '101', '111', '110'], C: ['111', '100', '100', '100', '111'], D: ['110', '111', '101', '111', '110'], E: ['111', '100', '111', '100', '111'],
+    F: ['111', '100', '111', '100', '100'], I: ['111', '010', '010', '010', '111'], L: ['100', '100', '100', '100', '111'], A: ['111', '101', '111', '101', '101'],
+    O: ['111', '101', '101', '101', '111'], P: ['111', '101', '111', '100', '100'], R: ['111', '101', '111', '111', '101'], T: ['111', '010', '010', '010', '010'],
+    V: ['101', '101', '101', '111', '010'], ' ': ['000', '000', '000', '000', '000']
+  });
+  /* a tile's type, thickness and feature size as one number for the pick and the lock: type x 10^7 + thickness in hundredths x 10^4 + size in tenths */
+  var fuzzyCode = function (ti, t, sc) { return ti * 1e7 + Math.round(t * 100) * 1e4 + Math.round(sc * 10); };
+  var fuzzyOf = function (v) { var ti = Math.floor(v / 1e7), r = v - ti * 1e7, ty = FUZZY_TYPES[ti] || FUZZY_TYPES[0]; return { type: ty[0], name: ty[1], t: Math.floor(r / 1e4) / 100, s: (r % 1e4) / 10 }; };
+  /** the rows: thickness start ... stop by step (FUZZY_WALL.max at most), each its feature size - the top's times ((row + 1) / rows) squared */
+  function fuzzyRows(p) {
+    var t0 = num(p.start, 0.1), st = Math.abs(num(p.step, 0.1)) || 0.1, n = clamp(Math.round(num(p.bands, 6)), 1, FUZZY_WALL.max), top = clamp(num(p.dstart, 3.6), 0.1, 500), ts = [];
+    for (var k = 0; k < n; k++) { var v = round(clamp(t0 + k * st, 0.05, 1), 2); if (ts.indexOf(v) < 0) ts.push(v); }
+    return ts.map(function (t, k) { return { t: t, s: Math.max(0.1, round(top * Math.pow((k + 1) / ts.length, 2), 1)) }; });
   }
-  /* a swatch's pair as one number for the pick and the lock: thickness in hundredths x 1000 + point distance in hundredths */
-  var fuzzyCode = function (t, d) { return Math.round(t * 100) * 1000 + Math.round(d * 100); };
-  var fuzzyOf = function (v) { return { t: Math.floor(v / 1000) / 100, d: (v % 1000) / 100 }; };
-  function fuzzyCard(ctx, ts, ds) {
-    var F = FUZZY_CARD, S = F.swatch, G = F.gap, C = F.card;
-    var gw = ds.length * S + (ds.length - 1) * G, gd = ts.length * S + (ts.length - 1) * G;
-    var W = F.left + gw + F.edge, D = F.front + gd + F.edge, x0 = -W / 2, y0 = -D / 2, gx = x0 + F.left, gy = y0 + F.front;
-    var out = [], colX = function (c) { return gx + c * (S + G); }, rowY = function (r) { return gy + r * (S + G); };
-    /* the card: the margins, and round each window a frame out to halfway to the next. A window is its block and half the row's thickness
-       more each side: the fuzz on the block's card-high layers reaches into the card's window wall at its peaks only, bonded there, not
-       pressed a whole thickness into it all round */
-    var hg = G / 2;
-    box(x0, y0, 0, gx - hg, y0 + D, C, out);                              /* left margin, the whole depth */
-    box(gx + gw + hg, y0, 0, x0 + W, y0 + D, C, out);                     /* right edge */
-    box(gx - hg, y0, 0, gx + gw + hg, gy - hg, C, out);                   /* front margin */
-    box(gx - hg, gy + gd + hg, 0, gx + gw + hg, y0 + D, C, out);          /* back edge */
-    ts.forEach(function (t, r) {
-      ds.forEach(function (d, c) {
-        var cx0 = colX(c) - hg, cy0 = rowY(r) - hg, cx1 = colX(c) + S + hg, cy1 = rowY(r) + S + hg, e = round(t / 2, 3);
-        var wx0 = colX(c) - e, wy0 = rowY(r) - e, wx1 = colX(c) + S + e, wy1 = rowY(r) + S + e;
-        box(cx0, cy0, 0, cx1, wy0, C, out); box(cx0, wy1, 0, cx1, cy1, C, out);
-        box(cx0, wy0, 0, wx0, wy1, C, out); box(wx1, wy0, 0, cx1, wy1, C, out);
+  /* an outline in (y, z) wound counter-clockwise, as prismX wants it */
+  function wind(poly) {
+    var a2 = 0; for (var i = 0; i < poly.length; i++) { var pa = poly[i], pb = poly[(i + 1) % poly.length]; a2 += pa[0] * pb[1] - pb[0] * pa[1]; }
+    return a2 < 0 ? poly.slice().reverse() : poly;
+  }
+  function fuzzyWall(ctx, rows, dist) {
+    var F = FUZZY_WALL, S = F.tile, C = F.wall, nc = FUZZY_TYPES.length, nr = rows.length;
+    var W = 2 * F.side + nc * S + (nc - 1) * F.gapX, z0 = F.foot + F.base, H = z0 + nr * F.pitch - (F.pitch - S) + F.head, x0 = -W / 2;
+    var colX = function (c) { return x0 + F.side + c * (S + F.gapX); }, rowZ = function (r) { return z0 + r * F.pitch; };
+    var wall = [];
+    /* the foot, and the wall on it with a window a tile, half the row's thickness wider each side */
+    box(x0, -F.footD / 2 + C / 2, 0, x0 + W, F.footD / 2 + C / 2, F.foot, wall);
+    box(x0, 0, F.foot, x0 + W, C, z0, wall);
+    rows.forEach(function (rw, r) {
+      var za = rowZ(r), zb = za + S, e = round(rw.t / 2, 3), xs = [x0];
+      for (var c = 0; c < nc; c++) xs.push(colX(c) - e, colX(c) + S + e);
+      xs.push(x0 + W);
+      /* the pillars between the windows; over the row the wall's band, its underside over each window sloped up to the back at 45 deg along
+         the tile's sloped top - no flat ceiling hangs over a window (the next row's label on the band's face, clear of the slope) */
+      var zTop = r === nr - 1 ? H : rowZ(r + 1), ceil = wind([[0, zb + F.rise], [C, zb + F.rise + C], [C, zTop], [0, zTop]]);
+      for (var q = 0; q < xs.length; q += 2) box(xs[q], 0, za, xs[q + 1], C, zTop, wall);
+      for (q = 1; q + 1 < xs.length; q += 2) prismX(ceil, xs[q], xs[q + 1], wall);
+      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) / 2, 0, F.px, wall, 3 * S + 2 * F.gapX, FONT_ABC);   /* under its row */
+    });
+    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - F.head / 2, 0, F.px, wall, S + F.gapX - 3, FONT_ABC); });
+    var tiles = [];
+    rows.forEach(function (rw, r) {
+      FUZZY_TYPES.forEach(function (ty, c) {
+        /* through the wall from its back, `rise` out of its front, the underside of what stands out at 45 deg */
+        /* ...its top from the front edge up to the back at 45 deg, under the band's sloped underside */
+        var za = rowZ(r), zb = za + S, R = F.rise, poly = wind([[C, za], [0, za], [-R, za + R], [-R, zb], [C, zb + R + C]]);
+        tiles.push({ name: 'Fuzzy skin ' + ty[1] + ' F' + rw.s + ' T' + rw.t, soup: prismX(poly, colX(c), colX(c) + S),
+                     printOver: { fuzzy: 'external', fuzzyNoise: ty[0], fuzzyScale: rw.s, fuzzyThick: rw.t, fuzzyDist: dist, fuzzyFirst: false } });
       });
     });
-    /* the labels, raised on the margins: each row's thickness, each column's point distance */
-    ts.forEach(function (t, k) { faceTagFlat(String(t), x0 + F.left / 2, rowY(k) + S / 2, C, C + F.relief, F.px, F.left - 2, out); });
-    ds.forEach(function (d, k) { faceTagFlat(String(d), colX(k) + S / 2, y0 + F.front / 2, C, C + F.relief, F.px, S - 1, out); });
-    var pieces = [{ name: 'Fuzzy skin card', soup: out, at: [0, 0] }];
-    ts.forEach(function (t, r) {
-      ds.forEach(function (d, c) {
-        pieces.push({ name: 'Fuzzy skin ' + t + ' mm / ' + d + ' mm', soup: box(-S / 2, -S / 2, 0, S / 2, S / 2, C + F.rise),
-                      printOver: { fuzzy: 'external', fuzzyThick: t, fuzzyDist: d, fuzzyFirst: false }, at: [colX(c) + S / 2, rowY(r) + S / 2] });
-      });
-    });
-    return { pieces: pieces, W: W, D: D };
+    /* turned to face -x (x, y) -> (y, -x), then each piece about its own middle, placed there */
+    var place = function (soup) {
+      var bx = [Infinity, Infinity, -Infinity, -Infinity], v;
+      for (v = 0; v < soup.length; v += 3) { var x = soup[v], y = soup[v + 1]; soup[v] = y; soup[v + 1] = -x; }
+      for (v = 0; v < soup.length; v += 3) { bx[0] = Math.min(bx[0], soup[v]); bx[1] = Math.min(bx[1], soup[v + 1]); bx[2] = Math.max(bx[2], soup[v]); bx[3] = Math.max(bx[3], soup[v + 1]); }
+      var cx = (bx[0] + bx[2]) / 2, cy = (bx[1] + bx[3]) / 2;
+      for (v = 0; v < soup.length; v += 3) { soup[v] -= cx; soup[v + 1] -= cy; }
+      return [round(cx, 4), round(cy, 4)];
+    };
+    var pieces = [{ name: 'Fuzzy skin wall', soup: wall, at: place(wall) }];
+    tiles.forEach(function (t) { t.at = place(t.soup); pieces.push(t); });
+    return { pieces: pieces, W: W, H: H };
   }
   function fuzzyTest() {
     return {
-      id: 'fuzzy', title: 'Fuzzy skin card', brim: 'none',
-      fixes: 'Which fuzzy skin to print with: a card of swatches, each its own fuzzy thickness (rows, front to back) and point distance (columns, left to right), read side by side.',
-      extra: ['dstart', 'dstep', 'dstop'],
-      params: function () { return { start: 0.1, step: 0.1, bands: 4, dstart: 0.2, dstep: 0.3, dstop: 1.1 }; },
+      id: 'fuzzy', title: 'Fuzzy skin wall', brim: 'none',
+      fixes: 'Which fuzzy skin to print with: a standing wall of tiles, a column each noise type (Billow, Perlin, Ridged, Voronoi, Classic), each row thicker and coarser than the one under it, read side by side.',
+      extra: ['dstart', 'dstep'],
+      params: function (ctx) { return { start: 0.1, step: 0.1, bands: 6, dstart: 3.6, dstep: curr(ctx, 'fuzzyDist', 0.8) }; },
       plan: function (ctx, p) {
-        var ts = fuzzyAxis(num(p.start, 0.1), num(p.step, 0.1), clamp(Math.round(num(p.bands, 4)), 1, FUZZY_CARD.max), 0.05, 1);
-        var ds0 = num(p.dstart, 0.2), dst = Math.abs(num(p.dstep, 0.3)) || 0.3, dn = Math.floor(Math.abs(num(p.dstop, 1.1) - ds0) / dst + 1e-6) + 1;
-        var ds = fuzzyAxis(ds0, num(p.dstop, 1.1) < ds0 ? -dst : dst, clamp(dn, 1, FUZZY_CARD.max), 0.1, 5);
-        var cd = fuzzyCard(ctx, ts, ds), bands = [];
-        ts.forEach(function (t) { ds.forEach(function (d) { bands.push({ label: t + ' / ' + d + ' mm', value: fuzzyCode(t, d) }); }); });
+        var rows = fuzzyRows(p), dist = round(clamp(num(p.dstep, 0.8), 0.1, 5), 2), wl = fuzzyWall(ctx, rows, dist), bands = [];
+        rows.forEach(function (rw) { FUZZY_TYPES.forEach(function (ty, ti) { bands.push({ label: ty[1] + ' \u00b7 F' + rw.s + ' T' + rw.t, value: fuzzyCode(ti, rw.t, rw.s) }); }); });
         return {
-          pieces: cd.pieces,
+          pieces: wl.pieces,
           rows: Object.assign({}, TEST_ROWS),
           bands: bands,
-          words: ts.length * ds.length + ' swatches on a ' + round(cd.W, 1) + ' x ' + round(cd.D, 1) + ' mm card: thickness ' + ts.join(', ') + ' mm (rows, front to back, on the left margin) by point distance ' +
-            ds.join(', ') + ' mm (columns, left to right, on the front margin). Each block is fuzzy on its four sides (Contour, not the first layer); the card is smooth.'
+          words: rows.length * FUZZY_TYPES.length + ' tiles on a wall ' + round(wl.W, 1) + ' mm wide and ' + round(wl.H, 1) + ' mm tall, on a foot, facing left: a column each noise type (' +
+            FUZZY_TYPES.map(function (t) { return t[1] + ' (' + t[2] + ')'; }).join(', ') + ', its three letters over it), a row each from the bottom up - thickness ' +
+            rows.map(function (r) { return r.t; }).join(', ') + ' mm, feature size ' + rows.map(function (r) { return r.s; }).join(', ') + ' mm (F and T under the row: feature size, thickness) - points ' + dist +
+            ' mm apart. Octaves and persistence are the Print card\'s (' + curr(ctx, 'fuzzyOctaves', 4) + ', ' + curr(ctx, 'fuzzyPersist', 0.5) + '). Each tile is fuzzy on its outside (Contour, not the first layer); the wall is smooth. Classic has no feature size: its column shows the thickness alone.'
         };
       },
-      read: 'Look at the blocks\' sides in raking light and run a finger over them. Pick the texture you want: each is thickness / point distance, its row\'s number on the left and its column\'s in front. Too thick or too close and the walls go ragged or blobby.',
-      unit: 'mm', step: 0.05,
-      result: function (ctx, v) { var f = fuzzyOf(v); return { fuzzyThick: f.t, fuzzyDist: f.d }; },
-      resultWords: function (r) { return 'fuzzy skin ' + r.fuzzyThick + ' mm thick, points ' + r.fuzzyDist + ' mm apart'; }
+      read: 'Look across the tiles in raking light and run a finger over them. Pick the texture you want: its column is the noise type (BIL Billow, PER Perlin, RID Ridged, VOR Voronoi, CLA Classic, over it), its row the feature size and thickness (F and T, under the row). Too thick and the walls go ragged or blobby.',
+      unit: '', step: 0.05,
+      result: function (ctx, v) { var f = fuzzyOf(v); return { fuzzyNoise: f.type, fuzzyScale: f.s, fuzzyThick: f.t }; },
+      resultWords: function (r) { return 'fuzzy skin ' + (fuzzyTypeWord(r.fuzzyNoise)) + ', ' + r.fuzzyThick + ' mm thick' + (r.fuzzyNoise === 'classic' ? '' : ', feature size ' + r.fuzzyScale + ' mm'); }
     };
   }
+  function fuzzyTypeWord(t) { return ({ classic: 'Classic', perlin: 'Perlin', billow: 'Billow', ridgedmulti: 'Ridged', voronoi: 'Voronoi' })[t] || String(t); }
   function wallSpeedTest(id, which) {
     var key = which === 'outer' ? 'outerSpeed' : 'innerSpeed', row = which + 'SpeedTest', Which = which === 'outer' ? 'Outer' : 'Inner';
     return {
@@ -1881,8 +1912,8 @@
                       waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
                       /* the wall speed towers' winners (the Print card's Speed rows) */
                       outerSpeed: 'slice-set-outer-speed', innerSpeed: 'slice-set-inner-speed',
-                      /* the fuzzy skin card's winner (the Print card's Fuzzy skin rows) */
-                      fuzzyThick: 'slice-set-fuzzy-thick', fuzzyDist: 'slice-set-fuzzy-dist' };
+                      /* the fuzzy skin wall's winner (the Print card's Fuzzy skin rows; fuzzyDist the flat card's, in records locked before the wall) */
+                      fuzzyThick: 'slice-set-fuzzy-thick', fuzzyDist: 'slice-set-fuzzy-dist', fuzzyNoise: 'slice-set-fuzzy-noise', fuzzyScale: 'slice-set-fuzzy-scale' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
@@ -1908,7 +1939,7 @@
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
     if (rec.outerSpeed != null) p.push('outer wall ' + rec.outerSpeed + ' mm/s');
     if (rec.innerSpeed != null) p.push('inner wall ' + rec.innerSpeed + ' mm/s');
-    if (rec.fuzzyThick != null) p.push('fuzzy skin ' + rec.fuzzyThick + ' / ' + rec.fuzzyDist + ' mm');
+    if (rec.fuzzyThick != null) p.push(rec.fuzzyNoise ? 'fuzzy skin ' + fuzzyTypeWord(rec.fuzzyNoise) + ' ' + rec.fuzzyThick + ' mm' + (rec.fuzzyNoise !== 'classic' && rec.fuzzyScale != null ? ' / size ' + rec.fuzzyScale + ' mm' : '') : 'fuzzy skin ' + rec.fuzzyThick + ' / ' + rec.fuzzyDist + ' mm');
     if (rec.waveSpeed != null) { var wv = {}; Object.keys(WAVE_KEYS).forEach(function (k) { wv[k] = rec[WAVE_KEYS[k]]; }); p.push('waves ' + waveLabel(waveValues(wv))); }
     return p.join(', ');
   }
@@ -2085,7 +2116,11 @@
   function recordRows(rec, plate) {
     var out = {};
     if (!rec) return out;
-    Object.keys(RECORD_ROWS).forEach(function (f) { if (rec[f] != null && isFinite(+rec[f])) out[RECORD_ROWS[f]] = +rec[f]; });
+    /* numbers, and the one word a record holds: the fuzzy skin's noise type (a select's value) */
+    Object.keys(RECORD_ROWS).forEach(function (f) {
+      if (rec[f] == null) return;
+      if (f === 'fuzzyNoise') { if (/^(classic|perlin|billow|ridgedmulti|voronoi)$/.test(rec[f])) out[RECORD_ROWS[f]] = rec[f]; } else if (isFinite(+rec[f])) out[RECORD_ROWS[f]] = +rec[f];
+    });
     if (rec.bedByPlate) {
       var pl = plate !== undefined ? plate : curPlate(), b = pl ? rec.bedByPlate[pl] : null;
       if (b != null && isFinite(+b)) out[RECORD_ROWS.bedTemp] = +b; else delete out[RECORD_ROWS.bedTemp];
@@ -2732,7 +2767,9 @@
       if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
       if (r.outerSpeed != null) left.push('outer wall speed ' + r.outerSpeed + ' mm/s (outer_wall_speed)');
       if (r.innerSpeed != null) left.push('inner wall speed ' + r.innerSpeed + ' mm/s (inner_wall_speed)');
-      if (r.fuzzyThick != null) left.push('fuzzy skin thickness ' + r.fuzzyThick + ' mm, point distance ' + r.fuzzyDist + ' mm (fuzzy_skin_thickness, fuzzy_skin_point_distance; fuzzy_skin on the parts you want rough)');
+      if (r.fuzzyThick != null) left.push(r.fuzzyNoise
+        ? 'fuzzy skin ' + fuzzyTypeWord(r.fuzzyNoise) + ', thickness ' + r.fuzzyThick + ' mm' + (r.fuzzyNoise !== 'classic' ? ', feature size ' + r.fuzzyScale + ' mm' : '') + ' (fuzzy_skin_noise_type, fuzzy_skin_thickness, fuzzy_skin_scale; fuzzy_skin on the parts you want rough)'
+        : 'fuzzy skin thickness ' + r.fuzzyThick + ' mm, point distance ' + r.fuzzyDist + ' mm (fuzzy_skin_thickness, fuzzy_skin_point_distance; fuzzy_skin on the parts you want rough)');
       if (left.length) notes.push(name + ':\n  ' + left.join('\n  '));
     });
     return { presets: out, notes: notes };

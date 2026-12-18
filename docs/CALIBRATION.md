@@ -754,3 +754,27 @@ then the card says what the fastest band's layer takes and that a Cool wait of t
 The cylinder's facets grow in number with it, as wide as the stock cylinder's (96 over 137 mm put the tallies across 4.5 mm flats, and
 the merged solid's checker found a piercing pair). The owner's A1 mini tower, 100 - 300 by 25, the top held at 159 mm/s by 12 mm³/s:
 82 mm square, every band's layer 8.5 s or more, about 60 g. With a 21 mm³/s filament the same range is about 136 mm.
+
+## The fuzzy skin wall, and the noise types (2026-12-18)
+
+Fuzzy skin is a wall's alone - the flat card's blocks showed it only round their sides, their tops smooth. The owner, with a photo of a
+printed card: "make the fuzzy skin test a vertical wall with fuzzy tiles that pop out of the side ... It has a couple different styles of
+skin". The styles are Studio's own (`fuzzy_skin_noise_type`: Classic, Perlin, Billow, Ridged Multifractal, Voronoi, with
+`fuzzy_skin_scale`, `fuzzy_skin_octaves`, `fuzzy_skin_persistence` - the owner's Studio writes them all), so the slicer builds them
+(SLICER.md, Fuzzy skin) and the Print card has the rows. The owner chose rows of scale and thickness together, as the photo's, and the
+wall in place of the flat card.
+
+`fuzzyTest` / `fuzzyWall` (app-calibrate.js): a 3.2 mm wall on a 44 mm foot, a 12 mm tile a swatch - a column each noise type, three
+letters over it (BIL, PER, RID, VOR, CLA), a row each thickness from the bottom up with its feature size growing as the square of the row
+(six to 3.6: 0.1, 0.4, 0.9, 1.6, 2.5, 3.6 - the photo's), "F3.6 T0.6" under the row. Each tile is a part of its own (printOver: Contour,
+its type, size and thickness, the card's point distance), through a window in the wall (half the thickness wider each side), flush with
+its back, 2 mm out of its front with a 45 deg underside; its top slopes up to the back at 45 deg, under the wall's band, so no flat ceiling
+hangs over a window. Built facing -y and turned to face -x, the A1 mini's bed swinging it edge on. Fields: thickness from / step / to (eight
+rows at most), the top row's feature size, the point distance (the Print card's to begin with). A pick is a tile; Lock writes the noise
+type, thickness and feature size rows (`recordRows` passes the noise type, the one word a record holds). Octaves and persistence are the
+Print card's.
+
+The lettering: faceTag's 3 x 5 pixels, a font of its own (FONT_ABC: FONT's other tags drop letters, so none of them change). No two pixels
+touch at a corner alone (the merged solid's edge there is non-manifold), so the letters are blocky, and a pixel is 1.1 mm - at 0.7 mm the
+front of a raised pixel's 45 deg underside was 0.14 mm, the checker's thin wall. A whole name at 1.1 mm is wider than a column: three
+letters. "F" for Studio's feature size; an S without a corner-only contact is a 5. The default wall is 92 x 137 mm, about 55 g.

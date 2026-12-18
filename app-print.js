@@ -248,6 +248,11 @@
     { key: 'fuzzyThick', id: 'slice-set-fuzzy-thick', cfg: 'fuzzy_skin_thickness', kind: 'num', lo: 0, hi: 1, def: 0.3 },
     { key: 'fuzzyDist', id: 'slice-set-fuzzy-dist', cfg: 'fuzzy_skin_point_distance', kind: 'num', lo: 0.1, hi: 5, def: 0.8 },
     { key: 'fuzzyFirst', id: 'slice-set-fuzzy-first', cfg: 'fuzzy_skin_first_layer', kind: 'bool', def: false },
+    /* ...its noise (the owner, 2026-12-18: the card of noise types): Studio's fuzzy_skin_noise_type, and the noise's scale, octaves, persistence */
+    { key: 'fuzzyNoise', id: 'slice-set-fuzzy-noise', cfg: 'fuzzy_skin_noise_type', kind: 'enum', opts: ['classic', 'perlin', 'billow', 'ridgedmulti', 'voronoi'], def: 'classic' },
+    { key: 'fuzzyScale', id: 'slice-set-fuzzy-scale', cfg: 'fuzzy_skin_scale', kind: 'num', lo: 0.1, hi: 500, def: 1 },
+    { key: 'fuzzyOctaves', id: 'slice-set-fuzzy-octaves', cfg: 'fuzzy_skin_octaves', kind: 'num', lo: 1, hi: 10, def: 4 },
+    { key: 'fuzzyPersist', id: 'slice-set-fuzzy-persist', cfg: 'fuzzy_skin_persistence', kind: 'num', lo: 0.01, hi: 1, def: 0.5 },
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
@@ -1344,7 +1349,7 @@
    * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
    * slicer builds its layers with it (nso_slicer.js P.partOver).
    */
-  var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+  var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
