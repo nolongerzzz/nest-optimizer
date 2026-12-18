@@ -1042,7 +1042,12 @@ async function main() {
              2026-12-18: "I don't see a step up at all in the slice") */
           { const pm = Lines.parseGcode(glTi.join('\n')).moves.filter(q => q.e > 0 && Math.max(q.x0 !== undefined ? q.x0 : 0, q.x1 !== undefined ? q.x1 : 0) > 96.3);
             const up = pm.filter(q => Math.abs(q.z - 5.4) < 1e-6).length, flat = pm.filter(q => Math.abs(q.z - 5.2) < 1e-6).length;
-            check('...G-scope draws the ' + highX.length + ' ties at Z 5.4 (' + up + ' drawn there), the fronts at 5.2 (' + flat + ')', up >= highX.length && flat >= lowX.length, JSON.stringify([up, flat, highX.length, lowX.length])); }
+            /* ...kept in the wave's layer: its level holds them, so Play runs front, tie, front, tie in the file's order (the owner, 2026-12-18:
+               "there's no stepping going on whatsoever" - the ties had been pulled out into a level of their own, played after the wave) */
+            const inLvl = pm.filter(q => Math.abs(q.z - 5.4) < 1e-6 && Math.abs(q.zLevel - 5.2) < 1e-6).length; let flips = 0;
+            pm.filter(q => Math.abs(q.zLevel - 5.2) < 1e-6).forEach((q, i, a) => { if (i && Math.abs(q.z - a[i - 1].z) > 0.1) flips++; });
+            check('...G-scope draws the ' + highX.length + ' ties at Z 5.4 (' + up + ' drawn there), the fronts at 5.2 (' + flat + '), the ties in the wave\'s layer (' + inLvl + '), played between the fronts (' + flips + ' steps up or down)',
+                  up >= highX.length && flat >= lowX.length && inLvl === up && flips > highX.length, JSON.stringify([up, flat, highX.length, lowX.length, inLvl, flips])); }
           /* ...EVERY FLOOR TIED AS IT GROWS (the owner, 2026-12-18: "we need multi level tie, only ... a wave and 2-3 floors tied in while
              building outward"): a band 3 floors thick over its wave - after each front the nozzle climbs, a floor a level, each WAVE_TIE_LAG
              fronts further back, and comes down for the next; the layers over the wave hold the post alone (the band's floors are laid); no

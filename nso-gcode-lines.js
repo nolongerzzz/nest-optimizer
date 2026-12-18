@@ -291,6 +291,7 @@
       }
     }
     var curLine = 0;          // the 1-based G-code line being read (a move remembers it: G-scope's Play row shows it)
+    var liftedFrom = null;    // a lifted line's own layer Z (a wave tie): it is drawn at its Z, kept with its layer (zLevel)
     function pushMove(x0, y0, x1, y1, atZ, dE) {
       var dx = x1 - x0, dy = y1 - y0;
       var dist = Math.sqrt(dx * dx + dy * dy);
@@ -303,6 +304,7 @@
         index: moves.length,
         x0: x0, y0: y0, x1: x1, y1: y1,
         z: atZ,
+        zLevel: liftedFrom != null ? liftedFrom : atZ,
         e: dE,
         f: feed,
         length: dist,
@@ -472,6 +474,10 @@
            (the owner, 2026-12-18: "I don't see a step up at all in the slice") */
         var lifted = zHeightTag > 0 && nz > zHeightTag + 0.05 && nz < zHeightTag + 1.5;
         var atZ = zHeightTag > 0 && !lay0.ownZ && !lifted ? zHeightTag : nz;
+        /* ...but it stays in its layer: G-scope's levels, its slider and Play go by zLevel, so a wave's ties play in the file's order between the
+           fronts - each front, then the climb over it - not pulled out into a level of their own after the whole wave (the owner, 2026-12-18:
+           "there's no stepping going on whatsoever") */
+        liftedFrom = lifted && !lay0.ownZ ? zHeightTag : null;
         if (!(lay0.z > 0)) lay0.z = atZ;
         if (g === 1) {
           pushMove(x, y, nx, ny, atZ, dE);
@@ -742,7 +748,7 @@
     // guess - the moves are what the window has to match.
     var z = L.z;
     for (var i = L.moveStart; i < L.moveEnd; i++) {
-      if (parsed.moves[i]) { z = parsed.moves[i].z; break; }
+      if (parsed.moves[i]) { z = parsed.moves[i].zLevel != null ? parsed.moves[i].zLevel : parsed.moves[i].z; break; }
     }
     return zWindow(z - Z_EPS, z + Z_EPS);
   }
@@ -750,7 +756,8 @@
   /** True when a move prints inside the window. */
   function moveInZWindow(mv, win) {
     if (!mv || !win) return false;
-    return mv.z >= win.zLo - Z_EPS && mv.z <= win.zHi + Z_EPS;
+    var mz = mv.zLevel != null ? mv.zLevel : mv.z;
+    return mz >= win.zLo - Z_EPS && mz <= win.zHi + Z_EPS;
   }
 
   /** The moves of a list that print inside the window, in path order. */
@@ -772,7 +779,7 @@
     var seen = [];
     var moves = (parsed && parsed.moves) || [];
     for (var i = 0; i < moves.length; i++) {
-      var z = moves[i].z;
+      var z = moves[i].zLevel != null ? moves[i].zLevel : moves[i].z;
       var found = false;
       for (var k = 0; k < seen.length; k++) {
         if (Math.abs(seen[k] - z) <= Z_EPS) { found = true; break; }

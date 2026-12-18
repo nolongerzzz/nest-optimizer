@@ -205,7 +205,7 @@ var NSO_MICROSCOPE = (function () {
       return {
         id: i,
         x0: m.x0, y0: m.y0, x1: m.x1, y1: m.y1,
-        z: m.z, w: m.width, zi: zIndex(m.z),
+        z: m.z, w: m.width, zi: zIndex(m.zLevel != null ? m.zLevel : m.z),   /* (a lifted line - a wave tie - in its own layer's level, drawn at its Z) */
         feature: m.feature, obj: m.objectId, layer: m.layer, fil: m.filament || 0,
         mv: m
       };
