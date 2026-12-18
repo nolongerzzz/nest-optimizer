@@ -83,10 +83,14 @@
       rings.push(a2 < 0 ? q.reverse() : q);
     });
     /* the union keeps the pieces' corners that now lie along a straight side; extruded, each is an edge the mesh pinches at - gone */
-    var cs0 = new wasm.CrossSection(rings, 'Positive'), cs1 = cs0.simplify(1e-4), clean = cleanRings(cs1.toPolygons());
+    var cs0 = new wasm.CrossSection(rings, 'Positive'), cs1 = cs0.simplify(1e-4);
+    /* an engraved tag's grooves closed over (grown, then shrunk back): the wall left between two that is narrower than 2 x ENGRAVE_CLOSE -
+       an acute corner's tip, a small counter - goes with them (the checker's 0.42 mm wall; printed, a sliver the nozzle cannot draw) */
+    if (g.flip) { var g1 = cs1.offset(ENGRAVE_CLOSE, 'Round', 2, 24), g2 = g1.offset(-ENGRAVE_CLOSE, 'Round', 2, 24); g1.delete(); cs1.delete(); cs1 = g2.simplify(0.01); g2.delete(); }
+    var clean = cleanRings(cs1.toPolygons());
     cs0.delete(); cs1.delete();
     var cs = new wasm.CrossSection(clean, 'Positive');
-    var lm = g.lean != null ? leanMesh(wasm, clean, o, ex, ey, e, g.lean) : null;
+    var lm = g.lean != null ? leanMesh(wasm, clean, o, ex, ey, e, g.lean, g.flip) : null;
     if (lm) { cs.delete(); return lm; }
     /* flat (or a wall tag whose lean would turn a line over: straight out, as a last resort) */
     var ext = cs.extrude(1), m = ext.transform([ex[0], ex[1], ex[2], 0, ey[0], ey[1], ey[2], 0, e[0], e[1], e[2], 0, o[0], o[1], o[2], 1]);
@@ -119,10 +123,12 @@
       return q.length > 2 && Math.abs(a) > 1e-6;
     });
   }
-  function leanMesh(wasm, polys, o, ex, ey, e, sunk) {
+  function leanMesh(wasm, polys, o, ex, ey, e, sunk, flip) {
     var L = Math.hypot(e[0], e[1], e[2]), wm = Math.max(0, sunk - 0.05) / L;     /* straight to 0.05 short of the face, leaned from there */
     var up = [ex[2], ey[2]], ul = Math.hypot(up[0], up[1]);
-    up = [up[0] / ul, up[1] / ul];
+    /* flip (an engraved tag, the cut going into the wall): its lines' TOPS lean 45 deg down to the back of the groove, its floors level -
+       the same build upside down: no ceiling hangs over a groove */
+    up = flip ? [-up[0] / ul, -up[1] / ul] : [up[0] / ul, up[1] / ul];
     var lift = [up[0] * L * (1 - wm), up[1] * L * (1 - wm)];
     var his = [], ok = true;
     polys.forEach(function (ring) {
@@ -161,6 +167,15 @@
       }
       his.push(hi);
     });
+    /* the back's outlines must not cross themselves or each other (a hole's leaned side can run into its ring's): else null - straight */
+    if (ok) {
+      var segs = []; his.forEach(function (ring) { for (var i = 0; i < ring.length; i++) segs.push([ring[i], ring[(i + 1) % ring.length]]); });
+      var side = function (a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); };
+      for (var i = 0; i < segs.length && ok; i++) for (var j = i + 1; j < segs.length; j++) {
+        var A = segs[i], B = segs[j], d1 = side(A[0], A[1], B[0]), d2 = side(A[0], A[1], B[1]), d3 = side(B[0], B[1], A[0]), d4 = side(B[0], B[1], A[1]);
+        if (((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9))) { ok = false; break; }
+      }
+    }
     if (!ok) return null;
     var P = function (q, w) { return [o[0] + q[0] * ex[0] + q[1] * ey[0] + w * e[0], o[1] + q[0] * ex[1] + q[1] * ey[1] + w * e[1], o[2] + q[0] * ex[2] + q[1] * ey[2] + w * e[2]]; };
     var verts = [], tris = [], base = [];
@@ -467,17 +482,28 @@
 
   /**
    * A BAND'S TAG on a front face (the face at y = yFace, facing -y: the printer's front): `text` in the stroke font (STROKE), centred on
-   * (cx, zc), its unit `px` (the 3 x 5 box of the pixel font it replaced), standing TAG_RELIEF out of the face - read left to right from the
-   * front, as the flat tags are. The unit is the band's height over 5 and a little margin, at most 1.2 mm.
+   * (cx, zc), its unit `px` (the 3 x 5 box of the pixel font it replaced; ENGRAVE_MIN_U at least), engraved TAG_ENGRAVE into the face - read
+   * left to right from the front, as the flat tags are. The unit is the band's height over 5 and a little margin, at most 1.2 mm. (The
+   * tallies stand TAG_RELIEF out: raised, as they always were.)
    */
   var TAG_RELIEF = 0.6;
   function tagPx(bandMm) { return Math.min(1.2, Math.max(0.6, (bandMm - 0.6) / 5)); }
   /* maxW: the face's width - a tag wider is drawn smaller to fit, about its centre (the owner, 2026-12-08: max flow at a 1.1 step, "32.5"
      on the 9 mm fin, its last digit past the edge in the air). The point is one unit wide, not three */
   function faceTag(text, cx, zc, yFace, px, out, maxW) {
-    strokeWall(text, cx, zc, yFace, -1, TAG_RELIEF, px, maxW, out);
+    /* the piece stands on z 0: a groove's floor (its outline's lowest point) no nearer the bed than ENGRAVE_EDGE.above */
+    var lowest = 0; strokeOutline(text, Math.max(px, ENGRAVE_MIN_U), maxW, STROKE_W.eng, STROKE_W.engK, STROKE_W.engMax).pieces.forEach(function (pc) { pc.forEach(function (q) { lowest = Math.min(lowest, q[1]); }); });
+    zc = Math.max(zc, ENGRAVE_EDGE.above - lowest);
+    strokeWall(text, cx, zc, yFace, -1, TAG_ENGRAVE, px, maxW, out, true);
     return out;
   }
+  /* ENGRAVED (the owner, 2026-12-18, the fuzzy wall printed: "Markings are a little hard to read" - raised, a wall line stands out no
+     further than it is wide less 0.42, 0.2 mm at the row labels; "Yes, engrave the labels"): every wall tag is cut TAG_ENGRAVE into its
+     face, its lines bolder (STROKE_W.eng), their tops leaning 45 deg down into the wall. A tag's edge wants ENGRAVE_EDGE.below over a
+     sloped ceiling under it (the groove's back is that far in) and ENGRAVE_EDGE.above under a window or a top over it. */
+  var TAG_ENGRAVE = 0.6, ENGRAVE_CLOSE = 0.25, ENGRAVE_MIN_U = 0.75, ENGRAVE_EDGE = { below: 1.05, above: 0.45 };
+  /* a wall tag's height at unit u: its lines' 4 units and a line's width */
+  function tagHeight(u) { u = Math.max(u, ENGRAVE_MIN_U); return 4 * u + Math.min(STROKE_W.engMax, Math.max(STROKE_W.eng, STROKE_W.engK * u)); }
 
 
   /**
@@ -505,8 +531,8 @@
     '0': [[[0, 0], [2, 0], [2, 4], [0, 4], [0, 0]]],
     '1': [[[0.3, 3.3], [1, 4], [1, 0]], [[0.2, 0], [1.8, 0]]],
     '2': [[[0, 3.3], [0.6, 4], [1.4, 4], [2, 3.3], [2, 2.5], [0, 0], [2, 0]]],
-    '3': [[[0, 3.5], [0.5, 4], [1.5, 4], [2, 3.5], [2, 2.6], [1.5, 2.1], [0.7, 2.1]], [[1.5, 2.1], [2, 1.6], [2, 0.5], [1.5, 0], [0.5, 0], [0, 0.5]]],
-    '4': [[[1.5, 0], [1.5, 4], [0, 1.2], [2, 1.2]]],
+    '3': [[[0, 3.5], [0.5, 4], [1.5, 4], [2, 3.5], [2, 2.6], [1.5, 2.1], [1.0, 2.1]], [[1.5, 2.1], [2, 1.6], [2, 0.5], [1.5, 0], [0.5, 0], [0, 0.5]]],
+    '4': [[[0, 4], [0, 1.2], [2, 1.2]], [[1.6, 4], [1.6, 0]]],   /* open: a closed 4's sharp counter, engraved, is a sliver of wall */
     '5': [[[2, 4], [0, 4], [0, 2.3], [1.4, 2.3], [2, 1.7], [2, 0.6], [1.4, 0], [0, 0]]],
     '6': [[[1.8, 4], [0.8, 4], [0, 3], [0, 0.5], [0.5, 0], [1.5, 0], [2, 0.5], [2, 1.8], [1.5, 2.3], [0, 2.3]]],
     '7': [[[0, 4], [2, 4], [0.6, 0]]],
@@ -544,7 +570,7 @@
     Y: [[[0, 4], [1, 2], [2, 4]], [[1, 2], [1, 0]]],
     Z: [[[0, 4], [2, 4], [0, 0], [2, 0]]]
   };
-  var STROKE_W = { k: 0.72, flat: 0.45, max: 0.9, wallK: 0.8, wall: 0.62, wallMax: 1, keep: 0.42 };
+  var STROKE_W = { k: 0.72, flat: 0.45, max: 0.9, wallK: 0.8, wall: 0.62, wallMax: 1, keep: 0.42, engK: 0.9, eng: 0.75, engMax: 1.1, out: 0.3 };
   /**
    * `text`'s outline as convex pieces about (0, 0) - the box's middle - in the plane of the text (a to the right, b up): { pieces: [[a, b]...]
    * each counter-clockwise, width, height, u, sw }. Glyphs the font has not got are dropped. maxW > 0: a tag wider is drawn smaller to fit.
@@ -627,8 +653,9 @@
    * height at the front, so d is held to sw - STROKE_W.keep (the checker's 0.42 mm wall). The soup's own shells are straight prisms, as an
    * unmerged slicer reads them.
    */
-  function strokeWall(text, cx, zc, yFace, s, d, u, maxW, out) {
+  function strokeWall(text, cx, zc, yFace, s, d, u, maxW, out, engrave) {
     out = out || [];
+    if (engrave) return engraveWall(text, cx, zc, yFace, s, d, u, maxW, out);
     var o = strokeOutline(text, u, maxW, STROKE_W.wall, STROKE_W.wallK, STROKE_W.wallMax), start = out.length;
     d = Math.max(0.2, Math.min(d, o.sw - STROKE_W.keep - 0.05));
     o.pieces.forEach(function (pc) {
@@ -639,6 +666,25 @@
     });
     if (out.length > start) (out.texts = out.texts || []).push({ start: start, end: out.length, inside: false, lean: EMBED });
     o.soup = out; o.relief = d;
+    return o;
+  }
+  /**
+   * `text` cut d into a wall's face at y = yFace (s as strokeWall's): shells wound inward from STROKE_W.out outside the face to d in, the
+   * group leaned flipped (leanMesh): each line's top slopes 45 deg down into the wall, so a level line's groove is a wedge - sw high at the
+   * face, sw - d - 0.05 at its back (the bolder lines keep that above nothing). The soup's own shells are straight cuts.
+   */
+  function engraveWall(text, cx, zc, yFace, s, d, u, maxW, out) {
+    u = Math.max(u, ENGRAVE_MIN_U);       /* smaller, a counter is narrower than the groove's closing (ENGRAVE_CLOSE) and fills in */
+    var o = strokeOutline(text, u, maxW, STROKE_W.eng, STROKE_W.engK, STROKE_W.engMax), start = out.length;
+    d = Math.max(0.2, Math.min(d, o.sw - 0.15));
+    o.pieces.forEach(function (pc) {
+      var mx = function (p) { return s < 0 ? p[0] : -p[0]; };
+      var lo = pc.map(function (p) { return [cx + mx(p), yFace + s * STROKE_W.out, zc + p[1]]; });
+      var hi = pc.map(function (p) { return [cx + mx(p), yFace - s * d, zc + p[1]]; });
+      loftShell(lo, hi, out, true);
+    });
+    if (out.length > start) (out.texts = out.texts || []).push({ start: start, end: out.length, inside: true, lean: STROKE_W.out, flip: true });
+    o.soup = out; o.depth = d;
     return o;
   }
 
@@ -1074,8 +1120,9 @@
    * the A1 mini's bed swinging it edge on, not face on.
    */
   /* compact (the owner, 2026-12-18: "tighter margins between the rows ... as compact as possible without shrinking tile size"): between two rows
-     the band is the tile's 45 deg top (rise + wall) and 1.2 mm over it at the back, its face the row's label at 0.8 mm a unit (3.8 mm tall), 0.2 over the middle: 0.4 off the window's ceiling read thin */
-  var FUZZY_WALL = { tile: 12, gapX: 4, pitch: 18.6, wall: 3.2, rise: 2, side: 4, base: 5, head: 9, foot: 2, footD: 44, px: 1.1, rowPx: 0.8, max: 8 };
+     the band's face is the row's label, engraved at 0.75 mm a unit (3.75 mm tall), ENGRAVE_EDGE.below over the window's sloped ceiling
+     under it and .above under the next window: 19.3 mm a row (18.6 raised, until the labels were engraved) */
+  var FUZZY_WALL = { tile: 12, gapX: 4, pitch: 19.3, wall: 3.2, rise: 2, side: 4, base: 5, head: 9, foot: 2, footD: 44, px: 1.1, rowPx: 0.75, max: 8 };
   /* each type: its Studio name, its tag over the column (three letters: a whole name at a readable size is wider than the column) */
   var FUZZY_TYPES = [['billow', 'Billow', 'BIL'], ['perlin', 'Perlin', 'PER'], ['ridgedmulti', 'Ridged', 'RID'], ['voronoi', 'Voronoi', 'VOR'], ['classic', 'Classic', 'CLA']];
   /* a tile's type, thickness and feature size as one number for the pick and the lock: type x 10^7 + thickness in hundredths x 10^4 + size in tenths */
@@ -1109,9 +1156,9 @@
       var zTop = r === nr - 1 ? H : rowZ(r + 1), ceil = wind([[0, zb + F.rise], [C, zb + F.rise + C], [C, zTop], [0, zTop]]);
       for (var q = 0; q < xs.length; q += 2) box(xs[q], 0, za, xs[q + 1], C, zTop, wall);
       for (q = 1; q + 1 < xs.length; q += 2) prismX(ceil, xs[q], xs[q + 1], wall);
-      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) / 2 + 0.2, 0, F.rowPx, wall, 3 * S + 2 * F.gapX);   /* under its row */
+      faceTag('F' + rw.s + ' T' + rw.t, x0 + F.side + (3 * S + 2 * F.gapX) / 2, za - (F.pitch - S - F.rise) + ENGRAVE_EDGE.below + tagHeight(F.rowPx) / 2, 0, F.rowPx, wall, 3 * S + 2 * F.gapX);   /* under its row */
     });
-    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - (F.head - F.rise) / 2, 0, F.px, wall, S + F.gapX - 1);   /* on the face over the top row's slope */ });
+    FUZZY_TYPES.forEach(function (ty, c) { faceTag(ty[2], colX(c) + S / 2, H - F.head + F.rise + ENGRAVE_EDGE.below + tagHeight(F.px) / 2, 0, F.px, wall, S + F.gapX - 1);   /* on the face over the top row's slope */ });
     var tiles = [];
     rows.forEach(function (rw, r) {
       FUZZY_TYPES.forEach(function (ty, c) {

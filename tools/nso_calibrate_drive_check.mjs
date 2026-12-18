@@ -652,8 +652,8 @@ async function main() {
     /* each tile in its own row's window, not seated on the bed (they once all dropped into the bottom row) */
     const lows = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => { let z = Infinity; for (let v = 2; v < p.soup.length; v += 3) z = Math.min(z, p.soup[v]); return Math.round(z * 10) / 10; }));
     const rowsAt = [...new Set(lows.slice(1))].sort((a, b) => a - b);
-    check('...the wall on the bed, its tiles held in their windows: six heights, 18.6 mm apart, five tiles each', [lows[0] < 0.5, rowsAt.length, Math.round((rowsAt[1] - rowsAt[0]) * 10) / 10, lows.slice(1).filter((z) => z === rowsAt[5]).length],
-      [true, 6, 18.6, 5]);
+    check('...the wall on the bed, its tiles held in their windows: six heights, 19.3 mm apart, five tiles each', [lows[0] < 0.5, rowsAt.length, Math.round((rowsAt[1] - rowsAt[0]) * 10) / 10, lows.slice(1).filter((z) => z === rowsAt[5]).length],
+      [true, 6, 19.3, 5]);
     const fRead = await sliceNow(), fg = await gcodeOf();
     let ft = '', ow = 0; fg.split('\n').forEach((l) => { const m = /^; FEATURE: (.*)/.exec(l); if (m) ft = m[1]; else if (ft === 'Outer wall' && /^G1 X[\d.]+ Y[\d.]+ E/.test(l)) ow++; });
     check('...it slices, the tiles\' walls rough: tens of thousands of outer wall moves', [/layers/i.test(fRead), ow > 20000], [true, true]);

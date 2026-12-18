@@ -777,6 +777,17 @@ Print card's.
 The lettering is the stroke font (below), 1.1 mm a unit; a whole name at that is wider than a column: three letters. "F" for Studio's
 feature size. The default wall is 84 x 121 mm.
 
+Engraved (the owner, the wall printed: "Markings are a little hard to read, but the surfaces came out nice" - "Yes, engrave the labels"):
+a raised wall line stands out no further than it is wide less the checker's 0.42, so the 0.64 mm lines of the row labels stood 0.2 mm
+proud, BIL ... 0.4. Every wall tag (`faceTag`: this wall, the temperature tower's bands, the cooling boxes') is now cut 0.6 mm into its
+face (`engraveWall`), its lines 0.9 of a unit (0.75 - 1.1 mm), at least 0.75 mm a unit. Each groove's top leans 45 deg down into the wall
+(`leanMesh` flipped), so no ceiling hangs: a level line's groove is a wedge, a standing one full depth. The grooves are closed over in 2D
+(grown 0.25, shrunk back, round) so no sliver of wall under 0.5 mm stays between two - an acute corner's tip, a W's inner points - and a
+leaned outline that crosses itself falls back to a straight cut. The 4 is drawn open (its closed counter, engraved, was a sliver) and the
+3's middle bar a little shorter (closed over, its upper bowl sealed). A tag keeps 1.05 mm over a sloped ceiling under it, 0.45 under a
+window or top over it and over the bed. On the fuzzy wall the rows go to 19.3 mm apart for it (the row labels 0.75 mm a unit); the
+wall is 84 x 124.5 mm. The tallies stay raised.
+
 Compacted (the owner, 2026-12-18: "Tighter margins between the rows ... as compact as possible without shrinking tile size"): the rows
 18.6 mm apart, not 21 - between two rows only the tile's 45 deg top (2 + 3.2 mm) and 1.2 mm of band over it at the back, the row's label
 on the band's face at 0.8 mm a unit (3.8 mm tall, 0.2 mm over the middle: centred, its foot 0.35 mm off the window's ceiling read thin); 4

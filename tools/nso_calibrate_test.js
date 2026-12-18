@@ -437,15 +437,16 @@ async function main() {
 
   section('2f2. The stroke font: every glyph, flat and on a wall, at the tags\' sizes - one solid the checker passes, nothing hanging');
   {
-    /* the owner, 2026-12-18: "let's switch everything to stroke font". A wall tag's lines lean 45 deg under (leanMesh), a flat one stands
-       straight up, a stamped one is cut in (a shell wound inward) */
+    /* the owner, 2026-12-18: "let's switch everything to stroke font". A wall tag is engraved ("Yes, engrave the labels"): its lines cut
+       0.6 into the face, their tops leaning 45 deg down into the wall (leanMesh flipped); a flat one stands straight up, a stamped one is cut
+       in (a shell wound inward) */
     const vmx = require('vm'), sbx = { window: {} }; vmx.createContext(sbx);
     for (const f of ['NSO_Repair.js', 'nso-defects.js']) vmx.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sbx, { filename: f });
     const DEF = sbx.window.NSO_Defects, CSG = require('./nso_csg_node.js').csgContext().NSO_CSG;
     const down = so => { let n = 0; for (let t = 0; t < so.length; t += 9) { const a = [so[t + 3] - so[t], so[t + 4] - so[t + 1], so[t + 5] - so[t + 2]], b = [so[t + 6] - so[t], so[t + 7] - so[t + 1], so[t + 8] - so[t + 2]];
       const nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], nz); if (L > 0 && nz / L < -Math.cos(Math.PI / 6) && Math.min(so[t + 2], so[t + 5], so[t + 8]) > 0.05) n++; } return n; };
     const sets = ['0123456789', '+-.ABCDEF', 'GHIJKLMNO', 'PQRSTUVWXYZ'], bad = [];
-    for (const u of [0.6, 0.88, 1.1, 1.2]) for (const t of sets) {
+    for (const u of [0.6, 0.75, 0.88, 1.1, 1.2]) for (const t of sets) {
       const w = []; CAL.box(-60, -2, 0, 60, 0, 8, w); CAL.faceTag(t, 0, 4, -2, u, w);
       const rw = await CAL.solidify(w, CSG), dw = DEF.locate(rw.soup, {});
       if (!(rw.merged && rw.parts === 1 && dw.verdict === 'PASS' && down(rw.soup) === 0)) bad.push('wall ' + t + ' @' + u + ' ' + dw.verdict + ' down ' + down(rw.soup));
@@ -453,7 +454,7 @@ async function main() {
       const rf = await CAL.solidify(f, CSG), df = DEF.locate(rf.soup, {});
       if (!(rf.merged && rf.parts === 1 && df.verdict === 'PASS')) bad.push('flat ' + t + ' @' + u + ' ' + df.verdict);
     }
-    check('every glyph (0-9 + - . A-Z), 0.6 / 0.88 / 1.1 / 1.2 mm units: on a wall one solid, the checker passes it, no face hangs; flat the same', bad.length === 0, JSON.stringify(bad));
+    check('every glyph (0-9 + - . A-Z), 0.6 / 0.75 / 0.88 / 1.1 / 1.2 mm units: engraved in a wall one solid (0.6 drawn at 0.75, the smallest engraved), the checker passes it, no groove\'s top hangs; flat the same', bad.length === 0, JSON.stringify(bad));
     for (const v of ['0.95', '1.05', '+10', '-5']) {
       const st = []; CAL.stampedTab(-15, 15, -5, 5, v, 1.2, st);
       const r = await CAL.solidify(st, CSG), d = DEF.locate(r.soup, {});
@@ -461,7 +462,12 @@ async function main() {
       check('a stamped "' + v + '": the lines cut 0.6 into the 1.2 mm tab, one solid the checker passes', r.merged && r.parts === 1 && d.verdict === 'PASS' && floor, JSON.stringify([r.merged, r.parts, d.verdict]));
     }
     const fl = CAL.faceTag('8', 0, 4, -2, 1.2, []), lean = fl.texts && fl.texts[0];
-    check('...a wall tag\'s soup unmerged: straight prisms (an unmerged slicer reads them), marked to lean (by EMBED, the sunk part)', lean && lean.lean === 0.2 && !lean.inside);
+    check('...a wall tag\'s soup unmerged: straight cuts (an unmerged slicer reads them), from 0.3 out of the face, marked to lean flipped', lean && lean.lean === 0.3 && lean.inside && lean.flip);
+    {
+      const w = []; CAL.box(-20, -2, 0, 20, 0, 8, w); CAL.faceTag('8', 0, 4, -2, 1.2, w); const rw = await CAL.solidify(w, CSG);
+      let back = Infinity; for (let k = 1; k < rw.soup.length; k += 3) if (rw.soup[k] > -2 + 1e-6) back = Math.min(back, rw.soup[k]);
+      check('...cut 0.6 mm into the face', Math.abs(back - (-1.4)) < 1e-4, back);
+    }
   }
 
   section('2g. The wave stair\'s shapes and the Waves band with its floor: one closed solid each (the owner, 2026-12-08: "rounds and spirals")');
