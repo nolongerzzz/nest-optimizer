@@ -467,7 +467,11 @@
            climb: it is drawn where it is laid, and so is the rest of that layer (the owner's NSO dome, 2026-12-04: its curved layers were
            drawn as flat discs at their tags, the top one floating over the part) */
         if (w2.Z !== undefined) lay0.ownZ = true;
-        var atZ = zHeightTag > 0 && !lay0.ownZ ? zHeightTag : nz;
+        /* ...and a line laid a layer or two over its tag on purpose - NSO's wave tie (o.waveTie: after each front the nozzle steps up a
+           layer and lays a bead over the joint, 'G1 Z' then the line): drawn up there, where it is laid, not flat on the wave under it
+           (the owner, 2026-12-18: "I don't see a step up at all in the slice") */
+        var lifted = zHeightTag > 0 && nz > zHeightTag + 0.05 && nz < zHeightTag + 1.5;
+        var atZ = zHeightTag > 0 && !lay0.ownZ && !lifted ? zHeightTag : nz;
         if (!(lay0.z > 0)) lay0.z = atZ;
         if (g === 1) {
           pushMove(x, y, nx, ny, atZ, dE);

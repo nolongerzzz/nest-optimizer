@@ -1038,6 +1038,11 @@ async function main() {
           glD.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zD = +m[1]; if (Math.abs(zD - 5.4) < 1e-6 && (m = /^G1 X([\d.]+) Y[\d.]+ E[\d.]/.exec(l))) xs54.push(+m[1]); });
           check('...Tie each wave above: ' + highX.length + ' ties at Z 5.4 over ' + lowX.length + ' fronts at 5.2, ' + between + ' of them halfway between two fronts; on a two-layer band the layer over it is the post\'s top alone (out to X ' + Math.max(...xs54) + ')',
             tieB.r.ok && highX.length > 100 && between >= highX.length - 2 && d30.r.ok && Math.max(...xs54) < 96 && tieB.r.changed.indexOf('wave_overhang_tie') >= 0, JSON.stringify([highX.length, lowX.length, between, Math.max(...xs54)]));
+          /* ...and G-scope draws the ties up there, a layer over the fronts - not flat on them, the band's next layer looking empty (the owner,
+             2026-12-18: "I don't see a step up at all in the slice") */
+          { const pm = Lines.parseGcode(glTi.join('\n')).moves.filter(q => q.e > 0 && Math.max(q.x0 !== undefined ? q.x0 : 0, q.x1 !== undefined ? q.x1 : 0) > 96.3);
+            const up = pm.filter(q => Math.abs(q.z - 5.4) < 1e-6).length, flat = pm.filter(q => Math.abs(q.z - 5.2) < 1e-6).length;
+            check('...G-scope draws the ' + highX.length + ' ties at Z 5.4 (' + up + ' drawn there), the fronts at 5.2 (' + flat + ')', up >= highX.length && flat >= lowX.length, JSON.stringify([up, flat, highX.length, lowX.length])); }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the
              block holding none of them. Each grows from its own column outward, every option; before, all three grew from the block, sideways */
