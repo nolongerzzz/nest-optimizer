@@ -1081,6 +1081,23 @@ async function main() {
                   ['5.4', '5.6', '5.8'].map(k => liftX0[k] !== undefined ? liftX0[k].toFixed(2) : '-').join(' / ') + ', the post from ' + postX0.toFixed(2) + '), nothing left for the layers over it (' + aboveX.length + ' lines); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
                   r3.ok && lv['5.2'] > 80 && lv['5.4'] > 80 && lv['5.6'] > 80 && lv['5.8'] > 80 && stairs > 60 && fromBack && aboveX.length === 0 && near >= 0.6, JSON.stringify([lv, stairs, near, postX0, liftX0, aboveX.length]));
           }
+          /* ...THE FLOORS' PERIMETER (o.waveOutline with the tie; the owner, 2026-12-19: "Doesn't the perimeter go on last once the floor is
+             complete? ... just the floor above it"): the wave layer as ever, edge to edge with no outline; the tied floor a wall short of the
+             edge; its own layer lays the outer wall round it, after the sweep */
+          {
+            const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
+              [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return t; };
+            const rp = await PRINT.build(PRINT.pieceObjects([{ name: 'perim', soup: new Float32Array([].concat(bx(-3, 3, -20, 20, 0, 5), bx(-3, 33, -20, 20, 5, 5.4))), sourceId: 94 }], a1.bed), { config: tpl, printer: a1 },
+              { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: true, timelapse: false, waveTie: true, waveFloorLayers: 1 }) });
+            const glp = rp.ok ? L.text(await L.R.openZip(rp.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+            let z = 0, zh = 0, ft = ''; const bb = {};
+            glp.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { z = +m[1]; zh = z; } if ((m = /^G1 Z([\d.]+)$/.exec(l))) zh = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+              if (z < 5.1 || !(m = /^G1 X([\d.]+) Y([\d.]+).* E[\d.]/.exec(l))) return; const k = z.toFixed(1) + '@' + zh.toFixed(1) + ' ' + ft, a = bb[k] || (bb[k] = [Infinity, -Infinity, 0]);
+              a[0] = Math.min(a[0], +m[2]); a[1] = Math.max(a[1], +m[2]); a[2]++; });
+            const wv = bb['5.2@5.2 Overhang wall'], fl = bb['5.2@5.4 Overhang wall'], ow = bb['5.4@5.4 Outer wall'], others = Object.keys(bb).filter(k => !/^5\.2@5\.2 Overhang|^5\.2@5\.4 Overhang|^5\.4@5\.4 Outer wall/.test(k));
+            check('...the floors\' perimeter: the wave layer edge to edge (Y ' + (wv ? wv[0] + '-' + wv[1] : '-') + '), the tied floor a wall short (' + (fl ? fl[0] + '-' + fl[1] : '-') + '), the outer wall round it last on its own layer (' + (ow ? ow[0] + '-' + ow[1] : '-') + '), nothing else' + (others.length ? ' (' + others.join(', ') + ')' : ''),
+                  rp.ok && wv && fl && ow && fl[0] - wv[0] > 0.3 && wv[1] - fl[1] > 0.3 && Math.abs(ow[0] - wv[0]) < 0.05 && Math.abs(ow[1] - wv[1]) < 0.05 && others.length === 0, JSON.stringify(bb));
+          }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the
              block holding none of them. Each grows from its own column outward, every option; before, all three grew from the block, sideways */

@@ -486,6 +486,9 @@ async function main() {
     check('the Waves band 40 mm out with 3 floor layers: 46 mm long, 0.8 mm thick over the 5 mm post, the floor rows set with it', Math.round(wb[3] - wb[0]) === 46 && Math.abs(wb[5] - 5.8) < 1e-6 &&
       wplan.rows.waveFloorLayers === 3 && wplan.rows.waveFloorFillFirst === false && /\+ 3 floors/.test(wplan.pieces[0].name), JSON.stringify([wb, wplan.pieces[0].name]));
     { const tp = Object.assign(CAL.test('waves').params(ctx), { tie: 1 }), tplan = CAL.test('waves').plan(ctx, tp), dplan = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
+      { const pp = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 1, perim: 1 })), pn = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, perim: 1 }));
+        check('the Waves Floor perimeter lever: with the tie, the floors\' perimeter on (wave_overhang_outline - the tied floors\' walls, laid last), named so; without the tie it does nothing (the wave layer never outlined)',
+              pp.rows.waveOutline === true && /floor perimeter/.test(pp.pieces[0].name) && pn.rows.waveOutline === false && !/perimeter/.test(pn.pieces[0].name), JSON.stringify([pp.rows.waveOutline, pp.pieces[0].name, pn.rows.waveOutline])); }
       check('the Waves Tie lever: ticked, the band ties each front in a layer up as it grows (wave_overhang_tie on), named "tied above"; left off by default', tplan.rows.waveTie === true && /, tied above/.test(tplan.pieces[0].name) && dplan.rows.waveTie === false && !/tied above/.test(dplan.pieces[0].name), JSON.stringify([tplan.rows.waveTie, tplan.pieces[0].name, dplan.rows.waveTie])); }
   }
 

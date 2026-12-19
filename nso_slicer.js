@@ -4915,7 +4915,12 @@
     var deferred = null, capIsland = null;
     /* (the tie's levels: see EVERY FLOOR TIED AS IT GROWS below) */
     var tieLevels = o.waveTie ? (o._tieAbove && o._tieAbove.length ? o._tieAbove : [null]) : [];
-    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -w / 2))) : roomPolys; });
+    /* THE FLOORS' PERIMETER (o.waveOutline with the tie; the owner, 2026-12-19: "Doesn't the perimeter go on last once the floor is
+       complete?"): each tied floor stops a wall short of its layer's edge, and that layer lays its own outer wall round it when it prints,
+       after the sweep - the strand ends boxed in, laid on a sheet already tied together. (Not the wave layer's outline: traced after the
+       sweep it would run the nozzle into the ends of the floors over it) */
+    var tieRim = o.waveOutline !== false && tieLevels.length && tieLevels[0] ? w : 0;
+    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -w / 2 - tieRim))) : roomPolys; });
     /* ONE SWEEP FROM THE BACK EDGE (the owner, 2026-12-18: "It's starting off with a gap at the back edge of the pillar. And now it's leaving
        another one ... Then dropping back to draw some infill, like it's no problem"): where the post's cap and the fronts are all straight and
        parallel - one band off one straight edge - the wave layer is one run of strands from the post's back edge to the tip, and the floors are
@@ -5091,9 +5096,9 @@
        past it) - the next layer leaves it */
     var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;
     if (tied && g.isEmpty(tied)) tied = null;
-    if (tied) tied = tieLevels.map(function () { return tied; });
+    if (tied) tied = tieLevels.map(function (reg) { return tieRim && reg ? g.inter(tied, g.offset(reg, -tieRim)) : tied; });
     /* (one sweep: the levels cover the post's top too - each its whole layer over the cap and the band) */
-    if (tieA != null && tieYs.length) tied = tieLevels.map(function (reg) { var t = g.union(zone, cap || g.empty()); return reg ? g.inter(t, reg) : t; });
+    if (tieA != null && tieYs.length) tied = tieLevels.map(function (reg) { var t = g.union(zone, cap || g.empty()); return reg ? g.inter(t, g.offset(reg, -tieRim)) : t; });
 
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
@@ -5101,7 +5106,7 @@
     /* the fronts' own direction (their longest straight run): the floor's lines may follow it (FLOOR FILL ALONG THE WAVES) */
     var angle = null, longest = 0;
     out.slice(nCap).forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
-    if (o.waveOutline === false) return { paths: out, fronts: fronts, angle: angle, tied: tied };
+    if (o.waveOutline === false || tieRim) return { paths: out, fronts: fronts, angle: angle, tied: tied };
     var rim = [];
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });
     lay(rim);
