@@ -45,7 +45,7 @@
     ['inp-ws-height', null, 'height'], ['inp-ws-w', null, 'w'], ['inp-ws-d', null, 'd'], ['inp-ws-maxlen', null, 'maxLen'], ['inp-ws-count', null, 'count'],
     ['inp-ws-neck', 'joint', 'neck'], ['inp-ws-tip', 'joint', 'tip'], ['inp-ws-len', 'joint', 'len'], ['inp-ws-cap', 'joint', 'cap'], ['inp-ws-fit', 'joint', 'fit'],
     ['inp-ws-hd', 'holes', 'd'], ['inp-ws-pitch', 'holes', 'pitch'], ['inp-ws-spread', 'holes', 'spread'], ['inp-ws-hdepth', 'holes', 'depth'],
-    ['inp-ws-fout', 'foot', 'out'], ['inp-ws-fw', 'foot', 'w'], ['inp-ws-ftoe', 'foot', 'toe'],
+    ['inp-ws-fout', 'foot', 'out'], ['inp-ws-fw', 'foot', 'w'], ['inp-ws-ftoe', 'foot', 'toe'], ['inp-ws-fsole', 'foot', 'sole'], ['inp-ws-frim', 'foot', 'rim'],
     ['inp-ws-arm', 'bracket', 'arm'], ['inp-ws-leg', 'bracket', 'leg'], ['inp-ws-bthick', 'bracket', 'thick'], ['inp-ws-armt', 'bracket', 'armT'],
     ['inp-ws-web', 'bracket', 'web'], ['inp-ws-lip', 'bracket', 'lip'],
     ['inp-ws-pthick', 'plate', 'thick'], ['inp-ws-pstand', 'plate', 'standoff'], ['inp-ws-pinset', 'plate', 'inset'], ['inp-ws-prows', 'plate', 'rows'],
@@ -72,6 +72,7 @@
     NUMS.forEach(function (f) { var el = $(f[0]); if (el && document.activeElement !== el) el.value = f[1] ? s[f[1]][f[2]] : s[f[2]]; });
     CHECKS.forEach(function (f) { var el = $(f[0]); if (el) el.checked = !!s[f[1]][f[2]]; });
     var bed = $('sel-ws-bed'); if (bed && document.activeElement !== bed) bed.value = s.bed;
+    var fm2 = $('sel-ws-footmake'); if (fm2 && document.activeElement !== fm2) fm2.value = s.foot.make || 'foot';
     var hide = function (id, on) { var el = $(id); if (el) el.hidden = !on; };
     hide('ws-row-maxlen', s.bed === 'custom');
     hide('ws-row-holes', !!s.holes.on); hide('ws-row-foot', !!s.foot.on);
@@ -94,6 +95,7 @@
     });
     CHECKS.forEach(function (f) { var el = $(f[0]); if (el && !el.disabled) s[f[1]][f[2]] = el.checked; });
     s.bed = $('sel-ws-bed').value;
+    var fmk = $('sel-ws-footmake'); if (fmk) s.foot.make = fmk.value;
     s.count = Math.max(1, Math.min(12, Math.round(s.count) || 1));
   }
 
@@ -135,6 +137,7 @@
 
   var HOW = { strip: 'Prints on its back, no supports.', foot: 'Prints on its back, no supports - TPU takes up vibration.',
     bracket: 'Prints on its side, with support under the tab only.', rail: 'Prints front face down, no supports.',
+    shoe: 'Prints flat in TPU, no supports. Lower the desk, set the shoe under the foot - its open side to the wall - and raise the desk back up.',
     railPlate: 'Prints on its back, a little support under its dovetails\' ends and the tabs\' catches. Velcro it, drop its dovetails into the strips, then hold the top plate a catch high, push it back over the tabs and let it drop.' };
   var OFF = { foot: 'The strip does not stand on a foot - tick "Strips stand on a foot" to make one.', bracket: 'Bracket is off - tick it to make one.', rail: 'Header rail is off - tick it to make one.' };
 
@@ -164,8 +167,8 @@
       var vol = 0, sizes = r.parts.map(function (q) { vol += q.volume; return fm(q.size.x) + ' x ' + fm(q.size.y) + ' x ' + fm(q.size.z); });
       var head = part === 'strip' ? fm(r.plan.height - r.plan.base) + ' mm strip' + (r.plan.foot ? ' on a ' + fm(r.plan.base) + ' mm foot' : '') + ', ' + (r.parts.length === 1 ? 'one piece' : r.parts.length + ' pieces') + ', ' + r.info.screwPoints + ' screw points'
         : part === 'bracket' ? 'Bracket, shelf top ' + fm(r.plan.shelfTop) + ' mm up' + (r.info.legScrews ? ', ' + r.info.legScrews + ' heel screws through the plates at ' + fm(r.plan.bracket.legScrew.y) + ' mm (about ' + fm(Math.ceil((r.plan.bracket.legT + (+spec.plate.thick || 0) + (+spec.plate.standoff || 0) + 11) / 5) * 5) + ' mm long)' : ', no heel screws')
-        : part === 'foot' ? 'Foot, ' + fm(r.plan.base) + ' mm tall under the strip' : 'Header rail for strips ' + fm(r.plan.rail.across) + ' mm apart' + (r.info.railPad || r.info.railTabs ? ', made for the plate: ' + (r.info.railPad ? 'a pad behind its top' : 'no pad') + ', ' + r.info.railTabs + ' tab' + (r.info.railTabs === 1 ? '' : 's') : '');
-      var how = part === 'rail' && (r.info.railPad || r.info.railTabs) ? HOW.railPlate : HOW[part];
+        : part === 'foot' ? ((spec.foot.make || 'foot') === 'shoe' ? 'TPU shoe for the foot, ' + fm(+spec.foot.sole) + ' mm sole, ' + fm(+spec.foot.rim) + ' mm rim, open on the wall side' : 'Foot, ' + fm(r.plan.base) + ' mm tall under the strip' + ((spec.foot.make || 'foot') === 'both' ? ', and its TPU shoe' : '')) : 'Header rail for strips ' + fm(r.plan.rail.across) + ' mm apart' + (r.info.railPad || r.info.railTabs ? ', made for the plate: ' + (r.info.railPad ? 'a pad behind its top' : 'no pad') + ', ' + r.info.railTabs + ' tab' + (r.info.railTabs === 1 ? '' : 's') : '');
+      var how = part === 'rail' && (r.info.railPad || r.info.railTabs) ? HOW.railPlate : part === 'foot' && (spec.foot.make || 'foot') === 'shoe' ? HOW.shoe : part === 'foot' && spec.foot.make === 'both' ? HOW.foot + ' The shoe prints flat in TPU, no supports.' : HOW[part];
       readout(head + ': ' + sizes.join(' / ') + ' mm on the bed, ' + fm(vol / 1000) + ' cm³' + (r.warnings.length ? '. ' + r.warnings.join('; ') : '') + '. ' + how, false);
       return r;
     }).catch(function (err) {
@@ -396,7 +399,7 @@
     var m = menu();
     if (!m || !WS()) return;
     load();
-    NUMS.map(function (f) { return f[0]; }).concat(CHECKS.map(function (f) { return f[0]; }), ['sel-ws-bed']).forEach(function (id) {
+    NUMS.map(function (f) { return f[0]; }).concat(CHECKS.map(function (f) { return f[0]; }), ['sel-ws-bed', 'sel-ws-footmake']).forEach(function (id) {
       var el = $(id); if (!el) return;
       var on = function () { readFields(); if (id === 'inp-ws-pitch' || id === 'inp-ws-spread' || id === 'inp-ws-across') S.fitNote = ''; changed(false); };
       el.addEventListener('input', on);

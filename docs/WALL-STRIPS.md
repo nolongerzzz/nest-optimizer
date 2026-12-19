@@ -106,3 +106,11 @@ strips' tops). With a pad or tabs it prints on its back, a little support under 
 or no plate locked: the plain rail, front face down. Tested in tools/nso_wallbar_test.js (section 7) and
 tools/nso_wallbar_drive_check.js (section 5).
 
+## The TPU shoe (2026-12-18)
+
+For a foot printed hard (PLA), the Foot part's **Print** can be *Shoe* (or *Foot + shoe*): a TPU cup the foot's flat bottom
+sits in - a **Sole** (3) under it and a **Rim** (4, lower than the toe) up its sides and front, 2 mm thick, 0.3 clear, OPEN on
+the wall side so it cannot hold the foot off the wall. It lifts the strips by the sole. Prints flat, no supports. With the
+strips velcroed up, lower the desk, set a shoe under each foot, raise the desk back up. Tested in tools/nso_wallstrip_test.js
+(7b) and tools/nso_wallstrip_drive_check.js (5b).
+

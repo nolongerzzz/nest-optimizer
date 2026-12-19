@@ -229,6 +229,21 @@ function bounds(s) {
     check('a pitch too tight for the joint: made, the rows at the joint left out and said', odd.ok && odd.plan.lost > 0 && odd.warnings.some(w => /left out/.test(w)) && odd.parts.every(p => closed(p.soup) === 0), odd.ok ? odd.warnings.join('; ') : odd.reason);
   }
 
+  console.log('7b. the TPU shoe');
+  {
+    const sh = WS.make(wasm, { foot: { make: 'shoe' } }, { only: 'foot' });
+    check('Print Shoe: the shoe alone, closed, 64.6 x 58.3 x 7', sh.ok && sh.parts.length === 1 && sh.parts[0].kind === 'shoe' && closed(sh.parts[0].soup) === 0 && near(sh.parts[0].size.x, 64.6, 0.01) && near(sh.parts[0].size.y, 58.3, 0.01) && near(sh.parts[0].size.z, 7, 0.01), sh.ok ? JSON.stringify(sh.parts[0].size) : sh.reason);
+    /* the shoe back as it lies: x across (centred), y out from the wall (0 = the wall), z up */
+    const q = sh.parts[0], shoe = solidOf(q.soup, [q.origin[0] - q.shift, q.origin[1], q.origin[2]]), M = wasm.Manifold, hit = (a, b) => a.intersect(b).volume();
+    const foot = (dx, dy, dz) => M.cube([60, 56, 8]).translate([-30 + (dx || 0), (dy || 0), 3 + (dz || 0)]);
+    check('the foot\'s bottom (60 x 56) sits in it touching nothing, its back on the wall line', hit(shoe, foot()) < 0.01 && near(shoe.boundingBox().min[1], 0, 1e-6));
+    check('it cannot slide sideways or forward out of it (the rim)', hit(shoe, foot(0.5, 0, 0)) > 1 && hit(shoe, foot(-0.5, 0, 0)) > 1 && hit(shoe, foot(0, 0.5, 0)) > 1);
+    check('the wall side is open: nothing behind the foot to hold it off the wall', hit(shoe, M.cube([70, 5, 10]).translate([-35, -5, 0])) < 0.01 && hit(shoe, foot(0, -3, 0)) < 0.01);
+    const both = WS.make(wasm, { foot: { make: 'both' } }, { only: 'foot' });
+    check('Foot + shoe: two pieces; Foot alone is as before', both.ok && both.parts.map(p => p.kind).join() === 'foot,shoe' && WS.make(wasm, {}, { only: 'foot' }).parts.length === 1);
+    check('a rim as tall as the toe is refused', /rim lower than the toe/.test(WS.plan({ foot: { make: 'shoe', rim: 8 } }).reason || ''));
+  }
+
   console.log('8. refusals');
   {
     const why = spec => { const r = WS.make(wasm, spec); return r.ok ? '(made)' : r.reason; };

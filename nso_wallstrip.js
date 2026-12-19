@@ -32,6 +32,9 @@
    capped socket in its top that a strip piece has. With Foot on the strip starts on top of it (toe + out up) and its bottom
    end has the tongue. With Foot off the strip runs from the floor, its bottom end plain or - `ends.tab` - with the tongue,
    and its top end can carry a socket (`ends.socket`) for another strip above. It prints on its back, no supports.
+   THE SHOE (foot.make 'shoe' or 'both') is a TPU cup for a foot printed hard: a `sole` under the foot's flat bottom and a
+   `rim` up its sides and front, `wall` thick, `shoeFit` clear - OPEN on the wall side, so it cannot hold the foot off the
+   wall. It lifts the strips by the sole. It prints flat, no supports.
 
    THE BRACKET is its own piece and prints on its side (the triangle flat on the bed, so the layers run along the arm).
    It goes on OVER the wall plates, so they run right up to the strip's top: a lip sits on the top end of the strip - that
@@ -71,7 +74,7 @@
       ends: { tab: false, socket: false },
       joint: { neck: 14, tip: 20, len: 8, cap: 3, fit: 0.2 },
       holes: { on: true, d: 3.4, pitch: 17, spread: 17, depth: 13 },
-      foot: { on: true, out: 40, w: 60, toe: 8 },
+      foot: { on: true, out: 40, w: 60, toe: 8, make: 'foot', sole: 3, rim: 4, wall: 2, shoeFit: 0.3 },
       plate: { thick: 5, standoff: 5, inset: 8, rows: 204 },
       bracket: { on: true, arm: 240, leg: 220, thick: 28, armT: 10, legT: 8, web: 8, lip: 6, deck: true, cap: 5, tab: 18, screws: true, screwD: 4.2, head: 8.5 },
       rail: { on: true, across: 251, h: 40, len: 6, neck: 12, tip: 17, floor: 3, tab: true, tabs: null, pad: true, pocketFit: 0.5 }
@@ -129,6 +132,7 @@
     if (F.on) {
       if (!(+F.out >= 5) || !(+F.toe >= 2)) return no('the foot must come 5 mm or more forward and be 2 mm or more tall at the toe');
       if (!(+F.w >= W)) return no('the foot cannot be narrower than the strip');
+      if (F.make && F.make !== 'foot' && (!(+F.sole >= 1) || !(+F.rim >= 0) || !(+F.wall >= 1) || +F.rim >= +F.toe)) return no('the shoe needs a sole and a wall of 1 mm or more, and a rim lower than the toe (' + fmt(+F.toe) + ' mm)');
       footTop = +F.toe + +F.out;
       if (footTop > H - 40) return no('the foot is as tall as the strip - make the strip taller or the foot shorter');
       if (footTop < len + fit + 4) return no('the foot is too low for the socket in its top - make Toe or Out bigger');
@@ -341,7 +345,17 @@
         /* extruded along the kernel's z, then turned so that runs across the wall: (a, b, c) -> (-c, b, a) */
         var foot = k(k(k(prof.extrude(F.w)).rotate([0, -90, 0])).translate([F.w / 2, 0, 0]));
         foot = k(foot.subtract(k(k(k(socketCS.translate([0, F.h])).extrude(D - cap + 1)).translate([0, 0, -1]))));
-        put(foot, 'Foot', 'foot');
+        var fmk = s.foot.make || 'foot';
+        if (fmk !== 'shoe') put(foot, 'Foot', 'foot');
+        if (fmk !== 'foot') {
+          /* the shoe as it lies: x across, y out from the wall (0 = the wall), z up; the foot's bottom sits at z = sole */
+          var so = +s.foot.sole, ri = +s.foot.rim, wa = +s.foot.wall, sf = Math.max(0, +s.foot.shoeFit || 0), deep = D + F.out;
+          var outer = k(k(k(CS.square([F.w + 2 * sf + 2 * wa, deep + sf + wa], false)).translate([-(F.w / 2 + sf + wa), 0])).offset(0, 'Round'));
+          var shoe = k(outer.extrude(so + ri));
+          var cup = k(k(k(CS.square([F.w + 2 * sf, deep + sf + 1], false)).translate([-(F.w / 2 + sf), -1])).extrude(ri + 1));
+          shoe = k(shoe.subtract(k(cup.translate([0, 0, so]))));
+          put(shoe, 'Foot shoe', 'shoe');
+        }
       }
 
       if (wants('strip')) P.segs.forEach(function (g) {

@@ -4197,7 +4197,13 @@
                 <label class="vp-clone" title="How wide the foot is on the desk, mm">Wide <input type="number" id="inp-ws-fw" class="vp-num" min="12" max="250" step="1" value="60" aria-label="Foot width"></label>
                 <label class="vp-clone" title="How tall the toe is at its tip, mm. The foot is Toe + Out tall where the strip sits on it.">Toe <input type="number" id="inp-ws-ftoe" class="vp-num" min="2" max="60" step="0.5" value="8" aria-label="Toe"></label>
               </div>
-              <p class="cs-hint">The foot is its own part: add it alone and print it in TPU to take up vibration. It has the same socket a strip has, so the strip's tab drops in from the wall side.</p>
+              <div class="vp-row vp-row-full vp-row-opts" id="ws-row-shoe">
+                <label class="vp-clone" title="What Add foot makes: the foot, a TPU shoe for a foot printed hard (a cup under its bottom, open on the wall side), or both">Print
+                  <select id="sel-ws-footmake" class="vp-select" aria-label="Foot or shoe"><option value="foot" selected>Foot</option><option value="shoe">Shoe</option><option value="both">Foot + shoe</option></select></label>
+                <label class="vp-clone" title="The shoe's sole under the foot, mm - it lifts the strips this much">Sole <input type="number" id="inp-ws-fsole" class="vp-num" min="1" max="10" step="0.5" value="3" aria-label="Shoe sole"></label>
+                <label class="vp-clone" title="How far the shoe's rim comes up the foot's sides and front, mm (lower than the toe)">Rim <input type="number" id="inp-ws-frim" class="vp-num" min="0" max="20" step="0.5" value="4" aria-label="Shoe rim"></label>
+              </div>
+              <p class="cs-hint">The foot is its own part: add it alone and print it in TPU to take up vibration - or print it hard and add a TPU shoe under it (Print: Shoe). It has the same socket a strip has, so the strip's tab drops in from the wall side.</p>
               </div>
               <div data-ws-part="bracket">
               <div class="vp-row vp-row-full vp-row-opts">
@@ -5300,7 +5306,7 @@
   <script src="nso_fittings.js?v=07397f66"></script>
   <script src="nso_custom_shape.js?v=f299015d"></script>
   <script src="nso_wallplate.js?v=465ba3bf"></script>
-  <script src="nso_wallstrip.js?v=6e963d6a"></script>
+  <script src="nso_wallstrip.js?v=18b88ff5"></script>
   <script src="app-tube-edge.js?v=39531bd5"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -5347,7 +5353,7 @@
   <script src="app-fittings.js?v=b6b66ddb"></script>
   <script src="app-custom-shape.js?v=f0799424"></script>
   <script src="app-wallplate.js?v=a82097f0"></script>
-  <script src="app-wallstrip.js?v=3b6ab7f1"></script>
+  <script src="app-wallstrip.js?v=2850da1a"></script>
   <script src="nso_wallpattern.js?v=8af78f4a"></script>
   <script src="nso_wallhook.js?v=e7952e36"></script>
   <script src="app-wallhook.js?v=ad6f3828"></script>

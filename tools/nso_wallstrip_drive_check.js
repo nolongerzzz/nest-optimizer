@@ -13,6 +13,7 @@
       Spread, the plate's numbers and the rail's Across
    5. Add foot drops one piece (the foot, 56 tall on its back), Count 3 drops three; Add set drops all five parts; one Undo
       takes each lot away
+   5b. Print Shoe on the Foot part: Add foot drops the TPU shoe alone, 7 tall
    6. shutting the card takes the preview away */
 'use strict';
 
@@ -130,6 +131,18 @@ withApp(async (page) => {
   await page.evaluate(() => undoLast());
   await page.waitForTimeout(300);
   check('one Undo takes the set away', (await pieces(page)) === before);
+
+  console.log('5b. the TPU shoe');
+  await pick(page, 'foot');
+  await page.evaluate(() => { const el = document.getElementById('sel-ws-footmake'); el.value = 'shoe'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForFunction(() => /TPU shoe/.test(document.getElementById('ws-readout').textContent), null, { timeout: 90000 });
+  check('Print Shoe: the readout says how it goes under the foot', /open on the wall side/.test(await page.evaluate(() => document.getElementById('ws-readout').textContent)));
+  await page.click('#btn-ws-add');
+  await page.waitForFunction(n => state.placed.length === n + 1, before, { timeout: 60000 });
+  check('Add foot drops the shoe alone: 7 tall, flat', await page.evaluate(() => { const m = state.models[state.models.length - 1]; return /^Foot shoe/.test(m.name) && Math.abs(m.size.y - 7) < 0.01; }), await page.evaluate(() => state.models[state.models.length - 1].name));
+  await page.evaluate(() => undoLast());
+  await page.evaluate(() => { const el = document.getElementById('sel-ws-footmake'); el.value = 'foot'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await ready(page);
 
   console.log('6. shutting the card');
   await page.evaluate(() => { document.getElementById('menu-wallmount').open = false; });
