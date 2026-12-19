@@ -99,7 +99,7 @@ const ROWS = [
   ['ms-render-row', 'slice', ['ms-render-toolpath', 'ms-render-solid', 'ms-render-read']],
   /* LAYER EDIT (2026-12-19): on the plate's slice only - the layers' fill and line direction, sliced again by the Print card */
   ['ms-ledit-row', 'slice', ['ms-ledit-toggle', 'ms-ledit', 'ms-ledit-layers', 'ms-ledit-range', 'ms-ledit-top', 'ms-ledit-fill', 'ms-ledit-density', 'ms-ledit-angle',
-                             'ms-ledit-angle-custom', 'ms-ledit-apply', 'ms-ledit-clear', 'ms-ledit-list', 'ms-ledit-read']],
+                             'ms-ledit-angle-custom', 'ms-ledit-speed', 'ms-ledit-pick', 'ms-ledit-unpick', 'ms-ledit-start-read', 'ms-ledit-apply', 'ms-ledit-clear', 'ms-ledit-list', 'ms-ledit-read']],
   /* G-scope shows a slice and sets none (docs/PRINT-CARD.md): the Slice row is the note saying whose settings made it */
   ['ms-slice-row', 'slice', ['ms-slice-settings-note']],
   ['ms-measure-row', 'slice', ['ms-measure-toggle', 'ms-measure', 'ms-measure-head', 'ms-measure-warn', 'ms-measure-feats', 'ms-measure-layers-toggle',

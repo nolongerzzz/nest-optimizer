@@ -2251,6 +2251,7 @@ var NSO_MICROSCOPE = (function () {
     if (v) { v.platePress = null; v.regionPress = null; }
     if (!v || e.button !== 0 || pull) return;
     if (!doc) { notePlatePress(e); return; }
+    if (leditPickPress(e)) return;
     if (cmpPick && cmpPick.shape === 'lasso' && lassoBegin(e)) return;     // Compare, Lasso: this press draws the loop
     var own = boxOwnsPress(e);
     if (own) {                                     // the box's dots and face: the older handler has them
@@ -2480,6 +2481,7 @@ var NSO_MICROSCOPE = (function () {
 
   function onPullKey(e) {
     // Compare, Pieces / Lasso: Escape leaves the pick
+    if (e.key === 'Escape' && leditPicking) { leditSetPicking(false); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && cmpPick && !pull) { comparePickCancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key !== 'Escape' || !pull || pull.live || pull.cancelled) return;
     // pressed but not yet pulled: Escape lets go of it
@@ -5334,7 +5336,48 @@ var NSO_MICROSCOPE = (function () {
   // On the plate's slice (the Print card's), the slider's layers - or its top layer - are filled solid or sparse, at a density, their lines
   // at an angle: the edit joins the plate's list (NSO_Print.card.setLayerEdits, nso_layer_edits in the slice), the plate is sliced again by
   // the Print card, and G-scope opens the new slice on the same layers. Each edit is listed with its own remove; Clear all takes them away.
-  var leditOpen = false, leditTop = false, leditBusy = false, leditPending = null;
+  var leditOpen = false, leditTop = false, leditBusy = false, leditPending = null, leditPicking = false, leditStart = null, leditMark = null;
+  /** Where on the slider's top layer the pointer is: [x, y] in the file's coordinates, or null (off the layer's plane). */
+  function layerPointAt(e) {
+    if (!view || !doc || doc.kind !== 'toolpath' || !zr) return null;
+    var ray = rayAt(e).ray, z = zAt(zr.hi);
+    if (Math.abs(ray.direction.y) < 1e-6) return null;
+    var t = (z - ray.origin.y) / ray.direction.y;
+    if (!(t > 0)) return null;
+    var px = ray.origin.x + t * ray.direction.x, pz = ray.origin.z + t * ray.direction.z;
+    return [Math.round((px + doc.cx) * 100) / 100, Math.round((doc.cy - pz) * 100) / 100];
+  }
+  /** The start point's mark: a green ball on the slider's top layer, or none. */
+  function leditMarkSync() {
+    var v = view, want = !!(leditStart && leditOpen && onCardSlice() && !previewMode && doc && zr && v);
+    if (leditMark && leditMark.parent && (!want || leditMark.parent !== v.scene)) leditMark.parent.remove(leditMark);
+    drawDirty = true;
+    if (!want) return;
+    if (!leditMark) {
+      leditMark = new THREE.Mesh(new THREE.SphereGeometry(0.6, 20, 14), new THREE.MeshBasicMaterial({ color: 0x22c55e, depthTest: false, transparent: true, opacity: 0.95 }));
+      leditMark.renderOrder = 999;
+      leditMark.name = 'ledit-start';
+    }
+    leditMark.position.set(leditStart[0] - doc.cx, zAt(zr.hi) + 0.15, -(leditStart[1] - doc.cy));
+    if (leditMark.parent !== v.scene) v.scene.add(leditMark);
+  }
+  /** Arm (or disarm) the start-point pick: the next press on the canvas sets it. */
+  function leditSetPicking(on) {
+    leditPicking = !!on;
+    var b = $('ms-ledit-pick');
+    if (b) { b.classList.toggle('active', leditPicking); b.setAttribute('aria-pressed', String(leditPicking)); }
+    if (view && view.renderer) view.renderer.domElement.style.cursor = leditPicking ? 'crosshair' : '';
+    syncLayerEdit();
+  }
+  /** A press while picking: the start point, on the top layer's plane. True when the press was the pick's. */
+  function leditPickPress(e) {
+    if (!leditPicking || !leditOpen || !onCardSlice() || previewMode) return false;
+    var at = layerPointAt(e);
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (at) { leditStart = at; leditSetPicking(false); }
+    return true;
+  }
   function leditCard() { var P = window.NSO_Print && window.NSO_Print.card; return P && P.setLayerEdits && P.layerEdits ? P : null; }
   function onCardSlice() { return !!(doc && doc.kind === 'toolpath' && cardSliceName && doc.name === cardSliceName); }
   /** The layer (1-based) whose print Z is `z` on this slice, or null. */
@@ -5348,6 +5391,8 @@ var NSO_MICROSCOPE = (function () {
     if (e.fill) bits.push(e.fill === 'solid' ? 'all solid' : 'all sparse');
     if (e.density) bits.push('sparse ' + e.density + ' %');
     if (e.angleDeg != null) bits.push('lines ' + e.angleDeg + '\u00b0');
+    if (e.startAt) bits.push('fill starts near X ' + (+e.startAt[0]).toFixed(1) + ' Y ' + (+e.startAt[1]).toFixed(1));
+    if (e.speedPct) bits.push('speed ' + e.speedPct + ' %');
     var a = layerNoOfZ(e.fromZ), b = layerNoOfZ(e.toZ);
     var where = a && b ? (a === b ? 'Layer ' + a : 'Layers ' + a + ' - ' + b) : 'Z ' + e.fromZ + (e.toZ !== e.fromZ ? ' - ' + e.toZ : '') + ' mm';
     return where + ' (Z ' + e.fromZ.toFixed(2) + (e.toZ !== e.fromZ ? ' - ' + e.toZ.toFixed(2) : '') + '): ' + bits.join(', ');
@@ -5359,14 +5404,23 @@ var NSO_MICROSCOPE = (function () {
     var as = ($('ms-ledit-angle') || {}).value, ang = as === 'custom' ? parseFloat(($('ms-ledit-angle-custom') || {}).value) : as === '' ? NaN : parseFloat(as);
     var e = { fromZ: zAt(leditTop ? zr.hi : zr.lo), toZ: zAt(zr.hi), fill: fill, density: den > 0 ? Math.min(100, Math.round(den)) : null,
               angleDeg: isFinite(ang) ? ((Math.round(ang) % 180) + 180) % 180 : null };
-    return e.fill || e.density || e.angleDeg != null ? e : null;
+    var sp = parseFloat(($('ms-ledit-speed') || {}).value);
+    if (sp > 0 && Math.round(sp) !== 100) e.speedPct = Math.max(5, Math.min(300, Math.round(sp)));
+    if (leditStart) e.startAt = leditStart.slice();
+    return e.fill || e.density || e.angleDeg != null || e.speedPct || e.startAt ? e : null;
   }
   function syncLayerEdit() {
     var box = $('ms-ledit'), tg = $('ms-ledit-toggle'), row = $('ms-ledit-row');
     if (row) row.style.display = onCardSlice() && !previewMode ? '' : 'none';   /* the plate's slice only: an imported file has no card to slice it again */
     if (tg) tg.setAttribute('aria-expanded', String(leditOpen));
     if (box) box.hidden = !leditOpen;
+    if (leditPicking && !(leditOpen && onCardSlice() && !previewMode)) { leditPicking = false; if (view && view.renderer) view.renderer.domElement.style.cursor = ''; }
+    leditMarkSync();
     if (!leditOpen) return;
+    var pk = $('ms-ledit-pick'), up = $('ms-ledit-unpick'), sr = $('ms-ledit-start-read');
+    if (pk) { pk.textContent = leditPicking ? 'Click on the layer...' : leditStart ? 'Pick again' : 'Pick on layer'; pk.classList.toggle('active', leditPicking); pk.setAttribute('aria-pressed', String(leditPicking)); }
+    if (up) up.hidden = !leditStart;
+    if (sr) { sr.hidden = !(leditStart || leditPicking); sr.textContent = leditPicking ? 'Click where the infill should begin (Esc: never mind).' : leditStart ? 'Starts at the line end nearest X ' + leditStart[0].toFixed(1) + ' Y ' + leditStart[1].toFixed(1) + ' (the green ball).' : ''; }
     var P = leditCard(), mine = onCardSlice(), list = P ? P.layerEdits() : [];
     var rb = $('ms-ledit-range'), tb = $('ms-ledit-top');
     if (rb) { rb.classList.toggle('active', !leditTop); rb.setAttribute('aria-pressed', String(!leditTop)); }
@@ -5425,6 +5479,7 @@ var NSO_MICROSCOPE = (function () {
   function leditApply() {
     var P = leditCard(), e = leditDraft();
     if (!P || !e || !onCardSlice()) return;
+    leditStart = null; leditPicking = false;
     P.setLayerEdits(P.layerEdits().concat([e]));
     leditReslice('Added: ' + leditWhat(e) + '. ');
   }
@@ -8159,7 +8214,9 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-ledit-range', 'click', function () { leditTop = false; syncLayerEdit(); });
     bind('ms-ledit-top', 'click', function () { leditTop = true; syncLayerEdit(); });
     ['ms-ledit-fill', 'ms-ledit-angle'].forEach(function (id) { bind(id, 'change', syncLayerEdit); });
-    ['ms-ledit-density', 'ms-ledit-angle-custom'].forEach(function (id) { bind(id, 'input', syncLayerEdit); });
+    bind('ms-ledit-pick', 'click', function () { leditSetPicking(!leditPicking); });
+    bind('ms-ledit-unpick', 'click', function () { leditStart = null; leditSetPicking(false); });
+    ['ms-ledit-density', 'ms-ledit-angle-custom', 'ms-ledit-speed'].forEach(function (id) { bind(id, 'input', syncLayerEdit); });
     bind('ms-ledit-apply', 'click', leditApply);
     bind('ms-ledit-clear', 'click', function () { var P = leditCard(); if (!P) return; P.setLayerEdits([]); leditReslice('Cleared. '); });
     bind('ms-measure-layers-toggle', 'click', function () { setMeasureLayers(!measureLayersOpen); });
@@ -8290,7 +8347,13 @@ var NSO_MICROSCOPE = (function () {
       cardSliceName = filename; setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts);
       return loadFile(filename, arrayBuffer).then(function (d) { if (leditPending) leditLanded(); else syncLayerEdit(); return d; });
     },
-    layerEdit: function () { return { open: leditOpen, top: leditTop, busy: leditBusy, draft: leditDraft(), onCardSlice: onCardSlice() }; },
+    layerEdit: function () { return { open: leditOpen, top: leditTop, busy: leditBusy, draft: leditDraft(), onCardSlice: onCardSlice(), picking: leditPicking, startAt: leditStart && leditStart.slice(), mark: !!(leditMark && leditMark.parent) }; },
+    /** Where the file's point (x, y) on the slider's top layer is on screen: [clientX, clientY], or null. */
+    layerEditScreen: function (x, y) {
+      if (!view || !doc || doc.kind !== 'toolpath' || !zr) return null;
+      var r = view.renderer.domElement.getBoundingClientRect(), q = new THREE.Vector3(x - doc.cx, zAt(zr.hi), -(y - doc.cy)).project(view.camera);
+      return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height];
+    },
     setLayerEditOpen: function (on) { leditOpen = !!on; syncLayerEdit(); return leditOpen; },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));

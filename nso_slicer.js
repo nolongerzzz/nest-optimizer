@@ -1912,6 +1912,33 @@
      So the plastic is where Bambu's is and about as much (tools/nso_slicer_test.js), in combs where Bambu draws trees. */
   var LIGHTNING_SPREAD = Math.SQRT2;  // the roof lines' spacing, in spacings over the density
   function dirOf(o) { return o.infillDirectionDeg * Math.PI / 180; }
+  /**
+   * A layer's fill laid from `at` ([x, y]): its fill paths (sparse, solid, top, bottom - their slots in the layer's order kept, the walls
+   * where they were) reordered nearest-first from the point, each open one laid from its nearer end. Returns where the first starts, or null.
+   */
+  var START_FILL = { 'Sparse infill': 1, 'Internal solid infill': 1, 'Top surface': 1, 'Bottom surface': 1 };
+  function fillFrom(paths, at) {
+    var slots = [];
+    paths.forEach(function (pa, k) { if (START_FILL[pa.feature] && pa.pts && pa.pts.length > 1) slots.push(k); });
+    if (!slots.length) return null;
+    var left = slots.map(function (k) { return paths[k]; }), out = [], cur = [+at[0], +at[1]];
+    var d2 = function (p) { var dx = p[0] - cur[0], dy = p[1] - cur[1]; return dx * dx + dy * dy; };
+    while (left.length) {
+      var bi = 0, bd = Infinity, rev = false;
+      left.forEach(function (pa, k) {
+        var a = d2(pa.pts[0]), b = pa.closed ? Infinity : d2(pa.pts[pa.pts.length - 1]);
+        if (a < bd) { bd = a; bi = k; rev = false; }
+        if (b < bd) { bd = b; bi = k; rev = true; }
+      });
+      var pick = left.splice(bi, 1)[0];
+      if (rev) pick = Object.assign({}, pick, { pts: pick.pts.slice().reverse() });
+      out.push(pick);
+      var end = pick.closed ? pick.pts[0] : pick.pts[pick.pts.length - 1];
+      cur = [end[0], end[1]];
+    }
+    slots.forEach(function (k, j) { paths[k] = out[j]; });
+    return [out[0].pts[0][0], out[0].pts[0][1]];
+  }
   /** The layer edit (o.layerEdits) a layer at print Z `z` falls in - the last listed that holds it - or null. */
   function layerEditAt(edits, z) {
     var hit = null;
@@ -4035,6 +4062,10 @@
           L.sparseCs = sparse;                                     /* where a travel need not retract (the planner: Studio's reduce_infill_retraction) */
         }
         o = oBase; oS = oSBase;
+        /* ...a layer edit's START (startAt [x, y], the owner 2026-12-19: the wave floor's infill "starts on the tip of the lip, pulling it back
+           immediately"): the layer's fill begins at the line end nearest the point and goes on to the nearest next, so it can start on held
+           ground and work out to the tip */
+        if (lEdits) P.layers.forEach(function (LL) { var e = layerEditAt(lEdits, LL.printZ); if (e && e.startAt) LL.startedAt = fillFrom(LL.paths, e.startAt); });
         if (lightningAt) lightningFill(g, P.layers, lightningAt, PL, P.boxCentre, dirOf(o), o);
         /* NO CRUMBS (o.shortFillMm; a filament's choice, CR-TPU's 1 mm - Studio keeps every piece): an open fill piece shorter than this is dropped. Each piece is its own travel, prime and retraction,
            and a 0.03 mm corner of solid infill got the whole 1.5 mm prime, then a retraction, at the tip of a CR-TPU roof - the owner saw whole

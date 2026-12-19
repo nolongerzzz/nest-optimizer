@@ -756,6 +756,21 @@ ride into the slice as `nso_layer_edits` (nso-print-planner.js `layerEdits`): ns
 fills a part's layers whose print Z falls in an edit's range as it says. The Print card's
 profile line says "N layer edits (G-scope)". Guard: `gscope:layer-edit`.
 
+**Layer edit: start point and speed (2026-12-19).** The owner, on a wave floor: "the infill
+starts on the tip of the lip, pulling it back immediately. So I want to relocate the start
+position of that layer, and ... slow that layer down so it doesn't yank the wave up again."
+
+- **Speed** (%, 5 - 300): every line of those layers at that share of its speed, after the
+  card's own slow-downs (minimum layer time); empty or 100 is as sliced.
+  (nso-print-planner.js `layerEditSpeed`, after `scaleSpeeds`.)
+- **Fill starts: Pick on layer** arms a pick (crosshair; Esc drops it); the next click on the
+  canvas lands on the slider's top layer's plane and sets the point, marked with a green
+  ball (x drops it). The edit's `startAt` is that point in the file's coordinates.
+  nso_slicer.js `fillFrom` reorders those layers' infill (sparse, internal solid, top,
+  bottom) nearest-first from the point, each open line begun at its nearer end - so the
+  layer's infill begins at the line end nearest the click and works out from there. Walls
+  keep their place and order; gap infill is not moved. The point is cleared after Apply.
+
 **Waves drawn as they print (2026-12-19).** A strand laid in air - NSO's wave fronts, and
 bridges - is not squashed to the layer height, so its flow over the layer height (the
 stadium model every other line is read with) made it far wider than it lies: a wave's

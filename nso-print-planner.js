@@ -147,6 +147,13 @@
   // ===========================================================================
 
   /** A config value as a string: the first slot of a per-filament array. */
+  /** The speed factor a layer edit gives the plane `pl` (1: none). */
+  function layerEditSpeed(res, pl) {
+    var E = res && res.options && res.options.layerEdits, z = pl && pl.printZ, k = 1;
+    if (!E || !(z > 0)) return 1;
+    E.forEach(function (e) { if (e && e.speedPct > 0 && z >= e.fromZ - 1e-4 && z <= e.toZ + 1e-4) k = e.speedPct / 100; });
+    return k;
+  }
   function layerEditsOf(v) {
     if (!v) return null;
     var a;
@@ -154,7 +161,9 @@
     if (!Array.isArray(a)) return null;
     a = a.filter(function (e) { return e && isFinite(+e.fromZ) && isFinite(+e.toZ); }).map(function (e) {
       return { fromZ: Math.min(+e.fromZ, +e.toZ), toZ: Math.max(+e.fromZ, +e.toZ), fill: e.fill === 'solid' || e.fill === 'sparse' ? e.fill : null,
-               density: +e.density > 0 ? Math.min(1, +e.density) : null, angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? +e.angleDeg : null };
+               density: +e.density > 0 ? Math.min(1, +e.density) : null, angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? +e.angleDeg : null,
+               startAt: Array.isArray(e.startAt) && e.startAt.length === 2 && isFinite(+e.startAt[0]) && isFinite(+e.startAt[1]) ? [+e.startAt[0], +e.startAt[1]] : null,
+               speedPct: +e.speedPct > 0 ? Math.max(5, Math.min(300, +e.speedPct)) : null };
     });
     return a.length ? a : null;
   }
@@ -3157,6 +3166,10 @@
       layerNo = pj + 1;
       var items = layerItems(res, li, S);
       scaleSpeeds(items, first);
+      /* a LAYER EDIT's speed (nso_layer_edits speedPct, G-scope's Layer edit, 2026-12-19: "slow that layer down so it doesn't yank the wave up
+         again"): every line of the layer at this share of its speed, before the cooling slowdown */
+      var leS = layerEditSpeed(res, pl);
+      if (leS !== 1) items.forEach(function (it) { if (it.v > 0) it.v *= leS; });
       if (MC) {
         /* a layer's filaments: the one loaded first, then the others in slot order (Studio's tool ordering keeps the last of a layer for the
            start of the next); a path before a change ends wiped and retracted */

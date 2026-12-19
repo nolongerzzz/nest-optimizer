@@ -86,7 +86,7 @@ check('...layers 2 - 3 are sparse infill now (twice layer 4\'s lines: 30 % again
   [Object.keys(a1[0.4]), Object.keys(a1[0.6]), a1[0.4]['Sparse infill'].n > 1.5 * a1[0.8]['Sparse infill'].n, a1[0.8]['Sparse infill'].n === before[0.8]['Sparse infill'].n],
   [['Sparse infill'], ['Sparse infill'], true, true]);
 check('...the edit is listed, and the Print card holds it and says so', [st1.rows, st1.edits, /1 layer edit \(G-scope\)/.test(st1.card)],
-  [1, [{ fromZ: 0.4, toZ: 0.6, fill: 'sparse', density: 30, angleDeg: null }], true]);
+  [1, [{ fromZ: 0.4, toZ: 0.6, fill: 'sparse', density: 30, angleDeg: null, startAt: null, speedPct: null }], true]);
 
 console.log('\n--- 3. the top layer, lines at 90 deg ---');
 await page.evaluate(() => window.NSO_MICROSCOPE.setZRange(0, 99999));
@@ -112,6 +112,43 @@ const a4 = await fill([topZ]);
 check('Clear all: no edits, the top layer\'s lines as sliced again, the card says none',
   [await page.evaluate(() => window.NSO_Print.card.layerEdits().length), angles(a4[topZ]), /layer edit/.test(await page.textContent('#slice-profile'))],
   [0, topAs, false]);
+
+console.log('\n--- 5. layer 4: fill starts at a picked point, half speed ---');
+/** The first sparse line of a layer: where it starts; and its feed rates. */
+const firstFill = (z) => page.evaluate((z) => {
+  const s = window.NSO_MICROSCOPE.getDoc().segments.filter((q) => Math.abs(q.z - z) < 1e-3 && q.feature === 'Sparse infill');
+  return s.length ? { at: [s[0].x0, s[0].y0], f: Math.max(...s.map((q) => q.mv.f || 0)) } : null;
+}, z);
+await page.evaluate(() => window.NSO_MICROSCOPE.setZRange(3, 3));
+await page.waitForTimeout(300);
+const f0 = await firstFill(0.8);
+const corner = await page.evaluate(() => { const d = window.NSO_MICROSCOPE.getDoc(), s = d.segments.filter((q) => Math.abs(q.z - 0.8) < 1e-3 && q.feature === 'Sparse infill');
+  const xs = s.flatMap((q) => [q.x0, q.x1]), ys = s.flatMap((q) => [q.y0, q.y1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; });
+/* the corner of layer 4's sparse infill furthest from where it starts now */
+const want = [[corner[0], corner[1]], [corner[2], corner[1]], [corner[0], corner[3]], [corner[2], corner[3]]]
+  .sort((p, q) => Math.hypot(q[0] - f0.at[0], q[1] - f0.at[1]) - Math.hypot(p[0] - f0.at[0], p[1] - f0.at[1]))[0];
+await page.click('#ms-ledit-top');
+await page.click('#ms-ledit-pick');
+check('Pick on layer: armed, the read says to click', [await page.evaluate(() => window.NSO_MICROSCOPE.layerEdit().picking), await page.textContent('#ms-ledit-start-read')], [true, 'Click where the infill should begin (Esc: never mind).']);
+const sp = await page.evaluate((w) => window.NSO_MICROSCOPE.layerEditScreen(w[0], w[1]), want);
+await page.mouse.click(sp[0], sp[1]);
+await page.waitForTimeout(200);
+const le5 = await page.evaluate(() => window.NSO_MICROSCOPE.layerEdit());
+check('...a click on the layer sets the start point there (within 0.5 mm), the green ball shows, the pick disarms',
+  [le5.picking, !!le5.startAt && Math.hypot(le5.startAt[0] - want[0], le5.startAt[1] - want[1]) < 0.5, le5.mark, await page.isVisible('#ms-ledit-unpick')], [false, true, true, true]);
+await page.fill('#ms-ledit-speed', '50');
+await page.click('#ms-ledit-apply');
+await settled();
+const f1 = await firstFill(0.8), f2 = await firstFill(1.0);
+check('sliced: layer 4\'s sparse infill starts by the picked corner now (it started ' + f0.at.map((v) => v.toFixed(1)) + ', now ' + f1.at.map((v) => v.toFixed(1)) + ')',
+  Math.hypot(f1.at[0] - want[0], f1.at[1] - want[1]) < Math.hypot(f0.at[0] - want[0], f0.at[1] - want[1]) / 2, true);
+check('...at half its speed (' + f0.f + ' -> ' + f1.f + '); layer 5 as fast as before (' + f2.f + ')', [f1.f > 0 && f1.f < 0.6 * f0.f, f2.f >= 0.95 * f0.f], [true, true]);
+check('...the edit lists both; the start point is cleared for the next edit, the ball gone',
+  [/fill starts near/.test(await page.textContent('#ms-ledit-list')) && /speed 50 %/.test(await page.textContent('#ms-ledit-list')), await page.evaluate(() => window.NSO_MICROSCOPE.layerEdit().startAt), await page.evaluate(() => window.NSO_MICROSCOPE.layerEdit().mark)],
+  [true, null, false]);
+await page.click('#ms-ledit-clear');
+await settled();
+
 check('no page errors', errors, []);
 
 await browser.close();
