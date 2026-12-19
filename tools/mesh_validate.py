@@ -425,26 +425,61 @@ def self_intersections(tris, index, eps, max_report, verts=None):
     cell = max(diag_sum / n, 1e-9)
 
     grid = defaultdict(list)
+    spans = []
     for t, (lo, hi) in enumerate(boxes):
-        for ix in range(int(math.floor(lo[0] / cell)), int(math.floor(hi[0] / cell)) + 1):
-            for iy in range(int(math.floor(lo[1] / cell)), int(math.floor(hi[1] / cell)) + 1):
-                for iz in range(int(math.floor(lo[2] / cell)), int(math.floor(hi[2] / cell)) + 1):
+        x0, x1 = int(math.floor(lo[0] / cell)), int(math.floor(hi[0] / cell))
+        y0, y1 = int(math.floor(lo[1] / cell)), int(math.floor(hi[1] / cell))
+        z0, z1 = int(math.floor(lo[2] / cell)), int(math.floor(hi[2] / cell))
+        spans.append((x0, x1, y0, y1, z0, z1))
+        for ix in range(x0, x1 + 1):
+            for iy in range(y0, y1 + 1):
+                for iz in range(z0, z1 + 1):
                     grid[(ix, iy, iz)].append(t)
 
+    # A pair that shares several cells turns up once per shared cell. It is
+    # handled in exactly one of them: the one this loop reaches first, i.e. the
+    # shared cell earliest in the grid's insertion order. That is the same cell
+    # a "seen" set of pairs would let it through in, so pairs are visited in the
+    # same order (examples included) - but nothing is stored per pair. The set
+    # it replaces held every candidate pair: 162 M tuples, ~12 GB, on
+    # fixtures/welded_gaps.stl, whose long slivers make the cell coarse.
+    rank = {c: r for r, c in enumerate(grid)}
+
     vsets = [set(row) for row in index]
-    seen = set()
     pierce, coplanar, adjacent, tested = 0, 0, 0, 0
     examples = []
 
-    for bucket in grid.values():
+    for r, bucket in enumerate(grid.values()):
         m = len(bucket)
         for bi in range(m):
+            a = bucket[bi]
+            ax0, ax1, ay0, ay1, az0, az1 = spans[a]
             for bj in range(bi + 1, m):
-                a, b = bucket[bi], bucket[bj]
-                key = (a, b) if a < b else (b, a)
-                if key in seen:
-                    continue
-                seen.add(key)
+                b = bucket[bj]
+                bx0, bx1, by0, by1, bz0, bz1 = spans[b]
+                x0 = ax0 if ax0 > bx0 else bx0
+                x1 = ax1 if ax1 < bx1 else bx1
+                y0 = ay0 if ay0 > by0 else by0
+                y1 = ay1 if ay1 < by1 else by1
+                z0 = az0 if az0 > bz0 else bz0
+                z1 = az1 if az1 < bz1 else bz1
+                if x0 != x1 or y0 != y1 or z0 != z1:
+                    # Shared by more than this cell: skip unless this is the
+                    # earliest of them. Every shared cell holds both, so every
+                    # one is in `rank`.
+                    earlier = False
+                    for ix in range(x0, x1 + 1):
+                        for iy in range(y0, y1 + 1):
+                            for iz in range(z0, z1 + 1):
+                                if rank[(ix, iy, iz)] < r:
+                                    earlier = True
+                                    break
+                            if earlier:
+                                break
+                        if earlier:
+                            break
+                    if earlier:
+                        continue
                 if vsets[a] & vsets[b]:
                     adjacent += 1
                     continue
