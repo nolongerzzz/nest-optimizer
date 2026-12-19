@@ -880,7 +880,7 @@
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1),
              floors: r(p.floors, 0, 0, 10, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: b(p.fillFirst), floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: b(p.along), dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
-             reach: r(p.reach, 30, 5, 80, 0), tie: b(p.tie), perim: b(p.perim) };
+             reach: r(p.reach, 30, 5, 80, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 20, 1) };
   }
   function waveLabel(v) {
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
@@ -897,6 +897,7 @@
       if (v.dash > 0 && v.gap > 0) f.push('dash ' + v.dash + '/' + v.gap);
       w += ' + ' + v.floors + (v.floors === 1 ? ' floor' : ' floors') + (f.length ? ' (' + f.join(', ') + ')' : '');
     }
+    if (v.above > 0) w += ', ' + v.above + ' mm built above';
     return w;
   }
   /* A PRISM from a convex outline (counter-clockwise, x-y), z0 to z1 - one closed shell, facing out */
@@ -1808,7 +1809,7 @@
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
                { k: 'temp', unit: '°C' }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'reach', unit: 'mm' },
                { k: 'floors', unit: 'layers' }, { k: 'floorFan', unit: '%' }, { k: 'floorSpeed', unit: 'mm/s' }, { k: 'floorWallSpeed', unit: 'mm/s' }, { k: 'floorWalls', unit: '' },
-               { k: 'fillFirst', bool: true }, { k: 'along', bool: true }, { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }],
+               { k: 'fillFirst', bool: true }, { k: 'along', bool: true }, { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }],
       params: function (ctx) {
         var rec = (store && store.get(ctx)) || {}, petg = /petg/i.test(kindOf(ctx));
         /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S, 0.35 / 0.15; PLA 0.33 / 0.14, fan 100
@@ -1816,12 +1817,15 @@
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
         var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: petg ? 0.35 : 0.33, flow: petg ? 0.15 : 0.14, temp: 0, turnLen: 0, turnSpeed: 2,
-                  reach: 30, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 0, perim: 0 };
+                  reach: 30, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 0, perim: 0, above: 0 };
         Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (v != null && isFinite(+v)) d[k] = +v; });
         return d;
       },
       plan: function (ctx, p) {
-        var v = waveValues(p), h = ctx.layerMm || 0.2, T = h * (1 + v.floors), L = v.reach, x0 = -(6 + L) / 2, y0 = -20;
+        /* BUILT ABOVE (v.above; the owner, 2026-12-19: "I think we can test the infill/walls on top of this now to check adherence"): the piece
+           that much taller over its floors - the post and the band alike - printed as any part is, walls, infill and a top, from the layer over
+           the floors up: what a real part does on a wave once its floors are tied in */
+        var v = waveValues(p), h = ctx.layerMm || 0.2, T = h * (1 + v.floors) + v.above, L = v.reach, x0 = -(6 + L) / 2, y0 = -20;
         return {
           pieces: [{ name: 'Wave band ' + waveLabel(v), soup: (function () {
             var out = [];
@@ -1836,7 +1840,8 @@
           bands: [{ label: waveLabel(v), value: 0 }],
           words: 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) ' + L + ' mm out and 40 wide' + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
-            (v.tie && v.perim ? ' Floor perimeter: each tied floor stops a wall short of the edge, and its own layer lays an outer wall round it last, once the floor is done; the wave layer itself stays edge to edge, no outline.' : '')
+            (v.tie && v.perim ? ' Floor perimeter: each tied floor stops a wall short of the edge, and its own layer lays an outer wall round it last, once the floor is done; the wave layer itself stays edge to edge, no outline.' : '') +
+            (v.above > 0 ? ' Built above: ' + v.above + ' mm more over the floors, post and band alike, printed as any part - walls, infill and a top - to see how it holds on the tied floor.' : '')
         };
       },
       choiceOf: function (p) { var v = waveValues(p); return { label: waveLabel(v) }; },
