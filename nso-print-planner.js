@@ -1099,11 +1099,14 @@
       else if (sameObj && it.glide) retract = false;   /* run to run inside one fill piece (the slicer's path.glide: a top run, a monotonic line, a gap woven in) */
       else retract = true;
       /* (wave strand to wave strand a few mm apart - a front, the tie's climb over it, down to the next front: never a hop - the owner,
-         2026-12-18: a retract, a hop and a blob at the start of every front. The climb lands over strands already laid: no retract. The drop
+         2026-12-18: a retract, a hop and a blob at the start of every front. The drop
          from the tie back down to the next front, out at the free edge, is retracted however short - unretracted it drew a hair off the tie's
          end across the air at every front, all along that edge: the owner's first tied print, 2026-12-19) */
       var waveStep = sameObj && it.wave && prev && prev.wave && d < WAVE_STEP_MM;
-      if (waveStep) retract = prev.lift > 0 && !(it.lift > 0);
+      /* ...and the climb too (the owner, 2026-12-19, 0.35 / 0.15 with the floor's perimeter: "It oozes out just before it jumps, and wipes right
+         there as it's laying the upper step" - the back edge only, the front where it drops crisp): every change of height between strands is
+         retracted - off the front, up, over, pushed back at the tie's start; strand to strand at one height steps on as before */
+      if (waveStep) retract = (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0);
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */
