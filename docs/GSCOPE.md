@@ -735,6 +735,15 @@ its head** anywhere in the view, a floating toolbar: it stays where it was put, 
 G-scope's bottom row while it floats. A **double-click on its head** docks it again.
 `NSOWatch.floating()`, `NSOWatch.unfloat(all)`.
 
+**Waves drawn as they print (2026-12-19).** A strand laid in air - NSO's wave fronts, and
+bridges - is not squashed to the layer height, so its flow over the layer height (the
+stadium model every other line is read with) made it far wider than it lies: a wave's
+0.15 mm³ a mm read as 0.78 mm at 0.2 mm, the fronts 0.35 apart, overlapping and standing
+out past the wall. An Overhang wall or Bridge line whose flow would make it over 1.35x the
+file's own `; LINE_WIDTH` is drawn at that width (`move.widthSource` 'tag'; otherwise
+'flow'). And every bead's end is blunt - a short chamfer and a flat face - not a point, so
+ends side by side (a wave band's edge) read as the straight edge they print, not a sawtooth.
+
 **Preview is a look, not a workbench (2026-12-19).** In preview mode a press on a piece is
 not taken: a drag turns the view (as on bare floor) and a click still isolates, so a piece
 can no longer be dragged off to Plate 2 by accident. A plate that is not standing (preview

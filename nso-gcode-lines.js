@@ -80,6 +80,13 @@
   var RE_FEATURE      = /^\s*;\s*(?:FEATURE|TYPE)\s*:\s*(.+?)\s*$/i;
   var RE_Z_HEIGHT     = /^\s*;\s*Z_HEIGHT\s*:\s*([-+]?[\d.]+)\s*$/i;
   var RE_LAYER_HEIGHT = /^\s*;\s*LAYER_HEIGHT\s*:\s*([-+]?[\d.]+)\s*$/i;
+  var RE_LINE_WIDTH   = /^\s*;\s*LINE_WIDTH\s*:\s*([-+]?[\d.]+)\s*$/i;
+  /* A strand laid in AIR is not squashed to the layer height: its flow over the layer height (the stadium model) makes it far wider than it
+     lies. NSO's waves (the owner, 2026-12-19: drawn "thicker than they actually print ... sawtooth points on ribbons that are too wide"):
+     0.15 mm^3 a mm read as 0.78 mm wide at 0.2 mm, the fronts 0.35 apart - the file's own LINE_WIDTH (0.437, the round strand) is what is
+     laid. Such a line is drawn at the width the file states when its flow would make it this much wider. */
+  var AIR_FEATURES = { 'Overhang wall': 1, 'Bridge': 1 };
+  var AIR_WIDTH_OVER = 1.35;
   var RE_CHANGE_LAYER = /^\s*;\s*(?:CHANGE_LAYER|LAYER_CHANGE)\s*$/i;
   var RE_LAYER_NUM    = /^\s*;\s*layer\s+num\/total_layer_count\s*:\s*(\d+)/i;
   var RE_FILAMENT_D   = /^\s*;\s*filament_diameter\s*=\s*([\d.]+)/i;
@@ -291,7 +298,8 @@
       }
     }
     var curLine = 0;          // the 1-based G-code line being read (a move remembers it: G-scope's Play row shows it)
-    var liftedFrom = null;    // a lifted line's own layer Z (a wave tie): it is drawn at its Z, kept with its layer (zLevel)
+    var liftedFrom = null;
+    var lineWidthTag = 0;     // the file's `; LINE_WIDTH:` for the feature being read (0: none since the feature tag)    // a lifted line's own layer Z (a wave tie): it is drawn at its Z, kept with its layer (zLevel)
     function pushMove(x0, y0, x1, y1, atZ, dE) {
       var dx = x1 - x0, dy = y1 - y0;
       var dist = Math.sqrt(dx * dx + dy * dy);
@@ -299,6 +307,8 @@
       var hh = heightAt(atZ);
       var w = widthFromExtrusion(dE, dist, hh.h, filD || DEFAULT_FILAMENT_DIAMETER);
       if (!(w > 0)) return;
+      var wSrc = 'flow';
+      if (lineWidthTag > 0 && AIR_FEATURES[feature] && w > lineWidthTag * AIR_WIDTH_OVER) { w = lineWidthTag; wSrc = 'tag'; }
       var lay = currentLayer();
       moves.push({
         index: moves.length,
@@ -309,6 +319,7 @@
         f: feed,
         length: dist,
         width: w,
+        widthSource: wSrc,
         height: hh.h,
         heightSource: hh.src,
         angle: Math.atan2(dy, dx),
@@ -365,7 +376,8 @@
 
       // ---- comment tags ----
       var m;
-      if ((m = RE_FEATURE.exec(raw)) !== null) { feature = m[1]; continue; }
+      if ((m = RE_FEATURE.exec(raw)) !== null) { feature = m[1]; lineWidthTag = 0; continue; }
+      if ((m = RE_LINE_WIDTH.exec(raw)) !== null) { lineWidthTag = parseFloat(m[1]); continue; }
       if (raw.charAt(0) === ';') {
         if (inHeader) {
           if (/HEADER_BLOCK_END/.test(raw)) inHeader = false;

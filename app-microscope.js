@@ -3857,11 +3857,14 @@ var NSO_MICROSCOPE = (function () {
    */
   var BEAD_PROFILE = [[-1, -0.5], [-0.55, 0], [0.55, 0], [1, -0.5], [0.55, -1], [-0.55, -1]];   // (across, down) in half-widths / heights
   var BEAD_TURN_BREAK = -0.17;      // cos 100 deg: a sharper turn than this ends the bead
-  var BEAD_TIP = 0.6;               // a point's length, in half-widths
+  /* A BEAD'S END IS BLUNT (the owner, 2026-12-19: wave strands' ends "look like sawtooth points"): a strand stops as a rounded blob, not a
+     point. Each end is a short chamfer - the section shrunk to BEAD_END_SHRINK of itself, BEAD_END_LEN half-widths on - and a flat face, so
+     ends side by side (a wave band's edge, a row of infill turns) read as the straight edge they print, not a row of teeth. */
+  var BEAD_END_LEN = 0.6, BEAD_END_SHRINK = 0.7;
 
   function beadMesh(segs, color) {
     var P = BEAD_PROFILE, NP = P.length, cx = doc.cx, cy = doc.cy;
-    var pos = new Float32Array(segs.length * 14 * 3), idx = new Uint32Array(segs.length * 72);
+    var pos = new Float32Array(segs.length * 26 * 3), idx = new Uint32Array(segs.length * 144);
     var nv = 0, ni = 0;
 
     function vert(x, y, z) { pos[nv * 3] = x - cx; pos[nv * 3 + 1] = z; pos[nv * 3 + 2] = -(y - cy); return nv++; }
@@ -3890,13 +3893,23 @@ var NSO_MICROSCOPE = (function () {
           idx[ni++] = r0 + j; idx[ni++] = r1 + j2; idx[ni++] = r1 + j;
         }
       }
-      // a point at each end of the bead
-      var f = ch[0], l0 = ch[m - 1], tip;
-      tip = vert(f.x0 - f.ux * f.w * BEAD_TIP / 2, f.y0 - f.uy * f.w * BEAD_TIP / 2, f.z - f.h / 2);
-      for (j = 0; j < NP; j++) { idx[ni++] = tip; idx[ni++] = first + (j + 1) % NP; idx[ni++] = first + j; }
-      var last = first + m * NP;
-      tip = vert(l0.x1 + l0.ux * l0.w * BEAD_TIP / 2, l0.y1 + l0.uy * l0.w * BEAD_TIP / 2, l0.z - l0.h / 2);
-      for (j = 0; j < NP; j++) { idx[ni++] = tip; idx[ni++] = last + j; idx[ni++] = last + (j + 1) % NP; }
+      // a blunt end at each end of the bead: a chamfer ring, then a flat face (a fan round its centre)
+      var f = ch[0], l0 = ch[m - 1], last = first + m * NP;
+      function endCap(ring, s, ex, ey, dir) {
+        var nx = -s.uy, ny = s.ux, hw = s.w / 2, cx0 = ex + dir * s.ux * hw * BEAD_END_LEN, cy0 = ey + dir * s.uy * hw * BEAD_END_LEN;
+        var zc = s.z - s.h / 2, r2 = nv;
+        for (j = 0; j < NP; j++) vert(cx0 + nx * P[j][0] * hw * BEAD_END_SHRINK, cy0 + ny * P[j][0] * hw * BEAD_END_SHRINK, zc + (P[j][1] + 0.5) * s.h * BEAD_END_SHRINK);
+        var c = vert(cx0, cy0, zc);
+        for (j = 0; j < NP; j++) {
+          var j2 = (j + 1) % NP;
+          if (dir > 0) { idx[ni++] = ring + j; idx[ni++] = ring + j2; idx[ni++] = r2 + j2; idx[ni++] = ring + j; idx[ni++] = r2 + j2; idx[ni++] = r2 + j;
+                         idx[ni++] = c; idx[ni++] = r2 + j; idx[ni++] = r2 + j2; }
+          else { idx[ni++] = r2 + j; idx[ni++] = r2 + j2; idx[ni++] = ring + j2; idx[ni++] = r2 + j; idx[ni++] = ring + j2; idx[ni++] = ring + j;
+                 idx[ni++] = c; idx[ni++] = r2 + j2; idx[ni++] = r2 + j; }
+        }
+      }
+      endCap(first, f, f.x0, f.y0, -1);
+      endCap(last, l0, l0.x1, l0.y1, 1);
     }
 
     var ch = [], prev = null, any = false;

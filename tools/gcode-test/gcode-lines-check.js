@@ -127,6 +127,17 @@ section('2. Parser state machine');
   const foEv = (fo.events || []).filter(e => e.kind === 'flow');
   ok(foEv.length === 1 && /40 mm\u00b3\/s would need 552 mm\/s, past the printer's 500/.test(foEv[0].text), 'a flow band past the top speed is named on its flag (' + foEv.map(e => e.text) + ')');
 
+  // A strand laid in air (NSO's waves, 2026-12-19) is not squashed to the layer height: an Overhang wall / Bridge line whose flow over the
+  // layer height reads far wider than the file's LINE_WIDTH is drawn at the LINE_WIDTH; any other feature keeps its measured width.
+  const wv = G.parseGcode(['G90', 'M83', '; CHANGE_LAYER', '; Z_HEIGHT: 0.2', '; LAYER_HEIGHT: 0.2',
+    '; FEATURE: Overhang wall', '; LINE_WIDTH: 0.437', 'G1 X0 Y0 F240', 'G1 X10 Y0 E' + (0.15 * 10 / (Math.PI * 0.875 * 0.875)).toFixed(5),
+    '; FEATURE: Overhang wall', 'G1 X10 Y1', 'G1 X0 Y1 E' + (0.15 * 10 / (Math.PI * 0.875 * 0.875)).toFixed(5),
+    '; FEATURE: Outer wall', '; LINE_WIDTH: 0.42', 'G1 X0 Y2', 'G1 X10 Y2 E' + (0.15 * 10 / (Math.PI * 0.875 * 0.875)).toFixed(5)].join('\n')).moves;
+  ok(wv.length === 3 && Math.abs(wv[0].width - 0.437) < 1e-9 && wv[0].widthSource === 'tag' && wv[1].width > 0.75 && wv[1].widthSource === 'flow' &&
+    wv[2].width > 0.75 && wv[2].widthSource === 'flow',
+    'a wave strand (Overhang wall, 0.15 mm\u00b3 a mm at 0.2 mm) is drawn at its LINE_WIDTH 0.437, not the 0.78 its flow squashed would be; with no LINE_WIDTH since its feature tag, or as a wall, its flow (' +
+    wv.map(q => q.width.toFixed(3) + ' ' + q.widthSource) + ')');
+
   // Absolute E (M82): the same physical move written as a running total.
   const e1 = eFor(0.42, 0.2, 10);
   const abs = G.parseGcode([
