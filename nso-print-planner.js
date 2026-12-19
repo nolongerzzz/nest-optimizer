@@ -1097,15 +1097,18 @@
       else if (d < S.retract.minTravel - EPS) retract = false;
       else if (sameObj && travelInside(it.rings, pos, start)) retract = false;
       else if (sameObj && it.glide) retract = false;   /* run to run inside one fill piece (the slicer's path.glide: a top run, a monotonic line, a gap woven in) */
-      /* (wave strand to wave strand a few mm apart - a front, the tie's climb over it, down to the next front: the nozzle steps straight up or
-         down and on, no retract and hop - the owner, 2026-12-18: a retract, a hop and a blob at the start of every front) */
-      else if (sameObj && it.wave && prev && prev.wave && d < WAVE_STEP_MM) retract = false;
       else retract = true;
+      /* (wave strand to wave strand a few mm apart - a front, the tie's climb over it, down to the next front: never a hop - the owner,
+         2026-12-18: a retract, a hop and a blob at the start of every front. The climb lands over strands already laid: no retract. The drop
+         from the tie back down to the next front, out at the free edge, is retracted however short - unretracted it drew a hair off the tie's
+         end across the air at every front, all along that edge: the owner's first tied print, 2026-12-19) */
+      var waveStep = sameObj && it.wave && prev && prev.wave && d < WAVE_STEP_MM;
+      if (waveStep) retract = prev.lift > 0 && !(it.lift > 0);
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */
       if (it.np && prev && prev.np && sameObj && d > NP_STEP_MM) retract = true;
-      it.travel = { from: pos, d: d, retract: retract, hop: retract && S.retract.hop > 0 };
+      it.travel = { from: pos, d: d, retract: retract, hop: retract && S.retract.hop > 0 && !waveStep };
       if (prev) prev.retractAfter = retract;
       pos = it.pts[it.pts.length - 1];
     });
@@ -3545,7 +3548,7 @@
             /* ...a curved line: down to its own start on the surface, and only then the filament pushed back - not into the air above it */
             if (it.np) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
             /* ...a tie above (it.lift): down only to its own height - the floors under it are laid already (the multi-level tie) */
-            var wentDown = !it.np && (atHop || t.hop || st.wipeLifted);
+            var wentDown = !it.np && (atHop || t.hop || st.wipeLifted || (st.zLift || 0) !== (it.lift > 0 ? it.lift : 0));
             if (wentDown) put('G1 Z' + fx(z + (it.lift > 0 ? it.lift : 0)));
             st.zLift = it.lift > 0 && !it.np && (wentDown || st.zLift === it.lift) ? it.lift : 0;
             st.wipeLifted = false; st.z = z;

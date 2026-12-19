@@ -1072,6 +1072,10 @@ async function main() {
             const stairs = seq.join(' ').split('5.2 5.4 5.6 5.8').length - 1;
             /* ...ONE SWEEP FROM THE BACK EDGE (the owner, 2026-12-18: "a gap at the back edge of the pillar ... Then dropping back to draw some
                infill"): every floor starts at the post's back edge, laid in the same sweep - nothing left for the layers over the wave to draw */
+            /* ...each drop from the top of the stair back down to the next front retracted, never hopped; each climb unretracted (the owner,
+               2026-12-18 / 19: a blob at every front's start, then a hair off every tie's end) */
+            let zW = 0, rW = 0, hopW = 0; gl3.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zW = +m[1]; if (Math.abs(zW - 5.2) > 1e-6) return; if (/^G1 E-/.test(l)) rW++; if ((m = / Z([\d.]+)/.exec(l)) && +m[1] > 5.81) hopW++; });
+            check('...the drops back to the rows: ' + rW + ' retracts on the wave layer for ' + lv['5.2'] + ' fronts and the post\'s rows, ' + hopW + ' hops (into and out of the layer)', r3.ok && rW >= lv['5.2'] && rW <= lv['5.2'] + 30 && hopW <= 2, JSON.stringify([rW, hopW]));
             const fromBack = ['5.4', '5.6', '5.8'].every(k => liftX0[k] !== undefined && liftX0[k] < postX0 + 0.5);
             check('...every floor tied as it grows, 3 floors: lines at Z 5.2 / 5.4 / 5.6 / 5.8 ' + [lv['5.2'], lv['5.4'], lv['5.6'], lv['5.8']].join(' / ') + ', ' + stairs + ' climbs front-5.4-5.6-5.8; each floor from the post\'s back edge (X ' +
                   ['5.4', '5.6', '5.8'].map(k => liftX0[k] !== undefined ? liftX0[k].toFixed(2) : '-').join(' / ') + ', the post from ' + postX0.toFixed(2) + '), nothing left for the layers over it (' + aboveX.length + ' lines); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
