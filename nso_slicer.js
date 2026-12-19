@@ -4599,6 +4599,7 @@
      2 mm/s under the fan at 100 %, a wave no narrower than 0.7 mm. Its fronts are the same as NSO's - offsets of the held layer, clipped,
      each its own run - and its outline is traced too (outer_perimeters 1). The keys are its own (wave_overhang_*), read by the planner. */
   var WAVE_TIE_LAG = 2;            // a tie above (o.waveTie) goes over the joint this many fronts behind the newest: clear of the nozzle laying the next
+  var TIE_RIM_OVERLAP = 0.25;      // the tied floor's lines run this much of a wall under the floor's own wall, laid last over their ends
   var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it (Unlayered: 0.7 mm)
   var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge (unless o.waveInsteadOfBridges)
   var WAVE_FIRST = 0.35;           // the first front's centre this share of a line out from the held edge: it overlaps the edge, anchored
@@ -4920,7 +4921,10 @@
        after the sweep - the strand ends boxed in, laid on a sheet already tied together. (Not the wave layer's outline: traced after the
        sweep it would run the nozzle into the ends of the floors over it) */
     var tieRim = o.waveOutline !== false && tieLevels.length && tieLevels[0] ? w : 0;
-    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -w / 2 - tieRim))) : roomPolys; });
+    /* ...the floor's lines reach a quarter wall under it (the owner, 2026-12-19: "The perimeter also seemed to fall off in a few areas"): laid
+       last, the wall overlaps their ends and is bonded to the floor, not set beside it (a wall's width less its overlap) */
+    var tieIn = tieRim ? w / 2 + tieRim - TIE_RIM_OVERLAP * w : w / 2;
+    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -tieIn))) : roomPolys; });
     /* ONE SWEEP FROM THE BACK EDGE (the owner, 2026-12-18: "It's starting off with a gap at the back edge of the pillar. And now it's leaving
        another one ... Then dropping back to draw some infill, like it's no problem"): where the post's cap and the fronts are all straight and
        parallel - one band off one straight edge - the wave layer is one run of strands from the post's back edge to the tip, and the floors are

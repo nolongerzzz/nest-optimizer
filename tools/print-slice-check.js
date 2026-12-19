@@ -1097,7 +1097,15 @@ async function main() {
               a[0] = Math.min(a[0], +m[2]); a[1] = Math.max(a[1], +m[2]); a[2]++; });
             const wv = bb['5.2@5.2 Overhang wall'], fl = bb['5.2@5.4 Overhang wall'], ow = bb['5.4@5.4 Outer wall'], others = Object.keys(bb).filter(k => !/^5\.2@5\.2 Overhang|^5\.2@5\.4 Overhang|^5\.4@5\.4 Outer wall/.test(k));
             check('...the floors\' perimeter: the wave layer edge to edge (Y ' + (wv ? wv[0] + '-' + wv[1] : '-') + '), the tied floor a wall short (' + (fl ? fl[0] + '-' + fl[1] : '-') + '), the outer wall round it last on its own layer (' + (ow ? ow[0] + '-' + ow[1] : '-') + '), nothing else' + (others.length ? ' (' + others.join(', ') + ')' : ''),
-                  rp.ok && wv && fl && ow && fl[0] - wv[0] > 0.3 && wv[1] - fl[1] > 0.3 && Math.abs(ow[0] - wv[0]) < 0.05 && Math.abs(ow[1] - wv[1]) < 0.05 && others.length === 0, JSON.stringify(bb));
+                  rp.ok && wv && fl && ow && fl[0] - wv[0] > 0.25 && fl[0] - wv[0] < 0.36 && wv[1] - fl[1] > 0.25 && wv[1] - fl[1] < 0.36 && Math.abs(ow[0] - wv[0]) < 0.05 && Math.abs(ow[1] - wv[1]) < 0.05 && others.length === 0, JSON.stringify(bb));
+            /* ...(the floor's lines a quarter wall under the wall, 2026-12-19: "The perimeter also seemed to fall off in a few areas" - 0.63 in
+               from the edge was a wall's width beside it, now 0.525) and EVERY CLIMB STEPPED OFF FIRST (the back edge "pulling up a bit"): on past
+               the strand's end, off the part, then up - never straight up off the strand's end */
+            let zc = 0, px = null, py = null, prevE = false, offUp = 0, straightUp = 0;
+            glp.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zc = +m[1]; if (Math.abs(zc - 5.2) > 1e-6) return;
+              if ((m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) { px = +m[1]; py = +m[2]; prevE = / E[\d.]/.test(m[3]); return; }
+              if (/^G1 Z5\.4$/.test(l) && py != null) { if (py > 110.3 || py < 69.7) offUp++; else if (prevE) straightUp++; } });
+            check('...each climb stepped off the edge first: ' + offUp + ' climbs from off the part, ' + straightUp + ' straight up off a strand\'s end', rp.ok && offUp > 60 && straightUp === 0, JSON.stringify([offUp, straightUp]));
           }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the

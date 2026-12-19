@@ -1046,7 +1046,7 @@
           obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, pts: pts,
           wave: !!p.wave || p.floorFan >= 0, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : p.floorFan >= 0 ? p.floorFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
-          bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings
+          bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings, section: L.sectionPolys
         };
         if (scarf) { item.dz = scarf.dz; item.ef = scarf.ef; }
         /* A SPIRAL VASE LOOP (the slicer's path.spiral): the whole loop climbs, Z by the distance along it, from the layer below's height at its
@@ -1083,6 +1083,7 @@
 
   /** Travel from the end of item k-1 to the start of item k: whether it
    *  retracts, hops, and how far. Fills `it.travel`. */
+  var WAVE_STEP_OFF_MM = 1;  // a climb to a tie: on past the strand's end, off the part, before going up
   var WAVE_STEP_MM = 4;      // wave strands this close step to the next unretracted (planTravels)
   function planTravels(items, S, from, retractAtEnd) {
     var pos = from;
@@ -3526,7 +3527,17 @@
           flushRetract();
           var atHop = false;
           /* a tie above (it.lift): up before the step to it, so the nozzle never drags across the fronts it ties */
-          if (it.lift > 0 && st.zLift !== it.lift) { put('G1 Z' + fx(z + it.lift)); st.zLift = it.lift; }
+          if (it.lift > 0 && st.zLift !== it.lift) {
+            /* ...STEPPED OFF FIRST (the owner, 2026-12-19: the back edge "pulling up a bit", where each front climbs): straight up off a strand's
+               end, the end still soft on the nozzle's tip, tugged it up at every front; on along the strand past the part's edge, into the air,
+               the thread snaps level, and the climb is clear of the part - from there over to the tie (the drop's side, sideways first, was flat) */
+            var pv = items[k - 1], pe = pv && pv.pts.length > 1 ? pv.pts[pv.pts.length - 1] : null, pa = pe ? pv.pts[pv.pts.length - 2] : null;
+            if (t.retract && pv && pv.wave && it.wave && it.lift > (st.zLift || 0) && pe && it.section && it.section.length) {
+              var dd = dist(pa, pe), so = dd > EPS ? [pe[0] + (pe[0] - pa[0]) * WAVE_STEP_OFF_MM / dd, pe[1] + (pe[1] - pa[1]) * WAVE_STEP_OFF_MM / dd] : null;
+              if (so && !insideRings(it.section, so[0], so[1])) { accel(travelA(first)); put('G1 X' + gx(so[0]) + ' Y' + gy(so[1]) + ' F' + fmt(travelV(first) * 60, 0)); }
+            }
+            put('G1 Z' + fx(z + it.lift)); st.zLift = it.lift;
+          }
           if (k - 1 === hookAt) {
             // the hook: lift in a circle, close the object, the photo, open the object again
             /* the head leaves for the photo whatever the lift: the way back is a travel with its own F and Z, never a glide (with no z hop - CR-TPU
