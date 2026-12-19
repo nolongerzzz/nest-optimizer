@@ -22,8 +22,7 @@
    half way between the two points (NSO_Slicer.sliceMesh); the cut is a flat drawing, and the corner on it is
    NSO_Sketch.bridge - a Fill area closed by a guide from one point to the other: the edge on the walls exact,
    bite into them, the face from point to point flat and stood FLUSH_GAP past the line. That outline is stood up
-   through the depth (ending flush with the walls' end faces) and carried back to the plate. A bite deeper than the
-   walls' edge rounds fills those rounds where the bridge meets them, so its ends run on as one face with the walls.
+   through the depth (0.02 mm past each end of the walls, the flush-face rule) and carried back to the plate.
 
    PAINT SCOPE: WHOLE-PIECE on every piece it welds (a boolean replaces every triangle); a painted one is refused.
    ============================================================ */
@@ -68,7 +67,7 @@
         ]),
         h('div', { cls: 'asm-il-grid' }, [
           field('thickness', 'Thickness', 'The ribbon\'s thickness, behind the line, mm', { min: '0.2' }),
-          field('bite', 'Bite', 'How far it reaches into the walls, mm. Some is needed: a bridge that only touches a wall cannot be welded to it. Past the walls\' rounded edges (1.2 for 1 mm rounds) and its ends run on flush with them', { min: '0.02', step: '0.05' }),
+          field('bite', 'Bite', 'How far it reaches into the walls, mm. Some is needed: a bridge that only touches a wall cannot be welded to it', { min: '0.02', step: '0.05' }),
           field('front', 'Front inset', 'Start this far in from the front end of the depth the two walls share, mm', { min: '0' }),
           field('back', 'Back inset', 'Stop this far in from its back end, mm', { min: '0' })
         ]),
@@ -123,7 +122,7 @@
     var a2 = to2(A), b2 = to2(B);
     var br = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], { mode: prefs.mode, thickness: prefs.thickness, bite: prefs.bite });
     if (!br.ok) return { ok: false, reason: br.reason };
-    /* the depth: where the two walls both run, shortened by the insets; flush with the ends the walls reach */
+    /* the depth: where the two walls both run, shortened by the insets; 0.02 past each end the walls reach (flush) */
     function span(face) { var lo = Infinity, hi = -Infinity; face.pts.forEach(function (p) { var z = p.clone().sub(o).dot(axis); if (z < lo) lo = z; if (z > hi) hi = z; }); return [lo, hi]; }
     var sa = span(L.a.face), sb = span(L.b.face), z0 = Math.max(sa[0], sb[0]), z1 = Math.min(sa[1], sb[1]);
     if (!(z1 - z0 > 0.1)) return { ok: false, reason: 'the two walls do not run alongside each other - there is no depth they share' };
@@ -145,10 +144,7 @@
       }
       return null;
     }
-    /* the ends stop ON the walls' end faces, flush, not 0.02 past them: a 0.02 lip reads as an edge, and Blend's Round
-       edges cut a groove along it (the owner's straddle: "overcooked the rounding without aligning the outside walls").
-       The union takes the coplanar ends cleanly (both sides of the straddle: mesh check PASS). */
-    var g = 0;
+    var g = SK.FLUSH_GAP;
     var from = prefs.front > 0 ? z0 + prefs.front : z0 - g, to = prefs.back > 0 ? z1 - prefs.back : z1 + g;
     if (!(to - from > 0.1)) return { ok: false, reason: 'the insets leave no depth' };
     var ex = SK.extrude([br.pts], from, to);

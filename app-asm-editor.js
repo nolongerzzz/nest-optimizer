@@ -1241,8 +1241,6 @@
 
   window.NSO_AsmEditor = {
     open: open, close: close, isOpen: function () { return !!E; }, info: info, screenOf: screenOf, view: view,
-    /* for the checks: a hook of the open mode by name (Blend's pick, say) */
-    call: function (name) { var d = E && MODES[E.mode]; return d && typeof d[name] === 'function' ? d[name].apply(null, Array.prototype.slice.call(arguments, 1)) : undefined; },
     /* Register a mode (see MODES). `kit` is what a mode needs of this file's
        own workings - the stage, the session, faces, marks - handed over
        rather than copied, so there is one definition of "the face under a
