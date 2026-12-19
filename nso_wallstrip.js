@@ -57,7 +57,15 @@
    in; and TABS (nso_wallbar.js's, the Hook part's neck and tab turned round) come forward through picked slots of the
    plate's top row and turn up in front of its face: the plate is held a catch high, pushed back over them and dropped, and
    its top cannot pull forward. `tabs` lists the slots by their x in the wall view (null = every slot that can take one).
-   With a pad or tabs the rail prints on its back, a little support under the dovetails' ends and the tabs' catches. */
+   With a pad or tabs the rail prints on its back, a little support under the dovetails' ends and the tabs' catches.
+
+   THE BOTTOM RAIL (rail.bottom) ties the strips together again at the TOP PLATE'S BOTTOM and, made for the plate, is a pad
+   with pockets behind the slots (no tabs): the plate's bottom, pushed back by what hangs on it, lands on it instead of
+   bending into the gap. `bottomH` tall from the plate's bottom edge up. Its sockets are cut into the strip piece that holds
+   them whole - its dovetails sit as high in its band as they can go clear of a seam - so with the seams where they were,
+   only the top pieces change. rail.make: what the Rail part prints - 'both', 'top' or 'bottom'.
+   bracket.pocket false leaves the bracket's pocket out of the top piece (the rows of screw points stay where the bracket
+   put them, and the bracket loses its tab). */
 
 (function (root) {
   'use strict';
@@ -76,8 +84,8 @@
       holes: { on: true, d: 3.4, pitch: 17, spread: 17, depth: 13 },
       foot: { on: true, out: 40, w: 60, toe: 8, make: 'foot', sole: 3, rim: 4, wall: 2, shoeFit: 0.3 },
       plate: { thick: 5, standoff: 5, inset: 8, rows: 204 },
-      bracket: { on: true, arm: 240, leg: 220, thick: 28, armT: 10, legT: 8, web: 8, lip: 6, deck: true, cap: 5, tab: 18, screws: true, screwD: 4.2, head: 8.5 },
-      rail: { on: true, across: 251, h: 40, len: 6, neck: 12, tip: 17, floor: 3, tab: true, tabs: null, pad: true, pocketFit: 0.5 }
+      bracket: { on: true, arm: 240, leg: 220, thick: 28, armT: 10, legT: 8, web: 8, lip: 6, deck: true, cap: 5, tab: 18, screws: true, screwD: 4.2, head: 8.5, pocket: true },
+      rail: { on: true, across: 251, h: 40, len: 6, neck: 12, tip: 17, floor: 3, tab: true, tabs: null, pad: true, pocketFit: 0.5, bottom: false, bottomH: 50, make: 'both' }
     };
   }
 
@@ -189,7 +197,7 @@
 
     /* the top end: the pocket for the bracket's tab, the sockets for the rails */
     var pocket = null, rail = null;
-    if (B.on) {
+    if (B.on && B.pocket !== false) {
       var bcap = +B.cap, tabLen = +B.tab, btk = +B.thick;
       if (!(bcap >= 2) || !(D - bcap >= 5)) return no('the bracket\'s cap must be 2 mm or more and leave 5 mm of depth for the tab - make the strip deeper');
       if (!(tabLen >= 6)) return no('the bracket\'s tab must be 6 mm or more long');
@@ -214,6 +222,22 @@
       if (rail.len + 2 * rl > maxLen) warnings.push('the rail is ' + fmt(rail.len + 2 * rl) + ' mm long - too long for the bed');
     }
 
+    /* the bottom rail: at the top plate's bottom edge, its dovetails as high in its band as they go clear of every seam */
+    var low = null;
+    if (rail && Ra.bottom) {
+      var tpt = ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : H, yb = tpt - (+Pl.rows + 2 * (+Pl.inset || 0)), bh = +Ra.bottomH;
+      if (!(bh >= rail.tip + 8)) return no('the bottom rail must be 8 mm taller than its dovetail tip');
+      if (yb < footTop + 2) return no('the top plate\'s bottom is below the strip - the bottom rail has nowhere to go');
+      if (yb + bh > H - rail.h - 2) return no('the bottom rail runs into the header rail - make it lower, or the strip taller');
+      var sh = rail.tip / 2 + fit + 0.5, ycL = null;
+      for (var yc2 = yb + bh - 1 - sh; yc2 >= yb + 1 + sh - 1e-9 && ycL === null; yc2 -= 0.5) {
+        if (seams.every(function (sm) { return yc2 + sh < sm - 1 || yc2 - sh > sm + 1; })) ycL = yc2;
+      }
+      if (ycL === null) return no('a seam runs through the bottom rail\'s band where its dovetails would go - make the bottom rail taller');
+      low = { y0: yb, y1: yb + bh, h: bh, yc: ycL, dyc: ycL - yb };
+      if (seams.length && ycL < seams[seams.length - 1]) warnings.push('the bottom rail\'s sockets fall in a lower piece of the strip, not the top one - those pieces change too (a taller bottom rail keeps them in the top piece)');
+    }
+
     /* pieces */
     var edges = [base].concat(seams, [H]), segs = [], lost = 0;
     for (var q = 0; q < edges.length - 1; q++) {
@@ -230,7 +254,7 @@
       });
       segs.push({
         i: q, y0: a, y1: b, len: b - a, printLen: b - a + (isBot && !firstTongue ? 0 : len), tongue: !isBot || firstTongue, socket: !isTop || topSocket,
-        pocket: isTop ? pocket : null, rail: isTop ? rail : null, holes: mine,
+        pocket: isTop ? pocket : null, rail: isTop ? rail : null, holes: mine, lowRail: low && low.yc > a && low.yc < b ? low.yc - a : null,
         label: edges.length < 3 ? 'Strip' : isTop ? 'Strip top' : isBot ? 'Strip base' : 'Strip'
       });
     }
@@ -273,14 +297,14 @@
       var deck = [];
       if (B.deck && armT >= DECK_DEPTH + 1.5) for (var da = offA + legT + 20; da <= arm - lipW - 8; da += 40) deck.push(da);
       br = { outer: outer, tri: [[offA + legT, -leg + heel], [zE, 0], [offA + legT, 0]], heel: heel, legScrew: legScrew, legT: legT, web: web, thick: bt, arm: arm, leg: leg, armT: armT, lip: lip, off: offA,
-        tab: { a1: pocket.depth - fit, len: pocket.len, w: pocket.tabW }, deck: deck, size: { a: arm, b: leg + armT + lip } };
+        tab: pocket ? { a1: pocket.depth - fit, len: pocket.len, w: pocket.tabW } : null, deck: deck, size: { a: arm, b: leg + armT + lip } };
       var bedW = (bed ? bed.max : maxLen) + 10;
       if (Math.max(br.size.a, br.size.b) > bedW || Math.min(br.size.a, br.size.b) > bedW) warnings.push('the bracket is ' + fmt(br.size.a) + ' x ' + fmt(br.size.b) + ' mm on its side - too big for the bed, shorten the arm or the leg');
     }
 
     return {
       ok: true, spec: s, height: H, w: W, d: D, maxLen: maxLen, footTop: footTop, base: base, foot: F.on ? { out: +F.out, w: +F.w, toe: +F.toe, h: footTop } : null, seams: seams, segs: segs,
-      holeYs: ys, holeXs: xs, holeR: hr, onGrid: onGrid, lost: lost, bracket: br, pocket: pocket, rail: rail, plateTop: B.on && ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : null,
+      holeYs: ys, holeXs: xs, holeR: hr, onGrid: onGrid, lost: lost, bracket: br, pocket: pocket, rail: rail, lowRail: low, plateTop: B.on && ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : null,
       topPlateTop: ys.length ? ys[ys.length - 1] + (+Pl.inset || 0) : H,
       shelfTop: br ? H + br.armT : null, warnings: warnings
     };
@@ -375,6 +399,11 @@
           cuts.push(k(k(k(railRs.translate([-W / 2 - RAIL_END, yc])).extrude(up)).translate([0, 0, g.rail.floor])));
           cuts.push(k(k(k(railLs.translate([W / 2 + RAIL_END, yc])).extrude(up)).translate([0, 0, g.rail.floor])));
         }
+        if (g.lowRail !== null && P.rail) {
+          var up2 = D - P.rail.floor + 1;
+          cuts.push(k(k(k(railRs.translate([-W / 2 - RAIL_END, g.lowRail])).extrude(up2)).translate([0, 0, P.rail.floor])));
+          cuts.push(k(k(k(railLs.translate([W / 2 + RAIL_END, g.lowRail])).extrude(up2)).translate([0, 0, P.rail.floor])));
+        }
         if (cuts.length) solid = k(solid.subtract(k(MF.union(cuts))));
         put(solid, g.label, 'strip');
       });
@@ -386,8 +415,7 @@
         if (!win.isEmpty() && win.area() > 60) shape = k(shape.subtract(win));
         var body = k(shape.extrude(bt)), holes = [];
         /* the tab under the lip, between the columns of screw points (it prints over support) */
-        var tab = k(k(k(CS.square([B.tab.a1, B.tab.len + 1], false)).translate([0, -B.tab.len]).extrude(B.tab.w)).translate([0, 0, (bt - B.tab.w) / 2]));
-        body = k(body.add(tab));
+        if (B.tab) body = k(body.add(k(k(k(CS.square([B.tab.a1, B.tab.len + 1], false)).translate([0, -B.tab.len]).extrude(B.tab.w)).translate([0, 0, (bt - B.tab.w) / 2]))));
         if (B.legScrew) {
           var q2 = B.legScrew, alongX = function (h, r0, r1) { return k(k(MF.cylinder(h, r0, r1, HOLE_SEG)).rotate([0, 90, 0])); };
           q2.xs.forEach(function (x) {
@@ -400,28 +428,41 @@
         put(body, 'Shelf bracket', 'bracket');
       }
 
-      var railFor = null, railNote = null;
-      if (P.rail && wants('rail')) {
-        var R = P.rail, zt = R.floor + fit;
-        var rs = k(k(CS.square([R.len, R.h], false)).extrude(D));
-        var ends = [k(k(k(railR.translate([R.len, R.h / 2])).extrude(D - zt)).translate([0, 0, zt])), k(k(k(railL.translate([0, R.h / 2])).extrude(D - zt)).translate([0, 0, zt]))];
-        rs = k(MF.union([rs].concat(ends)));
+      var railFor = null, railNote = null, lowFor = null;
+      var rmk = s.rail.make || 'both';
+      var railBody = function (R, h, yc) {
+        var zt = R.floor + fit;
+        var rs = k(k(CS.square([R.len, h], false)).extrude(D));
+        var ends = [k(k(k(railR.translate([R.len, yc])).extrude(D - zt)).translate([0, 0, zt])), k(k(k(railL.translate([0, yc])).extrude(D - zt)).translate([0, 0, zt]))];
+        return k(MF.union([rs].concat(ends)));
+      };
+      /* the plate's features (worked out in the plate's frame: z = 0 its face, +z to the wall, x as the Plate part draws it)
+         turned half a turn about y and moved onto the rail (z = 0 its wall side, x along it) */
+      var dressRail = function (rs, R, RF, pad) {
+        var bp = RF.bar, box = function (x0, x1, y0, y1, z0, z1) { return k(k(MF.cube([x1 - x0, y1 - y0, z1 - z0])).translate([x0, y0, z0])); };
+        var rf = bp.z0 - bp.spec.BACK0 + RF.stand, adds = [], cuts2 = [];
+        RF.set.geom.forEach(function (g) { adds.push(box(g.x0, g.x1, g.stem.y0, g.stem.y1, g.stem.z0, rf + 1)); adds.push(box(g.x0, g.x1, g.catch.y0, g.catch.y1, g.catch.z0, g.catch.z1)); });
+        if (pad) {
+          var padBox = box(bp.x0, bp.x1, bp.y0, bp.y1, bp.z0, rf + 0.5);
+          RF.set.pockets.forEach(function (q) { cuts2.push(box(q.x0, q.x1, q.y0, q.y1, q.z0, q.z1)); });
+          adds.unshift(cuts2.length ? k(padBox.subtract(k(MF.union(cuts2)))) : padBox);
+        }
+        if (!adds.length) return rs;
+        return k(rs.add(k(k(k(MF.union(adds)).rotate([0, 180, 0])).translate([R.len / 2, RF.dy, D + rf]))));
+      };
+      if (P.rail && wants('rail') && rmk !== 'bottom') {
+        var R = P.rail, rs = railBody(R, R.h, R.h / 2);
         railFor = opts && opts.pattern && (s.rail.tab || s.rail.pad) ? railPlate(P, opts.pattern, opts.hook) : null;
         if (railFor && !railFor.ok) { railNote = 'the rail is plain: ' + railFor.reason; railFor = null; }
-        if (railFor) {
-          /* the plate's features are worked out in the plate's frame (z = 0 its face, +z to the wall, x as the Plate part
-             draws it); half a turn about y and a move bring them onto the rail (z = 0 its wall side, x along it) */
-          var RF = railFor, bp = RF.bar, box = function (x0, x1, y0, y1, z0, z1) { return k(k(MF.cube([x1 - x0, y1 - y0, z1 - z0])).translate([x0, y0, z0])); };
-          var plateBack = bp.z0 - bp.spec.BACK0, rf = plateBack + RF.stand;
-          var adds = [], cuts2 = [];
-          if (s.rail.pad) adds.push(box(bp.x0, bp.x1, bp.y0, bp.y1, bp.z0, rf + 0.5));
-          RF.set.geom.forEach(function (g) { adds.push(box(g.x0, g.x1, g.stem.y0, g.stem.y1, g.stem.z0, rf + 1)); adds.push(box(g.x0, g.x1, g.catch.y0, g.catch.y1, g.catch.z0, g.catch.z1)); });
-          if (s.rail.pad) RF.set.pockets.forEach(function (q) { cuts2.push(box(q.x0, q.x1, q.y0, q.y1, q.z0, q.z1)); });
-          var toRail = function (m) { return k(k(m.rotate([0, 180, 0])).translate([R.len / 2, RF.dy, D + rf])); };
-          if (cuts2.length) { var pads = adds.length && s.rail.pad ? k(adds.shift().subtract(k(MF.union(cuts2)))) : null; if (pads) adds.unshift(pads); }
-          if (adds.length) rs = k(rs.add(toRail(k(MF.union(adds)))));
-          put(rs, 'Header rail', 'rail');                            // on its back: the pad and tabs stand up
-        } else put(k(rs.rotate([180, 0, 0])), 'Header rail', 'rail');      // front face down: the dovetails are on the bed
+        if (railFor) put(dressRail(rs, R, railFor, !!s.rail.pad), 'Header rail', 'rail');      // on its back: the pad and tabs stand up
+        else put(k(rs.rotate([180, 0, 0])), 'Header rail', 'rail');      // front face down: the dovetails are on the bed
+      }
+      if (P.rail && P.lowRail && wants('rail') && rmk !== 'top') {
+        var R2 = P.rail, Lw = P.lowRail, rs2 = railBody(R2, Lw.h, Lw.dyc);
+        lowFor = opts && opts.pattern && s.rail.pad ? railPlate(P, opts.pattern, opts.hook, 'bottom') : null;
+        if (lowFor && !lowFor.ok) { railNote = (railNote ? railNote + '; ' : '') + 'the bottom rail is plain: ' + lowFor.reason; lowFor = null; }
+        if (lowFor) put(dressRail(rs2, R2, lowFor, true), 'Bottom rail', 'rail');
+        else put(k(rs2.rotate([180, 0, 0])), 'Bottom rail', 'rail');
       }
 
       if (!parts.length) { free(); return { ok: false, reason: only ? 'that part is switched off' : 'nothing was left to make' }; }
@@ -434,7 +475,7 @@
       if (railNote) warnings.push(railNote);
       if (railFor) railFor.set.warnings = railFor.bar.warnings; if (railFor) railFor.bar.warnings.forEach(function (w) { warnings.push('rail: ' + w); });
       free();
-      return { ok: true, parts: parts, info: { pieces: nSeg, screwPoints: pts, foot: !!P.foot, bracket: !!P.bracket, legScrews: P.bracket && P.bracket.legScrew ? P.bracket.legScrew.xs.length : 0, rail: !!P.rail, railTabs: railFor ? railFor.set.tabs.length : 0, railPad: !!(railFor && s.rail.pad), plateTop: P.plateTop, volume: total, shelfTop: P.shelfTop, seams: P.seams.slice() }, text: text, warnings: warnings, plan: P };
+      return { ok: true, parts: parts, info: { pieces: nSeg, screwPoints: pts, foot: !!P.foot, bracket: !!P.bracket, legScrews: P.bracket && P.bracket.legScrew ? P.bracket.legScrew.xs.length : 0, rail: !!P.rail, railTabs: railFor ? railFor.set.tabs.length : 0, railPad: !!(railFor && s.rail.pad), bottomRail: !!(P.lowRail && wants('rail') && (s.rail.make || 'both') !== 'top'), bottomPad: !!lowFor, plateTop: P.plateTop, volume: total, shelfTop: P.shelfTop, seams: P.seams.slice() }, text: text, warnings: warnings, plan: P };
     } catch (err) {
       free();
       if (typeof process !== 'undefined' && process.env && process.env.WS_DEBUG) console.error(err);
@@ -445,11 +486,21 @@
   /* The rail made for the top plate between its strips: NSO_WallBar.plan for the rail's band (the rail's top is the strip's,
      the plate's top is plan().topPlateTop - with a bracket, level with it), its tabs and pockets in the plate's frame, and
      `dy` - plate y + dy = rail y. { ok, bar, set, stand, dy, inset, high } or { ok:false, reason }. */
-  function railPlate(P, pattern, hookSpec) {
+  function railPlate(P, pattern, hookSpec, which) {
     var WB = typeof NSO_WallBar !== 'undefined' ? NSO_WallBar : (typeof require === 'function' ? require('./nso_wallbar.js') : null);
     if (!WB) return { ok: false, reason: 'the bar engine (nso_wallbar.js) is not loaded' };
     if (!P || !P.ok || !P.rail) return { ok: false, reason: 'no rail' };
     var s = P.spec, R = P.rail, e = P.height - P.topPlateTop, Hh = +pattern.h;
+    if (which === 'bottom') {
+      if (!P.lowRail) return { ok: false, reason: 'no bottom rail' };
+      var standB = +pattern.standoff > 0 ? +pattern.standoff : +s.plate.standoff;
+      if (!(standB - WB.BACK >= 1.5)) return { ok: false, reason: 'the plate stands only ' + fmt(standB) + ' mm off the strips - no room for a pad' };
+      var bpB = WB.plan({ at: 'bottom', inset: 0, high: P.lowRail.h, len: R.len, depth: 50, tab: false, pocketFit: s.rail.pocketFit }, pattern, hookSpec || {});
+      if (!bpB.ok) return { ok: false, reason: bpB.reason };
+      bpB.spec.BACK0 = WB.BACK;
+      /* the rail's y 0 is the plate's bottom edge */
+      return { ok: true, bar: bpB, set: bpB.sets[0], stand: standB, dy: Hh / 2, inset: 0, high: P.lowRail.h, e: 0 };
+    }
     var inset = e < 0 ? -e : 0, high = e > 0 ? R.h - e : R.h;
     if (high < 15) return { ok: false, reason: 'the top plate\'s top is ' + fmt(e) + ' mm under the strips\' tops - the rail does not reach it' };
     var stand = +pattern.standoff > 0 ? +pattern.standoff : +s.plate.standoff;

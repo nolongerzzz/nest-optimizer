@@ -114,3 +114,17 @@ the wall side so it cannot hold the foot off the wall. It lifts the strips by th
 strips velcroed up, lower the desk, set a shoe under each foot, raise the desk back up. Tested in tools/nso_wallstrip_test.js
 (7b) and tools/nso_wallstrip_drive_check.js (5b).
 
+## The bottom rail, and the bracket pocket off (2026-12-19)
+
+**Bottom rail** (Rail part): a second rail at the TOP PLATE'S BOTTOM edge, **High** (50) up from it. It ties the strips
+together there too and, made for the locked plate, is a pad with a pocket behind every slot it covers (no tabs): what hangs on
+the plate pushes its bottom back onto the rail, not into the gap, so the plate cannot crack there. Its sockets are cut in the
+strip piece that holds them whole, its dovetails as high in its band as they go clear of a seam - at 50 that is the top piece,
+so the base pieces stay as they were (a shorter rail can land under the seam, and says so). **Print**: Both / Header / Bottom.
+
+**Bracket pocket** (Strip part): off leaves the shelf bracket's pocket out of the top piece. The rows of screw points stay
+where the bracket put them, so new top pieces match the base pieces already printed.
+
+Tested in tools/nso_wallstrip_test.js (6c: seams, rows and base pieces unchanged; the bottom rail between two top pieces)
+and tools/nso_wallbar_test.js (8: the plate's bottom lands on it, a cradle's lowest hooks clear it).
+

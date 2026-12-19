@@ -4168,6 +4168,7 @@
               <div class="vp-row vp-row-full vp-row-opts" id="ws-row-ends">
                 <label class="vp-check" title="A dovetail tab on the strip's bottom end, to plug into a foot or into another strip below. A strip that stands on a foot always has it. Off: a plain end, for a strip that hides behind a plate."><input type="checkbox" id="chk-ws-tab"> Tab below</label>
                 <label class="vp-check" title="A socket in the strip's top end, for another strip's tab. A strip that carries a bracket has the bracket's pocket there instead."><input type="checkbox" id="chk-ws-socket"> Socket above</label>
+                <label class="vp-check" title="The pocket in the strip's top end that the shelf bracket's tab drops into. Off: no pocket (the rows of screw points stay where they are)."><input type="checkbox" id="chk-ws-pocket" checked> Bracket pocket</label>
               </div>
               <span class="fx-sublabel">Joint</span>
               <div class="vp-row vp-row-full vp-row-opts">
@@ -4241,6 +4242,12 @@
               <div class="vp-row vp-row-full vp-row-opts">
                 <label class="vp-check" title="Tabs that come forward through the top plate's top row of slots and turn up in front of its face: the plate drops onto them and its top cannot pull forward. Made for the locked plate."><input type="checkbox" id="chk-ws-railtab" checked> Tabs for the plate</label>
                 <label class="vp-check" title="A pad on the rail's front that fills the gap behind the plate, with a pocket behind every slot for hooks: the plate's top pushed back lands on the rail."><input type="checkbox" id="chk-ws-railpad" checked> Pad</label>
+              </div>
+              <div class="vp-row vp-row-full vp-row-opts">
+                <label class="vp-check" title="A second rail at the top plate's bottom edge: it ties the strips together there too, and (made for the locked plate) is a pad with pockets behind the slots that the plate's bottom lands on - so a load hung on the plate cannot bend it into the gap. Its sockets go in the top piece of the strip."><input type="checkbox" id="chk-ws-railbottom"> Bottom rail</label>
+                <label class="vp-clone" title="How tall the bottom rail is, mm, from the top plate's bottom edge up. 50 keeps its sockets in the strip's top piece">High <input type="number" id="inp-ws-railbh" class="vp-num" min="20" max="200" step="1" value="50" aria-label="Bottom rail height"></label>
+                <label class="vp-clone" title="Which rails Add rail makes">Print
+                  <select id="sel-ws-railmake" class="vp-select" aria-label="Which rails"><option value="both" selected>Both</option><option value="top">Header</option><option value="bottom">Bottom</option></select></label>
               </div>
               <div class="cs-editor-wrap">
                 <div class="cs-editor-bar">
@@ -5364,7 +5371,7 @@
   <script src="nso_fittings.js?v=07397f66"></script>
   <script src="nso_custom_shape.js?v=f299015d"></script>
   <script src="nso_wallplate.js?v=465ba3bf"></script>
-  <script src="nso_wallstrip.js?v=18b88ff5"></script>
+  <script src="nso_wallstrip.js?v=4675c689"></script>
   <script src="app-tube-edge.js?v=39531bd5"></script>
   <!-- Bridge: a web between two places, welded. After NSO_Repair.js,
        nso_planar_fuse.js (the vertex space), nso_thickness.js,
@@ -5411,7 +5418,7 @@
   <script src="app-fittings.js?v=b6b66ddb"></script>
   <script src="app-custom-shape.js?v=f0799424"></script>
   <script src="app-wallplate.js?v=a82097f0"></script>
-  <script src="app-wallstrip.js?v=2850da1a"></script>
+  <script src="app-wallstrip.js?v=3bb01b99"></script>
   <script src="nso_wallpattern.js?v=8af78f4a"></script>
   <script src="nso_wallhook.js?v=e7952e36"></script>
   <script src="app-wallhook.js?v=ad6f3828"></script>

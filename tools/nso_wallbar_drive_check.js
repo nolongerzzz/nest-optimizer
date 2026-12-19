@@ -9,7 +9,8 @@
       shallow for its pockets is refused in words
    4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each
    5. the Rail part made for the locked plate: a pad and seven tabs, two taken away with clicks on its own view, Tabs and
-      Pad off make it plain again, Add rail drops it on its back */
+      Pad off make it plain again, Add rail drops it on its back
+   6. Bottom rail on: both rails previewed; Print Bottom drops the bottom rail alone; Bracket pocket off on the Strip part */
 'use strict';
 
 const { withApp } = require('./nso_app_harness');
@@ -121,6 +122,23 @@ withApp(async (page) => {
   await setField(page, 'chk-ws-railtab', false); await setField(page, 'chk-ws-railpad', false);
   await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.last.part === 'rail' && s.last.info.railTabs === 0 && !s.last.info.railPad; });
   check('Tabs and Pad off: the plain rail again', /front face down/.test(await page.evaluate(() => document.getElementById('ws-readout').textContent)));
+
+  console.log('6. the bottom rail, and no bracket pocket');
+  await setField(page, 'chk-ws-railtab', true); await setField(page, 'chk-ws-railpad', true);
+  await setField(page, 'chk-ws-railbottom', true);
+  await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.last.part === 'rail' && s.last.info.bottomRail && s.last.info.bottomPad; });
+  check('Bottom rail on: the Rail part previews both rails, the bottom one a pad for the plate', /Header rail and Bottom rail/.test(await page.evaluate(() => document.getElementById('ws-readout').textContent)) && (await page.evaluate(() => nsoWallStrip.state().ghosts)) === 2);
+  await page.evaluate(() => { const el = document.getElementById('sel-ws-railmake'); el.value = 'bottom'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.last.part === 'rail' && /^Bottom rail for/.test(document.getElementById('ws-readout').textContent); });
+  const n1 = await page.evaluate(() => state.placed.length);
+  await page.click('#btn-ws-add');
+  await page.waitForFunction(n => state.placed.length === n + 1, n1, { timeout: 60000 });
+  check('Print Bottom, Add rail: the bottom rail alone, on its back (20.8)', await page.evaluate(() => { const m = state.models[state.models.length - 1]; return /^Bottom rail/.test(m.name) && Math.abs(m.size.y - 20.8) < 0.01; }), await page.evaluate(() => state.models[state.models.length - 1].name));
+  await page.evaluate(() => undoLast());
+  await page.click('#wm-part-row [data-part="strip"]');
+  await setField(page, 'chk-ws-pocket', false);
+  await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.last.part === 'strip' && nsoWallStrip.spec().bracket.pocket === false && !document.getElementById('ws-readout').textContent.startsWith('Building'); });
+  check('Bracket pocket off: the strip still makes, with the bottom rail\'s sockets in its top piece', await page.evaluate(() => { const P = nsoWallStrip.plan(); return P.ok && !P.segs[P.segs.length - 1].pocket && P.segs[P.segs.length - 1].lowRail !== null; }));
 }).then(() => {
   console.log(fails ? '\nFAIL: ' + fails + ' gate(s)' : '\nall gates held');
   process.exit(fails ? 1 : 0);

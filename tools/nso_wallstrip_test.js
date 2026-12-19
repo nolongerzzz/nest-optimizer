@@ -16,6 +16,7 @@
       neither the strip nor a plate standing on its posts, its tab is in the pocket behind the cap (pulled forward it hits the
       cap, lifted it comes out), the plates' top edge is level with the strip's top, and its heel has a hole each side on
       the plates' lower screws
+   6c. the bottom rail and no bracket pocket: seams, rows and base pieces as before; the bottom rail between two top pieces
    6b. the header rail: between two strips it overlaps neither, a strip pulled forward or sideways hits its dovetail, and
       the rail itself goes in from the front
    7. an A1 mini bed makes more, shorter pieces; a floor-to-ceiling strip (2400) is cut into pieces that all fit; one short
@@ -216,6 +217,36 @@ function bounds(s) {
     const off = WS.make(wasm, { rail: { on: false } });
     check('Rail off: 4 parts, no sockets', off.ok && off.parts.length === 4 && off.parts[2].volume > R.parts[2].volume + 500);
     check('strips too close for a rail is refused in words', /too close/.test(WS.plan({ rail: { across: 50 } }).reason || ''));
+  }
+
+  console.log('6c. the bottom rail, and no bracket pocket');
+  {
+    const spec = { rail: { bottom: true }, bracket: { pocket: false } };
+    const Q = WS.plan(spec), D0 = WS.make(wasm, {}), Q2 = WS.make(wasm, spec);
+    check('the seams and screw rows stay where they were', Q.ok && Q.seams.join() === P.seams.join() && Q.holeYs.join() === P.holeYs.join());
+    check('the bottom rail\'s band: 239.5 to 289.5 (the top plate\'s bottom edge up), its dovetails at 279.3, above the seam', near(Q.lowRail.y0, 239.5, 1e-9) && near(Q.lowRail.y1, 289.5, 1e-9) && near(Q.lowRail.yc, 279.3, 1e-9) && Q.lowRail.yc - 8.5 - 0.2 - 0.5 > Q.seams[0] + 1, JSON.stringify(Q.lowRail));
+    const sameBase = D0.parts[1].soup.length === Q2.parts[1].soup.length && near(D0.parts[1].volume, Q2.parts[1].volume, 1e-6);
+    check('the base pieces are the same as before: only the top pieces change', sameBase && Q2.parts[1].label === 'Strip base', D0.parts[1].volume.toFixed(1) + ' / ' + Q2.parts[1].volume.toFixed(1));
+    check('the top piece: no bracket pocket, two more sockets (less plastic)', !Q.segs[1].pocket && Q.segs[1].lowRail !== null && Q2.parts[2].volume < D0.parts[2].volume - 1000 + 9000 && Q2.parts[2].volume !== D0.parts[2].volume, Q2.parts[2].volume.toFixed(0) + ' vs ' + D0.parts[2].volume.toFixed(0));
+    const pk = WS.make(wasm, { bracket: { pocket: false } }), sk = WS.make(wasm, { rail: { bottom: true } });
+    check('pocket off alone adds plastic to the top piece; the bottom rail\'s sockets alone take some away', pk.parts[2].volume > D0.parts[2].volume + 500 && sk.parts[2].volume < D0.parts[2].volume - 500, pk.parts[2].volume.toFixed(0) + ' / ' + sk.parts[2].volume.toFixed(0));
+    check('the bracket still makes, without its tab', pk.ok && pk.parts.some(q => q.kind === 'bracket') && pk.plan.bracket.tab === null);
+    const both = WS.make(wasm, spec, { only: 'rail' });
+    check('the Rail part makes both rails; Print Bottom makes the bottom one alone, 50 tall', both.ok && both.parts.map(q => q.label).join() === 'Header rail,Bottom rail' && both.info.bottomRail &&
+      WS.make(wasm, { rail: { bottom: true, make: 'bottom' } }, { only: 'rail' }).parts.map(q => q.label).join() === 'Bottom rail' && near(both.parts[1].size.y, 50, 0.01), both.ok ? both.parts.map(q => q.label).join() : both.reason);
+    /* the plain bottom rail (no plate) between the two top pieces, as the header rail is tested above */
+    const b1 = bounds(Q2.parts[2].soup), seam = Q.seams[0];
+    const A = solidOf(Q2.parts[2].soup, [-20 - b1.lo[0], seam - 8, 0]), B = A.translate([251, 0, 0]);
+    const flat = solidOf(both.parts[1].soup, [0, 0, 0]).rotate([180, 0, 0]), fb = flat.boundingBox();
+    const low = flat.translate([20 + 0.3 - 6 - fb.min[0], Q.lowRail.y0 - fb.min[1], -fb.min[2]]);
+    const hit = (a, c) => a.intersect(c).volume();
+    check('between two top pieces it overlaps neither', hit(A, low) < 0.01 && hit(B, low) < 0.01, hit(A, low).toExponential(2));
+    check('a strip pulled forward or sideways meets it', hit(A.translate([0, 0, 1]), low) > 20 && hit(A.translate([-1, 0, 0]), low) > 3);
+    check('it goes in from the front', hit(A, low.translate([0, 0, 14])) < 0.01 && hit(B, low.translate([0, 0, 14])) < 0.01);
+    const short = WS.plan({ rail: { bottom: true, bottomH: 30 } });
+    check('a 30 mm bottom rail: its sockets go under the seam, into the base piece - and it says so', short.ok && short.lowRail.yc < short.seams[0] && short.segs[0].lowRail !== null && short.warnings.some(w => /lower piece/.test(w)), short.ok ? short.warnings.join('; ') : short.reason);
+    check('50 (the default) says nothing of the kind', !Q.warnings.some(w => /lower piece/.test(w)));
+    check('a bottom rail too short for its dovetail is refused', /8 mm taller/.test(WS.plan({ rail: { bottom: true, bottomH: 20 } }).reason || ''));
   }
 
   console.log('7. other beds and heights');

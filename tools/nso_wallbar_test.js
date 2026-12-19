@@ -15,7 +15,9 @@
    6. the fields: a mirrored pair; the depth from the strips; refusals in words
    7. the HEADER RAIL made for the plate (nso_wallstrip.js, o.pattern): its pad and tabs hold the top plate the same way -
       the plate goes on and drops touching nothing, cannot come forward or back, a cradle hangs over it; plain without a
-      plate; on its back */
+      plate; on its back
+   8. the BOTTOM RAIL made for the plate: a pad with pockets behind the top plate's bottom - the plate lands on it pushed
+      back, the cradle's lowest hooks clear it */
 'use strict';
 
 const path = require('path');
@@ -167,6 +169,20 @@ const SHOP = { w: 250, h: 220, thick: 5, edge: 'round', edgeR: 0.5, body: 'shell
     const nb = WS.make(wasm, { bracket: { on: false }, rail: { tabs: cradleTabs } }, { only: 'rail', pattern: pat, hook: { click: 0 } });
     const RF2 = WS.railPlate(nb.plan, pat, {});
     check('no bracket: the top plate sits by the top screw row; the rail still reaches its top row', nb.ok && nb.info.railTabs === 5 && RF2.ok, nb.ok ? 'e ' + RF2.e : nb.reason);
+  }
+
+  console.log('8. the bottom rail');
+  {
+    const r = WS.make(wasm, { rail: { bottom: true, make: 'bottom' } }, { only: 'rail', pattern: pat, hook: { click: 0 } });
+    check('made for the plate: a pad with pockets, no tabs, on its back (16 + 4.8 = 20.8)', r.ok && r.parts.length === 1 && r.info.bottomPad && closed(r.parts[0].soup) === 0 && near(r.parts[0].size.z, 20.8, 0.01), r.ok ? JSON.stringify(r.parts[0].size) : r.reason);
+    const RF = WS.railPlate(r.plan, pat, {}, 'bottom'), q = r.parts[0], R = r.plan.rail, D = r.plan.d, rf = pat.thick + RF.stand;
+    const low = solidOf(q.soup).translate([q.origin[0] - q.shift, q.origin[1], q.origin[2]]).translate([-R.len / 2, -RF.dy, -(D + rf)]).rotate([0, 180, 0]);
+    check('the plate as it hangs touches it nowhere; pushed back 0.5 its bottom lands on it', hit(low, plateAt(0, 0)) < 0.01 && hit(low, plateAt(0, -0.5)) > 50, hit(low, plateAt(0, -0.5)).toFixed(1) + ' mm³');
+    let worst = 0;
+    for (let out = 12; out >= 0; out -= 1) worst = Math.max(worst, hit(low, cradleAt(5.5, out)));
+    for (let lift = 5.5; lift >= 0; lift -= 0.5) worst = Math.max(worst, hit(low, cradleAt(lift, 0)));
+    check('the cradle\'s lowest hooks go in, drop and hang in its pockets', worst < 0.01, worst.toExponential(1));
+    check('its band is the plate\'s bottom 50 mm', near(RF.bar.y0, -110, 1e-9) && near(RF.bar.y1, -60, 1e-9));
   }
 
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall gates held');
