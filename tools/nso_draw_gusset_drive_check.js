@@ -9,7 +9,7 @@
    Pinned:
    1. A click on the stem's side and one on the head's underside: the ghost is the corner filled - a triangle
       whose legs are the two points' distances from the corner (6 and 6), through the T's whole depth.
-   2. Weld it in: one piece, its volume the T's and the triangle's (and the flush-face 0.02s), mesh_validate.py
+   2. Weld it in: one piece, its volume the T's and the triangle's (and the 0.02 its face stands past the line; its ends flush with the T's faces), mesh_validate.py
       clean, one Undo puts it back.
    3. Ribbon: a web 1 mm thick behind the line - less than the fill.
    4. Two blocks, a ribbon across the gap between their facing walls: one piece. */
@@ -69,7 +69,7 @@ withApp(async (page) => {
   L = await info();
   check('the second on the head\'s underside (its normal down)', L.step === 'set' && L.b && near(L.b.n[1], -1, 1e-6), JSON.stringify(L.b));
   check('the ghost: the triangle 6 x 6 (18 mm², and its 0.1 bite into the walls)', L.plan && L.plan.ghost && L.plan.area > 18 && L.plan.area < 19.6, JSON.stringify(L.plan));
-  check('...through the T\'s whole depth (10, and 0.02 past each face)', near(L.plan.depth, 10.04, 1e-6), L.plan.depth);
+  check('...through the T\'s whole depth, flush with its faces (10)', near(L.plan.depth, 10, 1e-6), L.plan.depth);
   const bx = L.plan.box, c = W(-5, 0, 20);
   check('...in the corner: from the stem\'s side out 6, from the underside down 6 (to the bite)', near(bx.max[0], c[0] + 0.1, 0.02) && near(bx.min[0], c[0] - 6, 0.15) && near(bx.max[1], c[1] + 0.1, 0.02) && near(bx.min[1], c[1] - 6, 0.15), JSON.stringify(bx));
   fs.mkdirSync(OUT, { recursive: true });
@@ -83,8 +83,8 @@ withApp(async (page) => {
   L = await info();
   check('it worked', L.last && L.last.ok, JSON.stringify(L.last));
   const soup = new Float32Array(await page.evaluate(i => Array.from(meshToWorldSoup(state.placed.find(p => p.sourceId === i).mesh)), id));
-  const v = volOf(soup), want = 4400 + 18 * 10 + 18 * 0.04 + Math.hypot(6, 6) * 0.02 * 10.04;
-  check('volume: the T and the triangle through its depth (and the 0.02s past its faces and the line)', near(v, want, 0.3), v.toFixed(3) + ' vs ' + want.toFixed(3));
+  const v = volOf(soup), want = 4400 + 18 * 10 + Math.hypot(6, 6) * 0.02 * 10;
+  check('volume: the T and the triangle through its depth (and the 0.02 past the line; flush ends add nothing)', near(v, want, 0.3), v.toFixed(3) + ' vs ' + want.toFixed(3));
   fs.writeFileSync(path.join(tmp, 'g.stl'), FX.stl(soup));
   const mv = meshValidate(path.join(tmp, 'g.stl'));
   check('mesh_validate.py clean', mv.open_edges === 0 && mv.nonmanifold_edges === 0 && mv.degenerate_tris === 0 && mv.self_intersection.pierce === 0,

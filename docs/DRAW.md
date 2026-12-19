@@ -326,7 +326,22 @@ cut is a flat drawing, and `NSO_Sketch.bridge` fills the corner on it as a Fill 
 closed by a guide from point to point (the edge on the walls exact, the face from
 point to point flat, 0.02 mm past the line). The side of the line is the one whose
 space is closed and not the piece itself. The outline is stood up through the depth,
-0.02 mm past each end of the walls (the flush-face rule), and carried back.
+ending **flush** with the walls' end faces, and carried back.
+
+**Flush ends, and a bite past the rounds.** The ends used to stand 0.02 mm past the
+walls (the flush-face rule). Too small to print, but a real edge — and Blend's Round
+edges cut a groove along it (the owner, on the blended straddle: *"overcooked the
+rounding without aligning the outside walls"*). The union takes coplanar ends cleanly,
+so they now stop on the walls. Where the walls' own edges are rounded, a bite of 0.1
+leaves those rounds open as a cove along the top of each end; a **bite past the round**
+(1.2 for the straddle's ~0.6 mm rounds) fills them, so the end runs on as one face
+with the wall. Put the second point where the wall's outer round starts, not on it,
+or the bite pokes past the wall's outside face (the straddle: 10 mm out, not 10.5).
+On the straddle: both sides, bite 1.2 → mesh check PASS, the ends flat with the
+upper clip's walls to 0.01 mm; then Blend > Round edges on the inside corners where
+the bridge meets the lower clip (8 edges, R 0.6) → PASS. Rounding the bridge's sloped
+outside edges as well is refused (they meet the clip's round at the tip and cross
+themselves) — leave them sharp.
 
 On the owner's straddle (`pipe_16__hole_5__wd1031.stl`: two clips fused back to
 back at 90°, edges rounded 1 mm, arriving with 4 non-manifold edges at the seam): two
