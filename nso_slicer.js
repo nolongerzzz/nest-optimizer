@@ -5120,6 +5120,25 @@
       if (tieA != null) rowDone(yRot(pcs[0].pts[0]), speedAt(k)); else climb(k);
       fronts++;
     });
+    /* THE TIP (the owner, 2026-12-19, the floor's perimeter at the tip of the lip: "I'm concerned about this difference"): the fronts go out a
+       spacing at a time, so the last lands up to a spacing short of the tip - the floor's wall, laid on the tip's line, hung its outer side past
+       it (0.16 mm at 20 mm out, 0.26 at 30). One strand on the tip's own line, a wall's half in from the edge, filled to the gap it closes, as
+       the back edge's - a row of the sweep, so the floors are tied over it too */
+    if (tieA != null && tieRim && frontPieces.length > 1) {
+      var yF0 = yRot(frontPieces[0][0].pts[0]), yFL = yRot(frontPieces[frontPieces.length - 1][0].pts[0]), sgT = yFL > yF0 ? 1 : -1, yEdge = null;
+      g.polys(zone).forEach(function (pl) { pl.forEach(function (q) { var yy = yRot(q); if (yEdge == null || sgT * yy > sgT * yEdge) yEdge = yy; }); });
+      var yTip = yEdge != null ? yEdge - sgT * w / 2 : null, gapT = yTip != null ? sgT * (yTip - yFL) : 0;
+      if (gapT > 0.05 * sp && gapT < 1.5 * sp) {
+        var yTc = yTip - sgT * 0.01, pT = function (xr) { return [xr * tcs - yTc * tsn, xr * tsn + yTc * tcs]; };
+        var tP = clipLine([pT(-1e4), pT(1e4)], roomPolys).filter(function (pc) { return pathLenW(pc.pts) > w; });
+        if (tP.length) {
+          var aT = o.waveFlowMm3 > 0 ? o.waveFlowMm3 * Math.max(0.5, Math.min(1, (gapT + w / 2) / (sp + w / 2))) : null;
+          lay(tP.map(function (pc) { return { pts: pc.pts, area: aT != null ? aT : undefined }; }), null, speedAt(frontPieces.length - 1));
+          rowDone(yTip, speedAt(frontPieces.length - 1));
+          fronts++;
+        }
+      }
+    }
     /* the last fronts' ties: each level out to the tip, the lowest first - each laid on a finished one under it */
     var nF = frontPieces.length;
     if (tieA != null) {

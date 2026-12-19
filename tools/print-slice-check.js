@@ -1112,6 +1112,14 @@ async function main() {
               if ((m = /^; FEATURE: (.*)$/.exec(l))) inW = m[1] === 'Outer wall';
               if ((m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) { if (inW && / E[\d.]/.test(m[3])) { if (!seamAt) seamAt = lastXY; minX = Math.min(minX, +m[1]); } lastXY = [+m[1], +m[2]]; } });
             check('...the floor\'s wall begins over the post, off its corners: ' + JSON.stringify(seamAt), rp.ok && seamAt && wv && Math.abs(seamAt[0] - minX) < 0.1 && seamAt[1] > wv[0] + 10 && seamAt[1] < wv[1] - 10, JSON.stringify([seamAt, minX]));
+            /* ...THE TIP'S OWN STRAND (2026-12-19, the lip's tip: "I'm concerned about this difference"): the wave layer reaches the line the floor's
+               wall is laid on at the tip - the wall not hung past the last front */
+            let zt = 0, zht = 0, ftT = '', tipW = -Infinity, tipO = -Infinity;
+            glp.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { zt = +m[1]; zht = zt; } if ((m = /^G1 Z([\d.]+)$/.exec(l))) zht = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ftT = m[1];
+              if (!(m = /^G1 X([\d.]+) Y([\d.]+).* E[\d.]/.exec(l))) return;
+              if (Math.abs(zt - 5.2) < 1e-6 && Math.abs(zht - 5.2) < 1e-6 && ftT === 'Overhang wall') tipW = Math.max(tipW, +m[1]);
+              if (Math.abs(zt - 5.4) < 1e-6 && ftT === 'Outer wall') tipO = Math.max(tipO, +m[1]); });
+            check('...the wave reaches the tip\'s wall line: wave to X ' + tipW + ', the floor\'s wall at ' + tipO, rp.ok && Math.abs(tipW - tipO) < 0.06, JSON.stringify([tipW, tipO]));
             check('...each climb stepped off the edge first: ' + offUp + ' climbs from off the part, ' + straightUp + ' straight up off a strand\'s end', rp.ok && offUp > 60 && straightUp === 0, JSON.stringify([offUp, straightUp]));
           }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
