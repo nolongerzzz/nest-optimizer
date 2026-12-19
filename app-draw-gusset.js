@@ -305,9 +305,9 @@
   /* ---------------------------------------------------------------- the mode */
 
   K = NSO_AsmEditor.mode('drawgusset', {
-    label: 'Bridge two walls',
+    label: 'Bridge',
+    /* a tab on the Assemble editor, between Mate and Blend: merge, bridge, blend without leaving the stage */
     title: 'Click a point on one wall and one on another: the corner between them filled, or a ribbon across it',
-    solo: { title: 'Draw · Bridge two walls', returnTo: 'btn-draw-gusset' },
     asPlaced: true,
     panel: panel,
     enter: function () { L = { step: 'a', a: null, b: null, plan: null, last: null, ghost: null, markA: null, markB: null, dotA: null, dotB: null, hoverMark: null, hoverFace: null }; toStart(); },

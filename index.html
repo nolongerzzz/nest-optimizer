@@ -3198,6 +3198,9 @@
                 <button id="btn-draw-gusset" class="btn btn-secondary" type="button"
                         title="Bridge two walls: the plate's pieces on a stage, as they stand. Click a point on one wall and a point on another - the same piece or two - and the corner between them is filled (a gusset), or a ribbon of set thickness laid across it, run through the depth the two walls share and grown a little into them. A ghost first; Weld it in, one Undo.">Bridge two walls</button>
                 <p class="asm-hint">Click a point on one wall, one on another: the corner between them filled, or a ribbon across it.</p>
+                <button id="btn-draw-blend" class="btn btn-secondary" type="button"
+                        title="Blend the rough edges a Mate or a Bridge leaves, on the same stage (its Blend tab): Round edges - click the piece's sharp edges, outside ones are rounded or beveled, inside corners filleted (Soften's engine); or Float a seam - click either side of a groove or step and it is filled to a straight edge (Float's engine). One Undo each.">Blend rough edges</button>
+                <p class="asm-hint">Round or fillet the edges you click, or float a seam flat. Mate, Bridge and Blend are tabs of one stage.</p>
                 <details class="vp-sec asm-sec" id="connect-sec-classic">
                   <summary class="vp-sec-head" title="Connect as it was: click two anchors on the plate and a string, ribbon, tube or taper runs between them - or draw a stroke straight onto the plate. Opening this section arms the anchor picks.">Anchors on the plate</summary>
                   <div class="vp-sec-body">
@@ -5306,7 +5309,7 @@
   <script src="nso-bounds.js?v=85e73836"></script>
   <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
   <script src="nso_nest.js?v=4cf50a09"></script>
-  <script src="app-core.js?v=4005c125"></script>
+  <script src="app-core.js?v=315e4fae"></script>
   <script src="app-nest.js?v=1ee07cdc"></script>
   <!-- Clone's shape-aware fallback: fits a copy between the real outlines, turned if need be. -->
   <script src="app-clone-fit.js?v=23f4d883"></script>
@@ -5471,7 +5474,8 @@
   <script src="nso_sketch.js?v=2384ccd9"></script>
   <script src="app-draw-editor.js?v=7b880665"></script>
   <script src="app-draw-connect.js?v=75cd5293"></script>
-  <script src="app-draw-gusset.js?v=46f6871a"></script>
+  <script src="app-draw-gusset.js?v=a71efcf2"></script>
+  <script src="app-draw-blend.js?v=d3016860"></script>
   <script src="app-skin.js?v=cb03e88b"></script>
   <script src="app-skin-patch.js?v=42ac8ff6"></script>
   <script src="app-raster.js?v=2f85efde"></script>

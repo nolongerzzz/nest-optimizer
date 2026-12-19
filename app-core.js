@@ -319,6 +319,7 @@ const UNDO_REPLACE_LABEL = {
   interlockReplace: 'Undo: Interlock reverted',
   bossReplace: 'Undo: Step / Boss reverted',
   drawConnectReplace: 'Undo: Draw > Connect reverted',
+  blendReplace: 'Undo: Blend reverted',
   featureSizeReplace: 'Undo: Feature size reverted',
   scaleZonesReplace: 'Undo: Scale zones reverted',
   detachReplace: 'Undo: Detach reverted',

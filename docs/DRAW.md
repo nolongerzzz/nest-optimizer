@@ -16,7 +16,7 @@ DRAW
 | geometry | `nso_sketch.js` (`window.NSO_Sketch`, headless) — outlines, solids |
 | editor | `app-draw-editor.js` (`window.NSO_DrawEditor`) |
 | connect | `app-draw-connect.js` — a SOLO mode on the Assemble editor's stage (`NSO_AsmEditor.mode('drawconnect')`), as Step / Boss is |
-| checks | `npm run sketch:test` (`tools/nso_sketch_test.js`), `npm run draw:drive` (`tools/nso_draw_drive_check.js`), `npm run draw:assist` (`tools/nso_draw_assist_drive_check.js`), `npm run draw:fill-area` (`tools/nso_draw_fill_area_drive_check.js`), `npm run draw:bead-side` (`tools/nso_draw_bead_side_drive_check.js`), `npm run draw:follow` (`tools/nso_draw_follow_drive_check.js`), `npm run draw:gusset` (`tools/nso_draw_gusset_drive_check.js`), `npm run draw:trace` (`tools/nso_draw_trace_drive_check.js`: trace, snap, where drawn, stretch, weld; `TRACE_STL=` / `TRACE_BLOCK=` run it on a piece of your own); screenshots to `tools/draw-out/` |
+| checks | `npm run sketch:test` (`tools/nso_sketch_test.js`), `npm run draw:drive` (`tools/nso_draw_drive_check.js`), `npm run draw:assist` (`tools/nso_draw_assist_drive_check.js`), `npm run draw:fill-area` (`tools/nso_draw_fill_area_drive_check.js`), `npm run draw:bead-side` (`tools/nso_draw_bead_side_drive_check.js`), `npm run draw:follow` (`tools/nso_draw_follow_drive_check.js`), `npm run draw:gusset` (`tools/nso_draw_gusset_drive_check.js`), `npm run draw:blend` (`tools/nso_draw_blend_drive_check.js`), `npm run draw:trace` (`tools/nso_draw_trace_drive_check.js`: trace, snap, where drawn, stretch, weld; `TRACE_STL=` / `TRACE_BLOCK=` run it on a piece of your own); screenshots to `tools/draw-out/` |
 
 ## Why
 
@@ -341,6 +341,45 @@ Measured (`npm run draw:gusset`): an upright T (a 30 × 8 head on a 10 × 20 ste
 the T gains exactly the 6 × 6 triangle through its depth (4582.48 mm³ against
 4582.42 worked by hand, the 0.02s included), `mesh_validate.py` clean, one Undo; a
 ribbon 1 mm; a ribbon across the gap between two blocks' tops makes them one piece.
+
+## Blend (`app-draw-blend.js`) - and Mate, Bridge, Blend on one stage
+
+The owner (2026-12-19), having merged two clips and bridged them: "a next step ... a
+'blend rough edges' type step, that uses either float for a corner, or soften behind
+the scenes. So it can be a flow that merges, bridges, and blends."
+
+**One stage.** Bridge and Blend are now tabs of the Assemble editor beside Mate and
+Interlock — *Mate* (merge: put one piece on another, weld) · *Bridge* · *Blend* —
+so a piece is merged, bridged and blended without leaving the stage. The Draw card's
+*Bridge two walls* and *Blend rough edges* open it on those tabs.
+
+**Blend**, two tools, each an existing engine on the piece's own raw triangles:
+
+- **Round edges** — click a piece: its sharp straight edges are drawn on it, white
+  the outside ones, orange the inside corners (edges under 0.5 mm, the facet scrap of
+  a rounded edge, are not offered: the owner's clips showed 1294, most of them so).
+  Click the ones to blend, *Round* or *Bevel*, *R*, **Blend them**: outside edges
+  rounded, inside corners filleted — `NSO_MeshEdges.run`, Soften > Pick edges'
+  kernel. Inside corners go first and the outside edges are read again off the
+  filleted piece: in one go, a fillet and a round meeting at a corner crossed each
+  other (a bridge's toe with its sloped edge: 4 piercing triangles; in two passes,
+  none). A blend that does not close, or crosses itself (Check & repair's own
+  piercing count, which `mesh_validate.py` agrees with pair for pair), is refused in
+  words and the piece is left as it was.
+- **Float a seam** — click one side of a groove, a step or a seam and the other: the
+  dip between filled to a straight edge resting on the high spots —
+  `NSO_FoamGun.float`, Fill & fix > Float's engine.
+
+Each is one Undo (`blendReplace`), tidied by Check & repair's pass, the piece not moved.
+
+On the owner's straddle, both corners bridged, then on the Blend tab each bridge's
+two sloped edges rounded and its toe filleted at R 1 — six edges, one Apply:
+7054.5 → 7048.7 mm³, `mesh_validate.py` PASS. Float between the upper clip's front
+face and the lower clip's top: 45 mm³, PASS.
+
+Checks: `npm run draw:blend` (a T: its inside corner filleted and an outside edge
+rounded by real clicks, clean, Undo; Float filling the other corner with the 180 mm³
+wedge; Bridge then Blend on one stage).
 
 ## How a drawing becomes a solid (`nso_sketch.js`)
 

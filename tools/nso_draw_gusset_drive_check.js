@@ -60,7 +60,7 @@ withApp(async (page) => {
   check('the Draw card has Bridge two walls', await page.isVisible('#btn-draw-gusset'));
   await page.click('#btn-draw-gusset');
   await page.waitForTimeout(400);
-  check('it opens the stage on its own mode', (await page.evaluate(() => NSO_AsmEditor.info())).mode === 'drawgusset' && (await page.textContent('#asm-ed-title')) === 'Draw · Bridge two walls');
+  check('it opens the Assemble stage on its Bridge tab (Mate, Bridge and Blend are one stage)', (await page.evaluate(() => NSO_AsmEditor.info())).mode === 'drawgusset' && await page.evaluate(() => document.getElementById('asm-tab-drawgusset').classList.contains('is-on')));
   await page.evaluate(() => NSO_AsmEditor.view([-160, -90, 220]));
   await clickW(W(-5, 5, 14));                                     // the stem's left side
   let L = await info();
