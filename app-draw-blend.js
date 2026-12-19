@@ -213,6 +213,8 @@
   /* a new raw soup for the piece: tidied (Check & repair's pass, kept when it keeps the volume) and committed where the
      piece stands (the editor's commitShare), one Undo */
   async function commit(piece, soup, words) {
+    var specks = dropSpecks(soup);
+    if (specks.dropped) { soup = specks.soup; words += ' (' + specks.dropped + ' loose speck' + (specks.dropped === 1 ? '' : 's') + ' dropped)'; }
     if (typeof NSO_Repair !== 'undefined' && NSO_Repair.commit) {
       try {
         var r = NSO_Repair.commit(soup, {});
@@ -226,6 +228,32 @@
       if (K.commitShare(w, 'blendReplace')) out = { ok: true, text: words + ' on ' + K.nameOf(piece) };
     });
     return out;
+  }
+  /* Float can leave a loose sliver or two beside its fill (the owner's straddle: two shells 0.03 mm thick, a few
+     hundredths of a mm³, touching nothing - the mesh check passes them, a slicer prints them as dust). A shell under
+     SPECK_MM3 is dropped, unless it is all there is. */
+  var SPECK_MM3 = 0.5;
+  function dropSpecks(soup) {
+    var n = soup.length / 9, key = new Map(), id = new Int32Array(n * 3), par = [];
+    for (var v = 0; v < n * 3; v++) {
+      var k = Math.round(soup[v * 3] * 1e4) + ',' + Math.round(soup[v * 3 + 1] * 1e4) + ',' + Math.round(soup[v * 3 + 2] * 1e4), q = key.get(k);
+      if (q === undefined) { q = par.length; par.push(q); key.set(k, q); }
+      id[v] = q;
+    }
+    function F(a) { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }
+    for (var t = 0; t < n; t++) { var r0 = F(id[t * 3]); par[F(id[t * 3 + 1])] = r0; par[F(id[t * 3 + 2])] = r0; }
+    var vol = new Map();
+    for (t = 0; t < n; t++) {
+      var o = t * 9, r = F(id[t * 3]), ax = soup[o], ay = soup[o + 1], az = soup[o + 2], bx = soup[o + 3], by = soup[o + 4], bz = soup[o + 5], cx = soup[o + 6], cy = soup[o + 7], cz = soup[o + 8];
+      vol.set(r, (vol.get(r) || 0) + (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6);
+    }
+    if (vol.size < 2) return { soup: soup, dropped: 0 };
+    var gone = new Set();
+    vol.forEach(function (x, r) { if (Math.abs(x) < SPECK_MM3) gone.add(r); });
+    if (!gone.size || gone.size === vol.size) return { soup: soup, dropped: 0 };
+    var out = [];
+    for (t = 0; t < n; t++) if (!gone.has(F(id[t * 3]))) for (var j = 0; j < 9; j++) out.push(soup[t * 9 + j]);
+    return { soup: soup instanceof Float32Array ? new Float32Array(out) : out, dropped: gone.size };
   }
   function finish(result) {
     var S = E();
