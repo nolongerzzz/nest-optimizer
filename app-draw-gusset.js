@@ -32,7 +32,7 @@
   var SK = NSO_Sketch;
   var COL = { pick: 0xfacc15, wall: 0xfb923c, ghost: 0x4ade80 };
   var L = null, K;
-  var prefs = { mode: 'fill', thickness: 1.2, bite: 0.1, front: 0, back: 0, depth: 'full', reach: 'click' };
+  var prefs = { mode: 'fill', thickness: 1.2, bite: 0.1, front: 0, back: 0, depth: 'full', reach: 'click', corners: 'square' };
 
   function R() { return K.stage(); }
   function E() { return K.session(); }
@@ -70,6 +70,11 @@
           h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-reach-click', 'data-dg-reach': 'click', text: 'Where clicked', title: 'The bridge runs to the point you clicked' }),
           h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-reach-edge', 'data-dg-reach': 'edge', text: 'Out to the edge', title: 'The bridge runs on along that wall to the nearer edge of its face - all the way out to the outside edge' })
         ]),
+        h('div', { cls: 'asm-ed-label', text: 'Corners' }),
+        h('div', { cls: 'asm-il-seg', role: 'group', 'aria-label': 'Corners' }, [
+          h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-corners-square', 'data-dg-corners': 'square', text: 'Square', title: 'The bridge is the cut\'s outline stood straight through the depth' }),
+          h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-corners-round', 'data-dg-corners': 'round', text: 'Trim to the round', title: 'Trimmed to the second wall\'s outline seen from below it - its rounded edges carried down through the bridge' })
+        ]),
         h('div', { cls: 'asm-il-grid' }, [
           field('thickness', 'Thickness', 'The ribbon\'s thickness, behind the line, mm', { min: '0.2' }),
           field('bite', 'Bite', 'How far it reaches into the walls, mm. Some is needed: a bridge that only touches a wall cannot be welded to it', { min: '0.02', step: '0.05' }),
@@ -90,6 +95,9 @@
     });
     Array.prototype.forEach.call(body.querySelectorAll('[data-dg-reach]'), function (b) {
       b.addEventListener('click', function () { if (E() && !E().busy) { prefs.reach = b.getAttribute('data-dg-reach'); changed(); } });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-dg-corners]'), function (b) {
+      b.addEventListener('click', function () { if (E() && !E().busy) { prefs.corners = b.getAttribute('data-dg-corners'); changed(); } });
     });
     ['thickness', 'bite', 'front', 'back'].forEach(function (k) {
       el(k).value = String(prefs[k]);
@@ -168,7 +176,15 @@
         }
       }
     }
-    var bOpts = { mode: prefs.mode, thickness: prefs.thickness, bite: prefs.bite };
+    /* Trim to the round: the bridge bites as deep as the outline it is trimmed to is read (past the wall's edge
+       rounds), so it fills the coves those rounds leave along its top; the trim takes off whatever of that is outside
+       the wall's outline - no plate, no shelf (a deep bite alone stood out as both) */
+    var prism = null;
+    if (prefs.corners === 'round') {
+      prism = outlinePrism(L.b, axis, 4 * AB.length() + 10);
+      if (!prism.ok) return { ok: false, reason: prism.reason };
+    }
+    var bOpts = { mode: prefs.mode, thickness: prefs.thickness, bite: prism ? Math.max(prefs.bite, prism.depth) : prefs.bite };
     var br = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], bOpts);
     if (!br.ok) return { ok: false, reason: br.reason };
     /* the depth: where the two walls both run, shortened by the insets; 0.02 past each end the walls reach (flush) */
@@ -217,14 +233,58 @@
     if (!exFull.ok) return { ok: false, reason: exFull.reason };
     var out = { ok: true, soup: toWorld(exFull.soup), pieces: pieces, area: br.area, depth: to - from, mode: prefs.mode, volume: exFull.volume,
                 closedGap: br.closedGap, reached: reached, flushEnds: false };
-    if (from < z0f - 1e-6 || to > z1f + 1e-6) {
+    if (!prism && (from < z0f - 1e-6 || to > z1f + 1e-6)) {
       var br0 = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], { mode: prefs.mode, thickness: prefs.thickness, bite: Math.min(prefs.bite, SK.FLUSH_GAP) });
       var exMid = SK.extrude([br.pts], Math.max(from, z0f), Math.min(to, z1f));
       var ex0 = br0.ok ? SK.extrude([trim(br0.pts)], from, to) : null;
       if (exMid.ok && ex0 && ex0.ok) { out.mid = toWorld(exMid.soup); out.flush = toWorld(ex0.soup); out.flushEnds = true; }
     }
     out.box = new THREE.Box3(V(lo[0], lo[1], lo[2]), V(hi[0], hi[1], hi[2]));
+    if (prism) out.prism = prism.soup;
     return out;
+  }
+
+  /* Trim to the round: the second wall's piece cut parallel to that wall, a little inside it (past its edge rounds:
+     1.5, else 1, else 0.5), the outline round the point clicked stood back down through the bridge. The owner's
+     straddle: the bridge's square tip against the upper clip's rounded upright edges - "trim these corners to the
+     round". */
+  function outlinePrism(pick, axis, reach) {
+    var V = K.V, h = pick.face.n.clone().negate().normalize(), w = axis.clone().addScaledVector(h, -axis.dot(h)).normalize(), u = w.clone().cross(h), o = pick.point;
+    var s = pick.face.piece.soup, fs = new Float32Array(s.length);
+    for (var i = 0; i < s.length; i += 3) { var d = V(s[i] - o.x, s[i + 1] - o.y, s[i + 2] - o.z); fs[i] = d.dot(u); fs[i + 1] = d.dot(w); fs[i + 2] = d.dot(h); }
+    var depths = [1.5, 1, 0.5];
+    for (var k = 0; k < depths.length; k++) {
+      var sec = NSO_Slicer.sliceMesh(fs, [{ sliceZ: depths[k] }]).sections[0];
+      var loops = ((sec && sec.loops) || []).filter(function (Lp) { return Lp.length >= 3; }).map(function (Lp) { return Lp.map(function (p) { return [p[0], p[1]]; }); });
+      var own = loops.filter(function (Lp) { return SK.insideLoops([0, 0], [Lp]); });
+      if (!own.length) continue;
+      own.sort(function (a, b) { return Math.abs(SK.signedArea(a)) - Math.abs(SK.signedArea(b)); });
+      /* 0.01 inside the outline: ON it, the trimmed faces lie on the wall's own and the union leaves needle triangles
+         (the straddle: one, on the upright round) */
+      var ring = own[own.length - 1], area0 = Math.abs(SK.signedArea(ring)), inset = null;
+      [SK.offsetPath(ring, 0.01, true), SK.offsetPath(ring, -0.01, true)].forEach(function (q) {
+        if (q && q.length >= 3 && Math.abs(SK.signedArea(q)) < area0 && (!inset || Math.abs(SK.signedArea(q)) > Math.abs(SK.signedArea(inset)))) inset = q;
+      });
+      var ex = SK.extrude([inset || ring], -reach - 1, depths[k] + 0.5);
+      if (!ex.ok) continue;
+      var e = ex.soup, wsoup = new Float32Array(e.length);
+      for (var j = 0; j < e.length; j += 3) for (var c = 0; c < 3; c++) wsoup[j + c] = o.getComponent(c) + u.getComponent(c) * e[j] + w.getComponent(c) * e[j + 1] + h.getComponent(c) * e[j + 2];
+      return { ok: true, soup: wsoup, depth: depths[k] };
+    }
+    return { ok: false, reason: 'could not read the outline of the second wall\'s piece to trim to' };
+  }
+
+  async function trimTo(soup, prism) {
+    if (typeof NSO_CSG === 'undefined') return { ok: false, reason: 'no CSG kernel in this build' };
+    var wasm = await NSO_CSG.load(), A = null, B = null, r = null;
+    try {
+      A = NSO_CSG.soupToManifold(wasm, soup); B = NSO_CSG.soupToManifold(wasm, prism);
+      r = A.intersect(B);
+      if (r.status && r.status() !== 'NoError') return { ok: false, reason: 'the kernel refused the trim: ' + r.status() };
+      if (r.isEmpty()) return { ok: false, reason: 'the trim left nothing - the bridge is outside the wall\'s outline' };
+      return { ok: true, soup: NSO_CSG.manifoldToSoup(r) };
+    } catch (e) { return { ok: false, reason: (e && e.message) || String(e) }; }
+    finally { if (A) A.delete(); if (B) B.delete(); if (r) r.delete(); }
   }
 
   function frameSoupPts(fs, fn) { for (var i = 0; i < fs.length; i += 3) fn(fs[i], fs[i + 1], fs[i + 2]); }
@@ -276,6 +336,9 @@
     el('chip-b-text').textContent = L.b ? K.nameOf(L.b.face.piece) + ' · ' + K.faceWord(L.b.face) : 'Click a point on the other wall';
     el('chip-a').classList.toggle('is-set', !!L.a); el('chip-a').classList.toggle('is-now', L.step === 'a');
     el('chip-b').classList.toggle('is-set', !!L.b); el('chip-b').classList.toggle('is-now', L.step === 'b');
+    Array.prototype.forEach.call(el('set').querySelectorAll('[data-dg-corners]'), function (b) {
+      var on = b.getAttribute('data-dg-corners') === prefs.corners; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = busy;
+    });
     Array.prototype.forEach.call(el('set').querySelectorAll('[data-dg-reach]'), function (b) {
       var on = b.getAttribute('data-dg-reach') === prefs.reach; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = busy;
     });
@@ -325,6 +388,12 @@
         if (u && u.ok && u.soup && u.soup.length) { P.soup = u.soup instanceof Float32Array ? u.soup : new Float32Array(u.soup); P.volume = Math.abs(K.soupVolume(P.soup)); }
         else P.flushEnds = false;
       } catch (e) { P.flushEnds = false; }
+    }
+    if (P.prism) {
+      var tr = await trimTo(P.soup, P.prism);
+      if (!tr.ok) { S.busy = false; K.syncPanel(); K.say('Nothing changed - ' + tr.reason, true); return false; }
+      P.trimmed = Math.abs(K.soupVolume(P.soup)) - Math.abs(K.soupVolume(tr.soup));
+      P.soup = tr.soup instanceof Float32Array ? tr.soup : new Float32Array(tr.soup);
     }
     try { result = P.pieces.length > 1 ? await weldTwo(P) : await weldOne(P); }
     catch (err) { console.error('[draw-gusset]', err); result = { ok: false, reason: (err && err.message) || String(err) }; }

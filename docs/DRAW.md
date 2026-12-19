@@ -344,6 +344,18 @@ middle, flush full depth) are joined first and welded as one. The straddle, both
 Out to the edge: mesh check PASS, both tips at x ±11.000, the ends' tops 0.02 above the
 underside.
 
+**Corners: Trim to the round.** The second wall's piece is cut parallel to that wall,
+1.5 mm inside it (else 1, else 0.5) — past its edge rounds — and the outline round the
+point clicked is stood back down through the bridge, 0.01 inside (on it, the trimmed
+faces lie on the wall's own and the union leaves needle triangles). The bridge bites
+that deep and is then cut to that outline: its corners follow the wall's rounded edges
+down, and the deep bite fills the coves the wall's edge rounds left along the top of
+each end, with nothing past the outline (a deep bite alone stood out as a plate and a
+shelf). The straddle, Out to the edge + Trim to the round, both sides: mesh check
+PASS, the coves filled — they had run as tiny tunnels, so the solid's genus drops
+from 2 to 0. *Float* on those coves instead ran the whole 20 mm seam and wedged the
+lower clip's top into the upper clip's wall between the bridges — not a cove tool.
+
 On the owner's straddle (`pipe_16__hole_5__wd1031.stl`: two clips fused back to
 back at 90°, edges rounded 1 mm, arriving with 4 non-manifold edges at the seam): two
 clicks each side — the lower clip's side 6 mm below the junction, the upper clip's

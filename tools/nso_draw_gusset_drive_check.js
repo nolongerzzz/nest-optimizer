@@ -119,7 +119,28 @@ withApp(async (page) => {
   const mve = meshValidate(path.join(tmp, 'ge.stl'));
   check('mesh_validate.py clean', mve.open_edges === 0 && mve.nonmanifold_edges === 0 && mve.self_intersection.pierce === 0, JSON.stringify({ o: mve.open_edges, nm: mve.nonmanifold_edges, p: mve.self_intersection.pierce }));
   await page.click('#asm-undo'); await page.waitForTimeout(300);
-  await page.click('#dg-reach-click');
+
+  console.log('2c. trim to the round');
+  /* the owner's straddle: the bridge's square tip against the clip's rounded upright edges. Trimmed to the second
+     wall's outline (read 1.5 inside it), biting that deep so it fills the coves the wall's edge rounds leave; on the
+     T's square head the outline is the head itself: the same bridge, nothing past the head, its ends 0.01 inside */
+  await clickW(W(-5, 5, 14)); await clickW(W(-11, 5, 20));
+  await page.click('#dg-corners-round'); await page.waitForTimeout(150);
+  await page.click('#dg-apply');
+  await page.waitForFunction(() => !NSO_AsmEditor.info().busy, null, { timeout: 120000 });
+  await page.waitForTimeout(200);
+  L = await info();
+  const sr = new Float32Array(await page.evaluate(i => Array.from(meshToWorldSoup(state.placed.find(p => p.sourceId === i).mesh)), id));
+  const vr = volOf(sr), lr = [0, 1, 2].map(k => { let m = Infinity; for (let i = k; i < sr.length; i += 3) m = Math.min(m, sr[i]); return m; });
+  check('welded: the T and the 6 x 10 triangle, Out to the edge still on (4700, less the trim\'s and the tip\'s hundredths)', L.last && L.last.ok && near(vr, 4700, 8), (L.last && L.last.text) + ' ' + vr.toFixed(2));
+  check('...nothing past the T, front to back too (trimmed to the head)', lr.every((m, k) => m >= wb.min[k] - 1e-3), JSON.stringify(lr) + ' vs ' + JSON.stringify(wb.min));
+  fs.writeFileSync(path.join(tmp, 'gr.stl'), FX.stl(sr));
+  const mvr = meshValidate(path.join(tmp, 'gr.stl'));
+  check('mesh_validate.py PASS', mvr.verdict === 'PASS', JSON.stringify(mvr.verdict_fails));
+  await page.click('#asm-undo'); await page.waitForTimeout(300);
+  await clickW(W(-5, 5, 14)); await clickW(W(-11, 5, 20));
+  await page.click('#dg-corners-square'); await page.click('#dg-reach-click');
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 
   console.log('3. a ribbon');
   await page.evaluate(() => NSO_AsmEditor.view([-160, -90, 220]));
