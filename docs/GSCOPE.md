@@ -735,6 +735,13 @@ its head** anywhere in the view, a floating toolbar: it stays where it was put, 
 G-scope's bottom row while it floats. A **double-click on its head** docks it again.
 `NSOWatch.floating()`, `NSOWatch.unfloat(all)`.
 
+**Preview is a look, not a workbench (2026-12-19).** In preview mode a press on a piece is
+not taken: a drag turns the view (as on bare floor) and a click still isolates, so a piece
+can no longer be dragged off to Plate 2 by accident. A plate that is not standing (preview
+shows the previewed plate alone) is out of the scene with what it holds, not only its
+floor - a Plate 2 made earlier no longer floats beside the preview. Watch collapses to its
+bar in preview too, docked or dragged off.
+
 ## Checks
 
 | check | what it holds |

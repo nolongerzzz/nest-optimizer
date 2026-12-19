@@ -1310,7 +1310,6 @@
     if (at && isFinite(at.x) && isFinite(at.y)) {
       p.classList.add('is-floating');
       p.style.right = 'auto'; p.style.bottom = 'auto'; p.style.transform = 'none';
-      if (where() === 'gscope') { p.style.width = 'min(410px, calc(100% - 16px))'; p.style.maxHeight = 'min(220px, 40%)'; }   /* its full G-scope size, wherever it is put */
       var c = clampTo(p, p.parentNode, at.x, at.y);
       p.style.left = c[0] + 'px'; p.style.top = c[1] + 'px';
       return;
@@ -1465,6 +1464,11 @@
     '#nso-watch-panel.in-gscope.is-collapsed{width:auto;max-width:calc(100% - 400px)}',
     '#microscope.ms-preview #nso-watch-panel.in-gscope{left:var(--shell-pad,8px);bottom:auto;top:calc(var(--ms-card-bottom,280px) + 12px);width:257px;max-height:calc(100% - var(--ms-card-bottom,280px) - 420px);min-height:120px}',
     '#microscope.ms-preview #nso-watch-panel.in-gscope #nso-watch-head{flex-wrap:wrap;row-gap:4px}',
+    /* dragged off in G-scope: its full G-scope size wherever it is put (preview too); collapsed, its bar alone (2026-12-19:
+       the preview rule's min-height, and a width set on the element, held a collapsed log open as an empty box) */
+    '#microscope #nso-watch-panel.in-gscope.is-floating{width:min(410px,calc(100% - 16px));max-width:none;max-height:min(220px,40%);min-height:0}',
+    '#microscope #nso-watch-panel.in-gscope.is-floating #nso-watch-head{flex-wrap:nowrap}',
+    '#microscope #nso-watch-panel.in-gscope.is-collapsed{width:auto;min-height:0}',
     '#nso-watch-report.in-gscope{inset:12px 88px 12px 12px}'
   ].join('');
 

@@ -897,6 +897,8 @@ var NSO_MICROSCOPE = (function () {
       f.group.visible = here;
       plateGroups(n).forEach(function (g) {
         g.position.x = x;
+        // a plate not standing (preview shows the previewed plate alone) is out of the scene - its floor AND what it holds
+        if (!here) { if (g.parent) g.parent.remove(g); return; }
         if (g.parent !== v.scene) v.scene.add(g);
         g.updateMatrixWorld(true);
       });
@@ -2265,6 +2267,9 @@ var NSO_MICROSCOPE = (function () {
     // Compare, Pieces: a click picks the piece, nothing else. It is not a copy to carry (a hand that moves three pixels on the
     // trackpad would have started one, switched plates and picked nothing), and a drag is the orbit's, as on bare floor.
     if (cmpPick && cmpPick.shape === 'piece' && tgt.source === 'pick') { v.hookTook = false; v.regionPress = { x: e.clientX, y: e.clientY, tgt: tgt, slop: PICK_CLICK_SLOP_PX }; return; }
+    // PREVIEW MODE (the owner, 2026-12-19: a piece moved by accident while previewing): it is a look at the slice, not a
+    // workbench - a press on a piece is not taken; a drag orbits, as on bare floor, and a click still isolates
+    if (previewMode) { v.hookTook = false; v.regionPress = { x: e.clientX, y: e.clientY, tgt: tgt }; return; }
     // a piece dragged here, nothing isolated, by the mouse: it is grabbed - it moves
     var o = !isolated && e.pointerType !== 'touch' ? takePieceAt(e) : null;
     if (o && window.nsoGrab && window.nsoGrab.begin(o, null, e, pieceWorld)) {

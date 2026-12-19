@@ -18,7 +18,8 @@
  *   2  PREVIEW MODE (the Print card's Preview). The card, BACK and the corner
  *      Export are gone; the Preview card stands top-left, Watch on the left
  *      wall between it and the Features list; again nothing covers anything,
- *      and only the previewed plate stands. The Full card view lists the
+ *      and only the previewed plate stands; a drag on a piece turns the view and
+ *      moves nothing; Watch collapses to its bar. The Full card view lists the
  *      card's settings itemized, one row each, grouped by its sections.
  *   3  WATCH ON THE MAIN PAGE, AND DRAGGED. Open, it stands just right of the
  *      open Print card; dragged by its head it floats where it was put (and
@@ -154,6 +155,20 @@ for (const [w, h] of SIZES) {
     { left: true, belowCard: true, aboveFeatures: true, at: [r4(pv), r4(wt), r4(lg)] });
 }
 await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(250);
+// 2026-12-19: preview is a look, not a workbench - a drag on the piece orbits and takes nothing to another plate
+const cam0 = await page.evaluate(() => window.NSO_MICROSCOPE.getView().camera.position.toArray().map((v) => +v.toFixed(2)));
+await page.mouse.move(720, 470); await page.mouse.down(); await page.mouse.move(900, 420, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(300);
+const pv = await page.evaluate(() => ({ live: window.NSO_MICROSCOPE.livePlates(), take: !!window.NSO_MICROSCOPE.plateDoc('take'), preview: window.NSO_MICROSCOPE.previewMode(),
+  cam: window.NSO_MICROSCOPE.getView().camera.position.toArray().map((v) => +v.toFixed(2)) }));
+check('preview: a drag on the piece turns the view and moves nothing - no Plate 2, still preview', [pv.live, pv.take, pv.preview, String(pv.cam) !== String(cam0)], [['lens'], false, true, true]);
+// ...and Watch collapses to its bar in preview, docked and dragged off (the preview's min-height held it open)
+const wsz = () => page.evaluate(() => Math.round(document.getElementById('nso-watch-panel').getBoundingClientRect().height));
+await page.click('#nso-watch-collapse'); const hDock = await wsz(); await page.click('#nso-watch-collapse');
+const wh = await rectOf('#nso-watch-head');
+await page.mouse.move(wh.x + 20, wh.y + 8); await page.mouse.down(); await page.mouse.move(700, 560, { steps: 6 }); await page.mouse.up();
+await page.click('#nso-watch-collapse'); const hFloat = await wsz(); await page.click('#nso-watch-collapse');
+await page.dblclick('#nso-watch-head b');
+check('preview: Watch collapses to its bar alone, docked and floating', [hDock < 50, hFloat < 50], [true, true]);
 await page.click('#ms-settings-full'); await page.waitForTimeout(200);
 const ro = await page.evaluate(() => {
   const st = document.getElementById('ms-settings');
