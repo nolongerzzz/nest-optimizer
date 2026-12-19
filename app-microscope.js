@@ -4985,6 +4985,8 @@ var NSO_MICROSCOPE = (function () {
     // Only the part drawn changed, inside the same layer: the whole layers stay as built.
     var partOnly = !!zr && zr.n === n && zr.lo === lo && zr.hi === hi && op < 1 && part < 1;
     zr = part < 1 ? { lo: lo, hi: hi, n: n, part: part, t: t } : { lo: lo, hi: hi, n: n };
+    // Play's Selection span: a range set by anything but the play itself (the slider, a step back) is the new selection
+    if (!spanDriving) playSel = { lo: lo, hi: hi };
     viewChangedSoon(partOnly);
     syncZRangeUI();
     return zRange();
@@ -5598,13 +5600,18 @@ var NSO_MICROSCOPE = (function () {
     if (!doc || doc.kind !== 'toolpath') { el.textContent = '\u2014'; return; }
     if (!playMoves.length) { el.textContent = 'No moves on this layer.'; return; }
     var tl = playTimeline(playMoves), a = playMoves[0];
-    var pt = playSpan === 'print' ? printTimes() : null;
-    var est = pt ? settingsModel(doc) : null; est = est && est.head.time;
-    var head = (pt ? 'Whole print ' + fmtHms(printNow()) + ' of ' + fmtHms(pt.total) + (est ? ' (at feed rates; the file estimates ' + est + ')' : '') + '\n' : '') +
+    var pt = playSpan !== 'layer' ? printTimes() : null, tot = pt ? spanTotal() : 0, sb = spanBounds();
+    var est = pt && playSpan === 'print' ? settingsModel(doc) : null; est = est && est.head.time;
+    var head = (!pt ? '' : playSpan === 'range'
+        ? 'Selection, layers ' + (sb[0] + 1) + ' - ' + (sb[1] + 1) + ': ' + fmtHms(printNow()) + ' of ' + fmtHms(tot) + '\n'
+        : 'Whole print ' + fmtHms(printNow()) + ' of ' + fmtHms(tot) + (est ? ' (at feed rates; the file estimates ' + est + ')' : '') + '\n') +
       'Layer ' + (a.layer + 1) + (pt ? ' of ' + zr.n : '') + ', Z ' + a.z.toFixed(2) + ' - move ' + playPos + ' of ' + playMoves.length + ' - ' +
       fmtSecs(playT) + ' of ' + fmtSecs(tl.T) + (tl.motions ? '' : ' (no travels or retractions in this parse)');
     var k = tlItemAt(tl, playT);
-    if (pt && printNow() >= pt.total - 1e-9) { el.textContent = head + '\nThe whole print. Drag the bar, or press Play, to watch it printed from the first layer.'; return; }
+    if (pt && printNow() >= tot - 1e-9) {
+      el.textContent = head + (playSpan === 'range' ? '\nThe whole selection. Drag the bar, or press Play, to watch it printed from its bottom layer.'
+        : '\nThe whole print. Drag the bar, or press Play, to watch it printed from the first layer.'); return;
+    }
     if (!pt && playT >= tl.T - 1e-9) { el.textContent = head + '\nThe whole layer. Drag the bar, or press Play, to see it printed.'; return; }
     if (k < 0) { el.textContent = head + '\nAt the start of the layer.'; return; }
     var it = tl.items[k], mms = it.f > 0 ? it.f / 60 : PLAY_FALLBACK_MMS[it.kind], what;
@@ -5623,7 +5630,23 @@ var NSO_MICROSCOPE = (function () {
   // The bar's span: 'layer' (the top layer, as before) or 'print' (every layer, bottom to top, one clock). In print span
   // the bar's time is the layers below's times added up plus the time into the top layer; moving it moves the layer
   // slider's top handle with it, so the print grows layer by layer, the top one drawn up to the nozzle.
-  var playSpan = 'layer', printKept = null;
+  //
+  // SELECTION (the owner, 2026-12-19: "select more than one layer to play, without watching the whole print"): span
+  // 'range' plays the layer slider's range, its bottom layer to its top, one clock, the selection standing from its
+  // bottom layer up as it grows. The selection is the slider's range as last set by anything but the play itself
+  // (`playSel`, caught in setZRange; `spanDriving` marks the play's own moves of the top handle).
+  var playSpan = 'layer', printKept = null, playSel = null, spanDriving = 0;
+  /** The layers the span plays: [first, last]. */
+  function spanBounds() {
+    var n = zr ? zr.n : 0;
+    if (playSpan === 'range' && playSel) return [Math.max(0, Math.min(n - 1, playSel.lo)), Math.max(0, Math.min(n - 1, playSel.hi))];
+    return [0, Math.max(0, n - 1)];
+  }
+  /** The span's length in seconds (the whole print, or the selection). */
+  function spanTotal() {
+    var pt = printTimes(), b = spanBounds();
+    return pt ? pt.cum[b[1] + 1] - pt.cum[b[0]] : 0;
+  }
   function playSpanKey() {
     return plateName + ':' + docSerial(doc) + ':' + doc.segments.length + ':' + CLEARED.size + ':' + (isolated ? currentSelection.length : -1);
   }
@@ -5642,32 +5665,44 @@ var NSO_MICROSCOPE = (function () {
     printKept = { key: key, T: T, cum: cum, total: tot };
     return printKept;
   }
-  /** Where the bar is in the whole print, in seconds. */
+  /** Where the bar is in the span (the whole print, or the selection), in seconds. */
   function printNow() {
     var pt = printTimes();
-    return pt ? pt.cum[zr.hi] + Math.min(playT, pt.T[zr.hi]) : 0;
+    if (!pt) return 0;
+    var b = spanBounds();
+    if (zr.hi < b[0]) return 0;
+    if (zr.hi > b[1]) return spanTotal();
+    return pt.cum[zr.hi] - pt.cum[b[0]] + Math.min(playT, pt.T[zr.hi]);
   }
   /** The whole print to time `g`: the layer it falls in on top, drawn up to there. */
   function printSeek(g) {
     var pt = printTimes();
     if (!pt) return 0;
-    g = Math.max(0, Math.min(pt.total, Number(g) || 0));
-    var lo = 0, hi = zr.n - 1;
+    var b = spanBounds(), sel = playSpan === 'range';
+    g = Math.max(0, Math.min(spanTotal(), Number(g) || 0)) + pt.cum[b[0]];
+    var lo = b[0], hi = b[1];
     while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (pt.cum[mid] <= g) lo = mid; else hi = mid - 1; }
     var k = lo;
-    while (k < zr.n - 1 && pt.T[k] <= 0 && pt.cum[k + 1] <= g) k++;     // an empty layer is passed, not stood on
+    while (k < b[1] && pt.T[k] <= 0 && pt.cum[k + 1] <= g) k++;     // an empty layer is passed, not stood on
     var into = g - pt.cum[k];
-    if (k !== zr.hi) setZRange(Math.min(zr.lo, k), k, pt.T[k] > 0 && into < pt.T[k] - 1e-9 ? Math.max(0, into / pt.T[k]) : 1);
-    playSeekTime(into);
+    spanDriving++;
+    try {
+      var bottom = sel ? b[0] : Math.min(zr.lo, k);                   // the selection stands from its own bottom layer
+      if (k !== zr.hi || (sel && zr.lo !== bottom)) setZRange(bottom, k, pt.T[k] > 0 && into < pt.T[k] - 1e-9 ? Math.max(0, into / pt.T[k]) : 1);
+      playSeekTime(into);
+    } finally { spanDriving--; }
     return printNow();
   }
   function setPlaySpan(span) {
-    playSpan = span === 'print' ? 'print' : 'layer';
+    if (playRunning) playRunSet(false);
+    playSpan = span === 'print' || span === 'range' ? span : 'layer';
+    if (playSpan === 'range' && zr) playSel = { lo: zr.lo, hi: zr.hi };   // the slider's range as it stands
     var sel = $('ms-play-span');
     if (sel && sel.value !== playSpan) sel.value = playSpan;
     if (playRunning) playRunSet(false);
     var sp = $('ms-play-speed');
     if (sp && playSpan === 'print' && Number(sp.value) < 100) sp.value = '100';
+    if (sp && playSpan === 'range' && Number(sp.value) < 10) sp.value = '10';
     syncBar();
     return playSpan;
   }
@@ -5678,7 +5713,8 @@ var NSO_MICROSCOPE = (function () {
     syncBar();
     var tl = playTimeline(playMoves), at = Math.max(0, Math.min(tl.T, Number(t) || 0));
     var part = tl.T > 0 ? at / tl.T : 1;
-    setZRange(zr.lo, zr.hi, part >= 1 - 1e-9 ? 1 : part);    // syncZRangeUI -> syncBar reads it back
+    spanDriving++;
+    try { setZRange(zr.lo, zr.hi, part >= 1 - 1e-9 ? 1 : part); } finally { spanDriving--; }   // syncZRangeUI -> syncBar reads it back
     playT = at; playPos = tlMovesAt(tl, playT);
     syncBar();
     return playT;
@@ -5697,10 +5733,10 @@ var NSO_MICROSCOPE = (function () {
     if (!items.length) return;
     var end = k >= 0 ? items[k].t0 + items[k].dur : 0, atEnd = k >= 0 && playT >= end - 1e-9;
     var target = dir > 0 ? (atEnd ? k + 1 : k) : (atEnd ? k - 1 : k - 1);
-    if (playSpan === 'print') {                      // past the layer's end or start: the next / last layer
-      var pt = printTimes();
-      if (dir > 0 && target >= items.length && zr.hi < zr.n - 1) { printSeek(pt.cum[zr.hi + 1] + 1e-6); playStep(1); return; }
-      if (dir < 0 && target < 0 && playT <= 1e-9 && zr.hi > 0) { printSeek(pt.cum[zr.hi] - 1e-6); return; }
+    if (playSpan !== 'layer') {                      // past the layer's end or start: the next / last layer of the span
+      var pt = printTimes(), b = spanBounds();
+      if (dir > 0 && target >= items.length && zr.hi < b[1]) { printSeek(pt.cum[zr.hi + 1] - pt.cum[b[0]] + 1e-6); playStep(1); return; }
+      if (dir < 0 && target < 0 && playT <= 1e-9 && zr.hi > b[0]) { printSeek(pt.cum[zr.hi] - pt.cum[b[0]] - 1e-6); return; }
     }
     if (dir > 0) { target = Math.max(0, target); if (target >= items.length) target = items.length - 1; }
     playSeekTime(target < 0 ? 0 : items[target].t0 + items[target].dur);
@@ -5714,8 +5750,8 @@ var NSO_MICROSCOPE = (function () {
 
   function playRunSet(on) {
     if (on) syncBar();
-    on = !!on && (playMoves.length > 0 || playSpan === 'print');
-    if (on && playSpan === 'print') { var pt = printTimes(); on = !!pt && pt.total > 0; if (on && printNow() >= pt.total - 1e-9) printSeek(0); }
+    on = !!on && (playMoves.length > 0 || playSpan !== 'layer');
+    if (on && playSpan !== 'layer') { var tot = printTimes() ? spanTotal() : 0; on = tot > 0; if (on && printNow() >= tot - 1e-9) printSeek(0); }
     else if (on && playT >= playTimeline(playMoves).T - 1e-9) playSeekTime(0);
     if (playRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(playRaf);
     playRaf = 0; playRunning = on; playLast = 0;
@@ -5729,9 +5765,9 @@ var NSO_MICROSCOPE = (function () {
     if (!playLast) { playLast = ts; return; }
     var dt = Math.min(0.25, (ts - playLast) / 1000);     // a stalled tab does not leap
     playLast = ts;
-    if (playSpan === 'print') {
+    if (playSpan !== 'layer') {
       var pt = printTimes(), g = printSeek(printNow() + dt * playRate());
-      if (!pt || g >= pt.total - 1e-9) playRunSet(false);
+      if (!pt || g >= spanTotal() - 1e-9) playRunSet(false);
       return;
     }
     playSeekTime(playT + dt * playRate());
@@ -5748,15 +5784,17 @@ var NSO_MICROSCOPE = (function () {
     if (box) box.hidden = !on;
     if (!on) { if (playRunning) playRunSet(false); playKey = ''; playMoves = []; playT = 0; playPos = 0; return; }
     var t = playLayerMoves();
-    if (!t.same) { if (playRunning && playSpan !== 'print') playRunSet(false); playMoves = t.list; playKey = t.key; }
+    if (!t.same) { if (playRunning && (playSpan === 'layer' || !spanDriving)) playRunSet(false); playMoves = t.list; playKey = t.key; }
     var tl = playTimeline(playMoves);
     playT = zr.part < 1 ? zr.part * tl.T : tl.T;
     playPos = tlMovesAt(tl, playT);
     var sc = $('ms-play-scrub');
-    var pt = playSpan === 'print' ? printTimes() : null;
+    var pt = playSpan !== 'layer' ? printTimes() : null, tot = pt ? spanTotal() : 0;
     if (sc) {
-      sc.max = String(Math.round((pt ? pt.total : tl.T) * 100)); sc.disabled = pt ? !(pt.total > 0) : !playMoves.length;
-      sc.title = pt ? 'The whole print: the slider\'s top layer follows, drawn up to the nozzle' : 'Along the top layer: the layer drawn up to here, the nozzle where it is';
+      sc.max = String(Math.round((pt ? tot : tl.T) * 100)); sc.disabled = pt ? !(tot > 0) : !playMoves.length;
+      sc.title = !pt ? 'Along the top layer: the layer drawn up to here, the nozzle where it is'
+        : playSpan === 'range' ? 'The selection - the slider\'s layers, bottom to top: its top layer follows, drawn up to the nozzle'
+        : 'The whole print: the slider\'s top layer follows, drawn up to the nozzle';
       var v = Math.round((pt ? printNow() : playT) * 100);
       if (Number(sc.value) !== v) sc.value = String(v);
     }
@@ -8005,7 +8043,7 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-play-scrub', 'input', function () {
       playRunSet(false);
       var v = Number($('ms-play-scrub').value) / 100;
-      if (playSpan === 'print') printSeek(v); else playSeekTime(v);
+      if (playSpan !== 'layer') printSeek(v); else playSeekTime(v);
     });
     bind('ms-play-span', 'change', function () { setPlaySpan($('ms-play-span').value); });
     wireShell();
@@ -8303,7 +8341,8 @@ var NSO_MICROSCOPE = (function () {
       var head = scrubHead || playGroup, bar = $('ms-mv'), at = tl && playT < tl.T - 1e-9 ? tlItemAt(tl, playT) : -1;
       return { open: !!(bar && !bar.hidden), pos: playPos, n: playMoves.length, t: playT, T: tl ? tl.T : 0, kinds: kinds, nozzle: at >= 0 ? tl.items[at].kind : null,
         running: playRunning, drawn: !!head, children: head ? head.children.length : 0,
-        span: playSpan, printT: playSpan === 'print' ? printNow() : null, printTotal: playSpan === 'print' && printTimes() ? printTimes().total : null };
+        span: playSpan, printT: playSpan !== 'layer' ? printNow() : null, printTotal: playSpan !== 'layer' && printTimes() ? spanTotal() : null,
+        sel: playSpan === 'range' ? spanBounds() : null };
     },
     setPlaySpan: setPlaySpan, printSeek: printSeek,
     measureReport: measureReport, setMeasureOpen: setMeasureOpen, setMeasureLayers: setMeasureLayers, copyMeasure: copyMeasure,

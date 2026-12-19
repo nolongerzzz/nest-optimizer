@@ -715,6 +715,12 @@ no-op).
   2500x (Whole print starts at 100x). The clock is the moves at their feed rates, without
   acceleration or the start G-code, so it reads short of the file's own estimate, which the
   readout shows beside it.
+- **Selection** (the bar's third choice, 2026-12-19): plays the layer slider's range - the
+  layers selected, its bottom layer to its top - on one clock, without the whole print. The
+  bottom handle holds on the selection's first layer while the top handle follows the
+  nozzle; at the end the slider is back on the whole selection. Moving the slider (anything
+  but the play itself) makes its range the new selection. Speed starts at 10x at least.
+  `setPlaySpan('range')`; `playState().sel` is `[first, last]`.
 - **Layout:** the toolpath bar is in the head, top centre, its own row under the file
   line. **web tools** is directly under the layer slider. **Watch's log** in G-scope sits
   right of the Features list at the bottom, 410 x 220 px (the readouts start past it), and starts

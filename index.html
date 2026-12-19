@@ -4737,8 +4737,9 @@
                 <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
                 <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0"
                        aria-label="Along the top layer" title="Along the top layer: the layer drawn up to here, the nozzle where it is">
-                <select id="ms-play-span" aria-label="What the bar plays" title="The top layer, or the whole print from its first layer to its last">
+                <select id="ms-play-span" aria-label="What the bar plays" title="The top layer; the selection - the slider's layers, bottom to top; or the whole print from its first layer to its last">
                   <option value="layer" selected>Layer</option>
+                  <option value="range">Selection</option>
                   <option value="print">Whole print</option>
                 </select>
                 <select id="ms-play-speed" aria-label="Speed" title="Speed, as a multiple of real time (the file's feed rates, without acceleration)">
@@ -5440,7 +5441,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=ff031527"></script>
+  <script src="app-microscope.js?v=8f120418"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

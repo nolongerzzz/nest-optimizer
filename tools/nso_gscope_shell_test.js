@@ -794,6 +794,26 @@ withApp(async (page, logs) => {
     const stepX = await page.evaluate(() => { const M = NSO_MICROSCOPE, pt = M.playState(); M.printSeek(pt.printTotal); M.setZRange(0, 3);
       M.printSeek(0); const z0 = M.zRange().hi; let n = 0; while (M.zRange().hi === z0 && n++ < 5000) M.playStep(1); return { from: z0, to: M.zRange().hi, n }; });
     check('...▶ steps on past a layer\'s end into the next layer', stepX.to === stepX.from + 1 && stepX.n < 5000, J(stepX));
+    // SELECTION (2026-12-19): the slider's range, bottom to top, one clock; the selection stands from its bottom layer
+    await page.evaluate(() => { const M = NSO_MICROSCOPE; M.setZRange(0, 99999); const n = M.zRange().steps; M.setZRange(Math.floor(n / 3), Math.floor(n / 3) + 3); });
+    await page.selectOption('#ms-play-span', 'range'); await frames(page);
+    let sl = await page.evaluate(() => { const M = NSO_MICROSCOPE, st = M.playState(), z = M.zRange();
+      return { st, z, max: +document.getElementById('ms-play-scrub').max, read: document.getElementById('ms-play-read').textContent, whole: (() => { M.setPlaySpan('print'); const t = M.playState().printTotal; M.setPlaySpan('range'); return t; })() }; });
+    check('Selection: the bar spans the slider\'s range (4 layers), shorter than the whole print, at its end; the readout names the layers',
+      sl.st.span === 'range' && sl.st.sel[0] === sl.z.lo && sl.st.sel[1] === sl.z.hi && sl.st.sel[1] - sl.st.sel[0] === 3 && sl.st.printTotal > 0 && sl.st.printTotal < sl.whole &&
+      sl.max === Math.round(sl.st.printTotal * 100) && Math.abs(sl.st.printT - sl.st.printTotal) < 0.02 && /^Selection, layers \d+ - \d+:/.test(sl.read), J([sl.st, sl.z, sl.read.split('\n')[0]]));
+    sl = await page.evaluate(() => { const M = NSO_MICROSCOPE, sel = M.playState().sel; const a = (M.printSeek(0), M.zRange()); const b = (M.printSeek(M.playState().printTotal * 0.6), M.zRange());
+      return { sel, a, b, st: M.playState() }; });
+    check('...its start is the bottom layer, part drawn from nothing; 60 % in, the top handle inside the selection, the bottom handle held, the selection unchanged',
+      sl.a.lo === sl.sel[0] && sl.a.hi === sl.sel[0] && sl.b.lo === sl.sel[0] && sl.b.hi >= sl.sel[0] && sl.b.hi <= sl.sel[1] && J(sl.st.sel) === J(sl.sel), J(sl));
+    await page.evaluate(() => { const M = NSO_MICROSCOPE; M.printSeek(0); document.getElementById('ms-play-speed').value = '100'; });
+    await clickFace(page, '#ms-play-run');
+    const selRan = await page.waitForFunction(() => { const s = NSO_MICROSCOPE.playState(); return !s.running && Math.abs(s.printT - s.printTotal) < 0.02; }, null, { timeout: 15000 }).then(() => true, () => false);
+    sl = await page.evaluate(() => ({ st: NSO_MICROSCOPE.playState(), z: NSO_MICROSCOPE.zRange() }));
+    check('...Play (a real click) plays the selection to its end and stops, the slider back on the whole selection',
+      selRan && sl.z.lo === sl.st.sel[0] && sl.z.hi === sl.st.sel[1], J(sl));
+    sl = await page.evaluate(() => { const M = NSO_MICROSCOPE; M.setZRange(2, 4); return M.playState(); });
+    check('...the slider moved: its range is the new selection', J(sl.sel) === J([2, 4]), J(sl.sel));
     await page.selectOption('#ms-play-span', 'layer');
     await page.evaluate(() => { NSO_MICROSCOPE.setZRange(0, 99999); NSO_MICROSCOPE.clearSteps(); }); await frames(page);
   }
