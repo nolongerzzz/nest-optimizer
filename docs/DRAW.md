@@ -328,6 +328,22 @@ point to point flat, 0.02 mm past the line). The side of the line is the one who
 space is closed and not the piece itself. The outline is stood up through the depth,
 0.02 mm past each end of the walls (the flush-face rule), and carried back.
 
+**Second point: Out to the edge.** Runs the second point on along its wall, in the cut,
+to the nearer edge of its face, then on past a small round there to the outline's last
+point along the wall's line (within 0.3 mm of it). The bridge is trimmed at that edge, so
+nothing of it — not its bite round the corner — passes the outside face. The owner's
+straddle: the bridge stopped 0.4 short of the upper clip's outside edge; out to the edge
+it meets it, which lines up what comes next.
+
+**Flush past the rounds.** The bite runs only where both picked faces are flat. Past a
+wall's rounded edge (the straddle's ~1 mm rounds on the upper clip's underside) a 0.1 bite
+stood out of the round as a plate along the top of each end; there the bridge now takes
+only the 0.02 flush-face bite, its top in line with the face. (A bite of 0 — the bridge's
+face *on* the wall's — broke the union: 3 shells, piercings.) The two parts (bitten
+middle, flush full depth) are joined first and welded as one. The straddle, both sides
+Out to the edge: mesh check PASS, both tips at x ±11.000, the ends' tops 0.02 above the
+underside.
+
 On the owner's straddle (`pipe_16__hole_5__wd1031.stl`: two clips fused back to
 back at 90°, edges rounded 1 mm, arriving with 4 non-manifold edges at the seam): two
 clicks each side — the lower clip's side 6 mm below the junction, the upper clip's

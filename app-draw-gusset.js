@@ -32,7 +32,7 @@
   var SK = NSO_Sketch;
   var COL = { pick: 0xfacc15, wall: 0xfb923c, ghost: 0x4ade80 };
   var L = null, K;
-  var prefs = { mode: 'fill', thickness: 1.2, bite: 0.1, front: 0, back: 0, depth: 'full' };
+  var prefs = { mode: 'fill', thickness: 1.2, bite: 0.1, front: 0, back: 0, depth: 'full', reach: 'click' };
 
   function R() { return K.stage(); }
   function E() { return K.session(); }
@@ -65,6 +65,11 @@
           h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-depth-full', 'data-dg-depth': 'full', text: 'The full thickness', title: 'Front to back of the piece where the bridge is - flush with its faces, past rounded edges' }),
           h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-depth-faces', 'data-dg-depth': 'faces', text: 'The flat faces', title: 'Only as far as both picked walls run flat - stopping short of rounded edges' })
         ]),
+        h('div', { cls: 'asm-ed-label', text: 'Second point' }),
+        h('div', { cls: 'asm-il-seg', role: 'group', 'aria-label': 'Second point' }, [
+          h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-reach-click', 'data-dg-reach': 'click', text: 'Where clicked', title: 'The bridge runs to the point you clicked' }),
+          h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-reach-edge', 'data-dg-reach': 'edge', text: 'Out to the edge', title: 'The bridge runs on along that wall to the nearer edge of its face - all the way out to the outside edge' })
+        ]),
         h('div', { cls: 'asm-il-grid' }, [
           field('thickness', 'Thickness', 'The ribbon\'s thickness, behind the line, mm', { min: '0.2' }),
           field('bite', 'Bite', 'How far it reaches into the walls, mm. Some is needed: a bridge that only touches a wall cannot be welded to it', { min: '0.02', step: '0.05' }),
@@ -82,6 +87,9 @@
     });
     Array.prototype.forEach.call(body.querySelectorAll('[data-dg-depth]'), function (b) {
       b.addEventListener('click', function () { if (E() && !E().busy) { prefs.depth = b.getAttribute('data-dg-depth'); changed(); } });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-dg-reach]'), function (b) {
+      b.addEventListener('click', function () { if (E() && !E().busy) { prefs.reach = b.getAttribute('data-dg-reach'); changed(); } });
     });
     ['thickness', 'bite', 'front', 'back'].forEach(function (k) {
       el(k).value = String(prefs[k]);
@@ -119,12 +127,53 @@
     var sec = NSO_Slicer.sliceMesh(new Float32Array(frameSoup), [{ sliceZ: zc }]).sections[0];
     var loops = ((sec && sec.loops) || []).filter(function (Lp) { return Lp.length >= 3; }).map(function (Lp) { return Lp.map(function (p) { return [p[0], p[1]]; }); });
     if (!loops.length) return { ok: false, reason: 'the cut between the two points found nothing to fill against' };
-    var a2 = to2(A), b2 = to2(B);
-    var br = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], { mode: prefs.mode, thickness: prefs.thickness, bite: prefs.bite });
+    var a2 = to2(A), b2 = to2(B), reached = 0, edgeCut = null;
+    /* out to the edge: nothing of the bridge past the outline's edge - its bite wraps the corner there otherwise (the
+       straddle's left side: 0.1 past the outside face) */
+    function trim(pts) {
+      if (!edgeCut) return pts;
+      var o2 = edgeCut.o, d2 = edgeCut.d, out = [];
+      function f(p) { return (p[0] - o2[0]) * d2[0] + (p[1] - o2[1]) * d2[1]; }
+      for (var i = 0; i < pts.length; i++) {
+        var P0 = pts[i], P1 = pts[(i + 1) % pts.length], f0 = f(P0), f1 = f(P1);
+        if (f0 <= 0) out.push(P0);
+        if ((f0 < 0 && f1 > 0) || (f0 > 0 && f1 < 0)) { var t = f0 / (f0 - f1); out.push([P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t]); }
+      }
+      return out.length >= 3 ? out : pts;
+    }
+    if (prefs.reach === 'edge') {
+      /* out to the edge: on along the second wall, in the cut, to the nearer end of its flat face (the owner's
+         straddle: the bridge stopped 0.4 short of the upper clip's outside edge - "came all the way out to the
+         outside edge" makes the next steps line up) */
+      var n2 = [nB.dot(e1), nB.dot(e2)], nl = Math.hypot(n2[0], n2[1]);
+      if (nl > 0.5) {
+        var t2 = [-n2[1] / nl, n2[0] / nl], lo4 = Infinity, hi4 = -Infinity, at = b2[0] * t2[0] + b2[1] * t2[1];
+        L.b.face.pts.forEach(function (p) { var q = to2(p), d = q[0] * t2[0] + q[1] * t2[1]; if (d < lo4) lo4 = d; if (d > hi4) hi4 = d; });
+        var go = (hi4 - at <= at - lo4 ? hi4 : lo4) - at;
+        if (isFinite(go)) {
+          b2 = [b2[0] + t2[0] * go, b2[1] + t2[1] * go, b2[2]]; reached = Math.abs(go);
+          /* and on past a small round at that edge to the outline's last point along the wall's line (within 0.3 of
+             it): the face ends where its edge starts to round, the piece where the round does (the straddle: 10.9,
+             then 11) */
+          var sg = go >= 0 ? 1 : -1, nu = [n2[0] / nl, n2[1] / nl], far = 0;
+          loops.forEach(function (Lp) { Lp.forEach(function (q) {
+            var dq = [q[0] - b2[0], q[1] - b2[1]], off = dq[0] * nu[0] + dq[1] * nu[1], along = (dq[0] * t2[0] + dq[1] * t2[1]) * sg;
+            if (Math.abs(off) <= 0.3 && along > far && along < 1.5) far = along;
+          }); });
+          if (far > 0) { b2 = [b2[0] + t2[0] * far * sg, b2[1] + t2[1] * far * sg, b2[2]]; reached += far; }
+          /* back by the 0.02 the bridge's face stands past its line, so its tip ends on the outline, not past it */
+          var back = SK.FLUSH_GAP * 1.5;
+          edgeCut = { o: [b2[0], b2[1]], d: [t2[0] * sg, t2[1] * sg] };
+          b2 = [b2[0] - t2[0] * back * sg, b2[1] - t2[1] * back * sg, b2[2]];
+        }
+      }
+    }
+    var bOpts = { mode: prefs.mode, thickness: prefs.thickness, bite: prefs.bite };
+    var br = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], bOpts);
     if (!br.ok) return { ok: false, reason: br.reason };
     /* the depth: where the two walls both run, shortened by the insets; 0.02 past each end the walls reach (flush) */
     function span(face) { var lo = Infinity, hi = -Infinity; face.pts.forEach(function (p) { var z = p.clone().sub(o).dot(axis); if (z < lo) lo = z; if (z > hi) hi = z; }); return [lo, hi]; }
-    var sa = span(L.a.face), sb = span(L.b.face), z0 = Math.max(sa[0], sb[0]), z1 = Math.min(sa[1], sb[1]);
+    var sa = span(L.a.face), sb = span(L.b.face), z0 = Math.max(sa[0], sb[0]), z1 = Math.min(sa[1], sb[1]), z0f = z0, z1f = z1;
     if (!(z1 - z0 > 0.1)) return { ok: false, reason: 'the two walls do not run alongside each other - there is no depth they share' };
     if (prefs.depth === 'full') {
       /* the full thickness: as far as BOTH walls run front to back, each read off the piece itself near its own point
@@ -147,17 +196,35 @@
     var g = SK.FLUSH_GAP;
     var from = prefs.front > 0 ? z0 + prefs.front : z0 - g, to = prefs.back > 0 ? z1 - prefs.back : z1 + g;
     if (!(to - from > 0.1)) return { ok: false, reason: 'the insets leave no depth' };
-    var ex = SK.extrude([br.pts], from, to);
-    if (!ex.ok) return { ok: false, reason: ex.reason };
-    var s0 = ex.soup, w = new Float32Array(s0.length), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (var i = 0; i < s0.length; i += 3) {
-      for (var k = 0; k < 3; k++) {
-        var vk = o.getComponent(k) + e1.getComponent(k) * s0[i] + e2.getComponent(k) * s0[i + 1] + axis.getComponent(k) * s0[i + 2];
-        w[i + k] = vk; if (vk < lo[k]) lo[k] = vk; if (vk > hi[k]) hi[k] = vk;
+    /* flush past the rounds: the bite runs only where both walls are flat (z0f..z1f). Past a wall's rounded edge a
+       bite stood out of the round as a plate 0.1 thick (the owner's straddle: the strips along the top of each end,
+       "sat flush with the top surface"); there the bridge meets the walls with only the 0.02 flush-face bite (a face
+       ON the wall's face is refused or broken by the union), its top in line with the wall's face. The bitten middle
+       welds it in. */
+    var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    function toWorld(s0) {
+      var w = new Float32Array(s0.length);
+      for (var i = 0; i < s0.length; i += 3) {
+        for (var k = 0; k < 3; k++) {
+          var vk = o.getComponent(k) + e1.getComponent(k) * s0[i] + e2.getComponent(k) * s0[i + 1] + axis.getComponent(k) * s0[i + 2];
+          w[i + k] = vk; if (vk < lo[k]) lo[k] = vk; if (vk > hi[k]) hi[k] = vk;
+        }
       }
+      return w;
     }
-    return { ok: true, soup: w, pieces: pieces, area: br.area, depth: to - from, mode: prefs.mode, volume: ex.volume,
-             box: new THREE.Box3(V(lo[0], lo[1], lo[2]), V(hi[0], hi[1], hi[2])), closedGap: br.closedGap };
+    br.pts = trim(br.pts);
+    var exFull = SK.extrude([br.pts], from, to);
+    if (!exFull.ok) return { ok: false, reason: exFull.reason };
+    var out = { ok: true, soup: toWorld(exFull.soup), pieces: pieces, area: br.area, depth: to - from, mode: prefs.mode, volume: exFull.volume,
+                closedGap: br.closedGap, reached: reached, flushEnds: false };
+    if (from < z0f - 1e-6 || to > z1f + 1e-6) {
+      var br0 = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], { mode: prefs.mode, thickness: prefs.thickness, bite: Math.min(prefs.bite, SK.FLUSH_GAP) });
+      var exMid = SK.extrude([br.pts], Math.max(from, z0f), Math.min(to, z1f));
+      var ex0 = br0.ok ? SK.extrude([trim(br0.pts)], from, to) : null;
+      if (exMid.ok && ex0 && ex0.ok) { out.mid = toWorld(exMid.soup); out.flush = toWorld(ex0.soup); out.flushEnds = true; }
+    }
+    out.box = new THREE.Box3(V(lo[0], lo[1], lo[2]), V(hi[0], hi[1], hi[2]));
+    return out;
   }
 
   function frameSoupPts(fs, fn) { for (var i = 0; i < fs.length; i += 3) fn(fs[i], fs[i + 1], fs[i + 2]); }
@@ -209,6 +276,9 @@
     el('chip-b-text').textContent = L.b ? K.nameOf(L.b.face.piece) + ' · ' + K.faceWord(L.b.face) : 'Click a point on the other wall';
     el('chip-a').classList.toggle('is-set', !!L.a); el('chip-a').classList.toggle('is-now', L.step === 'a');
     el('chip-b').classList.toggle('is-set', !!L.b); el('chip-b').classList.toggle('is-now', L.step === 'b');
+    Array.prototype.forEach.call(el('set').querySelectorAll('[data-dg-reach]'), function (b) {
+      var on = b.getAttribute('data-dg-reach') === prefs.reach; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = busy;
+    });
     Array.prototype.forEach.call(el('set').querySelectorAll('[data-dg-depth]'), function (b) {
       var on = b.getAttribute('data-dg-depth') === prefs.depth; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = busy;
     });
@@ -248,6 +318,14 @@
     if (!P.ok) { K.say(P.reason, true); return false; }
     S.busy = true; K.syncPanel(); K.say('Working…');
     var result;
+    if (P.flushEnds && typeof nsoUnionSoups === 'function') {
+      /* the bitten middle and the flush full depth, one fill (a refusal keeps the bite through the full depth) */
+      try {
+        var u = await nsoUnionSoups(P.mid, P.flush);
+        if (u && u.ok && u.soup && u.soup.length) { P.soup = u.soup instanceof Float32Array ? u.soup : new Float32Array(u.soup); P.volume = Math.abs(K.soupVolume(P.soup)); }
+        else P.flushEnds = false;
+      } catch (e) { P.flushEnds = false; }
+    }
     try { result = P.pieces.length > 1 ? await weldTwo(P) : await weldOne(P); }
     catch (err) { console.error('[draw-gusset]', err); result = { ok: false, reason: (err && err.message) || String(err) }; }
     if (typeof renderModelList === 'function') renderModelList();
@@ -344,12 +422,13 @@
     },
     sync: sync,
     view: function () { return viewBox(); },
+    debugPlan: function () { return L && L.a && L.b ? plan() : null; },
     info: function () {
       if (!L) return null;
       var P = L.plan;
       return { step: L.step, mode: prefs.mode, depthMode: prefs.depth, a: L.a ? { id: L.a.face.piece.id, point: L.a.point.toArray(), n: L.a.face.n.toArray() } : null,
         b: L.b ? { id: L.b.face.piece.id, point: L.b.point.toArray(), n: L.b.face.n.toArray() } : null,
-        plan: P ? (P.ok ? { area: P.area, depth: P.depth, volume: P.volume, pieces: P.pieces.map(function (p) { return p.id; }), box: { min: P.box.min.toArray(), max: P.box.max.toArray() }, ghost: !!L.ghost } : { error: P.reason }) : null,
+        plan: P ? (P.ok ? { area: P.area, depth: P.depth, volume: P.volume, pieces: P.pieces.map(function (p) { return p.id; }), box: { min: P.box.min.toArray(), max: P.box.max.toArray() }, ghost: !!L.ghost, reached: P.reached, flushEnds: P.flushEnds } : { error: P.reason }) : null,
         last: L.last };
     }
   });

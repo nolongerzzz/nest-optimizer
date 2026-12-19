@@ -9,7 +9,7 @@
    Pinned:
    1. A click on the stem's side and one on the head's underside: the ghost is the corner filled - a triangle
       whose legs are the two points' distances from the corner (6 and 6), through the T's whole depth.
-   2. Weld it in: one piece, its volume the T's and the triangle's (and the flush-face 0.02s), mesh_validate.py
+   2. Weld it in (2b: Out to the edge - the second point run on to the face's edge, nothing past it): one piece, its volume the T's and the triangle's (and the flush-face 0.02s), mesh_validate.py
       clean, one Undo puts it back.
    3. Ribbon: a web 1 mm thick behind the line - less than the fill.
    4. Two blocks, a ribbon across the gap between their facing walls: one piece. */
@@ -96,6 +96,30 @@ withApp(async (page) => {
   await page.waitForTimeout(300);
   const v2 = volOf(new Float32Array(await page.evaluate(i => Array.from(meshToWorldSoup(state.placed.find(p => p.sourceId === i).mesh)), id)));
   check('one Undo puts the T back', near(v2, 4400, 0.01), v2);
+
+  console.log('2b. out to the edge');
+  /* the owner's straddle: the bridge stopped short of the outside edge; "Out to the edge" runs the second point on
+     along its wall to the face's edge - here the head's end, x -15 - and nothing passes it */
+  await page.click('#dg-reach-edge');
+  await page.evaluate(() => NSO_AsmEditor.view([-160, -90, 220]));
+  await clickW(W(-5, 5, 14)); await clickW(W(-11, 5, 20));
+  L = await info();
+  const ex = L.plan && L.plan.box;
+  check('the second point runs on to the head\'s end (4 mm)', L.plan && near(L.plan.reached, 4, 0.05), JSON.stringify(L.plan && L.plan.reached));
+  check('...and the bridge reaches the end, not past it', ex && ex.min[0] >= wb.min[0] - 1e-3 && ex.min[0] < wb.min[0] + 0.1, JSON.stringify(ex) + ' vs ' + wb.min[0]);
+  await page.click('#dg-apply');
+  await page.waitForFunction(() => !NSO_AsmEditor.info().busy, null, { timeout: 120000 });
+  await page.waitForTimeout(200);
+  L = await info();
+  const se = new Float32Array(await page.evaluate(i => Array.from(meshToWorldSoup(state.placed.find(p => p.sourceId === i).mesh)), id));
+  const ve = volOf(se), lo = [0, 1, 2].map(k => { let m = Infinity; for (let i = k; i < se.length; i += 3) m = Math.min(m, se[i]); return m; });
+  check('welded: the T and a 6 x 10 triangle through its depth (4700)', L.last && L.last.ok && near(ve, 4700, 3), (L.last && L.last.text) + ' ' + ve.toFixed(2));
+  check('...nothing past the T\'s outline (across and up; front to back it stands its usual 0.02 past)', lo[0] >= wb.min[0] - 1e-3 && lo[1] >= wb.min[1] - 1e-3, JSON.stringify(lo) + ' vs ' + JSON.stringify(wb.min));
+  fs.writeFileSync(path.join(tmp, 'ge.stl'), FX.stl(se));
+  const mve = meshValidate(path.join(tmp, 'ge.stl'));
+  check('mesh_validate.py clean', mve.open_edges === 0 && mve.nonmanifold_edges === 0 && mve.self_intersection.pierce === 0, JSON.stringify({ o: mve.open_edges, nm: mve.nonmanifold_edges, p: mve.self_intersection.pierce }));
+  await page.click('#asm-undo'); await page.waitForTimeout(300);
+  await page.click('#dg-reach-click');
 
   console.log('3. a ribbon');
   await page.evaluate(() => NSO_AsmEditor.view([-160, -90, 220]));
