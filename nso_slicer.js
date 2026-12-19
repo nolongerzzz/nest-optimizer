@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3430,6 +3430,15 @@
             if (waveZone && o.waveCap) {
               var capW = oW.outerWallWidthMm;
               waveCap = g.unionAll(g.parts(region).filter(function (pc) { return !g.isEmpty(g.inter(g.offset(pc, capW), waveZone)); }));
+              /* CAP DEPTH (o.waveCapDepthMm, NSO's wave_overhang_cap_depth; the owner, 2026-12-19: "start pushing it back out towards the
+                 edge, in a way that makes sense to allow the print to speed up on the pillar portion of the print but still keep it from
+                 breaking at that ledge"): the cap only so far back from the ledge - the post behind it is an ordinary layer, its walls and
+                 fill at the profile's speed, laid before the sweep; the sweep starts against it. 0: the whole post's top */
+              if (waveCap && o.waveCapDepthMm > 0) {
+                var capStrip = g.inter(waveCap, g.offset(waveZone, o.waveCapDepthMm));
+                capStrip = g.unionAll(g.parts(capStrip).filter(function (pc) { return g.area(pc) > capW * capW; }));
+                if (!g.isEmpty(capStrip)) waveCap = capStrip;
+              }
               if (g.isEmpty(waveCap)) waveCap = null; else region = g.diff(region, waveCap);
             }
           }
@@ -5100,9 +5109,15 @@
               if (eP.length) byY.unshift({ y: yE, pieces: eP, area: h * (w / 2 + gapE / 2) });
             }
           }
+          /* CAP SPEED (o.waveCapSpeedMm, NSO's wave_overhang_cap_speed): the strands on the post laid faster - the cap's back row at that
+             speed, each row nearer the ledge slower, down to the wave's own at it - the ties over them likewise. 0: the wave's all the way */
+          var vW = o.waveSpeedMm > 0 ? o.waveSpeedMm : 0, vC = o.waveCapSpeedMm > 0 && vW > 0 ? o.waveCapSpeedMm : 0;
+          var dMax = byY.reduce(function (m, row) { return Math.max(m, Math.abs(row.y - yF)); }, 0);
+          var rowV = function (row) { return vC && dMax > 0 && near.length === 1 ? +(vW + (vC - vW) * Math.min(1, Math.abs(row.y - yF) / dMax)).toFixed(2) : null; };
           byY.forEach(function (row) {
-            lay(row.pieces.map(function (ln) { return { pts: ln.pts, area: row.area }; }), capArea);
-            if (tieA != null) rowDone(yRot(row.pieces[0].pts[0]), null);
+            var vr = rowV(row);
+            lay(row.pieces.map(function (ln) { return { pts: ln.pts, area: row.area }; }), capArea, vr);
+            if (tieA != null) rowDone(yRot(row.pieces[0].pts[0]), vr);
           });
         } else {
           var islCs = g.of(islPolys, 'EvenOdd'), rings = [];

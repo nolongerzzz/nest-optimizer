@@ -838,3 +838,24 @@ the block's outside does not: it prints at the wall's speed on every swatch, a c
 lays its pins and holes at 50 mm/s outer and 75 inner (a quarter of 200 and 300); the 100 % swatch at the wall's own, the max flow's cap.
 Read in raking light: round and smooth with the seam a dot is right, a pin leaning, wobbly or blobbed or a hole gone oval or rough is too
 fast; the fastest swatch as good as the slowest is the one. Lock writes the Small perimeters rows (speed, and up to 5 mm).
+
+## Waves: cap depth and cap speed (2026-12-19)
+
+The owner, on the wave band built above: "The wave originally started right at the edge of the pillar ... I ended up just pushing it back
+all the way to start at the back of the pillar, so it was bonded better to hold weight. Now that we're able to get a few floors laid cleanly..
+I'd like to start pushing it back out towards the edge, in a way that makes sense to allow the print to speed up on the pillar portion of
+the print but still keep it from breaking at that ledge."
+
+Two Waves fields, and the Print card rows under Wave cap over the post (NSO keys, in `PART_KEYS`):
+
+- **Cap depth** (`wave_overhang_cap_depth`, mm; 0 the whole post, as before): the cap is cut to the part of the post within that distance of
+  the ledge (nso_slicer.js, WAVE CAP). The post behind it goes back into the wave layer's own region: walls and fill at the profile's speed,
+  laid before the sweep, so the cap's strands start against solid, finished post. The tied floors cover the cap strip and the band only; on
+  the floor layers the rest of the post prints as an ordinary layer too.
+- **Cap speed** (`wave_overhang_cap_speed`, mm/s; 0 the wave's): the cap's rows ramp from this speed at the back row down to the wave speed
+  at the ledge, in a straight line, and the floor beads tied over each row ride at that row's speed. The band itself stays at the wave speed.
+
+Sliced (A1 mini PLA, the band 30 out, 2 floors, 4 mm/s): cap depth 2 and cap speed 20 - the post's back 4 mm laid as walls and sparse fill,
+the cap from 2 mm behind the ledge at 20, 17, 14, 12, 9, 7, 4 mm/s, the band at 4; the test 6 minutes shorter on its 6 mm post (more on a
+deeper pillar). The way to use it: step Cap depth down from the post's full depth a print at a time while the ledge holds, then raise Cap
+speed while it still holds.

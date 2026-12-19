@@ -442,6 +442,10 @@
       waveFloorAlongWaves: num(config, 'wave_overhang_floor_along_waves', 0) === 1,
       waveFloorWallDashMm: num(config, 'wave_overhang_floor_wall_dash', 0),
       waveCap: num(config, 'wave_overhang_cap', 0) === 1,
+      /* the cap only so far back from the ledge (mm; 0: the whole post's top), and its strands' speed on the post (mm/s, down to the wave's at
+         the ledge; 0: the wave's) - the owner, 2026-12-19 */
+      waveCapDepthMm: Math.max(0, num(config, 'wave_overhang_cap_depth', 0)),
+      waveCapSpeedMm: Math.max(0, num(config, 'wave_overhang_cap_speed', 0)),
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),
       waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
       waveFloorRibPct: num(config, 'wave_overhang_floor_rib_reach', 100),

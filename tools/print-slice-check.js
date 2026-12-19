@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1148,6 +1148,35 @@ async function main() {
             const good = q => q.ok && q.runs.length === 3 && q.runs.every(x => x.n > 40 && (x.up === 0 || x.dn === 0) && x.up + x.dn > 40) && q.runs[0].dn > 0 && q.runs[1].up > 0 && q.runs[2].up > 0;
             check('...one side, zone by zone: two shelves and a span in one part, a bigger block holding none - each grows from its own column outward (left, right, across), with the cap, without it, tied, stepped, slow at the turns (' +
                   res.map(q => q.ok ? q.runs.map(x => x.up ? '+' + x.up : '-' + x.dn).join('/') : q.reason).join('; ') + ')', res.every(good), JSON.stringify(res));
+          }
+          /* ...CAP DEPTH AND CAP SPEED (the owner, 2026-12-19: "speed up on the pillar portion of the print but still keep it from breaking at
+             that ledge"): the wide band's 6 mm post, tied, two floors - cap depth 2: the post's back 4 mm laid as an ordinary layer, before the
+             sweep, the cap from 2 mm behind the ledge; cap speed 20: the cap's rows from 20 down to the wave's 4 at the ledge, the band at 4 */
+          {
+            const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
+              [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return t; };
+            const soup = new Float32Array([].concat(bx(-18, -12, -20, 20, 0, 6.6), bx(-12, 18, -20, 20, 5, 6.6)));
+            const capRun = async (extra) => {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 95 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeed: 4, waveFloorLayers: 2 }, extra) });
+              if (!r.ok) return { ok: false, reason: r.reason };
+              const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'); let z = 0, ft = '', F = 0, px = 0, n = 0; const o = { ok: true, first: null, ordX: -1e9, capX: 1e9, capF: [], bandF: [] };
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) z = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; if (/^G[01] /.test(l) && (m = / F([\d.]+)/.exec(l))) F = Math.round(+m[1] / 60);
+                if ((m = /^G1 X([-\d.]+) Y[-\d.]+(.*)$/.exec(l))) { const x = +m[1];
+                  if (Math.abs(z - 5.2) < 1e-6 && / E[\d.]/.test(m[2])) {
+                    if (!o.first) o.first = ft;
+                    if (ft !== 'Overhang wall') o.ordX = Math.max(o.ordX, x, px);
+                    else if (x < 77.5 && px < 77.5) { o.capX = Math.min(o.capX, x, px); if (o.capF.indexOf(F) < 0) o.capF.push(F); }
+                    else if (x > 80 && px > 80 && o.bandF.indexOf(F) < 0) o.bandF.push(F);
+                  }
+                  px = x; } });
+              return o;
+            };
+            const c0 = await capRun({}), c1 = await capRun({ waveCapDepth: 2, waveCapSpeed: 20 });
+            const edge = 78.2;   /* (the post's ledge on the plate: the piece centred at 90) */
+            check('...cap depth 2, cap speed 20: the post\'s back laid first as an ordinary layer (to X ' + c1.ordX + '), the cap from ' + (edge - c1.capX).toFixed(2) + ' mm behind the ledge (as before: ' + (edge - c0.capX).toFixed(2) + '), its rows at ' + c1.capF.sort((p, q) => q - p).join(', ') + ' mm/s, the band at ' + c1.bandF.join(', '),
+              c0.ok && c1.ok && c0.first === 'Overhang wall' && c1.first !== 'Overhang wall' && edge - c0.capX > 5.5 && Math.abs(edge - c1.capX - 2) < 0.4 && c1.ordX < c1.capX + 0.1 &&
+              Math.max(...c1.capF) === 20 && Math.min(...c1.capF) === 4 && c1.capF.length > 3 && c1.bandF.join() === '4' && c0.capF.join() === '4', JSON.stringify([c0, c1]));
           }
           /* ...A GAP HELD ON FACING SIDES BY ONE ISLAND - a box's lid (four walls), a slot (three): grown from one side of it, the fronts sweeping
              straight across from the longest held edge onto the far wall, each front laid end to end (wall, gap, wall) - not grown in from every
