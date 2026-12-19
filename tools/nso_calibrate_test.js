@@ -492,7 +492,10 @@ async function main() {
       { const pp = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 1, perim: 1 })), pn = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, perim: 1 }));
         check('the Waves Floor perimeter lever: with the tie, the floors\' perimeter on (wave_overhang_outline - the tied floors\' walls, laid last), named so; without the tie it does nothing (the wave layer never outlined)',
               pp.rows.waveOutline === true && /floor perimeter/.test(pp.pieces[0].name) && pn.rows.waveOutline === false && !/perimeter/.test(pn.pieces[0].name), JSON.stringify([pp.rows.waveOutline, pp.pieces[0].name, pn.rows.waveOutline])); }
-      check('the Waves Tie lever: ticked, the band ties each front in a layer up as it grows (wave_overhang_tie on), named "tied above"; left off by default', tplan.rows.waveTie === true && /, tied above/.test(tplan.pieces[0].name) && dplan.rows.waveTie === false && !/tied above/.test(dplan.pieces[0].name), JSON.stringify([tplan.rows.waveTie, tplan.pieces[0].name, dplan.rows.waveTie])); }
+      const up = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0 })), fp = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { fillFirst: 1, along: 1 }));
+      check('the Waves Tie lever: on by default (the owner, 2026-12-19: "the default mode we need to build from") - the band ties each front in a layer up as it grows (wave_overhang_tie on), named "tied above"; unticked, off',
+            tplan.rows.waveTie === true && /, tied above/.test(tplan.pieces[0].name) && dplan.rows.waveTie === true && CAL.test('waves').params(ctx).tie === 1 && up.rows.waveTie === false && !/tied above/.test(up.pieces[0].name), JSON.stringify([tplan.rows.waveTie, dplan.rows.waveTie, up.rows.waveTie]));
+      check('the Waves floor: fill first and along the waves gone - off whatever is asked', fp.rows.waveFloorFillFirst === false && fp.rows.waveFloorAlong === false && !/fill first|along/.test(fp.pieces[0].name), JSON.stringify([fp.rows.waveFloorFillFirst, fp.rows.waveFloorAlong])); }
   }
 
   section('2h. The torture test: NSO\'s own modules, one closed solid each, and the symptoms that pick them');
