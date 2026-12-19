@@ -231,6 +231,27 @@ console.log('fill area: the rim exact');
   check('bounded by a bead as built (its path its top edge): the fill bites 0.1 into the bead, never past it', fb.ok && near(SK.bounds([{ kind: 'fill', pts: fb.pts }]).y1, 9.1, 1e-9), fb.ok && SK.bounds([{ kind: 'fill', pts: fb.pts }]).y1);
 }
 
+console.log('bridge two walls');
+{
+  const T = [[-5, 0], [5, 0], [5, 20], [15, 20], [15, 28], [-15, 28], [-15, 20], [-5, 20]];
+  const f = SK.bridge([T], [-5, 14], [-11, 20], { bite: 0 });
+  check('bite 0: the corner filled is exactly the triangle (the line\'s side 0.02 past it)', f.ok && near(f.area, 18 + Math.hypot(6, 6) * SK.FLUSH_GAP, 0.01), f.ok ? f.area : f.reason);
+  const f1 = SK.bridge([T], [-5, 14], [-11, 20], { bite: 0.1 }), b1 = f1.ok && SK.bounds([{ kind: 'fill', pts: f1.pts }]);
+  check('bite 0.1: 0.1 into the stem and into the head', f1.ok && near(b1.x1, -4.9, 1e-9) && near(b1.y1, 20.1, 1e-9), b1 && JSON.stringify([b1.x1, b1.y1]));
+  const rb = SK.bridge([T], [-5, 14], [-11, 20], { mode: 'ribbon', thickness: 1, bite: 0 });
+  /* its back is a guide too, so it stands 0.02 past its line as the front does */
+  check('ribbon 1: the web behind the line, its ends cut by the walls (length - 1) x 1', rb.ok && near(rb.area, Math.hypot(6, 6) - 1 + (Math.hypot(6, 6) + Math.hypot(6, 6) - 2) * SK.FLUSH_GAP, 0.02), rb.ok ? rb.area : rb.reason);
+  const thick = SK.bridge([T], [-5, 14], [-11, 20], { mode: 'ribbon', thickness: 10, bite: 0 });
+  check('a ribbon thicker than the corner is deep: the corner filled', thick.ok && near(thick.area, f.area, 0.01), thick.ok ? thick.area : thick.reason);
+  const reversed = SK.bridge([T], [-11, 20], [-5, 14], { bite: 0 });
+  check('picked the other way round: the same fill', reversed.ok && near(reversed.area, f.area, 1e-6));
+  const inside = SK.bridge([T], [0, 5], [0, 15]);
+  check('two points with the piece on both sides of the line: refused in words', !inside.ok && /inside the piece/.test(inside.reason), inside.reason);
+  const gapB = [[[0, 0], [10, 0], [10, 12], [0, 12]], [[16, 0], [26, 0], [26, 12], [16, 12]]];
+  const gr = SK.bridge(gapB, [10, 12], [16, 12], { mode: 'ribbon', thickness: 2, bite: 0.1 });
+  check('two blocks, a ribbon across the gap between their tops: closed by the two lines, bitten into both', gr.ok && gr.area > 6 * 2 && gr.area < 6.5 * 2.1, gr.ok ? gr.area : gr.reason);
+}
+
 console.log('bead side');
 {
   const bx = o => { const r = SK.outlines(o); return r.ok ? SK.bounds([{ kind: 'fill', pts: [].concat(...r.regions.map(g => g[0])) }]) : null; };

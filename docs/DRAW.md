@@ -16,7 +16,7 @@ DRAW
 | geometry | `nso_sketch.js` (`window.NSO_Sketch`, headless) — outlines, solids |
 | editor | `app-draw-editor.js` (`window.NSO_DrawEditor`) |
 | connect | `app-draw-connect.js` — a SOLO mode on the Assemble editor's stage (`NSO_AsmEditor.mode('drawconnect')`), as Step / Boss is |
-| checks | `npm run sketch:test` (`tools/nso_sketch_test.js`), `npm run draw:drive` (`tools/nso_draw_drive_check.js`), `npm run draw:assist` (`tools/nso_draw_assist_drive_check.js`), `npm run draw:fill-area` (`tools/nso_draw_fill_area_drive_check.js`), `npm run draw:bead-side` (`tools/nso_draw_bead_side_drive_check.js`), `npm run draw:follow` (`tools/nso_draw_follow_drive_check.js`), `npm run draw:trace` (`tools/nso_draw_trace_drive_check.js`: trace, snap, where drawn, stretch, weld; `TRACE_STL=` / `TRACE_BLOCK=` run it on a piece of your own); screenshots to `tools/draw-out/` |
+| checks | `npm run sketch:test` (`tools/nso_sketch_test.js`), `npm run draw:drive` (`tools/nso_draw_drive_check.js`), `npm run draw:assist` (`tools/nso_draw_assist_drive_check.js`), `npm run draw:fill-area` (`tools/nso_draw_fill_area_drive_check.js`), `npm run draw:bead-side` (`tools/nso_draw_bead_side_drive_check.js`), `npm run draw:follow` (`tools/nso_draw_follow_drive_check.js`), `npm run draw:gusset` (`tools/nso_draw_gusset_drive_check.js`), `npm run draw:trace` (`tools/nso_draw_trace_drive_check.js`: trace, snap, where drawn, stretch, weld; `TRACE_STL=` / `TRACE_BLOCK=` run it on a piece of your own); screenshots to `tools/draw-out/` |
 
 ## Why
 
@@ -296,6 +296,39 @@ slivers, itself clean): the same block welded at the wall's exact height left
 **2 non-manifold edges**; 0.02 mm *under* it left **32** (the cut runs through
 the wall's slivers); 0.02, 0.05 and 0.1 mm over, and a block stopping mid-wall,
 all came back clean. 0.02 mm is a tenth of a 0.2 mm layer.
+
+## Bridge two walls (`app-draw-gusset.js`, `NSO_Sketch.bridge`)
+
+**Draw > Bridge two walls**: for a corner between two walls of an upright piece,
+which the Draw editor — seen from above — cannot reach. The owner's case
+(2026-12-19): two pipe clips merged into a straddle, the head's underside meeting
+the stem's side, "less of a draw, more of a click two points, snap a ribbon in, and
+fill the middle".
+
+The stage (the pieces as they stand):
+
+1. **Click a point on one wall.** 2. **Click a point on the other** — the same piece,
+   or another (then the bridge joins them into one piece).
+3. The ghost: **Fill the corner** (everything between the straight line from point
+   to point and the walls: a gusset) or **Ribbon** (a web *Thickness* deep behind
+   the line; the fill, where the corner is shallower). Run through the depth the two
+   walls share — *Front / Back inset* shorten it — and *Bite* (0.1 mm) into the walls.
+4. **Weld it in** — one Undo. Escape picks the second point again.
+
+How: the bridge's depth runs along both walls — `n1 × n2` of the two picked faces
+(for two walls facing each other, or two tops, `n1 × (B − A)`). The piece is cut in
+the plane across that, half way between the two points (`NSO_Slicer.sliceMesh`); the
+cut is a flat drawing, and `NSO_Sketch.bridge` fills the corner on it as a Fill area
+closed by a guide from point to point (the edge on the walls exact, the face from
+point to point flat, 0.02 mm past the line). The side of the line is the one whose
+space is closed and not the piece itself. The outline is stood up through the depth,
+0.02 mm past each end of the walls (the flush-face rule), and carried back.
+
+Measured (`npm run draw:gusset`): an upright T (a 30 × 8 head on a 10 × 20 stem,
+10 deep), two clicks 6 mm out from its inside corner along the stem and the head:
+the T gains exactly the 6 × 6 triangle through its depth (4582.48 mm³ against
+4582.42 worked by hand, the 0.02s included), `mesh_validate.py` clean, one Undo; a
+ribbon 1 mm; a ribbon across the gap between two blocks' tops makes them one piece.
 
 ## How a drawing becomes a solid (`nso_sketch.js`)
 

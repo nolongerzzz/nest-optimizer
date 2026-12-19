@@ -1040,12 +1040,54 @@
     return loops;
   }
 
+  /* ---------------------------------------------------------------- bridge two walls (a gusset)
+     The cut through a piece (or two) in the plane of two picked points: `loops`, 2D. a and b are the two points,
+     on two walls of that cut. The bridge closes the corner between them: a straight face from a to b (a guide, so
+     it is flat and stood FLUSH_GAP past the line), and either
+       'fill'    everything between that line and the walls - the corner filled solid (a gusset, a fillet), or
+       'ribbon'  a web `thickness` deep behind the line (a second guide parallel to it); where the corner is
+                 shallower than that, it is the fill.
+     Grown `bite` into the walls (regionAt). The side of a-b it goes on: the one whose space is closed and not the
+     piece itself - of two, the smaller.  -> { ok, pts, area, side } | { ok: false, reason } */
+  function insideLoops(p, loops) {
+    var c = false;
+    loops.forEach(function (L) {
+      for (var i = 0, j = L.length - 1; i < L.length; j = i++) {
+        var a = L[i], b = L[j];
+        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+      }
+    });
+    return c;
+  }
+  function bridge(loops, a, b, opts) {
+    opts = opts || {};
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
+    if (!(L > 0.2)) return { ok: false, reason: 'the two points are too close together - pick two walls apart' };
+    var u = [dx / L, dy / L], n = [-u[1], u[0]], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    var walls = loops.map(function (Lp) { return { pts: Lp, closed: true }; }), guide = { pts: [a, b], guide: true };
+    var mode = opts.mode === 'ribbon' ? 'ribbon' : 'fill', t = Math.max(0.2, num(opts.thickness, 1.2)), best = null, why = '';
+    [1, -1].forEach(function (s) {
+      var eps = Math.max(0.02, Math.min(0.3, L * 0.02, mode === 'ribbon' ? t / 3 : 1)), p = [mid[0] + n[0] * s * eps, mid[1] + n[1] * s * eps];
+      if (insideLoops(p, loops)) return;                                  // that side of the line is the piece itself
+      var bounds = walls.concat([guide]);
+      if (mode === 'ribbon') {                                            // the back of the web: the line moved t over, run on well past both walls
+        var e0 = [a[0] - u[0] * L + n[0] * s * t, a[1] - u[1] * L + n[1] * s * t], e1 = [b[0] + u[0] * L + n[0] * s * t, b[1] + u[1] * L + n[1] * s * t];
+        bounds.push({ pts: [e0, e1], guide: true });
+      }
+      var r = regionAt(p, bounds, { bite: num(opts.bite, 0.1), gap: num(opts.gap, 0.5) });
+      if (!r.ok) { why = why || r.reason; return; }
+      if (!best || r.area < best.area) best = { ok: true, pts: r.pts, area: r.area, side: s, exact: r.exact, closedGap: r.closedGap };
+    });
+    if (!best) return { ok: false, reason: why ? 'nothing closes the corner between those two points - ' + why : 'both sides of the line between the two points are inside the piece - pick two walls that face each other across a corner or a gap' };
+    return best;
+  }
+
   var API = {
     edgeOutline: edgeOutline, offsetPath: function (P, d, closed) { return side(P, Math.abs(d), d >= 0 ? 1 : -1, !!closed, true); },
     smooth: smooth, chaikin: chaikin, rdp: rdp, outlines: outlines, extrude: extrude, solids: solids, overlapGroups: overlapGroups,
     concat: concat, normalize: normalize, bounds: bounds, transform: transform, rectPts: rectPts, ellipsePts: ellipsePts,
     describe: describe, signedArea: signedArea, signedVolume: signedVolume, selfCross: selfCross, pathLength: pathLength,
-    regionAt: regionAt, assist: assist, fitCircle: fitCircle, fitLine: fitLine, FLUSH_GAP: FLUSH_GAP, MAX_EDGE: MAX_EDGE, MIN_WIDTH: MIN_WIDTH, MIN_HEIGHT: MIN_HEIGHT
+    regionAt: regionAt, bridge: bridge, insideLoops: insideLoops, assist: assist, fitCircle: fitCircle, fitLine: fitLine, FLUSH_GAP: FLUSH_GAP, MAX_EDGE: MAX_EDGE, MIN_WIDTH: MIN_WIDTH, MIN_HEIGHT: MIN_HEIGHT
   };
   root.NSO_Sketch = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
