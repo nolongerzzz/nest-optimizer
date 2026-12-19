@@ -33,6 +33,12 @@ async function main() {
   await page.evaluate(() => { localStorage.removeItem('nso.calibration.v1'); localStorage.removeItem('nso.print.mode'); localStorage.removeItem('nso.calibration.nozzle'); localStorage.removeItem('nso.calibration.spool'); state.plate = 'a1mini'; const ps = document.getElementById('plate-select'); if (ps) { ps.value = 'a1mini'; ps.dispatchEvent(new Event('change', { bubbles: true })); } });
   await page.evaluate(() => { const m = document.getElementById('menu-supports'); m.open = true; m.dispatchEvent(new Event('toggle')); });
   await page.waitForFunction(() => window.NSO_Print.card.state().template, null, { timeout: 30000 });
+  /* DIAL IN'S SECTIONS FOLDED (the owner, 2026-12-19: "keep all of the test tabs closed inside dial in by default"): open by hand, as a person
+     does, before the tests in them are used */
+  const secsOpen = () => page.evaluate(() => Array.from(document.querySelectorAll('#cal-group-quick details.cal-sec')).filter((d) => d.open).map((d) => d.id));
+  const openSecs = () => page.evaluate(() => document.querySelectorAll('#cal-group-quick details.cal-sec').forEach((d) => { d.open = true; }));
+  check('Dial in\'s test sections all folded at the start, the next test\'s too', await secsOpen(), []);
+  await openSecs();
   const val = (id) => page.evaluate((i) => { const e = document.getElementById(i); return e ? (e.type === 'checkbox' ? e.checked : e.value) : null; }, id);
   const text = (id) => page.evaluate((i) => (document.getElementById(i) || {}).textContent || '', id);
   const shown = (id) => page.evaluate((i) => { const e = document.getElementById(i); return !!e && !!(e.offsetWidth || e.offsetHeight); }, id);
@@ -129,6 +135,8 @@ async function main() {
   await page.waitForFunction('window.state && window.state.ready', null, { timeout: 30000 });
   await page.waitForFunction(() => !!window.NSO_Calibrate && !!window.NSO_Calibrate.card && window.NSO_Print.card, null, { timeout: 30000 });
   await page.evaluate(() => { state.plate = 'a1mini'; const m = document.getElementById('menu-supports'); m.open = true; m.dispatchEvent(new Event('toggle')); });
+  check('...a reload with a round on the plate: the sections still folded', await secsOpen(), []);
+  await openSecs();
   await page.waitForFunction(() => window.NSO_Print.card.state().template, null, { timeout: 30000 });
   await page.evaluate(() => window.NSO_Calibrate.card.render());
   check('after a reload: still round 2, its six to tick (Calibrate open, as it was left)', [await page.evaluate(() => window.NSO_Calibrate.card.mode()), await chips('first'), /^Round 2/.test(await text('cal-first-round'))],
@@ -274,6 +282,7 @@ async function main() {
   check('back to Print: the print rows, the panel hidden', [await shown('slice-set-filament'), await shown('cal-panel')], [true, false]);
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => !!window.NSO_Calibrate && !!window.NSO_Calibrate.card, null, { timeout: 30000 });
+  await openSecs();
   check('the mode is remembered (Print)', await page.evaluate(() => window.NSO_Calibrate.card.mode()), 'print');
 
   console.log('-- the Print side picks a filament: its dialed-in rows, under the spool saved for it');
@@ -579,14 +588,14 @@ async function main() {
   await put('waves');
   const wRows = await page.evaluate(() => [document.getElementById('slice-set-wave').checked, document.getElementById('slice-set-wave-cap').checked, document.getElementById('slice-set-wave-outline').checked,
     document.getElementById('slice-set-wave-fan').value, document.getElementById('slice-set-wave-speed').value, window.NSO_Print.card.readPieces().map((m) => m.name)]);
-  check('...on the plate: waves on, cap on, outline off, fan 35, speed 4, tied above (where every print starts), the band named for its values', wRows, [true, true, false, '35', '4', ['Wave band 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above + 2 floors']]);
+  check('...on the plate: waves on, cap on, the floor\'s perimeter on (wave_overhang_outline), fan 35, speed 4, tied above (where every print starts), the band named for its values', wRows, [true, true, true, '35', '4', ['Wave band 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']]);
   await sliceNow();
   const wG = await gcodeOf();
   check('...and sliced: the band\'s strands under M204 S300 and fan 35 % (M106 S89)', [/M204 S300/.test(wG), /M106 S89\b/.test(wG), /; FEATURE: Overhang wall/.test(wG)], [true, true, true]);
   await set('cal-waves-fan', 45); await put('waves');
-  check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above + 2 floors', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above + 2 floors']);
+  check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']);
   await tick('waves', [0]); await page.click('#cal-waves-lock');
-  check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above + 2 floors']);
+  check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']);
   check('...after the lock "Tie above as it grows" still ticked (the owner, 2026-12-19: "the default mode we need to build from"), Floor fill before walls and Floor along the waves gone',
         await page.evaluate(() => [document.getElementById('cal-waves-tie').checked, !!document.getElementById('cal-waves-fillFirst'), !!document.getElementById('cal-waves-along')]), [true, false, false]);
   await page.uncheck('#cal-waves-tie'); await put('waves');
@@ -605,13 +614,13 @@ async function main() {
   check('Waves with its floor: 40 mm out, 3 floor layers at fan 30, one wall, tied - the card\'s floor rows set to them, fill first off',
     await page.evaluate(() => [window.NSO_Print.card.readPieces()[0].name, document.getElementById('slice-set-wave-floor').value, document.getElementById('slice-set-wave-floor-fan').value,
       document.getElementById('slice-set-wave-floor-walls').value, document.getElementById('slice-set-wave-floor-first').checked]),
-    ['Wave band 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, 40 mm out + 3 floors (fan 30 %, 1 wall)', '3', '30', '1', false]);
+    ['Wave band 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, floor perimeter, 40 mm out + 3 floors (fan 30 %, 1 wall)', '3', '30', '1', false]);
   const wfRead = await sliceNow();
   check('...and it slices', /layers/i.test(wfRead), true);
   const cnt = await page.evaluate(() => document.querySelectorAll('#cal-waves-pick input').length);
   await tick('waves', [cnt - 1]); await page.click('#cal-waves-lock');
   check('Lock it: the floor saved with the waves, and the stair\'s steps take its 40 mm reach', [await text('cal-waves-done'), await val('cal-stair-reach')],
-    ['Locked: waves 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, 40 mm out + 3 floors (fan 30 %, 1 wall)', '40']);
+    ['Locked: waves 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, floor perimeter, 40 mm out + 3 floors (fan 30 %, 1 wall)', '40']);
   for (const [shape, nm] of [['round', 'Wave stair round 3 x 15 mm'], ['spiral', 'Wave stair spiral 8 x 30 mm'], ['open', 'Wave stair open 8 x 10 mm']]) {
     await set('cal-stair-shape', shape); await put('stair');
     const got = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name));

@@ -1814,15 +1814,16 @@
                { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }],
       params: function (ctx) {
         var rec = (store && store.get(ctx)) || {}, petg = /petg/i.test(kindOf(ctx));
-        /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S, 0.35 / 0.15; PLA 0.33 / 0.14, fan 100
+        /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S; PLA fan 100; 0.35 / 0.15 both (PLA 0.33 / 0.14
+           until 2026-12-19: "make wave spacing .35 and flow .15 default, as they work best on both pla and petg")
            (2026-12-19: the first tied PLA bands, fan 60 then 100 - the edges came straighter and the hot corners settled at 100, as PLA's
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
-        var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: petg ? 0.35 : 0.33, flow: petg ? 0.15 : 0.14, temp: 0, turnLen: 0, turnSpeed: 2,
+        var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2,
                   reach: 30, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0 };
         Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (v != null && isFinite(+v)) d[k] = +v; });
-        /* (tied above is where every print starts, whatever a lock from before it said; fill first and along are gone) */
-        d.tie = 1; d.fillFirst = 0; d.along = 0;
+        /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
+        d.tie = 1; d.perim = 1; d.fillFirst = 0; d.along = 0;
         return d;
       },
       plan: function (ctx, p) {
@@ -3270,10 +3271,9 @@
     /* (Dial in: its sections - Temp, Flow, Pressure advance, Retraction, Special - open where a symptom's tests are, and where the next one is) */
     var openAt = function (id) { var sec = $('cal-test-' + id), det = sec && sec.closest('details.cal-sec'), grp = sec && sec.closest('details.cal-group'); if (det) det.open = true; if (grp) grp.open = true; };
     if (sy) sy.tests.forEach(openAt);
-    if (next && C.openedNext !== next.test) { C.openedNext = next.test; openAt(next.test); }
-    /* ...and where a round is on the plate (once a page: a reload mid-print shows the plate being read, folded again by hand stays folded) */
-    C.openedRound = C.openedRound || {};
-    Object.keys(progress).forEach(function (id) { if (TEST_BY_ID[id] && !C.openedRound[id]) { C.openedRound[id] = 1; openAt(id); } });
+    /* (not where the next test is, nor where a round is on the plate: Dial in's sections stay folded until opened - the owner, 2026-12-19:
+       "keep all of the test tabs closed inside dial in by default, as it makes it easier to get back and forth between the preview/export
+       buttons when using individual tests". A symptom picked still opens its tests: asked for) */
   }
 
   function mount() {

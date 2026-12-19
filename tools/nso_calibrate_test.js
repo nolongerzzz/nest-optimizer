@@ -488,6 +488,10 @@ async function main() {
     { const ap = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floors: 1, above: 3 })), ab = bbox(ap.pieces[0].soup);
       check('the Waves Built above lever: 3 mm more over one floor, post and band alike (8.4 mm tall), named so; 0 by default', Math.abs(ab[5] - 8.4) < 1e-6 && /3 mm built above/.test(ap.pieces[0].name) &&
             CAL.test('waves').params(ctx).above === 0 && !/built above/.test(wplan.pieces[0].name), JSON.stringify([ab, ap.pieces[0].name])); }
+    { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));
+      check('the Waves test starts at 0.35 / 0.15 on PLA and PETG alike (the owner, 2026-12-19: "they work best on both"), tied, with the floor\'s perimeter',
+            [wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim].join() === '0.35,0.15,0.35,0.15,1,1' && CAL.test('waves').plan(ctxFor('profile'), wpl).rows.waveOutline === true,
+            JSON.stringify([wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim])); }
     { const tp = Object.assign(CAL.test('waves').params(ctx), { tie: 1 }), tplan = CAL.test('waves').plan(ctx, tp), dplan = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
       { const pp = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 1, perim: 1 })), pn = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, perim: 1 }));
         check('the Waves Floor perimeter lever: with the tie, the floors\' perimeter on (wave_overhang_outline - the tied floors\' walls, laid last), named so; without the tie it does nothing (the wave layer never outlined)',
