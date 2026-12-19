@@ -147,6 +147,17 @@
   // ===========================================================================
 
   /** A config value as a string: the first slot of a per-filament array. */
+  function layerEditsOf(v) {
+    if (!v) return null;
+    var a;
+    try { a = typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return null; }
+    if (!Array.isArray(a)) return null;
+    a = a.filter(function (e) { return e && isFinite(+e.fromZ) && isFinite(+e.toZ); }).map(function (e) {
+      return { fromZ: Math.min(+e.fromZ, +e.toZ), toZ: Math.max(+e.fromZ, +e.toZ), fill: e.fill === 'solid' || e.fill === 'sparse' ? e.fill : null,
+               density: +e.density > 0 ? Math.min(1, +e.density) : null, angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? +e.angleDeg : null };
+    });
+    return a.length ? a : null;
+  }
   function raw(config, key) {
     var v = config[key];
     if (Array.isArray(v)) v = v[0];
@@ -432,6 +443,9 @@
       waveTurnMm: num(config, 'wave_overhang_turn_length', 0),
       waveTurnSpeedMm: num(config, 'wave_overhang_turn_speed', 2),
       waveTie: num(config, 'wave_overhang_tie', 0) === 1,
+      /* LAYER EDITS (nso_layer_edits: G-scope's Layer edit, 2026-12-19): [{ fromZ, toZ, fill: 'solid'|'sparse'|null, density (0-1)|null,
+         angleDeg|null }] - the layers in each Z range filled as it says (nso_slicer.js) */
+      layerEdits: layerEditsOf(raw(config, 'nso_layer_edits')),
       waveAccel: num(config, 'wave_overhang_acceleration', 300),
       /* Studio's seam_embedded_headroom (mm; 02.09.02: 10 - the templates, saved before it, do not have it: Studio's default then) */
       seamEmbeddedHeadroomMm: Math.max(0, num(config, 'seam_embedded_headroom', 10)),

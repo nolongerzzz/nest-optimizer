@@ -3600,6 +3600,15 @@ select:focus, input:focus {
 .ms-step-back:hover:not(:disabled) { border-color: rgba(255, 255, 255, 0.45); }
 .ms-step-back:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 1px; }
 .ms-step-back:disabled { opacity: 0.4; cursor: default; }
+/* LAYER EDIT: closed until opened; a label beside each control, the plate's edits a line each with its remove. */
+#ms-ledit { margin-top: 6px; }
+.ms-main-card .ms-ledit-field { display: grid; grid-template-columns: 100px max-content max-content max-content; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--muted); }
+.ms-main-card .ms-ledit-field select { width: auto; max-width: 130px; }
+.ms-main-card .ms-ledit-field input[type="number"] { width: 64px; }
+.ms-main-card .ms-ledit-list { margin: 4px 0; max-height: 160px; overflow: auto; }
+.ms-main-card .ms-ledit-item { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.4; padding: 2px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+.ms-main-card .ms-ledit-item span { flex: 1 1 auto; }
+.ms-main-card .ms-ledit-item button { flex: 0 0 auto; padding: 0 6px; min-width: 0; }
 /* MEASURE: closed until opened; small monospace lists, the long one scrolls. */
 #ms-measure { margin-top: 6px; }
 .ms-main-card .ms-measure-list {

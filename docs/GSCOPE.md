@@ -735,6 +735,27 @@ its head** anywhere in the view, a floating toolbar: it stays where it was put, 
 G-scope's bottom row while it floats. A **double-click on its head** docks it again.
 `NSOWatch.floating()`, `NSOWatch.unfloat(all)`.
 
+**Layer edit (2026-12-19).** The owner: "turn a layer of solid infill into sparse infill, or
+change the direction of line path of a layer, so I can experiment with how things go down"
+- in the main card (All G-scope tools), not preview: "I can see it in preview, and edit in
+the main g-scope". On the plate's slice only (the Print card's; an imported file has no
+card to slice it again), a **Layer edit** row on the Slice side, folded until opened:
+
+- **Which layers:** the layer slider's range, or its top layer alone.
+- **Infill:** As sliced / All sparse / All solid - the whole inside of those layers (top,
+  bottom and bridges too); the walls stay. **Sparse density** (%): empty is the card's.
+- **Line direction:** As sliced / 0 / 45 / 90 / 135 / custom - those layers' infill lines,
+  solid and sparse, all one way (not turned 90 degrees layer to layer). Bridges keep theirs.
+- **Apply and slice** adds the edit to the plate's list and slices the plate again with the
+  Print card; G-scope opens the new slice in full mode on the same layers. Each edit is
+  listed with its own remove (sliced again without it); **Clear all** takes them all.
+
+The edits are the plate's (app-print.js `layerEditsBy`, `NSO_Print.card.layerEdits()` /
+`setLayerEdits()`), part of the card's settings (a slice made before an edit is stale), and
+ride into the slice as `nso_layer_edits` (nso-print-planner.js `layerEdits`): nso_slicer.js
+fills a part's layers whose print Z falls in an edit's range as it says. The Print card's
+profile line says "N layer edits (G-scope)". Guard: `gscope:layer-edit`.
+
 **Waves drawn as they print (2026-12-19).** A strand laid in air - NSO's wave fronts, and
 bridges - is not squashed to the layer height, so its flow over the layer height (the
 stadium model every other line is read with) made it far wider than it lies: a wave's

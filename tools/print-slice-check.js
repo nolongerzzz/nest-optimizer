@@ -2326,10 +2326,13 @@ async function main() {
      button exports the card's slice while it is the plate's as it stands - is it fresh, export it - and nothing else */
   const ms = read('app-microscope.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   const msFns = ms.split(/\n  function /).filter(c => /\bNSO_Print\b/.test(c));
-  const msCalls = [...new Set(msFns.flatMap(c => [...c.matchAll(/\bP\.(\w+)/g)].map(m => m[1])))].sort();
-  check('...only G-scope\'s Slice reaches this card, for the plate\'s one slice: is there one for the plate as it stands, make it, its report, open it; and its preview\'s Export: is it fresh, export it',
+  /* ...and G-scope's Layer edit (2026-12-19): the plate's layer edits, read and set, then the plate sliced again and opened - through
+     leditCard(), the card or null */
+  const msAll = ms.split(/\n  function /).filter(c => /\bNSO_Print\b|\bleditCard\(\)/.test(c));
+  const msCalls = [...new Set(msAll.flatMap(c => [...c.matchAll(/\bP\.(\w+)/g)].map(m => m[1])))].sort();
+  check('...only G-scope\'s Slice reaches this card, for the plate\'s one slice: is there one for the plate as it stands, make it, its report, open it; its preview\'s Export: is it fresh, export it; and Layer edit: the plate\'s edits, read and set, sliced again and opened',
     JSON.stringify(cardUsers) === '["app-gscope-slice.js","app-microscope.js"]' && JSON.stringify(cardCalls) === '["canSlice","fresh","previewInGscope","report","slice"]' &&
-      msFns.every(c => /\bP = window\.NSO_Print && window\.NSO_Print\.card\b/.test(c)) && JSON.stringify(msCalls) === '["exportFile","fresh"]', JSON.stringify([cardUsers, cardCalls, msCalls]));
+      msFns.every(c => /\bP = window\.NSO_Print && window\.NSO_Print\.card\b/.test(c)) && JSON.stringify(msCalls) === '["exportFile","fresh","layerEdits","previewInGscope","setLayerEdits","slice"]', JSON.stringify([cardUsers, cardCalls, msCalls]));
   const src = read('app-print.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('the card never reads or writes G-scope\'s Slice settings (ms-slice-*), and does not use toGcode()', !/ms-slice|toGcode\(/.test(src));
   check('...it calls only G-scope\'s plate reader, its file import (and the plate\'s slice opened as no import), and - for the Export card\'s rows of a slice it opened - the open document, the selection\'s object ids and a re-read of the rows',

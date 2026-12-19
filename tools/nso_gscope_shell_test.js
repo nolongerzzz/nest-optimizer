@@ -97,6 +97,9 @@ const ROWS = [
   ['ms-band-row', 'slice', ['ms-btn-take-band', 'ms-band-read']],
   ['ms-compare-row', 'normal slice', ['ms-compare-toggle', 'ms-compare-body', 'ms-compare-plates', 'ms-compare-pieces', 'ms-compare-lasso', 'ms-compare-start', 'ms-compare-overlay', 'ms-compare-side', 'ms-compare-tint', 'ms-compare-restore', 'ms-compare-step', 'ms-compare-read']],
   ['ms-render-row', 'slice', ['ms-render-toolpath', 'ms-render-solid', 'ms-render-read']],
+  /* LAYER EDIT (2026-12-19): on the plate's slice only - the layers' fill and line direction, sliced again by the Print card */
+  ['ms-ledit-row', 'slice', ['ms-ledit-toggle', 'ms-ledit', 'ms-ledit-layers', 'ms-ledit-range', 'ms-ledit-top', 'ms-ledit-fill', 'ms-ledit-density', 'ms-ledit-angle',
+                             'ms-ledit-angle-custom', 'ms-ledit-apply', 'ms-ledit-clear', 'ms-ledit-list', 'ms-ledit-read']],
   /* G-scope shows a slice and sets none (docs/PRINT-CARD.md): the Slice row is the note saying whose settings made it */
   ['ms-slice-row', 'slice', ['ms-slice-settings-note']],
   ['ms-measure-row', 'slice', ['ms-measure-toggle', 'ms-measure', 'ms-measure-head', 'ms-measure-warn', 'ms-measure-feats', 'ms-measure-layers-toggle',
@@ -109,6 +112,8 @@ const SETTINGS = ['ms-settings', 'ms-settings-full', 'ms-settings-toggle', 'ms-s
 const PREVIEW = ['ms-preview-card', 'ms-pv-file', 'ms-pv-head', 'ms-pv-export', 'ms-pv-back', 'ms-pv-tools'];
 const NORMAL_ROWS = ['ms-region-row', 'ms-whole-row'];
 const SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row'];
+/* ...the plate's slice (the Print card's) adds Layer edit (2026-12-19); an imported file has none (no card to slice it again) */
+const PLATE_SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-ledit-row', 'ms-slice-row', 'ms-measure-row'];
 /* Export: one card, from the corner, as it was. */
 const EXPORT_IDS = ['ms-btn-export-plate', 'ms-btn-export-stl', 'ms-btn-export-solid-plate', 'ms-btn-export-solid-stl',
                     'ms-btn-slice-export-plate', 'ms-btn-slice-export-stl'];
@@ -389,7 +394,7 @@ withApp(async (page, logs) => {
       !r.menu.inCard && r.menu.plateIn && r.menu.plateRole === 'menuitem' && r.menu.moreAria[0] === 'menu' && r.menu.moreAria[1] === 'ms-import-menu', J(r.menu));
     r.rows.forEach(([id, inRows, on, out]) => check('row #' + id + ': a .ms-row of the card, data-on "' + ROWS.find(x => x[0] === id)[1] + '", holding its controls',
       inRows && on && out.length === 0, out.length ? 'not in it: ' + out.join(',') : ''));
-    check('the card has exactly those six rows', r.rowCount === ROWS.length, String(r.rowCount));
+    check('the card has exactly those ' + ROWS.length + ' rows', r.rowCount === ROWS.length, String(r.rowCount));
     const homes = await page.evaluate(([bar, set, pv]) => {
       const $ = id => document.getElementById(id), once = id => document.querySelectorAll('#' + id).length === 1;
       return { barOut: bar.filter(id => !once(id) || !$('ms-head').contains($(id))), barInCard: bar.filter(id => $('ms-main-card').contains($(id))),
@@ -622,7 +627,7 @@ withApp(async (page, logs) => {
       seen.aria && seen.busyCls && seen.labels.every(l => l === 'Slice'), J({ aria: seen.aria, busyCls: seen.busyCls, labels: Array.from(new Set(seen.labels)) }));
     st = await cardState(page);
     check('the Slice side: data-side, cardSide() and viewMode() say slice', st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
-    check('...exactly 5 rows: REGION, TAKE BAND, Toolpath | Solid, the Slice note, Measure', J(st.rows) === J(SLICE_ROWS), J(st.rows));
+    check('...exactly 6 rows: REGION, TAKE BAND, Toolpath | Solid, Layer edit (the plate\'s slice), the Slice note, Measure', J(st.rows) === J(PLATE_SLICE_ROWS), J(st.rows));
     check('...Slice active, Normal enabled (it goes back to the mesh) and not busy',
       st.slice.active && st.slice.pressed === 'true' && !st.normal.active && st.normal.pressed === 'false' && !st.normal.disabled && !st.busy && st.slice.text === 'Slice', J([st.normal, st.slice, st.busy]));
     check('...Whole part is not shown on the Slice side (Escape is its job there); Take band is enabled',

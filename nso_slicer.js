@@ -1912,6 +1912,12 @@
      So the plastic is where Bambu's is and about as much (tools/nso_slicer_test.js), in combs where Bambu draws trees. */
   var LIGHTNING_SPREAD = Math.SQRT2;  // the roof lines' spacing, in spacings over the density
   function dirOf(o) { return o.infillDirectionDeg * Math.PI / 180; }
+  /** The layer edit (o.layerEdits) a layer at print Z `z` falls in - the last listed that holds it - or null. */
+  function layerEditAt(edits, z) {
+    var hit = null;
+    for (var k = 0; k < edits.length; k++) { var e = edits[k]; if (e && z >= e.fromZ - 1e-4 && z <= e.toZ + 1e-4) hit = e; }
+    return hit;
+  }
 
   /**
    * Lightning for one object: adds each layer's 'Sparse infill' paths to layers[i].paths.
@@ -3339,7 +3345,15 @@
           }
           return;
         }
+        /* LAYER EDITS (o.layerEdits, NSO's nso_layer_edits; the owner, 2026-12-19: "turn a layer of solid infill into sparse infill, or
+           change the direction of line path of a layer, so I can experiment"): a part's layers whose Z falls in an edit's range fill as it
+           says - all solid or all sparse (top, bottom and bridges too), at its own sparse density, its lines at its own angle. The walls stay. */
+        var oBase = o, oSBase = oS, lEdits = P.role === 'part' && o.layerEdits && o.layerEdits.length ? o.layerEdits : null;
         for (var i = 0; i < n; i++) {
+          o = oBase; oS = oSBase;
+          var lEdit = lEdits ? layerEditAt(lEdits, PL[i].printZ) : null;
+          var lEditA = lEdit && lEdit.angleDeg != null && isFinite(lEdit.angleDeg) ? lEdit.angleDeg * Math.PI / 180 : null;
+          if (lEdit && lEdit.density > 0) { o = Object.assign({}, o, { sparseDensity: lEdit.density }); oS = Object.assign({}, oS, { sparseDensity: lEdit.density }); }
           var h = PL[i].h;
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
@@ -3588,6 +3602,9 @@
             var small = g.unionAll(g.parts(sparse).filter(function (p) { return p.area() < oS.minSparseAreaMm2; }));
             if (!g.isEmpty(small)) { solid = g.union(solid, small); sparse = g.diff(sparse, small); }
           }
+          if (lEdit && lEdit.fill === 'sparse') { sparse = g.union(sparse, solid); solid = g.empty(); }
+          else if (lEdit && lEdit.fill === 'solid') { solid = g.union(solid, sparse); sparse = g.empty(); }
+          if (lEdit) L.edited = { fill: lEdit.fill || null, density: lEdit.density > 0 ? lEdit.density : null, angleDeg: lEditA != null ? lEdit.angleDeg : null };
           var top = g.inter(solid, g.diff(region, above));
           var bottomOpen = below ? g.inter(solid, g.diff(region, below)) : solid;
           // internal bridge: solid laid straight onto the previous layer's sparse
@@ -3634,8 +3651,8 @@
           };
 
           var wInf = oW.infillWidthMm, sInf = spacingOf(wInf, h);
-          var dirA = (o.infillDirectionDeg) * Math.PI / 180;
-          var solidAngle = (i % 2 === 0) ? dirA : dirA + Math.PI / 2;
+          var dirA = lEditA != null ? lEditA : (o.infillDirectionDeg) * Math.PI / 180;
+          var solidAngle = (i % 2 === 0) || lEditA != null ? dirA : dirA + Math.PI / 2;
           /* ALIGNED (the owner, 2026-12-10, the clarity blocks: "we need the aligned infill for it to work"): a part at 100 % in Aligned
              rectilinear is one solid - its solid layers too run the one way, so a clear part is lines in one direction from the plate up (Studio's
              aligns its sparse infill only; under 100 % so is NSO's) */
@@ -3644,6 +3661,7 @@
              like a second wave. A line along the shelf shrinks along it and draws the free end up (the owner's 30 mm PETG lip, 2026-12-04: every
              floor at 45 deg - half along it - and every wall loop added to the bow); a line across it shrinks across, and stiffens without pulling. */
           if (o.waveFloorAlongWaves && waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.angle != null) solidAngle = waveFloor.angle;
+          if (lEditA != null) solidAngle = lEditA;                 /* a layer edit's angle: this layer's lines that way, solid and sparse */
           var hull = g.polys(g.offset(inner, wInf / 2 + 1e-4));
           var solidJoin = o.solidPattern === 'lines' ? 0 : 3 * sInf;
           /* A concentric fill's room. The fill region bounds bead CENTRES (perimeters: 0.85 x the wall's spacing in from the last loop); the rings
@@ -3959,7 +3977,7 @@
               fams = [dirA];
             } else {
               lineSp = sInf / o.sparseDensity;
-              fams = [(i % 2 === 0) ? dirA : dirA + Math.PI / 2];
+              fams = [(i % 2 === 0) || lEditA != null ? dirA : dirA + Math.PI / 2];
             }
             var join = o.sparsePattern === 'lines' ? 0 : o.sparseAnchorMaxMm;
             var pool = [];
@@ -4016,6 +4034,7 @@
           sparsePrev = sparse;
           L.sparseCs = sparse;                                     /* where a travel need not retract (the planner: Studio's reduce_infill_retraction) */
         }
+        o = oBase; oS = oSBase;
         if (lightningAt) lightningFill(g, P.layers, lightningAt, PL, P.boxCentre, dirOf(o), o);
         /* NO CRUMBS (o.shortFillMm; a filament's choice, CR-TPU's 1 mm - Studio keeps every piece): an open fill piece shorter than this is dropped. Each piece is its own travel, prime and retraction,
            and a 0.03 mm corner of solid infill got the whole 1.5 mm prime, then a retraction, at the tip of a CR-TPU roof - the owner saw whole

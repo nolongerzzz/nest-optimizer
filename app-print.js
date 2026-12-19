@@ -847,6 +847,24 @@
     return [r(Math.max(lo, Math.min(hi, a[0])), dp), a.length > 1 ? r(Math.max(stepLo, Math.min(stepHi, a[1])), stepDp) : 0,
             a.length > 2 && a[2] > 0 ? r(Math.max(0.5, Math.min(50, a[2])), 1) : 5];
   }
+  /**
+   * LAYER EDITS (G-scope's Layer edit, the owner 2026-12-19: "turn a layer of solid infill into sparse infill, or change the direction of
+   * line path of a layer, so I can experiment"): [{ fromZ, toZ, fill: 'solid'|'sparse'|null, density (%)|null, angleDeg|null }], each a
+   * range of layers by print Z. Kept per plate (layerEditsBy), they ride into the slice as nso_layer_edits and are part of the settings,
+   * so a slice made before an edit reads as changed.
+   */
+  function cleanLayerEdits(v) {
+    if (!Array.isArray(v)) return [];
+    var r3 = function (x) { return Math.round(x * 1000) / 1000; };
+    return v.filter(function (e) { return e && isFinite(+e.fromZ) && isFinite(+e.toZ) && (e.fill === 'solid' || e.fill === 'sparse' || +e.density > 0 || (e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg))); })
+      .slice(0, 50).map(function (e) {
+        return { fromZ: r3(Math.min(+e.fromZ, +e.toZ)), toZ: r3(Math.max(+e.fromZ, +e.toZ)), fill: e.fill === 'solid' || e.fill === 'sparse' ? e.fill : null,
+                 density: +e.density > 0 ? Math.round(Math.min(100, +e.density)) : null,
+                 angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? ((Math.round(+e.angleDeg) % 180) + 180) % 180 : null };
+      });
+  }
+  var layerEditsBy = {};
+  function layerEditsNow() { return cleanLayerEdits(layerEditsBy[plateId()] || []); }
   function cleanSettings(s) {
     s = s || {};
     var n = function (v, d, lo, hi) { v = parseFloat(v); return isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d; };
@@ -875,6 +893,7 @@
       flowRatio: opt(s.flowRatio, 0.8, 1.2, 3), retractLen: opt(s.retractLen, 0, 3, 2), retractSpeed: opt(s.retractSpeed, 5, 80, 0), retractBefore: opt(s.retractBefore, 0, 100, 0), zHop: opt(s.zHop, 0, 2, 2),
       bridgeTemp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.max(170, Math.min(300, v))); })(s.bridgeTemp),   /* 0: none */
       bridgeTempFrom: (function (v) { v = parseFloat(v); return !isFinite(v) || v < 2 ? null : Math.round(Math.min(100000, v)); })(s.bridgeTempFrom),   /* under 2: none */
+      layerEdits: cleanLayerEdits(s.layerEdits),
       pauseAt: (Array.isArray(s.pauseAt) ? s.pauseAt : String(s.pauseAt == null ? '' : s.pauseAt).split(/[\s,;]+/)).map(parseFloat)
         .filter(function (h) { return isFinite(h) && h > 0 && h < 1000; }).map(function (h) { return Math.round(h * 100) / 100; })
         .sort(function (a, b) { return a - b; }).filter(function (h, i, a) { return !i || h !== a[i - 1]; }).slice(0, 20),
@@ -955,6 +974,9 @@
     if (Math.abs(s.layer - base.layer) > 1e-6) out.layer_height = String(s.layer);
     if (s.walls !== base.walls) out.wall_loops = String(s.walls);
     if (s.density !== base.density) out.sparse_infill_density = s.density + '%';
+    if (s.layerEdits && s.layerEdits.length) out.nso_layer_edits = JSON.stringify(s.layerEdits.map(function (e) {
+      return { fromZ: e.fromZ, toZ: e.toZ, fill: e.fill, density: e.density ? e.density / 100 : null, angleDeg: e.angleDeg };
+    }));
     if (s.pattern !== base.pattern) {
       out.sparse_infill_pattern = PATTERN_TO_CONFIG[s.pattern];
     }
@@ -2234,8 +2256,9 @@
 
   /** The plate's settings: the rows as they stand, or - while the card shows a part's own (the Object scope) - the plate's as they stood. */
   function readSettings() {
-    if (S.scope === 'object' && S.plateSt) return cleanSettings(JSON.parse(JSON.stringify(S.plateSt)));
-    return readRows();
+    var st = S.scope === 'object' && S.plateSt ? cleanSettings(JSON.parse(JSON.stringify(S.plateSt))) : readRows();
+    st.layerEdits = layerEditsNow();                          /* the plate's layer edits (G-scope), whichever scope the card shows */
+    return st;
   }
   /** The card's filaments after the first: [{ filament, colour }], as the rows hold them. */
   /**
@@ -2945,6 +2968,8 @@
       line.textContent = p ? p.label.replace(/[\d.]+ nozzle$/, (($('slice-set-nozzle') || {}).value || '0.4') + ' nozzle') + ((($('slice-set-quality') || {}).value) ? ', ' + qualityLabel($('slice-set-quality').value) : '') : 'No printer profile for the ' + ((typeof PLATES !== 'undefined' && PLATES[plateId()]) ? PLATES[plateId()].name : 'selected') +
         ' plate yet. Slice works on the A1 mini and the P1S plates.';
       line.classList.toggle('is-bad', !p);
+      var nE = layerEditsNow().length;                       /* the plate's layer edits, made in G-scope, said on the card */
+      if (p && nE) line.textContent += ' - ' + nE + ' layer edit' + (nE === 1 ? '' : 's') + ' (G-scope)';
     }
     // a printer picked since the rows were set starts them again at its profile's values
     if (!S.busy && (p ? p.id : null) !== S.seededFor) seedSettings(p);
@@ -3550,7 +3575,14 @@
   }
   root.nsoStudioLayerCodes = function () { try { return studioLayerCodes(); } catch (e) { console.error('[studio layer codes]', e); return null; } };
 
-  api.card = { raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
+  /* G-scope's Layer edit: the plate's list, read and set (a set makes the slice stale; G-scope slices again) */
+  function setLayerEdits(list) {
+    var id = plateId(), c = cleanLayerEdits(list);
+    if (c.length) layerEditsBy[id] = c; else delete layerEditsBy[id];
+    refresh();
+    return c;
+  }
+  api.card = { layerEdits: layerEditsNow, setLayerEdits: setLayerEdits, raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
                exportSlice: exportSlice, exportFromCard: exportFromCard, indicesFor: indicesFor,
                config: function () { return knownConfig(); }, settings: function () { return readSettings(); },
                state: function () { return { busy: S.busy, result: S.result, fresh: isFresh(), seeding: S.seeding != null, template: !!knownConfig() }; } };

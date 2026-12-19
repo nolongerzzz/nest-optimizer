@@ -196,6 +196,7 @@
     "gscope:native-menu": {"weight":6000,"note":"3 s locally x 1.7, rounded up"},
     "compare:diff": {"weight":1000,"note":"node only, synthetic moves"},
     "gscope:routes": {"weight":25000,"note":"estimate (2026-12-08): 11 s on the cloud box, x ~2 for a CI runner; replaces gcode:scope-drive, gcode:scope-overlay, gcode:gscope (114 s)"},
+    "gscope:layer-edit": {"weight":60000,"note":"estimate (2026-12-19): ~25 s on the cloud box (five Print card slices of a box), x ~2 for a CI runner"},
     "gscope:layout": {"weight":40000,"note":"estimate (2026-12-17): 20 s on the cloud box (a Print card slice in it), x ~2 for a CI runner; the layout guard deferred from step 3"},
     "gscope:select": {"weight":94050,"note":""},
     "gscope:measure": {"weight":2000,"note":"estimate: node only, the moves of one small fixture"},

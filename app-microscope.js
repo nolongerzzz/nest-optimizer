@@ -5329,6 +5329,106 @@ var NSO_MICROSCOPE = (function () {
   function padL(v, n) { v = String(v); while (v.length < n) v = ' ' + v; return v; }
   function shortFeature(f) { return f === 'Support interface' ? 'Interface' : f === 'Support transition' ? 'Transition' : f; }
 
+  // --- LAYER EDIT (the owner, 2026-12-19: "turn a layer of solid infill into sparse infill, or change the direction of line path of a layer,
+  // so I can experiment with how things go down"; in the main card, not preview: "I can see it in preview, and edit in the main g-scope").
+  // On the plate's slice (the Print card's), the slider's layers - or its top layer - are filled solid or sparse, at a density, their lines
+  // at an angle: the edit joins the plate's list (NSO_Print.card.setLayerEdits, nso_layer_edits in the slice), the plate is sliced again by
+  // the Print card, and G-scope opens the new slice on the same layers. Each edit is listed with its own remove; Clear all takes them away.
+  var leditOpen = false, leditTop = false, leditBusy = false, leditPending = null;
+  function leditCard() { var P = window.NSO_Print && window.NSO_Print.card; return P && P.setLayerEdits && P.layerEdits ? P : null; }
+  function onCardSlice() { return !!(doc && doc.kind === 'toolpath' && cardSliceName && doc.name === cardSliceName); }
+  /** The layer (1-based) whose print Z is `z` on this slice, or null. */
+  function layerNoOfZ(z) {
+    if (!doc || doc.kind !== 'toolpath') return null;
+    for (var k = 0; k < doc.zLevels.length; k++) if (Math.abs(doc.zLevels[k] - z) < 1e-3) return k + 1;
+    return null;
+  }
+  function leditWhat(e) {
+    var bits = [];
+    if (e.fill) bits.push(e.fill === 'solid' ? 'all solid' : 'all sparse');
+    if (e.density) bits.push('sparse ' + e.density + ' %');
+    if (e.angleDeg != null) bits.push('lines ' + e.angleDeg + '\u00b0');
+    var a = layerNoOfZ(e.fromZ), b = layerNoOfZ(e.toZ);
+    var where = a && b ? (a === b ? 'Layer ' + a : 'Layers ' + a + ' - ' + b) : 'Z ' + e.fromZ + (e.toZ !== e.fromZ ? ' - ' + e.toZ : '') + ' mm';
+    return where + ' (Z ' + e.fromZ.toFixed(2) + (e.toZ !== e.fromZ ? ' - ' + e.toZ.toFixed(2) : '') + '): ' + bits.join(', ');
+  }
+  /** The edit the box holds now, or null (nothing changed). */
+  function leditDraft() {
+    if (!zr || !doc || doc.kind !== 'toolpath') return null;
+    var fill = ($('ms-ledit-fill') || {}).value || null, den = parseFloat(($('ms-ledit-density') || {}).value);
+    var as = ($('ms-ledit-angle') || {}).value, ang = as === 'custom' ? parseFloat(($('ms-ledit-angle-custom') || {}).value) : as === '' ? NaN : parseFloat(as);
+    var e = { fromZ: zAt(leditTop ? zr.hi : zr.lo), toZ: zAt(zr.hi), fill: fill, density: den > 0 ? Math.min(100, Math.round(den)) : null,
+              angleDeg: isFinite(ang) ? ((Math.round(ang) % 180) + 180) % 180 : null };
+    return e.fill || e.density || e.angleDeg != null ? e : null;
+  }
+  function syncLayerEdit() {
+    var box = $('ms-ledit'), tg = $('ms-ledit-toggle'), row = $('ms-ledit-row');
+    if (row) row.style.display = onCardSlice() && !previewMode ? '' : 'none';   /* the plate's slice only: an imported file has no card to slice it again */
+    if (tg) tg.setAttribute('aria-expanded', String(leditOpen));
+    if (box) box.hidden = !leditOpen;
+    if (!leditOpen) return;
+    var P = leditCard(), mine = onCardSlice(), list = P ? P.layerEdits() : [];
+    var rb = $('ms-ledit-range'), tb = $('ms-ledit-top');
+    if (rb) { rb.classList.toggle('active', !leditTop); rb.setAttribute('aria-pressed', String(!leditTop)); }
+    if (tb) { tb.classList.toggle('active', leditTop); tb.setAttribute('aria-pressed', String(leditTop)); }
+    var ac = $('ms-ledit-angle-custom'), dg = $('ms-ledit-deg'), custom = ($('ms-ledit-angle') || {}).value === 'custom';
+    if (ac) ac.hidden = !custom;
+    if (dg) dg.hidden = !custom;
+    var lay = $('ms-ledit-layers');
+    if (lay) lay.textContent = zr && doc && doc.kind === 'toolpath'
+      ? (leditTop || zr.lo === zr.hi ? 'Layer ' + (zr.hi + 1) + ', Z ' + zAt(zr.hi).toFixed(2) : 'Layers ' + (zr.lo + 1) + ' - ' + (zr.hi + 1) + ', Z ' + zAt(zr.lo).toFixed(2) + ' - ' + zAt(zr.hi).toFixed(2)) + ' - move the layer slider to choose'
+      : '\u2014';
+    setDisabled($('ms-ledit-apply'), !(P && mine && !leditBusy && leditDraft()));
+    setDisabled($('ms-ledit-clear'), !(P && mine && !leditBusy && list.length));
+    var ul = $('ms-ledit-list');
+    if (ul) {
+      ul.innerHTML = '';
+      list.forEach(function (e, k) {
+        var row = document.createElement('div'); row.className = 'ms-ledit-item';
+        var t = document.createElement('span'); t.textContent = leditWhat(e);
+        var x = document.createElement('button'); x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Remove this edit and slice again'; x.setAttribute('aria-label', 'Remove: ' + leditWhat(e));
+        x.disabled = !(mine && !leditBusy);
+        x.addEventListener('click', function () { var l = P.layerEdits(); l.splice(k, 1); P.setLayerEdits(l); leditReslice('Removed. '); });
+        row.appendChild(t); row.appendChild(x); ul.appendChild(row);
+      });
+    }
+    var rd = $('ms-ledit-read');
+    if (rd && !leditBusy) rd.textContent = !P ? 'The Print card did not load.'
+      : !mine ? 'Layer edit works on the plate\'s slice: slice the plate on the Print card and open it here (Preview, then All G-scope tools).'
+      : list.length ? list.length + ' edit' + (list.length === 1 ? '' : 's') + ' in this plate\'s slice (the Print card says so too; Export writes them).'
+      : 'Pick the layers with the layer slider, choose what changes, then Apply and slice.';
+  }
+  /** Slice the plate again (the Print card, its layer edits in) and open it here on the slider's layers as they are now. */
+  function leditReslice(said) {
+    var P = leditCard(), rd = $('ms-ledit-read');
+    if (!P || leditBusy) return;
+    leditBusy = true;
+    leditPending = zr ? { fromZ: zAt(zr.lo), toZ: zAt(zr.hi) } : null;
+    if (rd) rd.textContent = (said || '') + 'Slicing the plate again...';
+    syncLayerEdit();
+    P.slice({ onStage: function (t) { if (rd) rd.textContent = (said || '') + 'Slicing: ' + t; } }).then(function (res) {
+      leditBusy = false;
+      if (!res || !res.ok) { leditPending = null; if (rd) rd.textContent = 'Not sliced: ' + ((res && res.reason) || 'no answer'); syncLayerEdit(); return; }
+      if (!P.previewInGscope({ asSlice: true })) { leditPending = null; if (rd) rd.textContent = 'Sliced, but G-scope could not open it - check console.'; }
+      syncLayerEdit();
+    }, function (err) { leditBusy = false; leditPending = null; if (rd) rd.textContent = 'Not sliced: ' + ((err && err.message) || err); syncLayerEdit(); });
+  }
+  /** A slice opened after a layer edit: back on the layers that were in the slider (their Z, the nearest layers). */
+  function leditLanded() {
+    var want = leditPending;
+    leditPending = null;
+    if (!want || !doc || doc.kind !== 'toolpath' || !doc.zLevels.length) return;
+    var near = function (z) { var best = 0; doc.zLevels.forEach(function (lz, k) { if (Math.abs(lz - z) < Math.abs(doc.zLevels[best] - z)) best = k; }); return best; };
+    setZRange(near(want.fromZ), near(want.toZ));
+    syncLayerEdit();
+  }
+  function leditApply() {
+    var P = leditCard(), e = leditDraft();
+    if (!P || !e || !onCardSlice()) return;
+    P.setLayerEdits(P.layerEdits().concat([e]));
+    leditReslice('Added: ' + leditWhat(e) + '. ');
+  }
+
   function syncMeasure() {
     var M = window.NSOMeasure, head = $('ms-measure-head');
     if (!measureOpen || !head) return;
@@ -5831,6 +5931,7 @@ var NSO_MICROSCOPE = (function () {
     var why = bandReason(n);
     setDisabled(btn, !!why);
     if (!read) return;
+    syncLayerEdit();
     if (why) { read.textContent = why + '.'; syncMeasure(); syncPlay(); return; }
     var band = zBandMm();
     read.textContent = 'The slider\'s range is the band: Z ' + band[0].toFixed(2) + ' - ' + band[1].toFixed(2) + ' mm, ' +
@@ -6540,6 +6641,7 @@ var NSO_MICROSCOPE = (function () {
     if (was !== on && view && doc) { placePlates(); drawDirty = true; }
     if (watchCardPut) watchCardPut();
     if (window.NSOWatch && window.NSOWatch.dock) window.NSOWatch.dock();      // Watch's log moves with preview mode
+    syncLayerEdit();                                                          // Layer edit is the full tools' (not preview's)
     return previewMode;
   }
   function syncPreviewCard() {
@@ -8053,6 +8155,13 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-btn-isolate', 'click', function () { isolateBoxes(); });
     bind('ms-btn-step-back', 'click', function () { stepBack(); });
     bind('ms-measure-toggle', 'click', function () { setMeasureOpen(!measureOpen); });
+    bind('ms-ledit-toggle', 'click', function () { leditOpen = !leditOpen; syncLayerEdit(); });
+    bind('ms-ledit-range', 'click', function () { leditTop = false; syncLayerEdit(); });
+    bind('ms-ledit-top', 'click', function () { leditTop = true; syncLayerEdit(); });
+    ['ms-ledit-fill', 'ms-ledit-angle'].forEach(function (id) { bind(id, 'change', syncLayerEdit); });
+    ['ms-ledit-density', 'ms-ledit-angle-custom'].forEach(function (id) { bind(id, 'input', syncLayerEdit); });
+    bind('ms-ledit-apply', 'click', leditApply);
+    bind('ms-ledit-clear', 'click', function () { var P = leditCard(); if (!P) return; P.setLayerEdits([]); leditReslice('Cleared. '); });
     bind('ms-measure-layers-toggle', 'click', function () { setMeasureLayers(!measureLayersOpen); });
     bind('ms-measure-copy', 'click', function () { copyMeasure(); });
     bind('ms-play-run', 'click', function () { playRunSet(!playRunning); });
@@ -8177,7 +8286,12 @@ var NSO_MICROSCOPE = (function () {
     setSettingsFull: setSettingsFull,
     printSettings: function () { var m = settingsModel(doc); return m ? JSON.parse(JSON.stringify(m)) : null; },
     /** A slice the app made (the plate's one slice, for the Slice switch): opened as a file is, but not the IMPORTED file - it is the plate's. */
-    openSlice: function (filename, arrayBuffer, opts) { cardSliceName = filename; setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts); return loadFile(filename, arrayBuffer); },
+    openSlice: function (filename, arrayBuffer, opts) {
+      cardSliceName = filename; setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts);
+      return loadFile(filename, arrayBuffer).then(function (d) { if (leditPending) leditLanded(); else syncLayerEdit(); return d; });
+    },
+    layerEdit: function () { return { open: leditOpen, top: leditTop, busy: leditBusy, draft: leditDraft(), onCardSlice: onCardSlice() }; },
+    setLayerEditOpen: function (on) { leditOpen = !!on; syncLayerEdit(); return leditOpen; },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));
     },
