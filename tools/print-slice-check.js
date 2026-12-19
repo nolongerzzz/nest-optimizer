@@ -1105,6 +1105,13 @@ async function main() {
             glp.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zc = +m[1]; if (Math.abs(zc - 5.2) > 1e-6) return;
               if ((m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) { px = +m[1]; py = +m[2]; prevE = / E[\d.]/.test(m[3]); return; }
               if (/^G1 Z5\.4$/.test(l) && py != null) { if (py > 110.3 || py < 69.7) offUp++; else if (prevE) straightUp++; } });
+            /* ...ITS SEAM OVER THE POST (2026-12-19: the pillar's corner "hanging off" - the aligned seam took the corner the wave layer's first strand
+               starts at): the floor's wall begins mid-way along the post's back edge */
+            let zs = 0, inW = false, seamAt = null, lastXY = null, minX = Infinity;
+            glp.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zs = +m[1]; if (Math.abs(zs - 5.4) > 1e-6) return;
+              if ((m = /^; FEATURE: (.*)$/.exec(l))) inW = m[1] === 'Outer wall';
+              if ((m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) { if (inW && / E[\d.]/.test(m[3])) { if (!seamAt) seamAt = lastXY; minX = Math.min(minX, +m[1]); } lastXY = [+m[1], +m[2]]; } });
+            check('...the floor\'s wall begins over the post, off its corners: ' + JSON.stringify(seamAt), rp.ok && seamAt && wv && Math.abs(seamAt[0] - minX) < 0.1 && seamAt[1] > wv[0] + 10 && seamAt[1] < wv[1] - 10, JSON.stringify([seamAt, minX]));
             check('...each climb stepped off the edge first: ' + offUp + ' climbs from off the part, ' + straightUp + ' straight up off a strand\'s end', rp.ok && offUp > 60 && straightUp === 0, JSON.stringify([offUp, straightUp]));
           }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a

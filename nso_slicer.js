@@ -1011,6 +1011,33 @@
      from the nearest seam on the layer below, so seams line up layer on layer, and a loop with no corner keeps its seam where the one below was. */
   /* a closed loop begun at the vertex nearest a point that moves round it by the golden section of its length a layer: no two layers near each
      other begin at the same place, and the loop's points and direction are unchanged */
+  /* a closed loop begun at the point of it nearest p (put in on its edge, or the vertex within a quarter mm): points and direction unchanged */
+  function startNear(pts, p) {
+    var n = pts.length, best = -1, bd = Infinity, bq = null;
+    if (n < 3) return pts;
+    for (var k = 0; k < n; k++) {
+      var a = pts[k], b = pts[(k + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      var t = l2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0, q = [a[0] + dx * t, a[1] + dy * t];
+      var d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (d < bd) { bd = d; best = k; bq = q; }
+    }
+    var a0 = pts[best], b0 = pts[(best + 1) % n];
+    if (Math.hypot(bq[0] - b0[0], bq[1] - b0[1]) < 0.25) return pts.slice(best + 1).concat(pts.slice(0, best + 1));
+    if (Math.hypot(bq[0] - a0[0], bq[1] - a0[1]) < 0.25) return pts.slice(best).concat(pts.slice(0, best));
+    return [bq].concat(pts.slice(best + 1), pts.slice(0, best + 1));
+  }
+  /* the middle of a region: the area-weighted centre of its largest piece */
+  function heldCentre(g, reg) {
+    if (!reg || g.isEmpty(reg)) return null;
+    var best = null, ba = 0;
+    g.polys(reg).forEach(function (pl) {
+      var ring = pl && pl[0] && typeof pl[0][0] === 'number' ? pl : pl && pl[0], A = 0, cx = 0, cy = 0;
+      if (!ring || ring.length < 3) return;
+      for (var k = 0; k < ring.length; k++) { var u = ring[k], v = ring[(k + 1) % ring.length], c = u[0] * v[1] - v[0] * u[1]; A += c; cx += (u[0] + v[0]) * c; cy += (u[1] + v[1]) * c; }
+      if (Math.abs(A) > ba) { ba = Math.abs(A); best = [cx / (3 * A), cy / (3 * A)]; }
+    });
+    return best;
+  }
   function staggerStart(pts, layer) {
     var n = pts.length;
     if (n < 4) return pts;
@@ -3316,7 +3343,8 @@
           var h = PL[i].h;
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
-          if (P._waveTied && P._waveTied.length) { var tL = P._waveTied.shift(); if (tL && !g.isEmpty(region)) region = g.diff(region, tL); }
+          var tieSeam = null;
+          if (P._waveTied && P._waveTied.length) { var tL = P._waveTied.shift(); if (tL && !g.isEmpty(region)) { region = g.diff(region, tL); tieSeam = P._waveSeamAt || null; } }
           /* ELEPHANT FOOT COMPENSATION (Studio's elefant_foot_compensation; the owner, 2026-12-08: "the first layer slightly smaller than the
              next"): a part's first layer pulled in all round - its outline in, its holes out - so the squash that spreads it lands on the wall
              above. Each part its own (Calibrate's elephant foot tiles) */
@@ -3413,6 +3441,10 @@
                 var prevFor = seamMode === 'aligned' ? seamsPrev : seamMode === 'nearest' ? seamsNow.slice(-1) : [];
                 path.pts = placeSeam(path.pts, lpPolys, prevFor, w, { mode: seamMode, held: seamHeld, salt: i * 131 + (loopNo++),
                   hidden: lp.depth === 0 ? seamHidden : null, headroom: o.seamEmbeddedHeadroomMm });
+                /* THE TIED FLOOR'S PERIMETER STARTS OVER THE POST (the owner, 2026-12-19: the pillar's corner "hanging off" - the aligned seam took the
+                   corner, where the wave layer's first strand starts too): its outer wall begins at the point of it nearest the middle of what holds
+                   the wave - on solid wall, clear of the corners */
+                if (tieSeam && lp.depth === 0 && path.closed !== false) path.pts = startNear(path.pts, tieSeam);
                 seamsNow.push(path.pts[0]);
               }
               /* A SUPPORT'S RINGS START ROUND THE RING, A NEW PLACE EVERY LAYER (o.supportSeamStagger). A tree's trunk is one wall: started at the
@@ -3478,6 +3510,8 @@
             thin.paths.forEach(function (pa) {
               var q = pa.pts;
               if (seamOn && pa.closed && q.length >= 4) { q = placeSeam(q, [q], thinPrev.concat(thinNow), oW.outerWallWidthMm, { mode: seamMode, reach: 45 }); thinNow.push(q[0]); }
+              /* (the tied floor's perimeter is a ring a wall wide - a thin ring: begun over the post too, as above) */
+              if (tieSeam && pa.closed && q.length >= 3) q = startNear(q, tieSeam);
               L.paths.push({ feature: 'Outer wall', width: oW.outerWallWidthMm, closed: pa.closed, pts: q, thinWall: true });
             });
             if (seamOn) P._thinSeams = thinNow;
@@ -3949,7 +3983,7 @@
             var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
             var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, o, { waveTie: false }), waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
-            if (wv.tied) P._waveTied = wv.tied.slice();
+            if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
