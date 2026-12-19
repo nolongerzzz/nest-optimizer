@@ -313,6 +313,10 @@ The stage (the pieces as they stand):
    to point and the walls: a gusset) or **Ribbon** (a web *Thickness* deep behind
    the line; the fill, where the corner is shallower). Run through the depth the two
    walls share — *Front / Back inset* shorten it — and *Bite* (0.1 mm) into the walls.
+   **Through** *the full thickness* (default): as far as **both** walls run front to
+   back, each read off the piece near its own point — flush with the faces, past
+   rounded edges, but no further than the shallower wall. *The flat faces*: only as
+   far as both picked faces run flat.
 4. **Weld it in** — one Undo. Escape picks the second point again.
 
 How: the bridge's depth runs along both walls — `n1 × n2` of the two picked faces
@@ -323,6 +327,14 @@ closed by a guide from point to point (the edge on the walls exact, the face fro
 point to point flat, 0.02 mm past the line). The side of the line is the one whose
 space is closed and not the piece itself. The outline is stood up through the depth,
 0.02 mm past each end of the walls (the flush-face rule), and carried back.
+
+On the owner's straddle (`pipe_16__hole_5__wd1031.stl`: two clips fused back to
+back at 90°, edges rounded 1 mm, arriving with 4 non-manifold edges at the seam): two
+clicks each side — the lower clip's side 6 mm below the junction, the upper clip's
+underside 5.5 mm out — filled both inside corners through the upper clip's full
+10 mm (the first try stopped 1 mm short at the rounded edges: hence *the full
+thickness*). 6713.8 → 7054.5 mm³, and `mesh_validate.py` PASS — 0 open, 0
+non-manifold (the 4 at the seam gone), 0 degenerate, 0 piercing.
 
 Measured (`npm run draw:gusset`): an upright T (a 30 × 8 head on a 10 × 20 stem,
 10 deep), two clicks 6 mm out from its inside corner along the stem and the head:

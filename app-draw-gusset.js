@@ -32,7 +32,7 @@
   var SK = NSO_Sketch;
   var COL = { pick: 0xfacc15, wall: 0xfb923c, ghost: 0x4ade80 };
   var L = null, K;
-  var prefs = { mode: 'fill', thickness: 1.2, bite: 0.1, front: 0, back: 0 };
+  var prefs = { mode: 'fill', thickness: 1.2, bite: 0.1, front: 0, back: 0, depth: 'full' };
 
   function R() { return K.stage(); }
   function E() { return K.session(); }
@@ -60,6 +60,11 @@
           h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-mode-fill', 'data-dg-mode': 'fill', text: 'Fill the corner', title: 'Everything between the line from point to point and the walls, filled solid: a gusset' }),
           h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-mode-ribbon', 'data-dg-mode': 'ribbon', text: 'Ribbon', title: 'A web of Thickness behind the line from point to point' })
         ]),
+        h('div', { cls: 'asm-ed-label', text: 'Through' }),
+        h('div', { cls: 'asm-il-seg', role: 'group', 'aria-label': 'Depth' }, [
+          h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-depth-full', 'data-dg-depth': 'full', text: 'The full thickness', title: 'Front to back of the piece where the bridge is - flush with its faces, past rounded edges' }),
+          h('button', { type: 'button', cls: 'asm-il-opt', id: 'dg-depth-faces', 'data-dg-depth': 'faces', text: 'The flat faces', title: 'Only as far as both picked walls run flat - stopping short of rounded edges' })
+        ]),
         h('div', { cls: 'asm-il-grid' }, [
           field('thickness', 'Thickness', 'The ribbon\'s thickness, behind the line, mm', { min: '0.2' }),
           field('bite', 'Bite', 'How far it reaches into the walls, mm. Some is needed: a bridge that only touches a wall cannot be welded to it', { min: '0.02', step: '0.05' }),
@@ -74,6 +79,9 @@
     el('chip-b').addEventListener('click', function () { if (L && L.a && !E().busy) { L.b = null; L.step = 'b'; redraw(); K.syncPanel(); } });
     Array.prototype.forEach.call(body.querySelectorAll('[data-dg-mode]'), function (b) {
       b.addEventListener('click', function () { if (E() && !E().busy) { prefs.mode = b.getAttribute('data-dg-mode'); changed(); } });
+    });
+    Array.prototype.forEach.call(body.querySelectorAll('[data-dg-depth]'), function (b) {
+      b.addEventListener('click', function () { if (E() && !E().busy) { prefs.depth = b.getAttribute('data-dg-depth'); changed(); } });
     });
     ['thickness', 'bite', 'front', 'back'].forEach(function (k) {
       el(k).value = String(prefs[k]);
@@ -118,6 +126,24 @@
     function span(face) { var lo = Infinity, hi = -Infinity; face.pts.forEach(function (p) { var z = p.clone().sub(o).dot(axis); if (z < lo) lo = z; if (z > hi) hi = z; }); return [lo, hi]; }
     var sa = span(L.a.face), sb = span(L.b.face), z0 = Math.max(sa[0], sb[0]), z1 = Math.min(sa[1], sb[1]);
     if (!(z1 - z0 > 0.1)) return { ok: false, reason: 'the two walls do not run alongside each other - there is no depth they share' };
+    if (prefs.depth === 'full') {
+      /* the full thickness: as far as BOTH walls run front to back, each read off the piece itself near its own point
+         (its vertices within a couple of millimetres of the point, across the cut) - out to the faces past any rounded
+         edge (the owner's clips: edges rounded 1 mm, the flat faces 8 of the 10), but no further than the shallower
+         wall (the lower clip is 22 deep, the upper 10: the bridge is 10) */
+      var reachA = reach(a2), reachB = reach(b2);
+      if (reachA && reachB) { var lo2 = Math.max(reachA[0], reachB[0]), hi2 = Math.min(reachA[1], reachB[1]); if (hi2 - lo2 > 0.1) { z0 = Math.min(z0, lo2); z1 = Math.max(z1, hi2); } }
+    }
+    /* a wall built of long triangles has few corners near any point: look a little wider until it shows its depth */
+    function reach(p2) {
+      var radii = [1.5, 3, 6];
+      for (var k = 0; k < radii.length; k++) {
+        var r = Math.max(radii[k], prefs.bite + 1), lo3 = Infinity, hi3 = -Infinity;
+        frameSoupPts(frameSoup, function (x, y, z) { if (Math.hypot(x - p2[0], y - p2[1]) <= r) { if (z < lo3) lo3 = z; if (z > hi3) hi3 = z; } });
+        if (hi3 - lo3 > 0.1) return [lo3, hi3];
+      }
+      return null;
+    }
     var g = SK.FLUSH_GAP;
     var from = prefs.front > 0 ? z0 + prefs.front : z0 - g, to = prefs.back > 0 ? z1 - prefs.back : z1 + g;
     if (!(to - from > 0.1)) return { ok: false, reason: 'the insets leave no depth' };
@@ -133,6 +159,8 @@
     return { ok: true, soup: w, pieces: pieces, area: br.area, depth: to - from, mode: prefs.mode, volume: ex.volume,
              box: new THREE.Box3(V(lo[0], lo[1], lo[2]), V(hi[0], hi[1], hi[2])), closedGap: br.closedGap };
   }
+
+  function frameSoupPts(fs, fn) { for (var i = 0; i < fs.length; i += 3) fn(fs[i], fs[i + 1], fs[i + 2]); }
 
   /* ---------------------------------------------------------------- drawing */
 
@@ -181,6 +209,9 @@
     el('chip-b-text').textContent = L.b ? K.nameOf(L.b.face.piece) + ' · ' + K.faceWord(L.b.face) : 'Click a point on the other wall';
     el('chip-a').classList.toggle('is-set', !!L.a); el('chip-a').classList.toggle('is-now', L.step === 'a');
     el('chip-b').classList.toggle('is-set', !!L.b); el('chip-b').classList.toggle('is-now', L.step === 'b');
+    Array.prototype.forEach.call(el('set').querySelectorAll('[data-dg-depth]'), function (b) {
+      var on = b.getAttribute('data-dg-depth') === prefs.depth; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = busy;
+    });
     Array.prototype.forEach.call(el('set').querySelectorAll('[data-dg-mode]'), function (b) {
       var on = b.getAttribute('data-dg-mode') === prefs.mode; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.disabled = busy;
     });
@@ -316,7 +347,7 @@
     info: function () {
       if (!L) return null;
       var P = L.plan;
-      return { step: L.step, mode: prefs.mode, a: L.a ? { id: L.a.face.piece.id, point: L.a.point.toArray(), n: L.a.face.n.toArray() } : null,
+      return { step: L.step, mode: prefs.mode, depthMode: prefs.depth, a: L.a ? { id: L.a.face.piece.id, point: L.a.point.toArray(), n: L.a.face.n.toArray() } : null,
         b: L.b ? { id: L.b.face.piece.id, point: L.b.point.toArray(), n: L.b.face.n.toArray() } : null,
         plan: P ? (P.ok ? { area: P.area, depth: P.depth, volume: P.volume, pieces: P.pieces.map(function (p) { return p.id; }), box: { min: P.box.min.toArray(), max: P.box.max.toArray() }, ghost: !!L.ghost } : { error: P.reason }) : null,
         last: L.last };
