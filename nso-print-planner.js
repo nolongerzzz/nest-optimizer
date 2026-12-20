@@ -1153,6 +1153,11 @@
       if (waveStep) retract = (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0);
       /* ...and to or from a strip built above with the wave (item.build): every change of height retracted, the same way */
       if (sameObj && prev && (it.build || prev.build) && (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0)) retract = true;
+      /* ...and strip piece to strip piece at one height, a few mm apart - the next block of a Hilbert curve, the next line of the infill, the
+         wall beside the fill: a bare step, as wave strand to wave strand (the owner's first built print, 2026-12-20: "it seems off with
+         retraction ... jumping around laying globs" - 5337 retractions and hops in the one layer). Sparse infill to sparse infill further:
+         what oozes is inside the part. */
+      else if (sameObj && prev && it.build && prev.build && (d < WAVE_STEP_MM || (d < 3 * WAVE_STEP_MM && it.feature === 'Sparse infill' && prev.feature === 'Sparse infill'))) retract = false;
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */

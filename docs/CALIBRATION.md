@@ -903,6 +903,12 @@ stand back from the last, the cuts of one layer lie over whole bead on the next.
   alone. Sparse infill stays the profile's.
 - **Tie above** is independent: with it on, the tied floors (Floor layers) stay strands laid in the sweep, and the building starts on the
   layers over them. Off, the first layer over the waves is built in strips too.
+- **No crumbs** (the owner's first built print, 2026-12-20: "struggling to lay the Hilbert curve ... jumping around laying globs" - the
+  strips had cut Bambu's diagonal Hilbert curve into 4455 pieces, half under 2 mm, with 5337 retractions in the one layer). On a built
+  layer the curve is turned square to the waves, every built layer on one pitch, and Build step is rounded to whole blocks of four of its
+  lines (about 1.6 mm), each layer's blocks set on its own strips: a strip is whole blocks of curve. A run under 1 mm joins its
+  neighbour. A climb's pieces are laid nearest-first along the strip, and piece to piece at one height is a bare step, no retraction
+  (sparse infill to sparse infill up to 12 mm); only a change of height retracts.
 - **Eased layers / Eased speed** slow it down: with Build above ticked, every line over the band on the first Eased layers after the
   floors - walls and fill alike, whatever the pattern - goes at Eased speed at most (the owner: "speed is our enemy until we get up a few
   layers"). It works at Floor layers 0 too. The strips are already laid out from the post, so nothing is re-ordered.

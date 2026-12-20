@@ -1630,9 +1630,11 @@
    *   linkMm   cut ends are joined along the outline when that is no longer than this (0: never)
    *   edgeMm   the first grid lines lie this far outside the region's box (above)
    */
-  function hilbertFill(polys, step, linkMm, edgeMm) {
+  /*   frame    { a, yAt }: the grid turned to angle a (rad) instead, and its blocks of four lines starting at yAt along the frame's Y - the
+   *            layers built above a wave as it goes (waveBuildUp): their strips' edges fall between blocks, so a strip is whole blocks */
+  function hilbertFill(polys, step, linkMm, edgeMm, frame) {
     if (!polys.length || !(step > 0)) return [];
-    var a = HILBERT_FRAME_DEG * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    var a = frame ? frame.a : HILBERT_FRAME_DEG * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     polys.forEach(function (P) { P.forEach(function (q) {
       var X = q[0] * c + q[1] * sn, Y = -q[0] * sn + q[1] * c;
@@ -1642,6 +1644,12 @@
     while (n < need) n *= 2;
     if (n > 4096) return [];                                   /* 16 million strokes: not a fill */
     x0 -= edgeMm || 0; y0 -= edgeMm || 0;
+    if (frame) {                                               /* a block's first line half a step past yAt, some whole blocks under the box */
+      y0 = frame.yAt + step / 2 + Math.floor((y0 - frame.yAt - step / 2) / (4 * step)) * 4 * step;
+      need = Math.ceil(Math.max(x1 - x0, y1 - y0) / step) + 1; n = 2;
+      while (n < need) n *= 2;
+      if (n > 4096) return [];
+    }
     var ox = x0, oy = y0;
     /* the curve, straight runs as one stroke; only the part of it that can reach the box is made */
     var cols = Math.ceil((x1 - x0) / step) + 1, rows = Math.ceil((y1 - y0) / step) + 1;
@@ -3387,6 +3395,7 @@
         var oBase = o, oSBase = oS, lEdits = P.role === 'part' && o.layerEdits && o.layerEdits.length ? o.layerEdits : null;
         for (var i = 0; i < n; i++) {
           o = oBase; oS = oSBase;
+          var builtFrame = null;                                   /* a layer built above a wave as it goes: its Hilbert frame (below) */
           var lEdit = lEdits ? layerEditAt(lEdits, PL[i].printZ) : null;
           var lEditA = lEdit && lEdit.angleDeg != null && isFinite(lEdit.angleDeg) ? lEdit.angleDeg * Math.PI / 180 : null;
           if (lEdit && lEdit.density > 0) { o = Object.assign({}, o, { sparseDensity: lEdit.density }); oS = Object.assign({}, oS, { sparseDensity: lEdit.density }); }
@@ -3846,7 +3855,10 @@
             }
             if (pattern === 'hilbertcurve') {
               g.parts(cs).forEach(function (pc) {
-                hilbertFill(g.polys(pc), sInf, solidJoin, (1 - o.infillWallOverlap) * (spacingOf(oS.wallLoops > 1 && !(feat === 'Top surface' && oS.onlyOneWallTop) ? o.innerWallWidthMm : o.outerWallWidthMm, h) - sInf) / 2).forEach(function (pth) {
+                /* (built above a wave as it goes: the curve square to the waves, every built layer on one pitch, its blocks on that layer's strips) */
+                var hf = builtFrame, hp = sInf;
+                if (hf) { hp = hf.ref.pitch || (hf.ref.pitch = sInf); hf.ref.stepEff = Math.max(1, Math.round(hf.ref.want / (4 * hp))) * 4 * hp; }
+                hilbertFill(g.polys(pc), hp, solidJoin, (1 - o.infillWallOverlap) * (spacingOf(oS.wallLoops > 1 && !(feat === 'Top surface' && oS.onlyOneWallTop) ? o.innerWallWidthMm : o.outerWallWidthMm, h) - sInf) / 2, hf ? { a: hf.ref.a, yAt: hf.ref.ledgeY - hf.k * hf.ref.back } : null).forEach(function (pth) {
                   L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts });
                 });
               });
@@ -3983,6 +3995,7 @@
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
           var builtPat = o.waveBuildUp && P._builtOver && !waveZone && o.waveFloorPattern && P.role === 'part' ? o.waveFloorPattern : null;
+          builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           solidFill(topOnly, 'Top surface', builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
@@ -4108,8 +4121,10 @@
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
-            if (o.waveBuildUp) P._builtOver = true;
-            if (o.waveBuildUp) L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below) };   /* for waveBuildUp, once every layer is laid out */
+            if (o.waveBuildUp) {
+              P._builtOver = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
+              L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below), ref: P._builtOver };
+            }   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
             waveFloor = fl > 0 || (o.waveBuildUp && o.waveEaseLayers > 0) ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
@@ -4958,24 +4973,44 @@
               -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
      o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
      a curved one, ironing: left as they are. */
-  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_SAMPLE_MM = 0.2;
-  function waveBuildUp(layers, o) {
-    var step = o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2, back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;
-    var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
-    var distTo = function (polys, x, y) {
-      var best = Infinity;
-      for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
-        var A = pl[q], B = pl[(q + 1) % pl.length], ux = B[0] - A[0], uy = B[1] - A[1], uu = ux * ux + uy * uy;
-        var t = uu > 0 ? Math.max(0, Math.min(1, ((x - A[0]) * ux + (y - A[1]) * uy) / uu)) : 0, dd = Math.hypot(x - A[0] - t * ux, y - A[1] - t * uy);
-        if (dd < best) best = dd;
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
+  function polysDist(polys, x, y) {
+    var best = Infinity;
+    for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
+      var A = pl[q], B = pl[(q + 1) % pl.length], ux = B[0] - A[0], uy = B[1] - A[1], uu = ux * ux + uy * uy;
+      var t = uu > 0 ? Math.max(0, Math.min(1, ((x - A[0]) * ux + (y - A[1]) * uy) / uu)) : 0, dd = Math.hypot(x - A[0] - t * ux, y - A[1] - t * uy);
+      if (dd < best) best = dd;
+    }
+    return best;
+  }
+  /** Where a wave grows from and which way: its longest edge along what holds it. { i, want, back, a, ledgeY } - a: the edge's angle, turned so
+   *  the waves grow along the frame's +Y; ledgeY: the edge's place on that axis. a null when no straight edge is found (the strips then cut
+   *  the pattern where they fall). pitch and stepEff are filled in by the first Hilbert layer built on it. */
+  function waveBuildFrame(zone, below, i, o) {
+    var F = { i: i, want: o.waveBuildStepMm > 0 ? o.waveBuildStepMm : 2, back: o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, a: null, ledgeY: 0, pitch: 0, stepEff: 0 };
+    var best = 0, inZone = insideIndex(zone);
+    zone.forEach(function (pl) {
+      for (var q = 0; q < pl.length; q++) {
+        var A = pl[q], B = pl[(q + 1) % pl.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]), mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
+        if (len <= best || polysDist(below, mx, my) > 0.15 || polysDist(below, A[0], A[1]) > 0.15 || polysDist(below, B[0], B[1]) > 0.15) continue;
+        var a = Math.atan2(B[1] - A[1], B[0] - A[0]);
+        if (!inZone(mx - Math.sin(a) * 0.3, my + Math.cos(a) * 0.3)) a += Math.PI;      /* +Y out over the air */
+        best = len; F.a = a; F.ledgeY = -mx * Math.sin(a) + my * Math.cos(a);
       }
-      return best;
-    };
+    });
+    return F;
+  }
+  function waveBuildUp(layers, o) {
+    var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;
+    var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
+    var distTo = polysDist;
     for (var i = 0; i < layers.length; i++) {
       var L = layers[i], B = L._waveBuild;
       if (!B) continue;
       delete L._waveBuild;
       if (!B.zone.length || !B.below.length) continue;
+      /* (a Hilbert layer built on it: the strips as wide as whole blocks of the curve, the nearest to the step asked for) */
+      var step = B.ref && B.ref.stepEff > 0 ? B.ref.stepEff : o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2;
       var inZone = insideIndex(B.zone);
       var dOf = function (x, y) { return inZone(x, y) ? distTo(B.below, x, y) : -distTo(B.zone, x, y); };
       var groups = {}, K = 0, pieces = 0;
@@ -5000,6 +5035,22 @@
             }
           }
           if (!runs.length) { kept.push(pa); return; }
+          /* NO CRUMBS (the owner's first print, 2026-12-20: "jumping around laying globs" - 1397 pieces of Hilbert under a millimetre, each its
+             own travel): a run shorter than WAVE_BUILD_CRUMB_MM joins its neighbour along the line - the later strip's, so it is laid on
+             what is there */
+          var lenOf = function (r) { for (var q2 = 1, ln = 0; q2 < r.pts.length; q2++) ln += Math.hypot(r.pts[q2][0] - r.pts[q2 - 1][0], r.pts[q2][1] - r.pts[q2 - 1][1]); return ln; };
+          for (var merged = true; merged && runs.length > 1;) {
+            merged = false;
+            for (var ri = 0; ri < runs.length; ri++) {
+              if (lenOf(runs[ri]) >= WAVE_BUILD_CRUMB_MM) continue;
+              var pv = ri > 0 ? runs[ri - 1] : null, nx = ri + 1 < runs.length ? runs[ri + 1] : null;
+              var into = pv && nx ? (nx.band >= pv.band ? nx : pv) : (pv || nx);
+              if (!into || (into.band < 0) !== (runs[ri].band < 0)) continue;       /* (never across the built / not built line) */
+              if (into === pv) pv.pts = pv.pts.concat(runs[ri].pts.slice(1)); else nx.pts = runs[ri].pts.concat(nx.pts.slice(1));
+              runs.splice(ri, 1); merged = true; break;
+            }
+          }
+          for (var rj = runs.length - 1; rj > 0; rj--) if (runs[rj].band === runs[rj - 1].band) { runs[rj - 1].pts = runs[rj - 1].pts.concat(runs[rj].pts.slice(1)); runs.splice(rj, 1); }
           if (runs.length === 1) {                                            /* whole, in one strip: as it is (a loop stays a loop) */
             if (runs[0].band < 0) { kept.push(pa); return; }
             (groups[runs[0].band] = groups[runs[0].band] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) });
@@ -5028,11 +5079,25 @@
       var bands = Object.keys(groups).map(Number).sort(function (a, b2) { return a - b2; }), out = [], next = 0, grown = -Infinity, here = null;
       var emit = function (upTo) {
         while (next < bands.length && bands[next] <= upTo) {
-          groups[bands[next++]].sort(function (a, b2) { return a.k - b2.k || a.q - b2.q; }).forEach(function (it) {
-            var pp = it.pa.pts;                                               /* an open piece from its end nearer the nozzle */
-            if (!it.pa.closed && here && Math.hypot(pp[pp.length - 1][0] - here[0], pp[pp.length - 1][1] - here[1]) < Math.hypot(pp[0][0] - here[0], pp[0][1] - here[1])) pp.reverse();
-            here = it.pa.closed ? pp[0] : pp[pp.length - 1];
-            out.push(it.pa);
+          /* a climb: layer by layer up, each layer's pieces from the nearest end to the nozzle on to the nearest next - a strip laid along
+             its length, not in the order the layer was sliced in ("lots of jumping when it steps up") */
+          var grp = groups[bands[next++]], byK = {};
+          grp.forEach(function (it) { (byK[it.k] = byK[it.k] || []).push(it.pa); });
+          Object.keys(byK).map(Number).sort(function (a, b2) { return a - b2; }).forEach(function (kk) {
+            var left = byK[kk];
+            while (left.length) {
+              var bi = 0, rev = false, bd = Infinity;
+              for (var m = 0; m < left.length; m++) {
+                var pp = left[m].pts, a0 = pp[0], a1 = pp[pp.length - 1];
+                var d0 = here ? Math.hypot(a0[0] - here[0], a0[1] - here[1]) : 0, d1 = here && !left[m].closed ? Math.hypot(a1[0] - here[0], a1[1] - here[1]) : Infinity;
+                if (d0 < bd) { bd = d0; bi = m; rev = false; }
+                if (d1 < bd) { bd = d1; bi = m; rev = true; }
+              }
+              var pk = left.splice(bi, 1)[0];
+              if (rev) pk.pts.reverse();
+              here = pk.closed ? pk.pts[0] : pk.pts[pk.pts.length - 1];
+              out.push(pk);
+            }
           });
         }
       };
