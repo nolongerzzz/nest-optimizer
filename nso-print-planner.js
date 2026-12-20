@@ -460,6 +460,7 @@
       waveBuildUp: num(config, 'wave_overhang_build_up', 0) === 1,
       waveBuildStepMm: Math.max(0.2, num(config, 'wave_overhang_build_step', 2) || 2),
       waveBuildBackMm: Math.max(0.1, num(config, 'wave_overhang_build_back', 0.6) || 0.6),
+      waveBuildLeadMm: Math.max(0, num(config, 'wave_overhang_build_lead', 0) || 0),
       waveBuildLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),
       waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
@@ -1127,6 +1128,7 @@
   /** Travel from the end of item k-1 to the start of item k: whether it
    *  retracts, hops, and how far. Fills `it.travel`. */
   var WAVE_STEP_OFF_MM = 1;  // a climb to a tie: on past the strand's end, off the part, before going up
+  var BUILD_SPARSE_STEP_MM = 1;   // built above as it goes: sparse infill steps unretracted only this far - past it the step crosses an open cell and strings (the owner, 2026-12-20)
   var WAVE_STEP_MM = 4;      // wave strands this close step to the next unretracted (planTravels)
   function planTravels(items, S, from, retractAtEnd) {
     var pos = from;
@@ -1157,7 +1159,7 @@
          wall beside the fill: a bare step, as wave strand to wave strand (the owner's first built print, 2026-12-20: "it seems off with
          retraction ... jumping around laying globs" - 5337 retractions and hops in the one layer). Sparse infill to sparse infill further:
          what oozes is inside the part. */
-      else if (sameObj && prev && it.build && prev.build && (d < WAVE_STEP_MM || (d < 3 * WAVE_STEP_MM && it.feature === 'Sparse infill' && prev.feature === 'Sparse infill'))) retract = false;
+      else if (sameObj && prev && it.build && prev.build && d < (it.feature === 'Sparse infill' || prev.feature === 'Sparse infill' ? BUILD_SPARSE_STEP_MM : WAVE_STEP_MM)) retract = false;
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */

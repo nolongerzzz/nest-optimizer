@@ -633,12 +633,12 @@ async function main() {
   check('the Waves Floor pattern: a dropdown, the profile\'s to begin with, Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['profile', true]);
   /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20: "hilbert curve floors with build above as it goes ticked. keep everything else adjustable") */
   check('Build above as it goes: off to begin with, every 2 mm, 0.6 mm back, all the layers', [await val('cal-waves-build'), await val('cal-waves-buildStep'), await val('cal-waves-buildBack'), await val('cal-waves-buildLayers')], [false, '2', '0.6', '0']);
-  await page.check('#cal-waves-build'); await set('cal-waves-floorPattern', 'hilbertcurve'); await set('cal-waves-buildBack', 0.8); await put('waves');
-  check('...ticked, Hilbert floors, 0.8 back, on the plate: the card\'s rows hold them, and the band is named for it',
-    [await val('slice-set-wave-build-up'), await val('slice-set-wave-build-step'), await val('slice-set-wave-build-back'), await val('slice-set-wave-floor-pattern'), /built above as it goes \(every 2 mm, 0\.8 back\)/.test((await chips('waves')).pop()), /hilbert curve over the ties/.test((await chips('waves')).pop())],
-    [true, '2', '0.8', 'hilbertcurve', true, true]);
+  await page.check('#cal-waves-build'); await set('cal-waves-floorPattern', 'hilbertcurve'); await set('cal-waves-buildBack', 0.8); await set('cal-waves-buildLead', 6); await put('waves');
+  check('...ticked, Hilbert floors, 0.8 back, a 6 mm head start, on the plate: the card\'s rows hold them, and the band is named for it',
+    [await val('slice-set-wave-build-up'), await val('slice-set-wave-build-step'), await val('slice-set-wave-build-back'), await val('slice-set-wave-build-lead'), await val('slice-set-wave-floor-pattern'), /built above as it goes \(every 2 mm, 0\.8 back, 6 mm head start\)/.test((await chips('waves')).pop()), /hilbert curve over the ties/.test((await chips('waves')).pop())],
+    [true, '2', '0.8', '6', 'hilbertcurve', true, true]);
   check('...and it slices', /layers/i.test(await sliceNow()), true);
-  await page.uncheck('#cal-waves-build'); await set('cal-waves-floorPattern', 'profile'); await set('cal-waves-buildBack', 0.6);
+  await page.uncheck('#cal-waves-build'); await set('cal-waves-floorPattern', 'profile'); await set('cal-waves-buildBack', 0.6); await set('cal-waves-buildLead', 0);
   /* the floor dialed in the Waves test (the owner, 2026-12-08: "a floor option that can be dialed in ... find a max clean wave+floor combo") */
   await set('cal-waves-reach', 40); await set('cal-waves-floors', 3); await set('cal-waves-floorFan', 30); await set('cal-waves-floorWalls', 1);
   await put('waves');

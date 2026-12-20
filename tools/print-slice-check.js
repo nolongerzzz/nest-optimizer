@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1351,6 +1351,33 @@ async function main() {
               const ks = Object.keys(seen).sort();
               check('...and a floor fan of 50 % with it: after the first front the fan set to ' + JSON.stringify(seen) + ' - the wave\'s and the floors\', and the layer\'s once at the end',
                 r.ok && seen['255'] > 5 && seen['127.5'] > 5 && ks.length === 3 && ks.filter(k => k !== '255' && k !== '127.5').every(k => seen[k] === 1), JSON.stringify(seen));
+            }
+            /* ...A HEAD START (waveBuildLead; the owner, 2026-12-20: "give the wave a bit more of a head start, so the floors aren't so close
+               behind. The wave doesn't need immediate trailing to fly straight and flat"): 6 mm - at every climb the waves are that much further
+               out than the strip laid; and sparse infill steps across an open cell retracted ("some of it is getting dragged onto the wave") */
+            {
+              const lead = async (mm) => {
+                const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
+                const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+                let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, was = false;
+                gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
+                  if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                  if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
+                  if (/^G1 E-/.test(l)) retr = true;
+                  if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2], ex = / E[\d.]/.test(m[3]);
+                    /* (strips with a front still to come after them: what is left when the waves are done is laid behind no front) */
+                    if (ex && ft === 'Overhang wall' && zc < 5.3) { wx = Math.max(wx, x); gap = Math.min(gap, pend); }
+                    if (ex && zc > 5.3 && wx > -1e9) pend = Math.min(pend, wx - Math.max(x, px));
+                    /* (a travel between two sparse infill lines over a millimetre, no retraction before it) */
+                    if (!ex && zc > 5.3 && ft === 'Sparse infill' && was && !retr && Math.hypot(x - px, y - py) > 1.05) bare++;
+                    was = ex && ft === 'Sparse infill'; if (ex) retr = false;
+                    px = x; py = y; } });
+                return { ok: r.ok, gap: +gap.toFixed(2), bare };
+              };
+              const l0 = await lead(0), l6 = await lead(6);
+              check('...a head start of 6 mm: the nearest a built line comes to the wave\'s leading edge ' + l6.gap + ' mm (with none: ' + l0.gap + '); sparse infill steps over a millimetre without a retraction: ' + l6.bare,
+                l0.ok && l6.ok && l6.gap > 5 && l0.gap < 2.5 && l6.gap - l0.gap > 4 && l6.bare === 0 && l0.bare === 0, JSON.stringify([l0, l6]));
             }
             /* ...AND AWAY FROM IT OVER ITS TOP (the owner's print, 2026-12-20: "slight collision immediately after the lip completed, before
                heading back to finish the pillar" - the layer change's spiral came down from the built top to the wave layer's hop): a taller

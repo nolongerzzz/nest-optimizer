@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -5003,6 +5003,7 @@
   function waveBuildUp(layers, o) {
     var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;
     var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
+    var lead = o.waveBuildLeadMm > 0 ? o.waveBuildLeadMm : 0;
     var distTo = polysDist;
     for (var i = 0; i < layers.length; i++) {
       var L = layers[i], B = L._waveBuild;
@@ -5103,14 +5104,16 @@
       };
       L.paths.forEach(function (pa) {
         var front = pa.wave && !(pa.waveLift > 0);
-        if (front && grown > -Infinity) emit(Math.floor((grown + 1e-6) / step));   /* before the next front: the strips the wave has grown past */
+        /* before the next front: the strips the wave has grown past - by waveBuildLeadMm more, its head start (the owner, 2026-12-20: "the wave
+           doesn't need immediate trailing to fly straight and flat") */
+        if (front && grown > -Infinity) emit(Math.floor((grown - lead + 1e-6) / step));
         out.push(pa);
         if (pa.pts && pa.pts.length) here = pa.closed ? pa.pts[0] : pa.pts[pa.pts.length - 1];
         if (front) pa.pts.forEach(function (q3) { var d = dOf(q3[0], q3[1]); if (d > grown) grown = d; });
       });
       emit(Infinity);
       L.paths = out;
-      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back };
+      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back, leadMm: lead };
     }
   }
 

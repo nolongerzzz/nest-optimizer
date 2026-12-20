@@ -911,6 +911,8 @@ stand back from the last, the cuts of one layer lie over whole bead on the next.
   (sparse infill to sparse infill up to 12 mm); only a change of height retracts.
 - **Leaving the lip.** When the lip is done the nozzle stands on its top, above the wave layer. The lift to the next layer starts from that top, and every layer change clears it until the layers reach it (2026-12-20: the lift used to spiral down to the wave layer's hop and cross the lip).
 - **One fan.** From the first front to the end of the lip the fan stays at the wave's (Wave fan). Before 2026-12-20 each built strip took the layer's own fan (30% on the owner's print), over fronts laid seconds before, and the underside sagged.
+- **Head start** (mm, 0 by default): how far the waves run ahead before anything is built on them. At 0 a strip is built as soon as the waves have passed it; at 6 the nearest built line stays 6 mm behind the wave's leading edge (the owner, 2026-12-20: "the wave doesn't need immediate trailing to fly straight and flat"). What is left when the waves are done is built at the end.
+- **Sparse infill retracts** on any step over 1 mm between built pieces (2026-12-20: unretracted steps up to 12 mm strung across the open cells, and the owner suspected strings dragged onto the wave). It costs retractions: about 2100 in the wave layer on the 30 mm test piece, against about 500 before.
 - **Eased layers / Eased speed** slow it down: with Build above ticked, every line over the band on the first Eased layers after the
   floors - walls and fill alike, whatever the pattern - goes at Eased speed at most (the owner: "speed is our enemy until we get up a few
   layers"). It works at Floor layers 0 too. The strips are already laid out from the post, so nothing is re-ordered.
