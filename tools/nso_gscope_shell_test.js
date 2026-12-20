@@ -99,7 +99,7 @@ const ROWS = [
   ['ms-render-row', 'slice', ['ms-render-toolpath', 'ms-render-solid', 'ms-render-read']],
   /* LAYER EDIT (2026-12-19): on the plate's slice only - the layers' fill and line direction, sliced again by the Print card */
   ['ms-ledit-row', 'slice', ['ms-ledit-toggle', 'ms-ledit', 'ms-ledit-layers', 'ms-ledit-range', 'ms-ledit-top', 'ms-ledit-fill', 'ms-ledit-density', 'ms-ledit-angle',
-                             'ms-ledit-angle-custom', 'ms-ledit-speed', 'ms-ledit-pick', 'ms-ledit-unpick', 'ms-ledit-start-read', 'ms-ledit-apply', 'ms-ledit-clear', 'ms-ledit-list', 'ms-ledit-read']],
+                             'ms-ledit-angle-custom', 'ms-ledit-speed', 'ms-ledit-pick', 'ms-ledit-unpick', 'ms-ledit-start-read', 'ms-ledit-wave-pick', 'ms-ledit-wave-unpick', 'ms-ledit-wave-read', 'ms-ledit-apply', 'ms-ledit-clear', 'ms-ledit-list', 'ms-ledit-read']],
   /* LINE EDIT (2026-12-20): on every slice - hand edits to its lines, written into the file's G-code (docs/GSCOPE-EDIT.md) */
   ['ms-xedit-row', 'slice', ['ms-xedit-toggle', 'ms-xedit', 'ms-xedit-read', 'ms-xedit-sel', 'ms-xedit-speed', 'ms-xedit-flow', 'ms-xedit-fan', 'ms-xedit-set', 'ms-xedit-dx', 'ms-xedit-dy', 'ms-xedit-nudge',
                              'ms-xedit-first', 'ms-xedit-earlier', 'ms-xedit-later', 'ms-xedit-last', 'ms-xedit-reverse', 'ms-xedit-delete', 'ms-xedit-none', 'ms-xedit-list',

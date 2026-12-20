@@ -1199,6 +1199,11 @@ async function main() {
             check('...cap depth 2, cap speed 20: the post\'s back laid first as an ordinary layer (to X ' + c1.ordX + '), the cap from ' + (edge - c1.capX).toFixed(2) + ' mm behind the ledge (as before: ' + (edge - c0.capX).toFixed(2) + '), its rows at ' + c1.capF.sort((p, q) => q - p).join(', ') + ' mm/s, the band at ' + c1.bandF.join(', '),
               c0.ok && c1.ok && c0.first === 'Overhang wall' && c1.first !== 'Overhang wall' && edge - c0.capX > 5.5 && Math.abs(edge - c1.capX - 2) < 0.4 && c1.ordX < c1.capX + 0.1 &&
               Math.max(...c1.capF) === 20 && Math.min(...c1.capF) === 4 && c1.capF.length > 3 && c1.bandF.join() === '4' && c0.capF.join() === '4', JSON.stringify([c0, c1]));
+            /* ...and by hand: a layer edit's WAVES START (waveFrom, G-scope's Layer edit; the owner, 2026-12-20: "I want to change some of what's
+               over the pillar. Shorten where the waves lay down"), picked 3 mm behind the ledge on the top floor layer - the ties still laid */
+            const c2 = await capRun({ layerEdits: [{ fromZ: 5.6, toZ: 5.6, waveFrom: [75.2, 90] }] });
+            check('...a layer edit\'s Waves start, picked 3 mm behind the ledge on a floor layer over the waves: the cap from ' + (edge - c2.capX).toFixed(2) + ' mm behind it, the post\'s back an ordinary layer laid first, the waves at their own speed',
+              c2.ok && c2.first !== 'Overhang wall' && Math.abs(edge - c2.capX - 3) < 0.4 && c2.ordX < c2.capX + 0.1 && c2.capF.join() === '4' && c2.bandF.join() === '4', JSON.stringify(c2));
           }
           /* ...A GAP HELD ON FACING SIDES BY ONE ISLAND - a box's lid (four walls), a slot (three): grown from one side of it, the fronts sweeping
              straight across from the longest held edge onto the far wall, each front laid end to end (wall, gap, wall) - not grown in from every

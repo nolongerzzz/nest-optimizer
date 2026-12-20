@@ -86,7 +86,7 @@ check('...layers 2 - 3 are sparse infill now (twice layer 4\'s lines: 30 % again
   [Object.keys(a1[0.4]), Object.keys(a1[0.6]), a1[0.4]['Sparse infill'].n > 1.5 * a1[0.8]['Sparse infill'].n, a1[0.8]['Sparse infill'].n === before[0.8]['Sparse infill'].n],
   [['Sparse infill'], ['Sparse infill'], true, true]);
 check('...the edit is listed, and the Print card holds it and says so', [st1.rows, st1.edits, /1 layer edit \(G-scope\)/.test(st1.card)],
-  [1, [{ fromZ: 0.4, toZ: 0.6, fill: 'sparse', density: 30, angleDeg: null, startAt: null, speedPct: null }], true]);
+  [1, [{ fromZ: 0.4, toZ: 0.6, fill: 'sparse', density: 30, angleDeg: null, startAt: null, waveFrom: null, speedPct: null }], true]);
 
 console.log('\n--- 3. the top layer, lines at 90 deg ---');
 await page.evaluate(() => window.NSO_MICROSCOPE.setZRange(0, 99999));
@@ -148,6 +148,26 @@ check('...the edit lists both; the start point is cleared for the next edit, the
   [true, null, false]);
 await page.click('#ms-ledit-clear');
 await settled();
+
+console.log('\n--- 6. Waves start: a point picked on the layer ---');
+await page.click('#ms-ledit-wave-pick');
+check('Waves start, Pick on layer: armed for the waves (the fill\'s pick is not), the read says to click',
+  [await page.evaluate(() => window.NSO_MICROSCOPE.layerEdit().pickingWhat), await page.getAttribute('#ms-ledit-pick', 'aria-pressed'), await page.textContent('#ms-ledit-wave-read')],
+  ['wave', 'false', 'Click on the pillar where the waves should begin (Esc: never mind).']);
+await page.mouse.click(sp[0], sp[1]);
+await page.waitForTimeout(200);
+const le6 = await page.evaluate(() => window.NSO_MICROSCOPE.layerEdit());
+check('...a click sets the point (within 0.5 mm): a pink ball, no green one, the edit in the box carries it; the x forgets it',
+  [le6.picking, !!le6.waveFrom && Math.hypot(le6.waveFrom[0] - want[0], le6.waveFrom[1] - want[1]) < 0.5, le6.waveMark, le6.mark, !!(le6.draft && le6.draft.waveFrom) && !le6.draft.startAt,
+    await page.click('#ms-ledit-wave-unpick').then(() => page.evaluate(() => { const l = window.NSO_MICROSCOPE.layerEdit(); return [l.waveFrom, l.waveMark, !!(l.draft && l.draft.waveFrom)]; }))],
+  [false, true, true, false, true, [null, false, false]]);
+
+console.log('\n--- 7. the way back to the Preview ---');
+check('the full tools on the plate\'s slice have Back to Preview', await page.isVisible('#ms-to-preview'), true);
+await page.click('#ms-to-preview');
+await page.waitForTimeout(400);
+check('...it is the Preview again: its card with Back to Print card, no Layer edit, no Back to Preview',
+  [await page.evaluate(() => window.NSO_MICROSCOPE.previewMode()), await page.isVisible('#ms-pv-tools'), await page.isVisible('#ms-ledit-toggle'), await page.isVisible('#ms-to-preview')], [true, true, false, false]);
 
 check('no page errors', errors, []);
 

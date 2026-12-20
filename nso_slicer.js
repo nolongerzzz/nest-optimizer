@@ -3434,8 +3434,27 @@
                  edge, in a way that makes sense to allow the print to speed up on the pillar portion of the print but still keep it from
                  breaking at that ledge"): the cap only so far back from the ledge - the post behind it is an ordinary layer, its walls and
                  fill at the profile's speed, laid before the sweep; the sweep starts against it. 0: the whole post's top */
-              if (waveCap && o.waveCapDepthMm > 0) {
-                var capStrip = g.inter(waveCap, g.offset(waveZone, o.waveCapDepthMm));
+              /* ...or, by a layer edit's WAVES START (waveFrom [x, y], G-scope's Layer edit; the owner, 2026-12-20: "I want to change some of
+                 what's over the pillar. Shorten where the waves lay down"): the cap as deep as that point is from the ledge. The edit is the wave
+                 layer's, or one on a floor layer over it (the ties are drawn up there). */
+              var capDepth = o.waveCapDepthMm > 0 ? o.waveCapDepthMm : 0;
+              if (waveCap && lEdits) {
+                var wFrom = lEdit && lEdit.waveFrom ? lEdit.waveFrom : null;
+                for (var wf = 1; !wFrom && wf <= 4 && i + wf < n; wf++) { var eUp = layerEditAt(lEdits, PL[i + wf].printZ); if (eUp && eUp.waveFrom) wFrom = eUp.waveFrom; }
+                if (wFrom) {
+                  var dLedge = Infinity;
+                  g.polys(waveZone).forEach(function (pl) {
+                    for (var q = 0; q < pl.length; q++) {
+                      var A = pl[q], B = pl[(q + 1) % pl.length], ux = B[0] - A[0], uy = B[1] - A[1], uu = ux * ux + uy * uy;
+                      var tt = uu > 0 ? Math.max(0, Math.min(1, ((wFrom[0] - A[0]) * ux + (wFrom[1] - A[1]) * uy) / uu)) : 0;
+                      dLedge = Math.min(dLedge, Math.hypot(wFrom[0] - A[0] - tt * ux, wFrom[1] - A[1] - tt * uy));
+                    }
+                  });
+                  if (isFinite(dLedge)) capDepth = Math.max(capW, dLedge);
+                }
+              }
+              if (waveCap && capDepth > 0) {
+                var capStrip = g.inter(waveCap, g.offset(waveZone, capDepth));
                 capStrip = g.unionAll(g.parts(capStrip).filter(function (pc) { return g.area(pc) > capW * capW; }));
                 if (!g.isEmpty(capStrip)) waveCap = capStrip;
               }

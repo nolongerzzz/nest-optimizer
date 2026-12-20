@@ -771,6 +771,13 @@ position of that layer, and ... slow that layer down so it doesn't yank the wave
   layer's infill begins at the line end nearest the click and works out from there. Walls
   keep their place and order; gap infill is not moved. The point is cleared after Apply.
 
+**Layer edit: Waves start (2026-12-20).** The owner, on a tied wave band: "I want to change some of
+what's over the pillar. Shorten where the waves lay down." Waves start, Pick on layer: a click on
+the pillar (a pink ball) and Apply. The edit carries `waveFrom` [x, y]; the slicer lays the wave
+cap only as far back from the ledge as that point, and the pillar behind it is ordinary walls and
+infill, laid first. Tied above is untouched. The edit may sit on the wave layer or on a floor
+layer over it (the ties are drawn up there). Same cut as the Waves test's Cap depth, set by eye.
+
 **Line edit (2026-12-20).** Hand edits to the lines of a slice - pick, drag, speed, flow, fan,
 order, reverse, delete - with no generated paths. See [GSCOPE-EDIT.md](GSCOPE-EDIT.md).
 

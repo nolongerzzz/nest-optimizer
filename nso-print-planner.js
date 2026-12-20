@@ -163,6 +163,7 @@
       return { fromZ: Math.min(+e.fromZ, +e.toZ), toZ: Math.max(+e.fromZ, +e.toZ), fill: e.fill === 'solid' || e.fill === 'sparse' ? e.fill : null,
                density: +e.density > 0 ? Math.min(1, +e.density) : null, angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? +e.angleDeg : null,
                startAt: Array.isArray(e.startAt) && e.startAt.length === 2 && isFinite(+e.startAt[0]) && isFinite(+e.startAt[1]) ? [+e.startAt[0], +e.startAt[1]] : null,
+               waveFrom: Array.isArray(e.waveFrom) && e.waveFrom.length === 2 && isFinite(+e.waveFrom[0]) && isFinite(+e.waveFrom[1]) ? [+e.waveFrom[0], +e.waveFrom[1]] : null,
                speedPct: +e.speedPct > 0 ? Math.max(5, Math.min(300, +e.speedPct)) : null };
     });
     return a.length ? a : null;
