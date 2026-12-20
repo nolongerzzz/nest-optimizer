@@ -119,6 +119,10 @@ function stlOf(soup, file) {
     const undo0 = await undoDepth(), vol0 = await rawVol();
     await page.click('#btn-soften');
     await page.waitForTimeout(300);
+    // the ghost writes no depth and the plate is a transparent mesh: without a render order above the plate's,
+    // the plate is painted over the ghost whenever the piece is farther from the camera than the plate's centre
+    const order = await page.evaluate(() => ({ ghost: state.placed[0].mesh.renderOrder, plate: state.plateMesh.renderOrder }));
+    check('the ghosted piece is drawn after the plate, whatever the camera', order.ghost > order.plate, JSON.stringify(order));
     await page.check('#chk-soften-edges');
     await page.waitForTimeout(200);
     const segs = await page.evaluate(() => (window.nsoSoftenLive.edgeSegments() || []).length);

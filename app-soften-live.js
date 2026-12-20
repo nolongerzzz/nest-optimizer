@@ -159,11 +159,18 @@
   function ghost(onOff) {
     var mats = mesh ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
     if (onOff) {
-      ghostSaved = { skip: !!mesh.userData.skipXray, mats: mats.map(function (mt) {
+      /* DRAWN AFTER THE PLATE. The ghost writes no depth, and the plate is itself a
+         transparent mesh (opacity 0.96), so three.js sorts the two by distance: with
+         the piece farther from the camera than the plate's centre - the far half of
+         the plate from the home view - the plate was painted over the ghost and only
+         the edge lines were left (owner, 2026-12-20). A render order above the
+         plate's 0 takes the sort out of it. */
+      ghostSaved = { skip: !!mesh.userData.skipXray, order: mesh.renderOrder, mats: mats.map(function (mt) {
         return { mt: mt, transparent: mt.transparent, opacity: mt.opacity, depthWrite: mt.depthWrite,
                  depthTest: mt.depthTest, wireframe: mt.wireframe };
       }) };
       mesh.userData.skipXray = true;
+      mesh.renderOrder = 40;
       mats.forEach(function (mt) {
         mt.transparent = true; mt.opacity = GHOST_OPACITY; mt.depthWrite = false; mt.depthTest = true;
         mt.wireframe = false; mt.needsUpdate = true;
@@ -173,7 +180,7 @@
         s.mt.transparent = s.transparent; s.mt.opacity = s.opacity; s.mt.depthWrite = s.depthWrite;
         s.mt.depthTest = s.depthTest; s.mt.wireframe = s.wireframe; s.mt.needsUpdate = true;
       });
-      if (mesh) mesh.userData.skipXray = ghostSaved.skip;
+      if (mesh) { mesh.userData.skipXray = ghostSaved.skip; mesh.renderOrder = ghostSaved.order || 0; }
       ghostSaved = null;
     }
   }
