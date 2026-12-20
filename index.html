@@ -841,7 +841,7 @@
                         <label class="vp-bend-field" for="cal-waves-flow">Flow
                           <input type="number" id="cal-waves-flow" step="0.01" inputmode="decimal" autocomplete="off" title="How much each front lays per mm (Wave flow)."><span>mm&sup3;/mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-temp">Nozzle temp
-                          <input type="number" id="cal-waves-temp" step="5" inputmode="decimal" autocomplete="off" title="The nozzle on the fronts (Wave nozzle temp). 0: the filament's own."><span>&deg;C</span></label>
+                          <input type="number" id="cal-waves-temp" step="5" inputmode="decimal" autocomplete="off" title="The nozzle on the fronts (Wave nozzle temp). Empty (or 0): the filament's own - its temperature shown in grey."><span>&deg;C</span></label>
                         <label class="vp-bend-field" for="cal-waves-turnLen">Slow at turns
                           <input type="number" id="cal-waves-turnLen" step="0.5" inputmode="decimal" autocomplete="off" title="How far before and after each turn the front slows down. 0: off."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-turnSpeed">Turn speed
@@ -852,13 +852,13 @@
                         <label class="vp-bend-field" for="cal-waves-floors">Floor layers
                           <input type="number" id="cal-waves-floors" step="1" inputmode="decimal" autocomplete="off" title="The layers laid on the band as its floor (Wave floor layers): laid out from the held edge to the tip, the tip last. 0: the band alone."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-floorFan">Floor fan
-                          <input type="number" id="cal-waves-floorFan" step="5" inputmode="decimal" autocomplete="off" title="The part fan on the floor layers. Lower keeps them from shrinking hard against the band and lifting its lip. -1: the filament's own fan."><span>%</span></label>
+                          <input type="number" id="cal-waves-floorFan" step="5" inputmode="decimal" autocomplete="off" title="The part fan on the floor layers. Lower keeps them from shrinking hard against the band and lifting its lip. Empty (or -1): the filament's own fan - shown in grey (a range: it swings with the layer time)."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-waves-floorSpeed">Floor speed
-                          <input type="number" id="cal-waves-floorSpeed" step="1" inputmode="decimal" autocomplete="off" title="How fast the floor layers' fill goes down. 0: the profile's speed."><span>mm/s</span></label>
+                          <input type="number" id="cal-waves-floorSpeed" step="1" inputmode="decimal" autocomplete="off" title="How fast the floor layers' fill goes down. Empty (or 0): the profile's solid infill speed, shown in grey."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-floorWallSpeed">Floor wall speed
-                          <input type="number" id="cal-waves-floorWallSpeed" step="1" inputmode="decimal" autocomplete="off" title="How fast the floor layers' walls go down. 0: the profile's speed."><span>mm/s</span></label>
+                          <input type="number" id="cal-waves-floorWallSpeed" step="1" inputmode="decimal" autocomplete="off" title="How fast the floor layers' walls go down. Empty (or 0): the profile's outer wall speed, shown in grey."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-floorWalls">Floor walls
-                          <input type="number" id="cal-waves-floorWalls" step="1" inputmode="decimal" autocomplete="off" title="Wall loops on the floor layers: each loop round the free edge shrinks along it and pulls the lip up. 0: none, the fill runs to the edge. -1: the profile's."><span></span></label>
+                          <input type="number" id="cal-waves-floorWalls" step="1" inputmode="decimal" autocomplete="off" title="Wall loops on the floor layers: each loop round the free edge shrinks along it and pulls the lip up. 0: none, the fill runs to the edge. Empty (or -1): the profile's wall loops, shown in grey."><span></span></label>
                         <label class="vp-check" for="cal-waves-tie" title="Step up as it grows: after each wave front the nozzle climbs a staircase - the first floor over the joint two fronts back, each next floor two fronts further back - then comes down for the next front, so every floor layer is built with the band, not laid on it once it has cooled.">
                           <input type="checkbox" id="cal-waves-tie" autocomplete="off"> Tie above as it grows</label>
                         <label class="vp-check" for="cal-waves-perim" title="With the tie: each tied floor stops one wall short of the edge, and its layer lays an outer wall round it last, once the floor is done. The wave layer itself stays edge to edge, no outline.">
@@ -866,7 +866,7 @@
                         <label class="vp-bend-field" for="cal-waves-capDepth">Cap depth
                           <input type="number" id="cal-waves-capDepth" step="0.5" inputmode="decimal" autocomplete="off" title="How far back from the ledge the sweep starts on the post, mm: the post behind it prints as an ordinary layer (its walls and fill at the profile's speed, first), the cap's strands start against it. 0: the whole post (6 mm), from its back edge. Step it toward the ledge a print at a time while it holds."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-capSpeed">Cap speed
-                          <input type="number" id="cal-waves-capSpeed" step="1" inputmode="decimal" autocomplete="off" title="The cap's strands on the post faster: its back row at this speed, each row nearer the ledge slower, down to the wave speed at the ledge (the floors tied over them likewise). 0: the wave speed all the way."><span>mm/s</span></label>
+                          <input type="number" id="cal-waves-capSpeed" step="1" inputmode="decimal" autocomplete="off" title="The cap's strands on the post faster: its back row at this speed, each row nearer the ledge slower, down to the wave speed at the ledge (the floors tied over them likewise). Empty (or 0): the wave speed all the way, shown in grey."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-above">Built above
                           <input type="number" id="cal-waves-above" step="0.5" inputmode="decimal" autocomplete="off" title="How much more part goes on top of the floors, mm, the post and the band alike - printed as any part is: walls, infill and a top. 0: nothing over the floors. To see how a part holds on the tied floor."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-dash">Floor wall dash
@@ -5554,7 +5554,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=dcaee057"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=beb8af73"></script>
+  <script src="app-calibrate.js?v=27a8291f"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

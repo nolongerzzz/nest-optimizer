@@ -585,6 +585,12 @@ async function main() {
   console.log('-- waves: the wide band at one value of each lever');
   await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
   check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);
+  const own = await page.evaluate(() => ['temp', 'floorFan', 'floorSpeed', 'floorWallSpeed', 'floorWalls', 'capSpeed'].map((k) => { const el = document.getElementById('cal-waves-' + k); return [el.value, el.placeholder]; }));
+  check('...the fields on "the profile\'s" empty, the number they stand for in grey (the owner, 2026-12-20: "a reference point to adjust from")',
+        [own.every((o) => o[0] === ''), own.every((o) => /^\d+(\.\d+)?(-\d+)?$/.test(o[1])), own[5][1]], [true, true, '4']); console.log('   shown:', JSON.stringify(own));
+  await set('cal-waves-speed', 6);
+  check('...the cap speed\'s follows the wave speed', await page.evaluate(() => document.getElementById('cal-waves-capSpeed').placeholder), '6');
+  await set('cal-waves-speed', 4);
   await put('waves');
   const wRows = await page.evaluate(() => [document.getElementById('slice-set-wave').checked, document.getElementById('slice-set-wave-cap').checked, document.getElementById('slice-set-wave-outline').checked,
     document.getElementById('slice-set-wave-fan').value, document.getElementById('slice-set-wave-speed').value, window.NSO_Print.card.readPieces().map((m) => m.name)]);

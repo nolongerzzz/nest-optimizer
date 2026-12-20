@@ -866,6 +866,24 @@
   /* THE WAVES TEST'S VALUES: one of each wave lever and of each floor lever, held to its row's range (app-print.js EXTRA_ROWS), and in words.
      The floor (the owner, 2026-12-08: "the wave test have a floor option that can be dialed in ... find a max clean wave+floor combo"): the
      layers laid over the band as its floor - 0 the band alone - and how they go down; the reach, how far out the band goes */
+  /* THE PROFILE'S OWN, SHOWN (the owner, 2026-12-20: "actually display the current profile setting number ... rather than a 0. That way I
+     have a reference point to adjust from"): a field whose 0 / -1 means "the profile's" (f.own) is left empty while it holds that, its
+     placeholder the number it stands for now - the card's row, else the filament's or the profile's. Empty is f.own (paramsOf), so the
+     print and the saved values still follow the profile; a number typed in is the test's own. */
+  var OWN = {
+    temp: function (ctx) { return num(ctx.rows && ctx.rows.nozzleTemp, num(ctx.base && ctx.base.nozzleTemp, NaN)); },
+    fan: function (ctx) {
+      var r = ctx.rows || {}, pf = num(r.partFan, -1);
+      if (pf >= 0) return pf;
+      var c = ctx.cooling || {}, lo = num(c.fan_min_speed, NaN), hi = num(c.fan_max_speed, NaN), cap = num(r.fanMax, num(ctx.base && ctx.base.fanMax, NaN));
+      if (!isFinite(lo) || !isFinite(hi)) return NaN;
+      if (isFinite(cap)) { lo = Math.min(lo, cap); hi = Math.min(hi, cap); }
+      return lo === hi ? lo : Math.min(lo, hi) + '-' + Math.max(lo, hi);
+    },
+    solidSpeed: function (ctx) { return num(ctx.solidSpeed, NaN); },
+    wallSpeed: function (ctx) { return num(ctx.rows && ctx.rows.outerSpeed, num(ctx.outerWallSpeed, NaN)); },
+    walls: function (ctx) { return num(ctx.rows && ctx.rows.walls, num(ctx.wallLoops, NaN)); }
+  };
   var WAVE_KEYS = { speed: 'waveSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed',
                     floors: 'waveFloorLayers', floorSpeed: 'waveFloorSpeed', floorWallSpeed: 'waveFloorWallSpeed', floorFan: 'waveFloorFan', fillFirst: 'waveFloorFillFirst',
                     floorWalls: 'waveFloorWalls', along: 'waveFloorAlong', dash: 'waveFloorDash', gap: 'waveFloorGap', reach: 'waveReach',
@@ -1814,10 +1832,11 @@
       id: 'waves', title: 'Waves', history: true,
       fixes: 'The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.',
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
-               { k: 'temp', unit: '°C' }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'reach', unit: 'mm' },
-               { k: 'floors', unit: 'layers' }, { k: 'floorFan', unit: '%' }, { k: 'floorSpeed', unit: 'mm/s' }, { k: 'floorWallSpeed', unit: 'mm/s' }, { k: 'floorWalls', unit: '' },
+               { k: 'temp', unit: '°C', own: 0, prof: OWN.temp }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'reach', unit: 'mm' },
+               { k: 'floors', unit: 'layers' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
+               { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
                { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' },
-               { k: 'capDepth', unit: 'mm' }, { k: 'capSpeed', unit: 'mm/s' }],
+               { k: 'capDepth', unit: 'mm' }, { k: 'capSpeed', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }],
       params: function (ctx) {
         var rec = (store && store.get(ctx)) || {}, petg = /petg/i.test(kindOf(ctx));
         /* the owner's starting points (2026-12-07/08): PETG 4 mm/s at 300, fan 35 on the mini, 60 on the P1S; PLA fan 100; 0.35 / 0.15 both (PLA 0.33 / 0.14
@@ -2612,6 +2631,8 @@
       printer: printer, printerLabel: prof ? prof.short : printer || 'no printer', bedMm: printer === 'p1s' ? 256 : 180,
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       layerMm: num(settings && settings.layer, num(raw('layer_height'), 0.2)), wallMm: num(raw('outer_wall_line_width'), 0.42), maxLayerMm: num(raw('max_layer_height'), 0),
+      /* the profile's own speeds and wall loops (the Waves test's placeholders: OWN) */
+      solidSpeed: num(raw('internal_solid_infill_speed'), 0) || null, outerWallSpeed: num(raw('outer_wall_speed'), 0) || null, wallLoops: num(raw('wall_loops'), NaN),
       maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)), perAxis: String(raw('printer_structure') || '') === 'i3',
       /* the walls' own line and acceleration (the wall speed towers' reach) */
       innerWallMm: num(raw('inner_wall_line_width'), 0) > 0 ? num(raw('inner_wall_line_width'), 0.45) : num(raw('line_width'), 0.42),
@@ -2685,7 +2706,7 @@
       test.fields.forEach(function (f) {
         var el = $('cal-' + test.id + '-' + f.k);
         if (el && f.bool) { out[f.k] = el.checked ? 1 : 0; return; }
-        var v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) out[f.k] = v;
+        var v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) out[f.k] = v; else if (el && f.prof && el.value.trim() === '') out[f.k] = f.own;
       });
       var shf = $('cal-' + test.id + '-shape');
       if (shf && shf.value) out.shape = shf.value;
@@ -3243,7 +3264,13 @@
       sec.classList.toggle('is-next', !!(next && next.test === t.id));
       if (t.fields) {
         var df = t.params(ctx);
-        t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (!el || el.dataset.touched === '1') return; if (f.bool) el.checked = !!+df[f.k]; else el.value = String(df[f.k]); });
+        t.fields.forEach(function (f) {
+          var el = $('cal-' + t.id + '-' + f.k);
+          if (!el) return;
+          if (f.prof) { var pv = f.prof(ctx, df); el.placeholder = pv == null || pv === '' || (typeof pv === 'number' && !isFinite(pv)) ? '' : String(pv); }
+          if (el.dataset.touched === '1') return;
+          if (f.bool) el.checked = !!+df[f.k]; else el.value = f.prof && +df[f.k] === f.own ? '' : String(df[f.k]);
+        });
       } else if (t.group !== 'quick' || t.ranged) {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
@@ -3345,7 +3372,13 @@
       if (shp) shp.addEventListener('change', function () { t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
-        if (el) el.addEventListener('change', function () { el.dataset.touched = '1'; fillPick(t, context()); });
+        if (el) el.addEventListener('change', function () {
+          el.dataset.touched = '1';
+          var cx = context();
+          /* a placeholder that follows another field (the cap speed: the wave speed's) */
+          (t.fields || []).forEach(function (g) { var ge = g.prof && $('cal-' + t.id + '-' + g.k); if (ge) { var pv = g.prof(cx, t.params(cx)); ge.placeholder = typeof pv === 'number' && !isFinite(pv) ? '' : String(pv == null ? '' : pv); } });
+          fillPick(t, cx);
+        });
       });
     });
     var brs = $('cal-brim');
