@@ -6,6 +6,11 @@
    the search measures its real footprint). A second piece (a bolt + nut) stands beside the first. It is a helper in the SCENE, not a
    piece: never in state.placed or state.modelGroup, so it is not picked, packed, exported, or an Undo step.
 
+   RESTING. rest(owner) takes the owner's ghost away after a drop and keeps it away - show() and showOn() for that owner do
+   nothing - so a ghost does not pop straight back up beside the pieces that just landed. wake() ends it and tells the owner
+   ('nso-piece-preview-wake', detail.owner) so it can show its ghost again; the Wall mount card wakes it on the next click or
+   change in the card that is not an Add button (app-wallmount.js).
+
    ONE GHOST AT A TIME. show(owner, soups) replaces whatever another card had up; clear(owner) only clears the owner's own - so two open
    cards do not leave two ghosts on the plate, and one card closing does not take the other's away.
 
@@ -15,7 +20,7 @@
 (function () {
   'use strict';
 
-  var cur = { owner: null, meshes: [] };
+  var cur = { owner: null, meshes: [], rest: null };
   var GAP = 6;                                              // mm between a second piece and the first, as the drop leaves
 
   function sizeOfMesh(mesh) {
@@ -55,8 +60,18 @@
     });
   }
 
+  function rest(owner) { if (!cur.owner || cur.owner === owner) dispose(); cur.rest = owner; }
+  function wake() {
+    if (!cur.rest) return false;
+    var o = cur.rest;
+    cur.rest = null;
+    try { window.dispatchEvent(new CustomEvent('nso-piece-preview-wake', { detail: { owner: o } })); } catch (e) { /* old engines */ }
+    return true;
+  }
+
   /* show(owner, soups): replace the ghost with these z-up soups (a Float32Array each) */
   function show(owner, soups) {
+    if (cur.rest && cur.rest === owner) return 0;            // resting after a drop: no ghost until woken
     dispose();
     if (typeof THREE === 'undefined' || typeof state === 'undefined' || !state.scene) return 0;
     cur.owner = owner;
@@ -83,6 +98,7 @@
   /* showOn(owner, model, soup): the ghost of an EDIT - the piece as it would become - laid over the piece itself (a raw-frame soup, put
      in the placed mesh's own frame the way Hollow's preview is), and the piece turned translucent under it until the ghost goes. */
   function showOn(owner, model, soup) {
+    if (cur.rest && cur.rest === owner) return 0;
     dispose();
     if (typeof THREE === 'undefined' || typeof state === 'undefined' || !model) return 0;
     var entry = (state.placed || []).find(function (p) { return p && p.sourceId === model.id; });
@@ -107,7 +123,7 @@
   }
 
   function snapshot() {
-    return { owner: cur.owner, count: cur.meshes.length, overlay: !!cur.host,
+    return { owner: cur.owner, count: cur.meshes.length, overlay: !!cur.host, resting: cur.rest,
              ghost: cur.meshes.map(function (g) { var p = g.position; return { x: p.x, y: p.y, z: p.z, size: sizeOfMesh(g), inScene: !!g.parent }; }) };
   }
 
@@ -145,7 +161,7 @@
   }
 
   window.nsoPiecePreview = {
-    show: show, showOn: showOn, clear: clear, place: place, state: snapshot, count: function () { return cur.meshes.length; },
+    show: show, showOn: showOn, clear: clear, place: place, rest: rest, wake: wake, state: snapshot, count: function () { return cur.meshes.length; },
     art: { flipUp: flipUp, moveZ: moveZ, join: join, xform: xform, rotY: rotY, rotZ: rotZ, mul3: mul3, AMBER: [251, 191, 36] }
   };
 })();

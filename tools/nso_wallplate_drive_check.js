@@ -80,6 +80,8 @@ withApp(async (page) => {
   check('Undo takes it away', (await pieces(page)) === before);
 
   console.log('4. modular');
+  /* after the Add above the ghost rests until the next click in the card (app-wallmount.js) - click a field, as the user would */
+  await page.click('#inp-wp-w');
   await page.evaluate(() => nsoWallPlate.setSpec({ w: 500, h: 400, body: 'shell', modular: { on: true }, holes: { px: 40, py: 20, layout: 'stagger' } }));
   await ready(page);
   st = await ST(page);

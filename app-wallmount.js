@@ -5,7 +5,8 @@
 
    The panels (#menu-wallplate, #menu-wallstrip, #menu-wallhook, #menu-wallbar, #menu-wallcradle) are <details> whose summary is not shown. This file opens the one the
    picked part lives in and shuts the other, so each module's own test - every <details> above it open - still decides
-   whether its preview shows. A NEW wall-mount part: a tile in #wm-part-row (index.html), an entry in PARTS here saying
+   whether its preview shows. After an Add the part's ghost RESTS (nsoPiecePreview.rest) until the next click or change in
+   the card that is not an Add button. A NEW wall-mount part: a tile in #wm-part-row (index.html), an entry in PARTS here saying
    which panel holds it, and an icon in draw().
 
    THE PLATE LIBRARY. A plate can be SAVED from the Plate part (its spec and its pattern) or IMPORTED from a .3mf of a
@@ -211,6 +212,15 @@
       if (b) setPart(b.getAttribute('data-part'));
     });
     card.addEventListener('toggle', function () { if (card.open) { draw(); apply(); syncLib(); } });
+    /* after a drop the part's ghost rests (nsoPiecePreview.rest); the next click or change in the card wakes it - anything but
+       an Add button, which is what put it to rest */
+    var ADD = /^btn-w[a-z]-add/;
+    var wakeUp = function (ev) {
+      var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (b && ADD.test(b.id || '')) return;
+      if (window.nsoPiecePreview && window.nsoPiecePreview.wake) window.nsoPiecePreview.wake();
+    };
+    ['pointerdown', 'input', 'change', 'keydown'].forEach(function (t) { card.addEventListener(t, wakeUp, true); });
     loadLib();
     var on = function (id, ev, fn) { var el = $(id); if (el) el.addEventListener(ev, fn); };
     on('sel-wm-plate', 'change', function () { lock($('sel-wm-plate').value); });

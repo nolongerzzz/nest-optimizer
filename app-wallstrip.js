@@ -344,7 +344,7 @@
       if (sp && sp.moved) txt += sp.note;
       else if (!onBed) txt += ' The plate has no free room left - some sit past the edge (+ plate adds a bed).';
       say(txt, !onBed);
-      if (isOpen()) refresh();
+      if (PV()) PV().rest(OWNER);                              // no ghost beside what just landed, until the next click in the card
       return { ok: true, modelIds: ids, names: names, info: r.info };
     }).catch(function (err) { say('Wall mount: ' + (err && err.message ? err.message : err), true); return { ok: false, reason: String(err) }; });
   }
@@ -422,6 +422,7 @@
       else { if (PV()) PV().clear(OWNER); }
     };
     for (var d = m; d; d = d.parentElement && d.parentElement.closest('details')) d.addEventListener('toggle', onToggle);
+    window.addEventListener('nso-piece-preview-wake', function (ev) { if (ev.detail && ev.detail.owner === OWNER && isOpen()) refresh(); });
     window.addEventListener('pointerup', function () {
       if (!isOpen()) return;
       setTimeout(function () { if (PV() && PV().state().owner === OWNER) PV().place(); }, 0);

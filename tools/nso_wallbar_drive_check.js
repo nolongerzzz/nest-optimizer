@@ -7,7 +7,8 @@
    2. the picker: clicking the drawn slots takes tabs away and gives them back; None makes it a backer; All puts them back
    3. the fields: At Bottom with Tabs off is a backer; Make Mirrored pair is two bars, the second's tabs mirrored; a bar too
       shallow for its pockets is refused in words
-   4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each
+   4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each;
+      after a drop the ghost rests until a click in the card
    5. the Rail part made for the locked plate: a pad and seven tabs, two taken away with clicks on its own view, Tabs and
       Pad off make it plain again, Add rail drops it on its back
    6. Bottom rail on: both rails previewed; Print Bottom drops the bottom rail alone; Bracket pocket off on the Strip part,
@@ -92,6 +93,11 @@ withApp(async (page) => {
   await page.waitForFunction(n => state.placed.length === n + 2, before, { timeout: 60000 });
   const made = await page.evaluate(() => state.models.slice(-2).map(m => ({ name: m.name, y: +(m.size.y).toFixed(2) })));
   check('Bar A 1 and Bar B 1, lying on their backs, 29.2 tall with the tabs', made.map(m => m.name).join() === 'Bar A 1,Bar B 1' && made.every(m => m.y === 29.2), JSON.stringify(made));
+  await page.waitForTimeout(1200);
+  check('after the drop the ghost rests: none on the plate beside what landed', await page.evaluate(() => nsoPiecePreview.state().count === 0 && nsoPiecePreview.state().resting === 'wallbar'));
+  await page.click('#inp-wb-high');
+  await settled(page, () => nsoPiecePreview.state().count === 2 && !nsoPiecePreview.state().resting);
+  check('a click on a field in the card wakes it: both ghosts back', (await ST(page)).ghosts === 2);
   await page.evaluate(() => undoLast());
   await page.waitForTimeout(300);
   check('one Undo takes both', (await page.evaluate(() => state.placed.length)) === before);
