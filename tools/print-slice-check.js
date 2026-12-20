@@ -1323,6 +1323,26 @@ async function main() {
               check('...no crumbs, no jumping: the Hilbert fill over the band in ' + hil.length + ' pieces, half of them over ' + med.toFixed(1) + ' mm, ' + lens.filter(v => v < 1).length + ' under a millimetre; ' + retr + ' retractions in the whole print',
                 r.ok && med > 5 && lens.filter(v => v < 1).length < hil.length / 20 && retr < 400, JSON.stringify([hil.length, med, retr]));
             }
+            /* ...AND AWAY FROM IT OVER ITS TOP (the owner's print, 2026-12-20: "slight collision immediately after the lip completed, before
+               heading back to finish the pillar" - the layer change's spiral came down from the built top to the wave layer's hop): a taller
+               piece, the post's back still to lay when the lip is done - no move after the lip under its top until the layers reach it */
+            {
+              const tri = []; const bxs = (x0, y0, z0, x1, y1, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+                [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
+              bxs(-18, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'tall', soup: new Float32Array(tri), sourceId: 96 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              let lay = 0, zc = 0, top = 0, after = 0, low = 0, lowest = 99;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { lay = +m[1]; return; }
+                if (!(m = /^G[0-3] .*Z([\d.]+)/.exec(l))) return;
+                zc = +m[1];
+                if (Math.abs(lay - 5.2) < 1e-6) { if (/^G1 Z[\d.]+$/.test(l)) top = Math.max(top, zc); }   /* (a bare G1 Z: down to a line's height) */
+                /* (after the lip: a lift or a travel - a move in X and Y - under its top; coming down onto the post's back is a bare G1 Z) */
+                else if (lay > 5.3 && lay < top - 0.05 && /^G3 |^G1 X/.test(l) && !/ E/.test(l)) {   /* (not a wipe: that one is on the line just laid) */ after++; if (zc < top) low++; lowest = Math.min(lowest, zc); } });
+              check('...and away from it over its top: a taller piece, the post\'s back still to lay (built to Z ' + top + '): ' + after + ' lifts and travels on the layers after, the lowest at Z ' + lowest + ', ' + low + ' under the top',
+                r.ok && top > 8 && after > 5 && low === 0, JSON.stringify([top, after, low, lowest]));
+            }
             const bk = Object.keys(b1.back).map(Number).sort((p, q) => p - q).map(z => b1.back[z.toFixed(1)]);
             check('...the first climb is a slope: each layer\'s first strip stops further back than the one below (' + bk.join(', ') + ')', bk.length >= 5 && bk.every((v, k) => !k || v <= bk[k - 1] + 0.05) && bk[0] - bk[bk.length - 1] > 2, JSON.stringify(b1.back));
           }

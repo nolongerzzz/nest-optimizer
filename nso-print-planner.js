@@ -3515,8 +3515,11 @@
           var liftF = travelV(first) * 60;
           accel(first ? S.accel.firstTravel : S.accel.travel);
           var lifted = R.hop > 0 && (first || R.onLayerChange);
-          if (lifted) { if (first) put('G1 Z' + fx(st.z + R.hop) + ' F' + fmt(liftF, 0)); else spiral(st.z + R.hop, false); }
-          if (!(MC && it.slot !== st.slot)) fanAhead(it, t.from, pt, lifted ? st.z + R.hop : null);   /* (a filament change: the fan on arrival) */
+          /* (after a wave built above as it goes the nozzle stands on what was built, over this layer: the lift starts from its top, st.builtZ -
+             the owner's print, 2026-12-20: the spiral came DOWN to the wave layer's hop and crossed the lip) */
+          var zOff = Math.max(st.z, st.builtZ || 0) + R.hop;
+          if (lifted) { if (first) put('G1 Z' + fx(zOff) + ' F' + fmt(liftF, 0)); else spiral(zOff, false); }
+          if (!(MC && it.slot !== st.slot)) fanAhead(it, t.from, pt, lifted ? zOff : null);   /* (a filament change: the fan on arrival) */
           emitHook(li, z);
           var towerNow = TW && pj <= TW.last && (!TW.layers[pj].changes.length || it.slot !== st.slot);
           if (towerNow) {
@@ -3550,7 +3553,7 @@
               put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(S.speed.travel * 60, 0));
               put('G1 Z' + fx(z));
             } else if (R.hop > 0 && R.onLayerChange) {
-              var zUp = st.z + R.hop;
+              var zUp = Math.max(st.z, st.builtZ || 0) + R.hop;   /* (over what a wave built above: see the core-XY change) */
               spiral(zUp, false);
               fanAhead(it, t.from, pt, zUp);
               put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(zUp) + ' F' + fmt(S.speed.travel * 60, 0));

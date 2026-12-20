@@ -904,6 +904,7 @@ stand back from the last, the cuts of one layer lie over whole bead on the next.
 - **Tie above** is independent: with it on, the tied floors (Floor layers) stay strands laid in the sweep, and the building starts on the
   layers over them. Off, the first layer over the waves is built in strips too.
 - **No crumbs** (the owner's first built print, 2026-12-20: "struggling to lay the Hilbert curve ... jumping around laying globs" - the
+- **Leaving the lip.** When the lip is done the nozzle stands on its top, above the wave layer. The lift to the next layer starts from that top, and every layer change clears it until the layers reach it (2026-12-20: the lift used to spiral down to the wave layer's hop and cross the lip).
   strips had cut Bambu's diagonal Hilbert curve into 4455 pieces, half under 2 mm, with 5337 retractions in the one layer). On a built
   layer the curve is turned square to the waves, every built layer on one pitch, and Build step is rounded to whole blocks of four of its
   lines (about 1.6 mm), each layer's blocks set on its own strips: a strip is whole blocks of curve. A run under 1 mm joins its
