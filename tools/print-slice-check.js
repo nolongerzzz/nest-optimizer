@@ -1338,6 +1338,20 @@ async function main() {
               check('...under the wave\'s fan: the fan through the wave layer ' + fans.join(' > ') + ', ' + built + ' built lines after the first front, ' + under + ' of them under less than the wave\'s',
                 r.ok && built > 1000 && under === 0 && fans.filter(f => f === 255).length === 1, JSON.stringify([fans, built, under]));
             }
+            /* ...and a FLOOR FAN set with it (the owner's next file, floor fan 50: wave 100 > the layer's 30 > floors 50 > 30 > 100 at every
+               strip): the floors at theirs, the rest at the wave's, never by way of the layer's fan */
+            {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 98 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveFloorFan: 50, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              let lay = 0, on = false; const seen = {};
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
+                if ((m = /^M106 S([\d.]+)/.exec(l))) { if (+m[1] === 255) on = true; if (on) seen[m[1]] = (seen[m[1]] || 0) + 1; } });
+              delete seen['0'];   /* (the print's end, in the same block) */
+              const ks = Object.keys(seen).sort();
+              check('...and a floor fan of 50 % with it: after the first front the fan set to ' + JSON.stringify(seen) + ' - the wave\'s and the floors\', and the layer\'s once at the end',
+                r.ok && seen['255'] > 5 && seen['127.5'] > 5 && ks.length === 3 && ks.filter(k => k !== '255' && k !== '127.5').every(k => seen[k] === 1), JSON.stringify(seen));
+            }
             /* ...AND AWAY FROM IT OVER ITS TOP (the owner's print, 2026-12-20: "slight collision immediately after the lip completed, before
                heading back to finish the pillar" - the layer change's spiral came down from the built top to the wave layer's hop): a taller
                piece, the post's back still to lay when the lip is done - no move after the lip under its top until the layers reach it */

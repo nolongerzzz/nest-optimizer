@@ -3731,7 +3731,7 @@
           npStat.lines++;
         }
         var nextIt = k + 1 < items.length ? items[k + 1] : null;
-        var fanHeld = wf != null && nextIt && (it.build || nextIt.build) && waveFanOf(nextIt) === wf;   /* (wave to strip to wave: one fan) */
+        var fanHeld = wf != null && nextIt && (it.build || nextIt.build) && waveFanOf(nextIt) != null;   /* (wave to strip to wave: one fan - or, a floor fan set, straight to it: never by way of the layer's) */
         if (ownFan == null && !fanHeld && ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
             (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan)) ||
             (!bridgeFan && !it.wave && it.build && wf != null && st.fan !== layerFan))) {
