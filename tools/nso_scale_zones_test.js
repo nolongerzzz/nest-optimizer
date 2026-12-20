@@ -25,7 +25,14 @@
    6. Blend: the change eases in - a vertex inside the band moves part way.
    7. The shower head, collar kept, the tube to 120% across: the tube Ø36,
       the collar and fitting exact, the closed mesh still closed.
-   8. carry(): a Scale zone carried with its part still holds it. */
+   8. carry(): a Scale zone carried with its part still holds it.
+   9. Ring: a rod cradle (a C hook on the end of a bar). A click in its hole is
+      a cylinder down the hole that holds the wall, and says it is a ring; the
+      hole from Ø15 to Ø20 is still a circle, its wall still 3 mm, the mouth's
+      corner and the bar exactly where they were, the mesh closed; the zone
+      carried after holds the new hole; too big, closing the hole and a box
+      zone are refused in words. A tube (a ring that joins nothing) grows about
+      its middle. */
 const path = require('path');
 const SZ = require(path.join(__dirname, '..', 'nso_scale_zones.js'));
 
@@ -203,6 +210,74 @@ B = boxOf(r.soup, (x, y, z) => z > 1 + 1e-6 && y < 15);
 const cb = SZ.bounds(carried);
 check('the carried zone holds the grown pillar', [0, 1, 2].every(k => cb.lo[k] <= B.lo[k] + 1e-4 && cb.hi[k] >= B.hi[k] - 1e-4), cb.lo.map(f2) + ' .. ' + cb.hi.map(f2));
 check('describe', /^cylinder Ø10\.\d × 20\.0 along Z$/.test(SZ.describe(zs)) && /^box /.test(SZ.describe(zp)), SZ.describe(zs) + ' / ' + SZ.describe(zp));
+
+console.log('9. ring: a rod cradle\'s hole Ø15 -> Ø20, its wall kept');
+{
+  const hook = FX.hook(), H = FX.HOOK, cx = H.c[0], cy = H.c[1];
+  const dist = (x, y) => Math.hypot(x - cx, y - cy);
+  check('the cradle is closed', (t => t.open === 0 && t.nm === 0 && t.vol > 0)(topo(hook)), JSON.stringify(topo(hook)));
+  const tHole = triWhere(hook, c => Math.abs(dist(c[0], c[1]) - 7.5) < 0.1 && c[0] > cx && c[1] < cy && c[2] > 2 && c[2] < 8);
+  const fr = SZ.fit(hook, tHole, null, {});
+  const zr = fr.zone;
+  check('a click in the hole: a cylinder along Z on the hole\'s axis', fr.ok && zr.shape === 'cyl' && zr.axis === 2 && near(zr.c[0], cx, 0.02) && near(zr.c[1], cy, 0.02), fr.ok ? SZ.describe(zr) + ' at ' + zr.c.map(f2) : fr.reason);
+  check('...that holds the wall, the piece\'s whole thickness', fr.ok && zr.r > 10.5 && zr.r < 11.2 && zr.hl >= 5, fr.ok && f2(zr.r) + ' / ' + f2(zr.hl));
+  check('...and says it is a ring: hole Ø15, wall to Ø21', fr.ring && fr.ring.hole && near(fr.ring.bore, 7.5, 0.03) && near(fr.ring.outer, 10.5, 0.05), JSON.stringify(fr.ring));
+  const tOut = triWhere(hook, c => Math.abs(dist(c[0], c[1]) - 10.5) < 0.1 && c[0] > cx + 5 && c[2] > 2 && c[2] < 8);
+  const fo = SZ.fit(hook, tOut, null, {});
+  check('a click on the wall\'s outside is the same ring', fo.ok && fo.ring && !fo.ring.hole && near(fo.zone.c[0], cx, 0.05) && near(fo.ring.bore, 7.5, 0.1), fo.ok ? JSON.stringify(fo.ring) : fo.reason);
+  const ro = SZ.ringOf(hook, zr), endDeg = -180 + Math.asin((cy - 8) / 7.5) * 180 / Math.PI;
+  const jDeg = ro.ok ? Math.atan2(ro.j[1], ro.j[0]) * 180 / Math.PI : NaN;
+  check('ringOf: the hole Ø15, the wall 3, and it grows from the mouth\'s corner', ro.ok && near(ro.inner, 7.5, 0.03) && near(ro.wall, 3, 0.05) && near(jDeg, endDeg, 1.5), ro.ok ? f2(ro.inner) + ' / ' + f2(ro.wall) + ' / ' + f2(jDeg) + ' deg (corner ' + f2(endDeg) + ')' : 'not a ring');
+
+  const rr = SZ.apply(hook, [zr], 1, { ring: { delta: 2.5 } });
+  check('the hole to Ø20 applies', rr.ok, rr.reason);
+  const j = rr.parts[0].ring.j, zx = zr.c[0], zy = zr.c[1], nc = [zx - 2.5 * j[0], zy - 2.5 * j[1]];
+  check('the part says Ø15 -> Ø20, wall 3', near(rr.parts[0].ring.inner, 7.5, 0.03) && near(rr.parts[0].ring.newInner, 10, 0.03) && near(rr.parts[0].ring.wall, 3, 0.05));
+  check('the piece was made fine round the ring: same count in and out, more than it had', rr.base.length === rr.soup.length && rr.base.length > hook.length && rr.added === (rr.base.length - hook.length) / 9, rr.added + ' added');
+  /* the free wall (from under the hole round to the tip): its hole side on Ø20, its outside on Ø26, about the moved middle */
+  let nIn = 0, nOut = 0, worstIn = 0, worstOut = 0, keptBad = 0, keptN = 0, corner = 0;
+  for (let i = 0; i < rr.base.length; i += 3) {
+    const x = rr.base[i], y = rr.base[i + 1], d0 = dist(x, y), dz = Math.hypot(x - zx, y - zy), deg = Math.atan2(y - cy, x - cx) * 180 / Math.PI;
+    const d1 = Math.hypot(rr.soup[i] - nc[0], rr.soup[i + 1] - nc[1]);
+    if (deg > -85 && deg < 29) {
+      if (Math.abs(d0 - 7.5) < 0.02) { nIn++; worstIn = Math.max(worstIn, Math.abs(d1 - dz - 2.5)); }
+      if (Math.abs(d0 - 10.5) < 0.02) { nOut++; worstOut = Math.max(worstOut, Math.abs(d1 - dz - 2.5)); }
+    }
+    if (x < -8) { keptN++; if (rr.soup[i] !== x || rr.soup[i + 1] !== y || rr.soup[i + 2] !== rr.base[i + 2]) keptBad++; }
+    if (Math.abs(deg - endDeg) < 0.3 && Math.abs(d0 - 7.5) < 0.02) corner = Math.max(corner, Math.hypot(rr.soup[i] - x, rr.soup[i + 1] - y));
+  }
+  check('the hole is a circle of Ø20: every point of it 2.5 further from the moved middle', nIn > 50 && worstIn < 1e-4, nIn + ' points, off by ' + worstIn.toExponential(1));
+  check('the wall is still 3 thick: its outside went out the same 2.5', nOut > 50 && worstOut < 1e-4, nOut + ' points, off by ' + worstOut.toExponential(1));
+  check('the bar is exactly where it was', keptN > 20 && keptBad === 0, keptN + ' corners, ' + keptBad + ' moved');
+  check('the mouth\'s corner stayed (within 0.1)', corner < 0.1, f2(corner));
+  const B9 = boxOf(rr.soup);
+  check('nothing left the plane or the bar\'s end', near(B9.lo[2], 0) && near(B9.hi[2], 10) && near(B9.lo[0], -40) && near(B9.lo[1], 0, 2.6), B9.lo.map(f2) + ' .. ' + B9.hi.map(f2));
+  const t9 = topo(rr.soup);
+  check('still closed and outward', t9.open === 0 && t9.nm === 0 && t9.vol > topo(hook).vol, JSON.stringify(t9));
+  const zc = SZ.carryRing(zr, rr.parts[0]), rc = SZ.ringOf(rr.soup, zc);
+  check('the carried zone sits on the new hole: Ø20, wall 3', near(zc.r, zr.r + 2.5) && rc.ok && near(rc.inner, 10, 0.05) && near(rc.wall, 3, 0.08), rc.ok ? f2(rc.inner) + ' / ' + f2(rc.wall) : 'not a ring');
+  const rs = SZ.apply(hook, [zr], 1, { ring: { delta: -1 } });
+  check('smaller too: Ø13', rs.ok && near(rs.parts[0].ring.newInner, 6.5, 0.03), rs.reason);
+  let rx = SZ.apply(hook, [zr], 1, { ring: { delta: 30 } });
+  check('far too big is refused in words', !rx.ok && /inside out|flatten/.test(rx.reason), rx.reason);
+  rx = SZ.apply(hook, [zr], 1, { ring: { delta: -7.45 } });
+  check('closing the hole is refused in words', !rx.ok && /close the hole/.test(rx.reason), rx.reason);
+  rx = SZ.apply(hook, [{ kind: 'scale', shape: 'box', c: [cx, cy, 5], h: [11, 11, 6] }], 1, { ring: { delta: 1 } });
+  check('a box zone is refused in words', !rx.ok && /cylinder Scale zone/.test(rx.reason), rx.reason);
+  rx = SZ.apply(hook, [{ kind: 'scale', shape: 'cyl', c: [-20, 4, 5], axis: 2, r: 3, hl: 6 }], 1, { ring: { delta: 1 } });
+  check('a cylinder on no hole is refused in words', !rx.ok && /no hole/.test(rx.reason), rx.reason);
+  const rk = SZ.apply(hook, [zr, { kind: 'keep', shape: 'box', c: [-28, 4, 5], h: [13, 5, 6] }], 1, { ring: { delta: 2.5 } });
+  check('a Keep zone still wins', rk.ok && (() => { for (let i = 0; i < rk.base.length; i += 3) if (rk.base[i] <= -15 && (rk.soup[i] !== rk.base[i] || rk.soup[i + 1] !== rk.base[i + 1])) return false; return true; })(), rk.reason);
+
+  /* a tube: Ø14 hole, Ø20 outside, joined to nothing */
+  const tube = revolve([[7, 0], [10, 0], [10, 10], [7, 10]], 64);
+  const tT = triWhere(tube, c => Math.hypot(c[0], c[1]) < 7.05 && c[2] > 2 && c[2] < 8);
+  const ft = SZ.fit(tube, tT, null, {});
+  check('a tube\'s hole is a ring too', ft.ok && ft.ring && ft.ring.hole && near(ft.ring.bore, 7, 0.03) && near(ft.ring.outer, 10, 0.05), ft.ok ? JSON.stringify(ft.ring) : ft.reason);
+  const rt = SZ.apply(tube, [ft.zone], 1, { ring: { delta: 1 } });
+  const Bt = rt.ok ? boxOf(rt.soup) : null;
+  check('it grows about its middle: Ø16 in a Ø22 tube, as long as it was', rt.ok && rt.parts[0].anchor === 'centre' && near(Bt.hi[0] - Bt.lo[0], 22, 0.02) && near(Bt.hi[2] - Bt.lo[2], 10) && near((Bt.hi[0] + Bt.lo[0]) / 2, 0, 0.01), rt.ok ? f2(Bt.hi[0] - Bt.lo[0]) : rt.reason);
+}
 
 console.log(fails ? fails + ' FAILED' : 'all ok');
 process.exit(fails ? 1 : 0);

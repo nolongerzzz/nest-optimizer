@@ -29,6 +29,13 @@
                    one - the default), Centre, Base.
      Blend         0 steps at the zone's skin; more eases the change over that
                    distance.
+     Ring          a hoop's HOLE resized with its wall kept as thick as it is - a
+                   curtain rod cradle for a thicker rod. + Scale and a click on the
+                   inside of the hole fits the zone and ticks this; Hole Ø is the
+                   new size. Only the ring moves: the hole, its wall, and the skin
+                   it is cut into - every other wall of the piece stays
+                   (nso_scale_zones.js, RING). Scale %, Per axis and Blend are put
+                   away while it is ticked.
 
    THE PIERCE GATE (as Feature size): a part grown INTO another part of the
    piece is refused at Set, counted by NSO_Repair.inspect on the triangles
@@ -52,7 +59,7 @@
 
   var on = false, m = null, mesh = null, soupRef = null, ix = null, frame = null, group = null, ghostSaved = null;
   var zones = [], sel = null, picking = null, nextId = 1;
-  var perAxis = false, anchor = 'join';
+  var perAxis = false, anchor = 'join', ringMode = false;
   var last = null, dirty = false, raf = 0, drag = null, down = null, hooked = false;
   var objs = { zones: [], fills: [], handles: [], result: null, pivots: null };
 
@@ -255,6 +262,42 @@
   }
   function isIdentity(F) { return F && F.every(function (f) { return Math.abs(f - 1) < 1e-6; }); }
 
+  /* RING: the cylinder Scale zone whose hole is resized (the picked one, else the first), and that hole as it is */
+  function ringZone() {
+    var z = zoneById(sel);
+    if (z && z.kind === 'scale' && z.shape === 'cyl') return z;
+    return list().find(function (q) { return q.kind === 'scale' && q.shape === 'cyl'; }) || null;
+  }
+  function holeNow() {
+    var z = on && ringZone();
+    if (!z) return null;
+    var r = SZ.ringOf(soupRef, z);
+    return r && r.ok ? r : null;
+  }
+  function holeTarget() {
+    var b = $('scale-zones-hole');
+    if (!b || String(b.value).trim() === '') return null;
+    var v = toMm(b.value);
+    return isFinite(v) && v > 0 ? v : null;
+  }
+  /* the Hole box and its slider at the hole's size as it is */
+  function holeReset() {
+    var h = holeNow(), b = $('scale-zones-hole'), sl = $('scale-zones-hole-slider');
+    if (!b) return;
+    if (!h) { b.value = ''; return; }
+    var d = 2 * h.inner;
+    b.value = show(d);
+    if (sl) { sl.min = String(+show(d * 0.5)); sl.max = String(+show(d * 2.5)); sl.step = inch() ? '0.005' : '0.1'; sl.value = b.value; }
+  }
+  function setRing(v) {
+    ringMode = !!v;
+    if (ringMode && anchor === 'base') anchor = 'join';
+    if (ringMode) holeReset();
+    dirty = true;
+    readout();
+    return ringMode;
+  }
+
   function recompute() {
     dirty = false;
     clearResult();
@@ -264,8 +307,19 @@
     /* while a zone is dragged only the zone follows the pointer; the result is worked out when it is let go
        (a 200 000-triangle piece takes a tenth of a second a preview) */
     if (drag && drag.moved) { readout(); return; }
-    var F = factorNow();
-    if (list().length && F && !isIdentity(F)) {
+    var F = factorNow(), hole = ringMode ? holeNow() : null, want = ringMode ? holeTarget() : null;
+    if (ringMode) {
+      if (hole && want != null && Math.abs(want / 2 - hole.inner) > 5e-3) {
+        try { last = SZ.apply(soupRef, list(), 1, { ring: { delta: want / 2 - hole.inner }, anchor: anchor === 'centre' ? 'centre' : 'join' }); }
+        catch (e3) { last = { ok: false, reason: (e3 && e3.message) || 'error' }; }
+        last.F = [1, 1, 1]; last.ringMode = true;
+      } else {
+        last = { ok: false, planOnly: true, ringMode: true, hole: hole,
+          reason: !list().length ? null : hole ? null : (ringZone() ? 'no hole runs down the middle of that zone - press + Scale and click the inside of the hole, so the cylinder sits on its axis'
+            : 'Ring needs a cylinder Scale zone down the hole - press + Scale and click the inside of the hole') };
+        if (!list().length) last = null;
+      }
+    } else if (list().length && F && !isIdentity(F)) {
       try { last = SZ.apply(soupRef, list(), F, { ix: ix, blend: blendNow(), anchor: anchor }); }
       catch (e) { last = { ok: false, reason: (e && e.message) || 'error' }; }
       last.F = F;
@@ -281,6 +335,12 @@
       group.add(objs.result);
     }
     var parts = last && (last.parts || (last.plan && last.plan.parts));
+    if (!parts && last && last.ringMode && last.hole && (last.hole.j[0] || last.hole.j[1]) && anchor !== 'centre') {
+      /* no preview yet: the pink dot is still where the ring would grow from */
+      var rz = ringZone(), pu = (rz.axis + 1) % 3, pq = (rz.axis + 2) % 3, pv = rz.c.slice();
+      pv[pu] += last.hole.inner * last.hole.j[0]; pv[pq] += last.hole.inner * last.hole.j[1];
+      parts = [{ pivot: pv, verts: 99, lo: [0, 0, 0], hi: [2 * last.hole.inner, 2 * last.hole.inner, 2 * last.hole.inner] }];
+    }
     if (parts && parts.length && group) {
       objs.pivots = new THREE.Group();
       majorParts(parts).forEach(function (p) {
@@ -304,6 +364,7 @@
   /* THE PIERCE GATE: piercing pairs among the triangles near the move, before and after. */
   function gate(r) {
     if (typeof NSO_Repair === 'undefined' || !NSO_Repair || typeof NSO_Repair.inspect !== 'function') return { ran: false, why: 'the checker did not load' };
+    var soupRef = r.base || m.rawTris;                       // a ring's result is a move of the piece made fine round it
     var n = soupRef.length / 9, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], movedT = new Uint8Array(n), k, t, c;
     for (t = 0; t < n; t++) {
       for (c = 0; c < 9; c++) if (r.soup[t * 9 + c] !== soupRef[t * 9 + c]) { movedT[t] = 1; break; }
@@ -381,7 +442,7 @@
     document.querySelectorAll('#scale-zones-panel .scale-zones-u').forEach(function (s) { s.textContent = unit(); });
   }
 
-  function changed() { persist(); renderList(); dirty = true; }
+  function changed() { persist(); renderList(); if (ringMode && document.activeElement !== $('scale-zones-hole')) holeReset(); dirty = true; }
 
   /* ---------------- adding, removing, editing ---------------- */
 
@@ -432,6 +493,14 @@
     if (!plain) {
       try { fitR = SZ.fit(soupRef, tri, p, { ix: ix, kind: kind }); } catch (e) { fitR = { ok: false, reason: (e && e.message) || 'error' }; }
     }
+    if (fitR && fitR.ok && fitR.ring && kind === 'scale' && fitR.ring.bore > 0) {
+      add(fitR.zone, true);
+      setRing(true);
+      var hn = holeNow() || { inner: fitR.ring.bore, wall: fitR.ring.outer - fitR.ring.bore };
+      say('Scale zones: that is a ring - hole Ø' + show(2 * hn.inner) + ' ' + unit() + ', wall ' + show(hn.wall) + ' ' + unit() +
+        '. Ring is ticked: type the hole\'s new size. Its wall keeps its thickness and the rest of the piece stays as it is.');
+      return { ok: true, fitted: true, ring: fitR.ring, zone: SZ.copy(fitR.zone) };
+    }
     if (fitR && fitR.ok) {
       add(fitR.zone, true);
       say('Scale zones: ' + (kind === 'keep' ? 'Keep' : 'Scale') + ' zone fitted to the part you clicked - ' + SZ.describe(fitR.zone) + ' mm. Stretch its handles if it should reach further.');
@@ -469,14 +538,24 @@
       if (b) { b.setAttribute('aria-pressed', anchor === k ? 'true' : 'false'); b.classList.toggle('is-on', anchor === k); }
     });
     var axes = $('scale-zones-axes'), pa = $('scale-zones-peraxis'), allRow = $('scale-zones-all-row');
-    if (axes) axes.hidden = !perAxis;
-    if (allRow) allRow.hidden = perAxis;
-    if (pa) pa.checked = perAxis;
+    if (axes) axes.hidden = !perAxis || ringMode;
+    if (allRow) allRow.hidden = perAxis || ringMode;
+    if (pa) { pa.checked = perAxis; if (pa.parentNode) pa.parentNode.hidden = ringMode; }
+    var rg = $('scale-zones-ring'), holeRow = $('scale-zones-hole-row'), blendRow = $('scale-zones-blend-row'), base = $('btn-scale-zones-anchor-base');
+    if (rg) rg.checked = ringMode;
+    if (holeRow) holeRow.hidden = !ringMode;
+    if (blendRow) blendRow.hidden = ringMode;
+    if (base) base.hidden = ringMode;
     var cv = state.renderer && state.renderer.domElement;
     if (cv) cv.style.cursor = on && picking ? 'crosshair' : (cv.style.cursor === 'crosshair' ? '' : cv.style.cursor);
   }
 
   function fmtPart(p, F) {
+    if (p.ring) {
+      return 'hole Ø' + show(2 * p.ring.inner) + ' → Ø' + show(2 * p.ring.newInner) + ' ' + unit() +
+        (p.ring.wall > 0 ? ', its wall still ' + show(p.ring.wall) + ' ' + unit() : '') +
+        (p.anchor === 'centre' ? ' (about its middle)' : ' (from where it grows out of the piece)');
+    }
     var d = function (k) { return show(p.hi[k] - p.lo[k]); }, n = function (k) { return show(p.newHi[k] - p.newLo[k]); };
     return d(0) + ' × ' + d(1) + ' × ' + d(2) + (p.newLo ? ' → ' + n(0) + ' × ' + n(1) + ' × ' + n(2) : '') + ' ' + unit() +
       (p.anchor === 'join' ? ' (from where it joins)' : p.anchor === 'base' ? ' (from its base)' : ' (about its middle)');
@@ -502,6 +581,11 @@
     if (!last) { note.textContent = 'Type a scale or move the slider to see it on the piece. Set bakes it; nothing changes until then.'; return; }
     if (last.planOnly) {
       if (last.reason) { note.textContent = last.reason; note.classList.add('scale-bad'); return; }
+      if (last.ringMode) {
+        note.textContent = 'Ring: the hole is Ø' + show(2 * last.hole.inner) + ' ' + unit() + (last.hole.wall > 0 ? ', its wall ' + show(last.hole.wall) + ' ' + unit() : '') +
+          '. Type the hole\'s new size or move the slider - the wall keeps its thickness, and no other wall of the piece moves.';
+        return;
+      }
       var P = majorParts(last.plan.parts);
       note.textContent = (P.length === 1 ? 'One part' : P.length + ' parts') + ' would scale (the pink dot' + (P.length === 1 ? ' is what stays put' : 's are what stay put') + '): ' +
         P.map(function (p) { return fmtPart(p); }).join('; ') + '. Type a scale to see it.';
@@ -510,7 +594,8 @@
     if (!last.ok) { note.textContent = 'Refused: ' + last.reason; note.classList.add('scale-bad'); return; }
     var parts = majorParts(last.parts);
     note.textContent = 'Preview: ' + (parts.length > 1 ? parts.length + ' parts - ' : '') + parts.map(function (p) { return fmtPart(p); }).join('; ') +
-      '. ' + last.kept + ' points kept as they were. Set bakes it, Esc drops it.';
+      (last.ringMode ? '. Every other wall is where it was' + (last.added ? ' (' + last.added + ' triangles added round the ring so it can bend; none moved)' : '') + '. Set bakes it, Esc drops it.'
+        : '. ' + last.kept + ' points kept as they were. Set bakes it, Esc drops it.');
   }
 
   /* ---------------- arm ---------------- */
@@ -548,6 +633,7 @@
     ghost(true);
     showPanel(true);
     renderList();
+    if (ringMode) holeReset();
     dirty = true;
     readout();
     say(zones.length ? 'Scale zones - the zones you put on this piece are back. Type a scale to see it.' : 'Scale zones - press + Keep and click what must not change, or + Scale and click the part to resize.');
@@ -599,12 +685,13 @@
     var parts = majorParts(r.parts);
     var words = perAxis ? 'X ' + Math.round(F[0] * 1000) / 10 + '%, Y ' + Math.round(F[1] * 1000) / 10 + '%, Z ' + Math.round(F[2] * 1000) / 10 + '%' : Math.round(F[0] * 1000) / 10 + '%';
     var status = 'Scale zones: ' + (parts.length > 1 ? parts.length + ' parts' : 'the part') + ' scaled ' + words + ', the rest kept' + (g.ran ? '' : ' (not checked for crossings: ' + g.why + ')');
+    if (r.ringMode) status = 'Scale zones: ' + parts.map(function (p) { return fmtPart(p); }).join('; ') + ' - the rest of the piece kept' + (g.ran ? '' : ' (not checked for crossings: ' + g.why + ')');
     /* the Scale zones go with their parts, so they still hold them; Keep zones stay where they are */
     var carried = zones.map(function (z) {
       if (z.kind !== 'scale') return SZ.copy(z);
       var idx = list().filter(function (q) { return q.kind === 'scale'; }).indexOf(z);
       var p = r.parts.find(function (q) { return q.zone === idx; });
-      return p ? SZ.carry(z, p.pivot, F) : SZ.copy(z);
+      return p ? (p.ring ? SZ.carryRing(z, p) : SZ.carry(z, p.pivot, F)) : SZ.copy(z);
     });
     teardown();
     var ok = typeof NSO_sculptCommitRaw === 'function' && NSO_sculptCommitRaw(model, r.soup, 'scaleZonesReplace', status);
@@ -823,6 +910,16 @@
       if (perAxis) { var a = $('scale-zones-all').value; ['x', 'y', 'z'].forEach(function (k) { $('scale-zones-' + k).value = a; $('scale-zones-' + k + '-slider').value = a; }); }
       dirty = true; readout();
     });
+    var rg = $('scale-zones-ring'), hb = $('scale-zones-hole'), hs = $('scale-zones-hole-slider');
+    if (rg) rg.addEventListener('change', function () { setRing(rg.checked); });
+    if (hb) {
+      hb.addEventListener('input', function () { if (hs) hs.value = hb.value; dirty = true; });
+      hb.addEventListener('keydown', keys);
+    }
+    if (hs) {
+      hs.addEventListener('input', function () { hb.value = hs.value; dirty = true; });
+      hs.addEventListener('keydown', keys);
+    }
     var bl = $('scale-zones-blend');
     bl.addEventListener('input', function () { dirty = true; });
     bl.addEventListener('keydown', keys);
@@ -852,7 +949,7 @@
     if (fb) fb.addEventListener('click', function () { if (on) cancel(true); }, true);
     var inBtn = $('btn-scale-unit-in');
     if (inBtn && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(function () { renderList(); dirty = true; readout(); }).observe(inBtn, { attributes: true, attributeFilter: ['aria-pressed'] });
+      new MutationObserver(function () { renderList(); if (ringMode) holeReset(); dirty = true; readout(); }).observe(inBtn, { attributes: true, attributeFilter: ['aria-pressed'] });
     }
     var menu = $('menu-scale');
     if (menu) menu.addEventListener('toggle', function () { if (!menu.open) cancel(true); });
@@ -882,6 +979,9 @@
       dirty = true; readout(); return true;
     },
     setAnchor: function (a) { anchor = a; dirty = true; return anchor; },
+    setRing: setRing,
+    /** The hole's new diameter, in mm. */
+    setHole: function (mm) { var b = $('scale-zones-hole'); b.value = inch() ? String(mm / MMI()) : String(mm); dirty = true; return true; },
     setBlend: function (mm) { $('scale-zones-blend').value = String(mm); dirty = true; },
     refresh: function () { if (on) recompute(); return !!(last && last.ok); },
     on: function () { return on; },
@@ -890,8 +990,10 @@
       if (dirty) recompute();
       return {
         modelId: m.id, zones: zones.map(SZ.copy), sel: sel, picking: picking, anchor: anchor, perAxis: perAxis, factor: factorNow(), blend: blendNow(),
+        ring: ringMode, hole: ringMode ? holeNow() : null, holeTarget: ringMode ? holeTarget() : null,
         ok: !!(last && last.ok), reason: last && !last.ok ? last.reason : null,
-        parts: last && last.parts ? last.parts.map(function (p) { return { pivot: p.pivot, verts: p.verts, lo: p.lo, hi: p.hi, newLo: p.newLo, newHi: p.newHi, anchor: p.anchor }; }) : null,
+        parts: last && last.parts ? last.parts.map(function (p) { return { pivot: p.pivot, verts: p.verts, lo: p.lo, hi: p.hi, newLo: p.newLo, newHi: p.newHi, anchor: p.anchor, ring: p.ring || null }; }) : null,
+        added: last && last.added || 0,
         drawn: { zones: objs.fills.length, handles: objs.handles.length, result: !!objs.result },
         readout: ($('scale-zones-readout') || {}).textContent, note: ($('scale-zones-note') || {}).textContent
       };

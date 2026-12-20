@@ -76,6 +76,44 @@ function pillars() {
 }
 /* a Ø30 x 100 tube, a Ø22 x 3 collar, a Ø20 x 7 fitting, a Ø10 bore through all of it */
 function shower() { return revolve([[5, 0], [15, 0], [15, 100], [11, 100], [11, 103], [10, 103], [10, 110], [5, 110]], 64); }
+/* A rod cradle: a 40 x 8 bar along -X with a C hook on its end - a Ø15 hole (middle 10.5, 10.5), a 3 mm wall
+   from under the hole round to a tip at 30 degrees, the hole cut into the bar's end as far as the bar's top;
+   10 thick along Z. The shape of the owner's curtain rod holder (2026-12-20). */
+const HOOK = { c: [10.5, 10.5], r: 7.5, t: 3, tip: 30, h: 10 };
+function hook() {
+  const { c, r, t, tip, h } = HOOK, R = r + t, P = [], step = 5;
+  const at = (rad, deg) => [c[0] + rad * Math.cos(deg * Math.PI / 180), c[1] + rad * Math.sin(deg * Math.PI / 180)];
+  P.push([-40, 0]);
+  for (let a = -90; a <= tip; a += step) P.push(at(R, a));                     // the wall's outside, from under the hole to the tip
+  const end = -180 + Math.asin((c[1] - 8) / r) * 180 / Math.PI;                 // where the hole meets the bar's top
+  for (let a = tip; a > end; a -= step) P.push(at(r, a));                       // the hole, back round
+  P.push(at(r, end));
+  P.push([-40, 8]);
+  /* ear clipping (the outline is counter-clockwise) */
+  const idx = P.map((_, i) => i), tri2 = [];
+  const cross = (a, b, q) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]);
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 10000) {
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i + idx.length - 1) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length], A = P[ia], B = P[ib], C = P[ic];
+      if (cross(A, B, C) <= 1e-12) continue;
+      if (idx.some(k => k !== ia && k !== ib && k !== ic && cross(A, B, P[k]) >= -1e-12 && cross(B, C, P[k]) >= -1e-12 && cross(C, A, P[k]) >= -1e-12)) continue;
+      tri2.push([ia, ib, ic]); idx.splice(i, 1); break;
+    }
+  }
+  tri2.push(idx.slice());
+  const tris = [];
+  tri2.forEach(([a, b, d]) => {
+    tris.push([[P[a][0], P[a][1], h], [P[b][0], P[b][1], h], [P[d][0], P[d][1], h]]);
+    tris.push([[P[a][0], P[a][1], 0], [P[d][0], P[d][1], 0], [P[b][0], P[b][1], 0]]);
+  });
+  P.forEach((A, i) => {
+    const B = P[(i + 1) % P.length];
+    tris.push([[A[0], A[1], 0], [B[0], B[1], 0], [B[0], B[1], h]]);
+    tris.push([[A[0], A[1], 0], [B[0], B[1], h], [A[0], A[1], h]]);
+  });
+  return soupOf(tris);
+}
 const stl = require('./nso_feature_fixture.js').stl;
 
-module.exports = { revolve, heightfield, soupOf, topo, screw, pillars, shower, stl };
+module.exports = { revolve, heightfield, soupOf, topo, screw, pillars, shower, hook, HOOK, stl };

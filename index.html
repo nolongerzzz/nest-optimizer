@@ -2780,6 +2780,14 @@
               <input type="range" id="scale-zones-all-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale slider - previews on the piece, Set bakes it" />
               </div>
               <label class="scale-zones-check"><input type="checkbox" id="scale-zones-peraxis" /> Per axis</label>
+              <!-- RING (nso_scale_zones.js applyRing): a hoop's hole resized, its wall kept as thick as it is, no other wall moved. -->
+              <label class="scale-zones-check" title="For a hoop, a hook or an eye: make its HOLE bigger or smaller and keep its wall as thick as it is - a rod cradle for a thicker rod. Only the ring moves; every other wall of the piece stays where it is. Needs a cylinder Scale zone down the hole: press + Scale and click the inside of the hole."><input type="checkbox" id="scale-zones-ring" /> Ring: resize a hole, keep its wall</label>
+              <div class="edit-row scale-row" id="scale-zones-hole-row" hidden>
+              <label for="scale-zones-hole">Hole Ø</label>
+              <input id="scale-zones-hole" type="number" min="0.1" step="0.5" title="The hole's new diameter - what has to pass through it, plus the play you want" aria-label="Hole diameter" />
+              <span class="hint scale-zones-u">mm</span>
+              <input type="range" id="scale-zones-hole-slider" class="scale-slider" min="1" max="100" step="0.1" aria-label="Hole diameter slider - previews on the piece, Set bakes it" />
+              </div>
               <div id="scale-zones-axes" hidden>
               <div class="edit-row scale-row"><label for="scale-zones-x">X</label><input id="scale-zones-x" type="number" min="5" max="2000" step="1" value="100" aria-label="Scale X percent" /><span class="hint">%</span><input type="range" id="scale-zones-x-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale X slider" /></div>
               <div class="edit-row scale-row"><label for="scale-zones-y">Y</label><input id="scale-zones-y" type="number" min="5" max="2000" step="1" value="100" aria-label="Scale Y percent" /><span class="hint">%</span><input type="range" id="scale-zones-y-slider" class="scale-slider" min="25" max="400" step="1" value="100" aria-label="Scale Y slider" /></div>
@@ -2790,7 +2798,7 @@
               <button id="btn-scale-zones-anchor-centre" class="scale-unit-btn" type="button" aria-pressed="false" title="Scale each part about its own middle">Centre</button>
               <button id="btn-scale-zones-anchor-base" class="scale-unit-btn" type="button" aria-pressed="false" title="Scale each part about the middle of its bottom">Base</button>
               </div>
-              <div class="edit-row scale-row">
+              <div class="edit-row scale-row" id="scale-zones-blend-row">
               <label for="scale-zones-blend">Blend</label>
               <input id="scale-zones-blend" type="number" min="0" max="200" step="0.5" value="0" title="0: the change steps at the zone's edge. More: it eases in over this distance from the edge, so the joint tapers instead." aria-label="Blend distance" />
               <span class="hint scale-zones-u">mm</span>
@@ -5398,8 +5406,8 @@
   <script src="app-scale.js?v=68c344d3"></script>
   <script src="nso_feature_size.js?v=414e2b63"></script>
   <script src="app-scale-feature.js?v=98d953b3"></script>
-  <script src="nso_scale_zones.js?v=314b8c59"></script>
-  <script src="app-scale-zones.js?v=a4adfff2"></script>
+  <script src="nso_scale_zones.js?v=a0ecbc22"></script>
+  <script src="app-scale-zones.js?v=76e7a5fb"></script>
   <script src="app-brush.js?v=2aff434b"></script>
   <!-- Pull: nso_densify.js is the shared subdivision (the gun will use it too), nso_pull.js the field and its guards, app-pull.js the pointer session. docs/PULL.md -->
   <script src="nso_densify.js?v=0b7748d1"></script>

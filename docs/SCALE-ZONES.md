@@ -59,6 +59,67 @@ The section follows the card's **mm | in** toggle. Touching the card's own
 rows, or Feature size, puts it away, and arming it drops theirs: one ghost at
 a time.
 
+## Ring — a hoop's hole resized, its wall kept
+
+The owner's ask (2026-12-20), on `curtain_rod_holder.stl`: widen the rod hoop
+for a thicker rod "without morphing some of the other walls and/or ending up
+with a flatter opening". Scaling a zone round the hoop could not do it: the
+click fitted a box (the hoop is a C, not a whole round part), a box clips the
+hoop so part of it scales and part does not (the flat opening), the wall
+thickens with the hole, and the arm it grows out of is dragged along.
+
+1. **+ Scale**, then click **inside the hole** (or on the outside of the
+   hoop's wall). The click is on an arc: the outline of the section through
+   it is walked both ways while it stays on one circle (100° or more of a
+   turn). The zone is a blue **cylinder down the hole's axis** that holds the
+   wall, and **Ring** ticks itself. The status line names the hole and wall.
+2. **Hole Ø** is the hole as it is. Type the new size, or move its slider.
+   The green ghost is the result. Scale %, Per axis and Blend are put away
+   while Ring is ticked (untick it to have them back).
+3. **Set** bakes it; the zone moves to the new hole and Hole Ø reads it.
+
+What moves, and only this:
+- **the hole**: still a circle, the new size;
+- **the ring's own wall**: out by the same distance, so as thick as it was;
+- **the skin the hole is cut into** (where the hoop sits in the body): the
+  hole's side of it moves, easing to nothing at the next wall or three wall
+  thicknesses in, whichever is nearer.
+
+Every other wall of the piece is bit for bit where it was.
+
+**Anchor** in Ring: **Join** holds still the place the ring grows out of the
+piece. For a C hook — the hole's skin has one free tip and one end that runs
+into the body — that is the **mouth's corner on the body side**: the hook
+opens away from it. For any other ring it is the middle of where the hole is
+cut into the body. **Centre** holds the hole's middle instead (the hole then
+grows into the body all round, which a thin body refuses). A ring that joins
+nothing (a tube) grows about its middle.
+
+How (`applyRing`, `ringTable` in `nso_scale_zones.js`): every point goes out
+from the zone's axis by d (half the change in Ø), less d toward what stays
+put: `p + w·d·(e(p) − j)`. `w` is read off the section through the zone's
+middle, one direction from the axis at a time (720 of them): `B` the hole's
+skin, `L` the piece behind it to the next skin, `t` the ring's wall (the
+lower quartile of `L`). `L ≈ t`: the ring's wall, `w = 1` right through. `L`
+well over `t`: body, `w` falls from 1 at the hole to 0. A short run of thin
+piece (a pocket's end near the hole) counts as body. Past each end of the
+hole's skin the move tapers over 25°.
+
+**The piece is made fine round the ring first** (`nso_densify.js`: edges
+split at their middles to about a sixth of the hole's radius, no point
+moved). A flat side that is two long triangles has no points to bend at. So
+Ring is the one place in Scale zones that adds triangles; the note says how
+many.
+
+Refusals, in words: no cylinder Scale zone; no hole down the zone's axis;
+the hole closed; faces turned inside out (the hole grown through the piece
+round it — change it less); and the pierce gate as below.
+
+On `curtain_rod_holder.stl` (1 204 triangles, Ø15 hole, 3.8 mm wall, a C
+hook 200° round on the end of a trussed arm): Ø15 → Ø20 and → Ø25 apply, the
+wall still 3.8, the arm's struts, pockets and plate untouched, 0 piercing
+pairs before and after, ~31 000 triangles after; Ø27 and up is refused.
+
 ## How it scales
 
 Every vertex gets a weight: 0 inside (or on) a Keep zone — Keep wins over
@@ -120,7 +181,8 @@ its collar up (a click on the collar takes collar and thread, Ø24.6); a pillar
 
 ## Not done
 
-Zones are boxes and cylinders along the piece's own axes (no tilted zone);
+Ring: the hole must run along X, Y or Z, and be a circle; the hook's tip is
+not re-rounded. Zones are boxes and cylinders along the piece's own axes (no tilted zone);
 the Blend eases by distance, so on a long triangle (a pillar's side with no
 vertex between its ends) there is nothing in the band to ease. A Scale zone
 carried after Set uses its part's pivot; Undo puts the piece back but not the

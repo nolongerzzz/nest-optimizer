@@ -16,7 +16,14 @@
    5. Per axis: X and Y 150%, Z 100% - the head wider, not taller.
    6. Escape puts it away, the piece untouched, and the zone is still on the
       piece next time; Feature size puts it away.
-   7. The stringing test: + Scale on one pillar, 140%: that pillar only. */
+   7. The stringing test: + Scale on one pillar, 140%: that pillar only.
+   8. Ring: a rod cradle (tools/nso_scale_zones_fixture.js hook()). + Scale and
+      a real click in its hole fits a cylinder down the hole and ticks Ring;
+      the Scale %, Per axis and Blend rows go away and Hole Ø shows 15; typing
+      20 draws the ghost and the note says Ø15 → Ø20, wall still 3; Set bakes
+      it as one Undo, the bar exactly as long and thick as it was,
+      mesh_validate.py passes it, the section is armed again on the new hole
+      (Hole Ø 20); Undo puts the piece back. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -196,6 +203,78 @@ withApp(async (page, logs) => {
   const tall = (() => { let lo = Infinity, hi = -Infinity; for (let k = 2; k < b2.length; k += 3) { lo = Math.min(lo, b2[k]); hi = Math.max(hi, b2[k]); } return hi - lo; })();
   check('the piece is 1 + 26.6 tall', near(tall, 27.6, 1e-3), tall.toFixed(3));
   await page.click('#btn-scale-zones-cancel');
+
+  console.log('8. ring: a rod cradle\'s hole Ø15 → Ø20');
+  fs.writeFileSync(path.join(tmp, 'hook.stl'), FX.stl(FX.hook()));
+  const id3 = await loadSTL(page, path.join(tmp, 'hook.stl'));
+  await selectModel(page, id3);
+  const h3 = await hash(page, id3), n3 = (await raw(page, id3)).length / 9, d3 = await page.evaluate(() => state.undoStack.length);
+  const B3 = await rawBox(page);
+  await openMenuFor(page, '#btn-scale-zones');
+  await page.click('#btn-scale-zones');
+  await page.click('#btn-scale-zones-scale');
+  /* from above and a little to one side (raw Z is up): the first point of the hole's skin, half way through, that the pointer can land on */
+  await page.evaluate(() => {
+    const b = new THREE.Box3().setFromObject(cutMeshOf(getActiveModel())), c = b.getCenter(new THREE.Vector3());
+    const d = b.getSize(new THREE.Vector3()).length() * 1.4 + 20;
+    state.camera.position.set(c.x + d * 0.3, c.y + d, c.z - d * 0.3);
+    if (state.controls) { state.controls.target.copy(c); state.controls.update(); }
+    state.camera.lookAt(c); state.camera.updateMatrixWorld(true);
+  });
+  const hc = [B3.lo[0] + 40 + FX.HOOK.c[0], B3.lo[1] + FX.HOOK.c[1]];
+  let hit = null;
+  for (let deg = -150; deg < 180; deg += 15) {
+    const p3 = [hc[0] + 7.45 * Math.cos(deg * Math.PI / 180), hc[1] + 7.45 * Math.sin(deg * Math.PI / 180), B3.lo[2] + 5];
+    const s3 = await screenOfRaw(page, p3);
+    /* is that point of the hole what the pointer would land on? */
+    const seen = await page.evaluate(({ s, p }) => {
+      const cv = state.renderer.domElement, r = cv.getBoundingClientRect(), mesh = cutMeshOf(getActiveModel());
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((s.x - r.left) / r.width * 2 - 1, -((s.y - r.top) / r.height) * 2 + 1), state.camera);
+      const h = ray.intersectObject(mesh, false)[0];
+      if (!h) return false;
+      const q = nsoLocalPointFromRaw(nsoRawFrameOf(getActiveModel()), p), w = new THREE.Vector3(q[0], q[1], q[2]).applyMatrix4(mesh.matrixWorld);
+      return w.distanceTo(h.point) < 0.5;
+    }, { s: s3, p: p3 });
+    if (seen) { hit = s3; break; }
+  }
+  check('a point of the hole is in view', !!hit);
+  if (hit) await page.mouse.click(hit.x, hit.y);
+  await page.waitForTimeout(400);
+  i = await info(page);
+  const zR = i.zones[0];
+  check('a real click in the hole: a Scale cylinder along Z down the hole', zR && zR.kind === 'scale' && zR.shape === 'cyl' && zR.axis === 2 && near(zR.c[0], hc[0], 0.05) && near(zR.c[1], hc[1], 0.05) && zR.r > 10.5 && zR.r < 11.3, JSON.stringify(zR));
+  check('Ring is ticked and the hole read: Ø15, wall 3', i.ring && i.hole && near(i.hole.inner, 7.5, 0.03) && near(i.hole.wall, 3, 0.06), JSON.stringify(i.hole));
+  const st3 = await page.evaluate(() => { const el = document.getElementById('status'); return el ? el.textContent : ''; });
+  check('the status says so', /that is a ring - hole Ø15 mm, wall 3 mm/.test(st3), st3);
+  check('Hole Ø shows 15; Scale %, Per axis and Blend are put away', await page.inputValue('#scale-zones-hole') === '15' && await page.isHidden('#scale-zones-all-row') && await page.isHidden('#scale-zones-peraxis') && await page.isHidden('#scale-zones-blend-row') && await page.isVisible('#scale-zones-hole-row'));
+  check('the note says what to do', /Ring: the hole is Ø15 mm, its wall 3 mm/.test(i.note), i.note);
+  await type(page, '#scale-zones-hole', 20);
+  await page.waitForTimeout(300);
+  i = await info(page);
+  check('typing 20 draws the ghost', i.ok && i.drawn.result, i.reason);
+  check('the note: Ø15 → Ø20, wall still 3', /hole Ø15 → Ø20 mm, its wall still 3 mm/.test(i.note) && /Every other wall is where it was/.test(i.note), i.note);
+  check('nothing changed under the ghost', await hash(page, id3) === h3 && await page.evaluate(() => state.undoStack.length) === d3);
+  await page.press('#scale-zones-hole', 'Enter');
+  await page.waitForTimeout(900);
+  check('Enter set it: one Undo step, labelled Scale zones', await page.evaluate(() => state.undoStack.length) === d3 + 1 && await page.evaluate(() => state.undoStack[state.undoStack.length - 1].type) === 'scaleZonesReplace');
+  const b3 = new Float32Array(await raw(page, id3));
+  const X3 = (() => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let k = 0; k < b3.length; k++) { const a = k % 3; lo[a] = Math.min(lo[a], b3[k]); hi[a] = Math.max(hi[a], b3[k]); } return { lo, hi }; })();
+  check('the piece is as thick as it was and the bar\'s end is where it was', near(X3.hi[2] - X3.lo[2], 10, 1e-3) && near(X3.lo[0], B3.lo[0], 1e-3), (X3.hi[2] - X3.lo[2]).toFixed(3));
+  check('the hook reaches further: the hole and its wall grew', X3.hi[0] - X3.lo[0] > 61 + 4, (X3.hi[0] - X3.lo[0]).toFixed(2));
+  check('more triangles than it had (made fine round the ring)', b3.length / 9 > n3, b3.length / 9 + ' from ' + n3);
+  const f3 = path.join(tmp, 'hook-20.stl');
+  fs.writeFileSync(f3, FX.stl(b3));
+  const mv = meshValidate(f3);
+  check('mesh_validate.py passes it', mv.open_edges === 0 && mv.nonmanifold_edges === 0 && mv.self_intersection.pierce === 0,
+    JSON.stringify({ open: mv.open_edges, nm: mv.nonmanifold_edges, deg: mv.degenerate_tris, pierce: mv.self_intersection.pierce }));
+  i = await info(page);
+  check('armed again on the new hole: Ring still ticked, Hole Ø 20', i && i.ring && i.hole && near(i.hole.inner, 10, 0.05) && near(+(await page.inputValue('#scale-zones-hole')), 20, 0.02), i && JSON.stringify(i.hole));
+  await page.click('#btn-scale-zones-cancel');
+  await page.evaluate(() => undoLast());
+  await page.waitForTimeout(400);
+  check('Undo puts the piece back bit for bit', await hash(page, id3) === h3);
+  await page.evaluate(() => nsoScaleZones.setRing(false));
 
   const errs = logs.filter(l => /pageerror|\[error\]/.test(l) && !/favicon|net::ERR/.test(l));
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
