@@ -234,6 +234,7 @@
     { key: 'stepLevels', id: 'slice-set-step-levels', cfg: 'nso_step_sweep_levels', kind: 'int', lo: 0, hi: 30, def: 0 },
     { key: 'stepAt', id: 'slice-set-step-at', cfg: 'nso_step_sweep_at', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'stepSpeed', id: 'slice-set-step-speed', cfg: 'nso_step_sweep_speed', kind: 'num', lo: 1, hi: 300, def: 20 },
+    { key: 'stepProbe', id: 'slice-set-step-probe', cfg: 'nso_step_sweep_probe', kind: 'int', lo: 0, hi: 1, def: 0 },   /* 1: the stair and dip (stepProbePaths) */
     { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 20, def: 3 },
     { key: 'waveEaseSpeed', id: 'slice-set-wave-ease-speed', cfg: 'wave_overhang_ease_speed', kind: 'num', lo: 0, hi: 300, def: 30 },
     { key: 'waveFloorWalls', id: 'slice-set-wave-floor-walls', cfg: 'wave_overhang_floor_wall_loops', kind: 'int', lo: -1, hi: 10, def: -1 },
@@ -1412,7 +1413,7 @@
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLayers', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
                    'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
-                   'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed'];
+                   'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {
     var out = {};

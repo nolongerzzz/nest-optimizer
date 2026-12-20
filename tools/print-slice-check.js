@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', stepLevels: 0, stepAt: 0, stepSpeed: 20, waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1156,6 +1156,50 @@ async function main() {
               else (featQ[ftq] = (featQ[ftq] || 0) + 1); });
             check('...the step sweep on solid ground: 6 levels climbed on the layer at 1.2 (to Z ' + topQ + '), at 20 mm/s (F' + Object.keys(fsQ).join(', F') + '), the layers over it their outer wall alone (' + JSON.stringify(featQ) + ')',
                   rs.ok && Math.abs(topQ - 2.4) < 1e-6 && Object.keys(fsQ).join() === '1200' && Object.keys(featQ).join() === 'Outer wall', JSON.stringify([topQ, fsQ, featQ]));
+            /* THE STAIR AND DIP (Calibrate's Step-back limit, the quick reading; the owner, 2026-12-20: "This one takes an hour and a half ... a
+               quicker method of test ... a hard number verified through a print"): Calibrate's own plate - four stairs, strips 2 to 20 levels -
+               built together a level at a time, the nozzle down along each foot after every level, laying nothing */
+            {
+              const CALs = require(path.join(ROOT, 'app-calibrate.js')), ts = CALs.test('wavestep'), cx = { layerMm: 0.2, firstLayerMm: 0.2, bedMm: 180, wallMm: 0.42 };
+              const plS = ts.plan(cx, ts.params(cx)), plB = ts.plan(cx, Object.assign(ts.params(cx), { shape: 'slabs' }));
+              const slice = async pl => PRINT.build(PRINT.pieceObjects(pl.pieces.map((pc, k) => ({ name: pc.name, soup: new Float32Array(pc.soup), sourceId: 120 + k, printOver: pc.printOver })), a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, pl.rows) });
+              const rp = await slice(plS), rb = await slice(plB);
+              const gp = rp.ok ? L.text(await L.R.openZip(rp.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              const i0 = gp.indexOf('; MACHINE_START_GCODE_END'), i1 = gp.indexOf('; MACHINE_END_GCODE_START');
+              let x = 0, y = 0, z = 0, seq = 0; const dips = [], lines = [], zs = {}; let low = Infinity;
+              const built = new Map(), cell = (px, py) => Math.round(px * 4) + ':' + Math.round(py * 4);
+              const along = (x0, y0, x1, y1, fn) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.125)); for (let q = 0; q <= n; q++) fn(x0 + (x1 - x0) * q / n, y0 + (y1 - y0) * q / n, q / n); };
+              gp.slice(i0, i1).forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zs[m[1]] = 1;
+                if (!/^G1 /.test(l)) return;
+                const X = /X([-\d.]+)/.exec(l), Y = /Y([-\d.]+)/.exec(l), E = /E([-\d.]+)/.exec(l), Z = /Z([-\d.]+)/.exec(l), nx = X ? +X[1] : x, ny = Y ? +Y[1] : y, nz = Z ? +Z[1] : z;
+                if (X || Y) {
+                  const len = Math.hypot(nx - x, ny - y), e = E ? +E[1] : 0;
+                  if (e > 0.001) { along(x, y, nx, ny, (px, py) => { const k = cell(px, py); if (!(built.get(k) >= nz)) built.set(k, nz); }); if (nz > 0.6 + 1e-6) lines.push({ seq: ++seq, z: nz, a: [x, y], b: [nx, ny] }); }
+                  else { along(x, y, nx, ny, (px, py, f) => { const c = z + (nz - z) * f - (built.get(cell(px, py)) || 0); if (c < low) low = c; }); if (e > 0 && len > 40) dips.push({ seq: ++seq, z: nz, a: [x, y], b: [nx, ny], len }); }
+                }
+                x = nx; y = ny; z = nz; });
+              const sp = 0.42 - 0.2 * (1 - Math.PI / 4), feet = {};
+              dips.forEach(d => { const ax = Math.abs(d.b[0] - d.a[0]) > 1, k = (ax ? 'x' : 'y') + (ax ? d.a[1] : d.a[0]).toFixed(2); (feet[k] = feet[k] || { ax, at: ax ? d.a[1] : d.a[0], lo: Math.min(ax ? d.a[0] : d.a[1], ax ? d.b[0] : d.b[1]), hi: Math.max(ax ? d.a[0] : d.a[1], ax ? d.b[0] : d.b[1]), dips: [] }).dips.push(d); });
+              const stairs = Object.keys(feet).map(k => { const f = feet[k], u = p => f.ax ? p[0] : p[1], v = p => f.ax ? p[1] : p[0];
+                const mine = lines.filter(l => u(l.a) > f.lo && u(l.a) < f.hi && Math.abs(v(l.a) - f.at) < 40 && Math.abs(v(l.b) - f.at) < 40);
+                let geo = true, order = true; const sides = {};
+                for (let m = 1; m <= 20; m++) { const lm = mine.filter(l => Math.abs(l.z - 0.6 - 0.2 * m) < 1e-6), near = Math.min(...lm.map(l => Math.min(Math.abs(v(l.a) - f.at), Math.abs(v(l.b) - f.at))));
+                  if (!lm.length || Math.abs(near - (2 * m + 1 + (m % 2 ? 0.5 : 0)) * sp) > 0.002) geo = false;
+                  lm.forEach(l => { sides[Math.sign(v(l.a) - f.at)] = 1; });
+                  const sq = lm.map(l => l.seq), dm = f.dips[m - 1], dp = f.dips[m - 2];
+                  if (!dm || !(Math.max(...sq) < dm.seq) || (dp && !(Math.min(...sq) > dp.seq))) order = false; }
+                return { toward: (f.ax ? 'y' : 'x') + Object.keys(sides).join(), dips: f.dips.length, len: +f.dips[0].len.toFixed(1), geo, order }; });
+              const tw = stairs.map(s => s.toward).sort().join(' ');
+              check('...the stair and dip, Calibrate\'s own plate: four stairs, one toward each side (' + tw + '), 20 levels each climbed on the layer at 0.6 (layers ' + Object.keys(zs).join(', ') + '; nothing laid over it after)',
+                    rp.ok && stairs.length === 4 && tw === 'x-1 x1 y-1 y1' && Object.keys(zs).join() === '0.2,0.4,0.6' && Math.abs(Math.max(...lines.map(l => l.z)) - 4.6) < 1e-6, JSON.stringify([rp.reason, stairs, Object.keys(zs)]));
+              check('...each level\'s nearest line where the sweep leaves it - 2m + 1 rows behind the foot, odd levels half a row more - and every stair\'s level m laid before its dip m, after its dip m - 1',
+                    stairs.length === 4 && stairs.every(s => s.geo && s.order), JSON.stringify(stairs));
+              check('...80 dips at the foot (Z 0.6), 52.2 mm each - 15 mm past the piece at both ends - at 20 mm/s, laying nothing; no travel passes through anything built (least ' + low.toFixed(3) + ' mm over it)',
+                    dips.length === 80 && dips.every(d => Math.abs(d.z - 0.6) < 1e-6 && Math.abs(d.len - 52.2) < 0.1) && low > -1e-6, JSON.stringify([dips.length, low]));
+              check('...and it is the quick one: ' + PRINT.fmtTime(rp.stats.seconds) + ' for 2 to 20 levels on four sides, the slabs ' + PRINT.fmtTime(rb.stats.seconds) + ' for 2 to 10 on one',
+                    rp.ok && rb.ok && rp.stats.seconds < 25 * 60 && rb.stats.seconds > 2 * rp.stats.seconds, JSON.stringify([rp.stats && rp.stats.seconds, rb.stats && rb.stats.seconds]));
+            }
           }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the
