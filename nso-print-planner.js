@@ -3212,6 +3212,11 @@
       }
       if (pillarObj >= 0 && !MC) items = items.filter(function (it) { return it.obj === pillarObj; }).concat(items.filter(function (it) { return it.obj !== pillarObj; }));
       var endPos = planTravels(items, S, startPos, first ? true : R.onLayerChange);
+      /* (built above as it goes: what is built between the fronts runs under the WAVE's fan - the owner's print, 2026-12-20: "the fan was
+         dropping to 30 while it was still laying the wave" - each strip took the layer's fan, over fronts laid seconds before) */
+      var buildFan = null;
+      items.forEach(function (q) { if (buildFan == null && q.wave && q.waveFan != null) buildFan = q.waveFan; });
+      var waveFanOf = function (q) { return q.wave && q.waveFan != null ? q.waveFan : q.build ? buildFan : null; };
       var vaseHere = vaseOn[pj], vaseNext = !lastLayer && vaseOn[pj + 1];
       items[items.length - 1].retractAfter = lastLayer ? true : vaseNext ? false : R.onLayerChange;
       /* (a spiral layer, or the one a spiral runs on from: no photo - it would leave the mark on the wall the spiral is there to avoid) */
@@ -3663,7 +3668,8 @@
         var bridgeFan = fanTestNow == null && (it.feature === 'Bridge' || it.feature === 'Overhang wall') &&
           S.cooling.enable_overhang_bridge_fan && pj >= S.fan.closeFirst;
         var fanNow = bridgeFan ? Math.max(layerFan, Math.round(S.cooling.overhang_fan_speed * 255) / 100) : layerFan;
-        if (fanTestNow == null && it.wave && it.waveFan != null && pj >= S.fan.closeFirst) fanNow = Math.round(it.waveFan * 255) / 100;   /* a wave under its own fan */
+        var wf = waveFanOf(it);
+        if (fanTestNow == null && wf != null && pj >= S.fan.closeFirst) fanNow = Math.round(wf * 255) / 100;   /* a wave under its own fan (and what is built with it) */
         var ownFan = fanTestNow == null && objFan && objFan[it.obj] != null && pj >= S.fan.closeFirst ? Math.round(objFan[it.obj] * 255) / 100 : null;
         if (ownFan != null) fanNow = ownFan;                                                                             /* the part's own fan, fixed */
         if (objFirst && objFirst[it.obj] != null && pj < S.fan.closeFirst) fanNow = Math.round(objFirst[it.obj] * 255) / 100;   /* its own first layers fan */
@@ -3725,8 +3731,10 @@
           npStat.lines++;
         }
         var nextIt = k + 1 < items.length ? items[k + 1] : null;
-        if (ownFan == null && ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
-            (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan)))) {
+        var fanHeld = wf != null && nextIt && (it.build || nextIt.build) && waveFanOf(nextIt) === wf;   /* (wave to strip to wave: one fan) */
+        if (ownFan == null && !fanHeld && ((bridgeFan && (!nextIt || (nextIt.feature !== 'Bridge' && nextIt.feature !== 'Overhang wall'))) ||
+            (!bridgeFan && it.wave && st.fan !== layerFan && !(nextIt && nextIt.wave && nextIt.waveFan === it.waveFan)) ||
+            (!bridgeFan && !it.wave && it.build && wf != null && st.fan !== layerFan))) {
           put(fanLine(layerFan)); st.fan = layerFan;
         }
       });

@@ -1323,6 +1323,21 @@ async function main() {
               check('...no crumbs, no jumping: the Hilbert fill over the band in ' + hil.length + ' pieces, half of them over ' + med.toFixed(1) + ' mm, ' + lens.filter(v => v < 1).length + ' under a millimetre; ' + retr + ' retractions in the whole print',
                 r.ok && med > 5 && lens.filter(v => v < 1).length < hil.length / 20 && retr < 400, JSON.stringify([hil.length, med, retr]));
             }
+            /* ...UNDER THE WAVE'S FAN (the owner's print, 2026-12-20: "the fan was dropping to 30 while it was still laying the wave ... I have
+               not seen a bottom surface like this for a long time" - every strip took the layer's fan): from the first front to the lip's end one
+               fan, the wave's */
+            {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 97 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              let lay = 0, fan = -1, on = false, under = 0, built = 0, fans = [], zc = 0;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
+                if ((m = /^M106 S([\d.]+)/.exec(l))) { fan = +m[1]; fans.push(fan); if (fan === 255) on = true; }
+                if ((m = /^G1 Z([\d.]+)$/.exec(l))) zc = +m[1];
+                if (on && zc > 5.3 && /^G1 X.* E[\d.]/.test(l)) { built++; if (fan < 255) under++; } });
+              check('...under the wave\'s fan: the fan through the wave layer ' + fans.join(' > ') + ', ' + built + ' built lines after the first front, ' + under + ' of them under less than the wave\'s',
+                r.ok && built > 1000 && under === 0 && fans.filter(f => f === 255).length === 1, JSON.stringify([fans, built, under]));
+            }
             /* ...AND AWAY FROM IT OVER ITS TOP (the owner's print, 2026-12-20: "slight collision immediately after the lip completed, before
                heading back to finish the pillar" - the layer change's spiral came down from the built top to the wave layer's hop): a taller
                piece, the post's back still to lay when the lip is done - no move after the lip under its top until the layers reach it */

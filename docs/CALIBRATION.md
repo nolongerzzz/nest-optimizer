@@ -910,6 +910,7 @@ stand back from the last, the cuts of one layer lie over whole bead on the next.
   neighbour. A climb's pieces are laid nearest-first along the strip, and piece to piece at one height is a bare step, no retraction
   (sparse infill to sparse infill up to 12 mm); only a change of height retracts.
 - **Leaving the lip.** When the lip is done the nozzle stands on its top, above the wave layer. The lift to the next layer starts from that top, and every layer change clears it until the layers reach it (2026-12-20: the lift used to spiral down to the wave layer's hop and cross the lip).
+- **One fan.** From the first front to the end of the lip the fan stays at the wave's (Wave fan). Before 2026-12-20 each built strip took the layer's own fan (30% on the owner's print), over fronts laid seconds before, and the underside sagged.
 - **Eased layers / Eased speed** slow it down: with Build above ticked, every line over the band on the first Eased layers after the
   floors - walls and fill alike, whatever the pattern - goes at Eased speed at most (the owner: "speed is our enemy until we get up a few
   layers"). It works at Floor layers 0 too. The strips are already laid out from the post, so nothing is re-ordered.
