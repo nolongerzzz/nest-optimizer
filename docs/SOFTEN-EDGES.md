@@ -59,16 +59,37 @@ top of a wall) or **concave** (an inside corner: where a notch floor meets its e
 - It goes through the boolean kernel, so the preview lands a moment after a change. Pressing Soften while it is still working bakes it when it lands.
 - Edges picked on an earlier bake of the run are kept at their own radius, as on a box; one Undo step covers the run.
 
+## A rim that bends - tying a new round into old ones
+
+A slanted face cut across a bar whose long edges are already rounded has a rim that is not three straight edges: between each side and the top
+there is a short curve, where the old round ends on the new face. Rounded one line at a time, every piece stopped square at the next.
+
+- **Runs.** Lines that follow one another through a point where nothing else sharp meets, turning less than 35 degrees with both faces carrying
+  on, are one run (`chainLines`). A crumb of the mesh - two ends 0.01 mm apart - does not break one.
+- **Curves.** In a run, three or more short pieces in a row (no longer than six times the run's median piece) are one **curve**: one line on the
+  card, one click. Its facets are no longer offered one by one. A cylinder's rim is one closed curve.
+- **One sweep.** Picked pieces that follow one another in a run, at one R, are rounded by a single tool: a section of the round at every joint,
+  joined in order (`sweepTool`). Each section is **measured off the piece** - rays across the rim trace both faces, and the circle of R is settled
+  against the traces - so its touch points are on a curved face as well as a flat one, and the new round runs into the old with no ledge.
+- **The tie-in.** A curve standing between two picked pieces of its run, at the same R, is taken with them: click the two sides and the top of the
+  ramp and both corners are carried round. The status says `carried round 2 curved corners between them`.
+- **R against the bend.** Where the setback is more than the rim's own bend can take, the sections would cross; R is brought down (by fifths)
+  until they do not, and the status says what it was clamped to.
+- **Ends on a slanted wall.** A rim that stops where a wall rises across it at a slant is cut on the wall's plane, not square to itself, which
+  left the round's end face standing as a small shoulder.
+- **A step a hair high.** Two bodies joined a few hundredths out of line leave three lines on top of one another along the joint. Only the one
+  that stands for the edge is offered (`hairSteps`); its measured section lands on the big face beyond the step.
+
 ## Checks
 
 `npm run boxedges:test` (kernel: closed, volumes to the closed form, 400 random edge sets) and `npm run soften:edges` (drive: real clicks build the
 D-piece, one Undo step, refusals, Pick edges off leaves the wrap as it was). For a piece that is not a box: `npm run meshedges:test` (a notched 2 mm
-wall and a 60-degree wedge: volumes to the formula, fills added, rims carried round fillets with no fin, thin-wall clamp, 40 random edge sets closed)
+wall, a 60-degree wedge, a ramp cut across a rounded bar and a cylinder: volumes to the formula, fills added, rims carried round fillets with no fin, thin-wall clamp, 40 random edge sets closed)
 and `npm run soften:meshedges` (drive: a real click on the notch's rim, the whole notch, a second bake at another R, Undo, Soften pressed early). Ad hoc, 6000 random extreme sets (R up to a whole face, up to 12 edges)
 all closed with positive volume.
 
 ## Not here
 
 Round / Bevel only; no Corners styles. Three picked edges meeting at one corner mitre rather than blend into a ball as the whole-box wrap does.
-On a piece that is not a box: only straight edges between flat faces are lines - a curved rim (a cylinder's) is offered as its short facet edges,
-one click each; paint is not read; and very large radii on thin walls with many edges picked can fail to close and are refused.
+On a piece that is not a box: paint is not read; a sweep's section is the round across the rim, not a ball's, so where a rim turns hard
+the blend is close rather than exact; two different radii meeting in one run stop square at each other; and very large radii on thin walls with many edges picked can fail to close and are refused.

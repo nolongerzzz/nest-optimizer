@@ -22,6 +22,13 @@
 //   6  thin wall    R 3 on a 2 mm wall is clamped under half the wall, said so
 //   7  not square   a 60-degree edge takes R: removed area R^2 (cot 30 - pi/3)
 //   8  sweep        random sets of the notch's edges at random R: closed
+//   9  tie-in       a bar with two rounded edges, cut across by a slanted face
+//                   (a ramp): the ramp's rim is one RUN - side, curved corner,
+//                   top, curved corner, side. The three straight edges picked:
+//                   one sweep, both corners carried with them, no sharp edge
+//                   left on the ramp; the same as picking all five; the top
+//                   alone is still a lone line; R past the bend is clamped
+//  10  a ring       a cylinder's rim is ONE closed curve, rounded in one piece
 
 const path = require('path');
 const { csgContext } = require('./nso_csg_node.js');
@@ -169,6 +176,70 @@ const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647
     if (!r.ok || !closed(r.soup)) { bad++; console.log('    not closed: ' + pick.map(l => l.id).join(',') + ' R ' + Rk + ' ' + mode); }
   }
   check(n + ' random edge sets of the notch: every one closed', bad === 0, bad + ' not');
+
+  console.log('\n=== 9. a new round tied into old ones ===');
+  {
+    // 12 x 40 x 10 bar; its two x = 12 long edges rounded R 1.5; then a ramp cut from the
+    // x = 12 face at y = 20 down to x = 4 at y = 28, where a wall stands
+    const bar = box([0, 0, 0], [12, 40, 10]);
+    const bl = ME.lines(bar);
+    const longs = bl.filter(l => near(l.p0[0], 12, 1e-6) && near(l.p1[0], 12, 1e-6) && near(Math.abs(l.dir[1]), 1, 1e-6));
+    const rb = await ME.run(bar, longs.map(l => ({ id: l.id, R: 1.5, mode: 'fillet' })), U, S, { lines: bl });
+    const cutter = (() => {                       // the polygon in xy, run along z
+      const xy = [[13, 19], [13, 41], [4, 41], [4, 28]], o = [];
+      const P = (i, z) => [xy[i][0], xy[i][1], z], tri = (a, b2, c) => o.push(...a, ...b2, ...c);
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; tri(P(i, -1), P(j, -1), P(j, 11)); tri(P(i, -1), P(j, 11), P(i, 11)); }
+      tri(P(0, -1), P(2, -1), P(1, -1)); tri(P(0, -1), P(3, -1), P(2, -1)); tri(P(0, 11), P(1, 11), P(2, 11)); tri(P(0, 11), P(2, 11), P(3, 11));
+      const q = new Float32Array(o);
+      if (vol(q) < 0) for (let t = 0; t < q.length; t += 9) for (let k = 0; k < 3; k++) { const x = q[t + 3 + k]; q[t + 3 + k] = q[t + 6 + k]; q[t + 6 + k] = x; }
+      return q;
+    })();
+    const rc = await S(rb.soup, cutter);
+    const ramp = ME.tidy(rc.soup), rl = ME.lines(ramp);
+    const onRamp = (p) => Math.abs(p[0] + p[1] - 32) < 2e-3;
+    const rim = rl.filter(l => !l.curve && l.facetOf == null && l.convex && onRamp(l.p0) && onRamp(l.p1));
+    const corners = rl.filter(l => l.curve && l.convex && onRamp(l.p0) && onRamp(l.p1));
+    check('the ramp\'s rim: three straight edges and two curved corners, each corner one curve',
+          rb.ok && rc.ok && closed(ramp) && rim.length === 3 && corners.length === 2 && corners.every(c => c.count >= 3 && !c.closed),
+          rim.length + ' straight, ' + corners.map(c => c.count + ' facets').join(' / '));
+    const oneRun = rim.length === 3 && corners.length === 2 && rim.concat(corners.map(c => rl[c.members[0]])).every(l => l.chain === rim[0].chain);
+    check('and all five are one run', oneRun);
+    const three = rim.map(l => ({ id: l.id, R: 0.5, mode: 'fillet' }));
+    const r9 = await ME.run(ramp, three, U, S, { lines: rl });
+    check('the three straight edges picked: one sweep, both corners carried with them, closed',
+          r9.ok && closed(r9.soup) && r9.build.sweeps === 1 && r9.build.tied === 2 && r9.build.clamped.length === 0, JSON.stringify({ sweeps: r9.build.sweeps, tied: r9.build.tied, ends: r9.build.ends }));
+    const left = ME.lines(r9.soup).filter(l => !l.curve && l.convex && onRamp(l.p0) && onRamp(l.p1) && l.len > 0.05);
+    check('no sharp edge is left on the ramp', left.length === 0, left.length + ' left');
+    const taken9 = vol(ramp) - vol(r9.soup);
+    // at least the three straight runs' worth: two 90-degree sides and the 135-degree top
+    const sideLen = rim.filter(l => Math.abs(l.dir[2]) < 0.5).reduce((a, l) => a + l.len, 0);
+    check('it took material all the way round', taken9 > quarterTaken(0.5) * sideLen && taken9 < 2 * quarterTaken(0.5) * (sideLen + 20), taken9.toFixed(4) + ' mm3');
+    const five = three.concat(corners.map(c => ({ id: c.id, R: 0.5, mode: 'fillet' })));
+    const r9b = await ME.run(ramp, five, U, S, { lines: rl });
+    check('picking the corners as well is the same piece', r9b.ok && closed(r9b.soup) && r9b.build.tied === 0 && near(vol(r9b.soup), vol(r9.soup), 1e-6),
+          (vol(r9b.soup) - vol(r9.soup)).toExponential(2));
+    const top = rim.find(l => Math.abs(l.dir[2]) > 0.5);
+    const r9c = await ME.run(ramp, [{ id: top.id, R: 0.5, mode: 'fillet' }], U, S, { lines: rl });
+    check('the top edge alone is still a lone line, cut square', r9c.ok && closed(r9c.soup) && r9c.build.sweeps === 0 && r9c.build.ends.square === 2, JSON.stringify(r9c.build.ends));
+    const r9d = await ME.run(ramp, rim.map(l => ({ id: l.id, R: 4, mode: 'fillet' })), U, S, { lines: rl });
+    check('R 4, more than the corners\' bend can take: brought down, said so, closed',
+          r9d.ok && closed(r9d.soup) && r9d.build.clamped.length === 3 && r9d.build.clamped.every(c => c.got < 2.5 && c.got > 0.3), JSON.stringify(r9d.build.clamped.map(c => +c.got.toFixed(2))));
+    const r9e = await ME.run(ramp, rim.map(l => ({ id: l.id, R: 0.5, mode: 'chamfer' })), U, S, { lines: rl });
+    check('Bevel goes round the same way', r9e.ok && closed(r9e.soup) && r9e.build.sweeps === 1 && r9e.build.tied === 2);
+  }
+
+  console.log('\n=== 10. a ring ===');
+  {
+    const N = 64, rr = 10, poly = [];
+    for (let i = 0; i < N; i++) poly.push([rr * Math.cos(2 * Math.PI * i / N), rr * Math.sin(2 * Math.PI * i / N)]);
+    const cyl = prismY(poly, 0, 30), cl = ME.lines(cyl), rings = cl.filter(l => l.curve);
+    check('a cylinder\'s two rims are two closed curves, nothing else to click', rings.length === 2 && rings.every(c => c.closed && c.count === N) &&
+          cl.filter(l => l.facetOf == null && !l.curve).length === 0, rings.map(c => c.count + (c.closed ? ' closed' : '')).join(' / '));
+    const r10 = await ME.run(cyl, [{ id: rings[0].id, R: 1, mode: 'fillet' }], U, S, { lines: cl });
+    const want = 2 * Math.PI * (1 - Math.PI / 4) * (rr - 0.223);        // the quarter-round's area swung round its centroid
+    check('one rim rounded R 1 in one piece: closed, the volume a swung quarter-round\'s', r10.ok && closed(r10.soup) && r10.build.sweeps === 1 &&
+          near(vol(cyl) - vol(r10.soup), want, want * 0.03), (vol(cyl) - vol(r10.soup)).toFixed(3) + ' vs ' + want.toFixed(3));
+  }
 
   console.log(fails ? '\n' + fails + ' FAILED' : '\nall gates held');
   process.exit(fails ? 1 : 0);

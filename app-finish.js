@@ -4475,14 +4475,16 @@ function softenMeshEdges(m, run, o, R, mode, firstOfRun, commit, refuse) {
     const by = new Map();
     specList.forEach(s => { const k = s.R.toFixed(2); by.set(k, (by.get(k) || 0) + 1); });
     const parts = Array.from(by.entries()).map(e => e[1] + ' at R ' + e[0]);
-    const clamp = b.clamped.length ? ' (' + b.clamped.length + ' clamped to the wall: ' +
+    const clamp = b.clamped.length ? ' (' + b.clamped.length + ' clamped to what the wall or the bend can take: ' +
       b.clamped.map(c => 'R ' + c.got.toFixed(2)).join(', ') + ')' : '';
     const shrunk = b.shrunk && b.shrunk < 1 ? ' (' + ((1 - b.shrunk) * 100).toFixed(1) + '% under, to close cleanly)' : '';
     const inside = b.concave ? ', ' + b.concave + ' inside corner' + (b.concave === 1 ? '' : 's') + ' filled' : '';
     const lead = picked.length + ' edge' + (picked.length === 1 ? '' : 's') + ' ' + (mode === 'chamfer' ? 'beveled' : 'rounded');
+    // a curved corner standing between two picked edges of one rim was taken with them (the tie-in)
+    const tied = b.tied ? ', carried round ' + b.tied + ' curved corner' + (b.tied === 1 ? '' : 's') + ' between them' : '';
     commit(m, run, res.soup, firstOfRun,
            [{ wrap: true, R: R, mode: mode, edgeSpec: specList, meshEdges: true }],
-           name + ' ' + lead + ' - the piece carries ' + specList.length + ' (' + parts.join(', ') + ')' + inside +
+           name + ' ' + lead + tied + ' - the piece carries ' + specList.length + ' (' + parts.join(', ') + ')' + inside +
            clamp + shrunk + ' (' + (res.soup.length / 9) + ' tris, one bake from source)');
   }, function (err) {
     fail('Soften failed - ' + (err && err.message ? err.message : err) + '. Piece unchanged');

@@ -321,9 +321,23 @@
     }
     var lines = (typeof nsoMeshEdgeLines === 'function') ? nsoMeshEdgeLines(baseSoup()) : null;
     if (!lines || !lines.length) return null;
-    return lines.map(function (l) { return { id: l.id, a: localOf(l.p0), b: localOf(l.p1), convex: l.convex }; });
+    /* A rim that bends (nso_mesh_edges.js, RUNS AND CURVES) is one thing to click: its
+       facets are not offered one by one, the curve is - every piece of it under the
+       curve's own number. */
+    var out = [];
+    lines.forEach(function (l) {
+      if (l.facetOf != null || l.sliver) return;
+      if (!l.curve) { out.push({ id: l.id, a: localOf(l.p0), b: localOf(l.p1), convex: l.convex }); return; }
+      for (var i = 0; i + 1 < l.pts.length; i++) out.push({ id: l.id, a: localOf(l.pts[i]), b: localOf(l.pts[i + 1]), convex: l.convex, curve: true });
+    });
+    return out;
   }
-  function edgeCount() { return boxNow() ? 12 : ((edgeSegs() || []).length); }
+  // how many numbers an edge can have: a box's twelve, else every line and curve of the piece
+  function edgeCount() {
+    if (boxNow()) return 12;
+    var lines = (typeof nsoMeshEdgeLines === 'function') ? nsoMeshEdgeLines(baseSoup()) : null;
+    return lines ? lines.length : 0;
+  }
   function clearEdges() {
     if (!edgeDrawn) return;
     edgeDrawn.forEach(disposeObj);

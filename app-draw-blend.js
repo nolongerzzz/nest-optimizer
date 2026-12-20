@@ -121,7 +121,7 @@
      of them so): nothing to blend, and they bury the real ones under the pointer. Only lines MIN_LINE or longer are
      drawn and picked. */
   var MIN_LINE = 0.5;
-  function shown(i) { return L.lines[i].len >= MIN_LINE || L.picks.indexOf(i) >= 0; }
+  function shown(i) { return (!L.lines[i].curve && L.lines[i].len >= MIN_LINE) || L.picks.indexOf(i) >= 0; }   // a curve (Soften's, nso_mesh_edges.js) is not offered here
   /* the line nearest the pointer on the screen, within 10 px */
   function lineAt(e) {
     if (!L.world) return -1;
@@ -179,7 +179,7 @@
   function findAgain(old, lines) {
     var mid = [0, 1, 2].map(function (k) { return (old.p0[k] + old.p1[k]) / 2; }), best = -1, bd = Math.max(0.3, prefs.R * 1.5);
     lines.forEach(function (ln, i) {
-      if (ln.convex !== old.convex || Math.abs(ln.dir[0] * old.dir[0] + ln.dir[1] * old.dir[1] + ln.dir[2] * old.dir[2]) < 0.99) return;
+      if (ln.curve || ln.convex !== old.convex || Math.abs(ln.dir[0] * old.dir[0] + ln.dir[1] * old.dir[1] + ln.dir[2] * old.dir[2]) < 0.99) return;
       var lm = [0, 1, 2].map(function (k) { return (ln.p0[k] + ln.p1[k]) / 2; }), d = Math.hypot(lm[0] - mid[0], lm[1] - mid[1], lm[2] - mid[2]);
       if (d < bd && ln.len > old.len * 0.5) { bd = d; best = i; }
     });
