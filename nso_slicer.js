@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4062,6 +4062,23 @@
             L.waveEase = true;
             waveFloor.ease--;
           }
+          /* THE STEP SWEEP ON SOLID GROUND (o.stepSweepLevels, NSO's nso_step_sweep_levels: Calibrate's Step-back limit; the owner, 2026-12-20:
+             "make the step-back test not a wave test"): on the first layer of a part over o.stepSweepAtMm, the tie's stepping alone - no waves -
+             on a solid slab: each row of ordinary solid line laid, then the nozzle climbs a level for each layer over it, WAVE_TIE_LAG rows
+             further back each, as the tie above waves does. The layers swept over leave what it laid; their outer walls go round it after.
+             How many levels the nozzle can climb behind a fresh line before its tip or cone touches what it just laid is the test's reading */
+          if (o.stepSweepLevels > 0 && P.role === 'part' && !P._stepDone && !waveZone && i > 0 && PL[i].printZ > (o.stepSweepAtMm || 0) + 1e-6) {
+            P._stepDone = true;
+            var stepUp = [];
+            for (var su = 1; su <= Math.round(o.stepSweepLevels) && i + su < n; su++) { var rS = P.Snp ? P.Snp[i + su] : S[i + su]; if (!rS || g.isEmpty(rS)) break; stepUp.push(rS); }
+            var ssw = stepSweepPaths(g, region, stepUp, oW.outerWallWidthMm, h, o);
+            if (ssw.paths.length) {
+              var keepW = L.paths.filter(function (pa) { return pa.feature === 'Outer wall'; });
+              L.paths = ssw.paths.concat(keepW);
+              P._waveTied = ssw.tied.slice(); P._waveSeamAt = heldCentre(g, region);
+              L.stepSweep = { levels: stepUp.length, rows: ssw.rows };
+            }
+          }
           if (waveZone) {
             /* (tied above: one level a floor layer, each kept inside the layer it is laid on) */
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
@@ -5272,6 +5289,41 @@
      first, lifted as the rest went down against it; every plate curled up, the 10 mm one too. Over waves, then, a fill path starts at the
      end nearest the held edge and the fill works outward, the way the waves did - the free tip laid last - and the floor's paths may be
      slowed and their fan changed (wave_overhang_floor_print_speed, _perimeter_speed, _fan_speed; 0 / -1: the profile's, as Unlayered). */
+  /* THE STEP SWEEP (see THE STEP SWEEP ON SOLID GROUND): rows of solid line across the layer (along X, front to back), each a full bead;
+     after each, level j (a layer up each) WAVE_TIE_LAG * j rows back - odd levels over the joints of the rows under them, even ones over the
+     rows, bricks, as the tie's; every level a wall short of its layer's edge, a quarter wall under that layer's outer wall. Returns the paths
+     (wave strands to the planner: their lifts climbed and retracted as a tie's, at the layer's own fan), the regions each layer above has had
+     laid (P._waveTied) and the rows */
+  function stepSweepPaths(g, region, ups, w, h, o) {
+    var sp = spacingOf(w, h), tieIn = w / 2 + w - TIE_RIM_OVERLAP * w, area = sp * h, v = o.stepSweepSpeedMm > 0 ? o.stepSweepSpeedMm : null;
+    var rooms = [region].concat(ups).map(function (reg) { return g.polys(g.offset(reg, -tieIn)); });
+    var ys = [];
+    scanFill(rooms[0], 0, sp, sp / 2).forEach(function (sg) { var y = sg.a[1]; if (!ys.some(function (q) { return Math.abs(q - y) < 1e-6; })) ys.push(y); });
+    ys.sort(function (a, b) { return a - b; });
+    var out = [], here = null;
+    var line = function (y, j, ar) {
+      if (!rooms[j] || !rooms[j].length) return;
+      clipLine([[-1e4, y], [1e4, y]], rooms[j]).filter(function (pc) { return pathLenW(pc.pts) > w; }).forEach(function (pc) {
+        var pts = pc.pts.slice();
+        if (here && Math.hypot(pts[pts.length - 1][0] - here[0], pts[pts.length - 1][1] - here[1]) < Math.hypot(pts[0][0] - here[0], pts[0][1] - here[1])) pts.reverse();
+        var pa = { feature: 'Internal solid infill', width: w, closed: false, pts: pts, wave: true, waveArea: ar, waveSpeed: v, waveFan: null, stepSweep: true };
+        if (j > 0) pa.waveLift = h * j;
+        out.push(pa);
+        here = pts[pts.length - 1];
+      });
+    };
+    var R = ys.length, N = ups.length;
+    var level = function (rr, j) {
+      if (rr < 0 || rr >= R) return;
+      if (j % 2 && rr === 0) line(ys[0], j, area / 2);
+      else line(j % 2 ? (ys[rr - 1] + ys[rr]) / 2 : ys[rr], j, area);
+    };
+    for (var r = 0; r < R + N * WAVE_TIE_LAG; r++) {
+      if (r < R) line(ys[r], 0, area);
+      for (var j = 1; j <= N; j++) level(r - j * WAVE_TIE_LAG, j);
+    }
+    return { paths: out, tied: ups.map(function (reg) { return g.offset(reg, -w); }), rows: R };
+  }
   function seedDist(F) {                                         /* distance from the held layer's outline */
     return function (p) {
       var best = Infinity;
