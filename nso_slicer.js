@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3971,12 +3971,15 @@
           if (o.bridgeAngleDeg) solidAngle = bridgeAt;
           solidFill(bridgeInner, 'Bridge');
           solidAngle = sa0;
-          solidFill(topOnly, 'Top surface', o.topPattern || o.solidPattern);
+          /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
+             (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
+          var builtPat = o.waveBuildUp && P._builtOver && !waveZone && o.waveFloorPattern && P.role === 'part' ? o.waveFloorPattern : null;
+          solidFill(topOnly, 'Top surface', builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
              their own pattern; null: the solid infill's */
           var floorPat = waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorPattern ? o.waveFloorPattern : null;
-          solidFill(internal, 'Internal solid infill', floorPat || o.solidPattern);
+          solidFill(internal, 'Internal solid infill', floorPat || builtPat || o.solidPattern);
 
           /* a spiral and a 3D honeycomb are laid about the middle of the object's own box on every layer, so each layer's lines lie on the last one's */
           if (!P.boxCentre && !g.isEmpty(sparse) && ({ archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, cubic: 1, adaptivecubic: 1, honeycomb: 1 })[o.sparsePattern]) {
@@ -4071,6 +4074,8 @@
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
+            if (o.waveBuildUp) P._builtOver = true;
+            if (o.waveBuildUp) L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below) };   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
             waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
@@ -4128,6 +4133,7 @@
           L.paths = L.paths.filter(function (p) { return p.feature === 'Bridge' && p.free; }).concat(L.paths.filter(function (p) { return !(p.feature === 'Bridge' && p.free); }));
         });
         if (P.role === 'part' && o.islandOrder) { var endAt = null; P.layers.forEach(function (L, li) { endAt = islandOrder(g, L, S[li], endAt); }); }
+        if (P.role === 'part' && o.waveBuildUp) waveBuildUp(P.layers, o);
       };
       var colRule = function (P) { if (P.role === 'support' && o.supportInterfaceRule === 'column') columnRule(g, P, perObject, planes, o); };
       /* claims (columnRule: one stack, one owner) in the pass whose sections print: the shared grid's when the supports keep it, else the own grids'
@@ -4902,6 +4908,111 @@
       return noBridges || bridgeHold(pc) < WAVE_BRIDGE_HOLD;   /* (instead of bridges: every piece, a roof held at both ends too) */
     });
     return keep.length ? g.unionAll(keep) : null;
+  }
+
+  /* BUILD ABOVE AS IT GOES (o.waveBuildUp, NSO's wave_overhang_build_up; the owner, 2026-12-20: "print this entire built up wave in a stepped
+     ... as-it-goes way from wave to top surface, infill and all" - the band held straight tied, and "still pulling up immediately when anything
+     goes on top"). The layers over a wave layer are sliced as ever - walls, solid infill, sparse infill, top - and then laid WITH the wave:
+     every o.waveBuildStepMm the wave grows, the nozzle climbs through the layers above and lays a strip of each, each layer's strip
+     o.waveBuildBackMm further back than the one below it, and comes down for the next fronts. The lip grows out at its full thickness
+     behind a slope; nothing is ever laid on a finished thin sheet. Every bead is flat, at its own layer's height (path.waveLift, as a tie
+     above): only the order is new.
+       d      a point's place along the growth: its distance out from what holds the waves; behind the ledge, minus its distance to the waves
+       band   layer k's piece at d is laid at step ceil((d + k * back) / step) - so it lies on layer k - 1's, laid no later, and stands back
+              from it. Steps past the tip finish the slope, the lowest layer first.
+       near   only what is within WAVE_BUILD_NEAR_MM of the waves is built with them, its back edge sloped the other way (layer k from
+              -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
+     o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
+     a curved one, ironing: left as they are. */
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_SAMPLE_MM = 0.2;
+  function waveBuildUp(layers, o) {
+    var step = o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2, back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;
+    var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
+    var distTo = function (polys, x, y) {
+      var best = Infinity;
+      for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
+        var A = pl[q], B = pl[(q + 1) % pl.length], ux = B[0] - A[0], uy = B[1] - A[1], uu = ux * ux + uy * uy;
+        var t = uu > 0 ? Math.max(0, Math.min(1, ((x - A[0]) * ux + (y - A[1]) * uy) / uu)) : 0, dd = Math.hypot(x - A[0] - t * ux, y - A[1] - t * uy);
+        if (dd < best) best = dd;
+      }
+      return best;
+    };
+    for (var i = 0; i < layers.length; i++) {
+      var L = layers[i], B = L._waveBuild;
+      if (!B) continue;
+      delete L._waveBuild;
+      if (!B.zone.length || !B.below.length) continue;
+      var inZone = insideIndex(B.zone);
+      var dOf = function (x, y) { return inZone(x, y) ? distTo(B.below, x, y) : -distTo(B.zone, x, y); };
+      var groups = {}, K = 0, pieces = 0;
+      for (var k = 1; i + k < layers.length && k <= maxK; k++) {
+        var U = layers[i + k];
+        if (U.wave || U._waveBuild || Math.abs(U.h - L.h) > 1e-6) break;
+        var lift = +(U.printZ - L.printZ).toFixed(5), backEdge = -WAVE_BUILD_NEAR_MM + k * back, kept = [], movedAny = false;
+        var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + k * back) / step - 1e-9)); };
+        U.paths.forEach(function (pa, qi) {
+          if (pa.zs || pa.iron || pa.wave || !pa.pts || pa.pts.length < 2) { kept.push(pa); return; }
+          var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, runs = [], cur = null;
+          for (var q = 1; q < pts.length; q++) {
+            var A = pts[q - 1], Bp = pts[q], len = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
+            if (!(len > 1e-9)) continue;
+            var n = Math.max(1, Math.ceil(len / WAVE_BUILD_SAMPLE_MM));
+            for (var m = 0; m < n; m++) {
+              var t0 = m / n, t1 = (m + 1) / n, tm = (t0 + t1) / 2;
+              var b = bandOf(dOf(A[0] + (Bp[0] - A[0]) * tm, A[1] + (Bp[1] - A[1]) * tm));
+              var P1 = m === n - 1 ? Bp : [A[0] + (Bp[0] - A[0]) * t1, A[1] + (Bp[1] - A[1]) * t1];
+              if (cur && cur.band === b) { if (m > 0) cur.pts[cur.pts.length - 1] = P1; else cur.pts.push(P1); }   /* (a straight stretch stays two points) */
+              else { cur = { band: b, pts: [m === 0 ? A : [A[0] + (Bp[0] - A[0]) * t0, A[1] + (Bp[1] - A[1]) * t0], P1] }; runs.push(cur); }
+            }
+          }
+          if (!runs.length) { kept.push(pa); return; }
+          if (runs.length === 1) {                                            /* whole, in one strip: as it is (a loop stays a loop) */
+            if (runs[0].band < 0) { kept.push(pa); return; }
+            (groups[runs[0].band] = groups[runs[0].band] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) });
+            movedAny = true; pieces++;
+            return;
+          }
+          if (pa.closed && runs[0].band === runs[runs.length - 1].band) {     /* a loop's cut-open ends are one piece */
+            var tail = runs.pop();
+            runs[0].pts = tail.pts.concat(runs[0].pts.slice(1));
+          }
+          runs.forEach(function (r) {
+            for (var q2 = 1, ln = 0; q2 < r.pts.length; q2++) ln += Math.hypot(r.pts[q2][0] - r.pts[q2 - 1][0], r.pts[q2][1] - r.pts[q2 - 1][1]);
+            if (!(ln > 0.05)) return;
+            var piece = Object.assign({}, pa, { closed: false, pts: r.pts });
+            delete piece.glide;
+            if (r.band < 0) { kept.push(piece); return; }
+            piece.waveLift = lift; piece.waveBuild = true; piece.noWipe = true;
+            (groups[r.band] = groups[r.band] || []).push({ k: k, q: qi, pa: piece });
+            movedAny = true; pieces++;
+          });
+        });
+        U.paths = kept;
+        if (movedAny) { K = k; U.waveBuilt = true; }
+      }
+      if (!K) continue;
+      var bands = Object.keys(groups).map(Number).sort(function (a, b2) { return a - b2; }), out = [], next = 0, grown = -Infinity, here = null;
+      var emit = function (upTo) {
+        while (next < bands.length && bands[next] <= upTo) {
+          groups[bands[next++]].sort(function (a, b2) { return a.k - b2.k || a.q - b2.q; }).forEach(function (it) {
+            var pp = it.pa.pts;                                               /* an open piece from its end nearer the nozzle */
+            if (!it.pa.closed && here && Math.hypot(pp[pp.length - 1][0] - here[0], pp[pp.length - 1][1] - here[1]) < Math.hypot(pp[0][0] - here[0], pp[0][1] - here[1])) pp.reverse();
+            here = it.pa.closed ? pp[0] : pp[pp.length - 1];
+            out.push(it.pa);
+          });
+        }
+      };
+      L.paths.forEach(function (pa) {
+        var front = pa.wave && !(pa.waveLift > 0);
+        if (front && grown > -Infinity) emit(Math.floor((grown + 1e-6) / step));   /* before the next front: the strips the wave has grown past */
+        out.push(pa);
+        if (pa.pts && pa.pts.length) here = pa.closed ? pa.pts[0] : pa.pts[pa.pts.length - 1];
+        if (front) pa.pts.forEach(function (q3) { var d = dOf(q3[0], q3[1]); if (d > grown) grown = d; });
+      });
+      emit(Infinity);
+      L.paths = out;
+      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back };
+    }
   }
 
   /** The wave paths of a zone: the fronts, nearest first and each from where the last ended, then the zone's outline. */

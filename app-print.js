@@ -263,6 +263,12 @@
        still keep it from breaking at that ledge"); 0: the whole post, the wave's speed */
     { key: 'waveCapDepth', id: 'slice-set-wave-cap-depth', cfg: 'wave_overhang_cap_depth', kind: 'num', lo: 0, hi: 50, def: 0 },
     { key: 'waveCapSpeed', id: 'slice-set-wave-cap-speed', cfg: 'wave_overhang_cap_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
+    /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20): the layers over a wave laid with it - a strip of each every Step mm the wave grows,
+       each layer Step back mm behind the one below; Layers: how many up (0: all of them) */
+    { key: 'waveBuildUp', id: 'slice-set-wave-build-up', cfg: 'wave_overhang_build_up', kind: 'bool', def: false },
+    { key: 'waveBuildStep', id: 'slice-set-wave-build-step', cfg: 'wave_overhang_build_step', kind: 'num', lo: 0.2, hi: 20, def: 2 },
+    { key: 'waveBuildBack', id: 'slice-set-wave-build-back', cfg: 'wave_overhang_build_back', kind: 'num', lo: 0.1, hi: 10, def: 0.6 },
+    { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 200, def: 0 },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
     { key: 'waveFloorOuter', id: 'slice-set-wave-floor-outer', cfg: 'wave_overhang_floor_outer_angle', kind: 'int', lo: 0, hi: 90, def: 45 },
@@ -1399,7 +1405,7 @@
    */
   var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
-                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveOutline', 'waveTie', 'waveAccel',
+                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLayers', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
                    'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap'];

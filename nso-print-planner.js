@@ -451,6 +451,11 @@
          the ledge; 0: the wave's) - the owner, 2026-12-19 */
       waveCapDepthMm: Math.max(0, num(config, 'wave_overhang_cap_depth', 0)),
       waveCapSpeedMm: Math.max(0, num(config, 'wave_overhang_cap_speed', 0)),
+      /* BUILD ABOVE AS IT GOES (the slicer's waveBuildUp; the owner, 2026-12-20): the layers over a wave laid with it, in strips, behind a slope */
+      waveBuildUp: num(config, 'wave_overhang_build_up', 0) === 1,
+      waveBuildStepMm: Math.max(0.2, num(config, 'wave_overhang_build_step', 2) || 2),
+      waveBuildBackMm: Math.max(0.1, num(config, 'wave_overhang_build_back', 0.6) || 0.6),
+      waveBuildLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),
       waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
       waveFloorRibPct: num(config, 'wave_overhang_floor_rib_reach', 100),
@@ -1106,6 +1111,7 @@
         }
         /* A WAVE TIED ABOVE (the slicer's path.waveLift, o.waveTie): the bead a layer up, over the joint of two fronts - the whole line at that height */
         if (p.waveLift > 0 && !item.np) { item.lift = p.waveLift; item.dz = pts.map(function () { return p.waveLift; }); }
+        if (p.waveBuild) item.build = true;                 /* a strip of a layer above, built with the wave (the slicer's waveBuildUp) */
         items.push(item);
       });
     });
@@ -1140,6 +1146,8 @@
          there as it's laying the upper step" - the back edge only, the front where it drops crisp): every change of height between strands is
          retracted - off the front, up, over, pushed back at the tie's start; strand to strand at one height steps on as before */
       if (waveStep) retract = (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0);
+      /* ...and to or from a strip built above with the wave (item.build): every change of height retracted, the same way */
+      if (sameObj && prev && (it.build || prev.build) && (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0)) retract = true;
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */
@@ -2595,6 +2603,11 @@
       if (res.objects.some(function (ob) { var Lr = ob.layers[pi]; return Lr && Lr.paths.length; })) printing.push(pi);
     }
     var top = res.planes[printing[printing.length - 1]].printZ;
+    /* ...a layer with beads laid above it (path.waveLift: a tie, a strip built with a wave) is as tall as the highest of them: the last lift and
+       the end routine's "lower z a little" clear what was built, not the layer it was built from */
+    printing.forEach(function (pi) {
+      res.objects.forEach(function (ob) { var Lr = ob.layers[pi]; if (Lr) Lr.paths.forEach(function (p) { if (p.waveLift > 0 && res.planes[pi].printZ + p.waveLift > top) top = res.planes[pi].printZ + p.waveLift; }); });
+    });
     if (ifaceWait) {
       var tops = [];
       res.objects.forEach(function (ob) {
@@ -3592,7 +3605,7 @@
             if (!atHop && prev && it.obj !== prev.obj) fanAhead(it, t.from, pt, t.hop ? z + R.hop : null);
             /* (to a curved line the head is already up, as high as the surface between needs: straight across at that height) */
             if (atHop || (it.np && k > 0 && items[k - 1].np)) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
-            else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z + R.hop + Math.max(st.zLift || 0, it.lift > 0 ? it.lift : 0)) + ' F' + fmt(travelV(first) * 60, 0));   /* (over the ties: a hop above them) */
+            else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(Math.max(z + R.hop + Math.max(st.zLift || 0, it.lift > 0 ? it.lift : 0), st.builtZ > z ? st.builtZ + R.hop : 0)) + ' F' + fmt(travelV(first) * 60, 0));   /* (over the ties: a hop above them) */
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             /* (a wipe rose, and no hop takes the nozzle down again: down to the layer before the line starts) */
             /* ...a curved line: down to its own start on the surface, and only then the filament pushed back - not into the air above it */
@@ -3651,6 +3664,8 @@
         var lastPts = [it.pts[0]];
         /* a scarf joint (scarfLoop): the loop begins under the layer and climbs; each move carries its Z while it differs from the layer's */
         var zNow = z;
+        /* (what was built above with a wave stands until the layers reach it: a hop clears its top, st.builtZ, whichever layer it is on) */
+        if (it.build && it.lift > 0 && !(st.builtZ >= z + it.lift)) st.builtZ = z + it.lift;
         if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; if (!npDown && !(it.lift > 0 && st.zLift === it.lift)) put('G1 Z' + fx(zNow)); if (it.lift > 0) st.zLift = it.lift; }
         npDown = false;
         for (var m = 1; m < it.pts.length; m++) {

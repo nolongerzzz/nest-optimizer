@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1076,7 +1076,7 @@ async function main() {
                every front's start, then a hair off every tie's end); each climb retracted too (2026-12-19: "It oozes out just before it jumps") -
                three steps up and one down a front, three floors */
             let zW = 0, rW = 0, hopW = 0; gl3.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zW = +m[1]; if (Math.abs(zW - 5.2) > 1e-6) return; if (/^G1 E-/.test(l)) rW++; if ((m = / Z([\d.]+)/.exec(l)) && +m[1] > 5.81) hopW++; });
-            check('...the climbs and drops: ' + rW + ' retracts on the wave layer for ' + lv['5.2'] + ' fronts and the post\'s rows, ' + hopW + ' hops (into and out of the layer)', r3.ok && rW >= lv['5.2'] * 4 && rW <= lv['5.2'] * 5 && hopW <= 2, JSON.stringify([rW, hopW]));
+            check('...the climbs and drops: ' + rW + ' retracts on the wave layer for ' + lv['5.2'] + ' fronts and the post\'s rows, ' + hopW + ' hops (into and out of the layer)', r3.ok && rW >= lv['5.2'] * 4 && rW <= lv['5.2'] * 5 && hopW <= 4 /* (in, out, and - the wave layer the last - the end's lift and the end routine's, over the ties' top since 2026-12-20) */, JSON.stringify([rW, hopW]));
             const fromBack = ['5.4', '5.6', '5.8'].every(k => liftX0[k] !== undefined && liftX0[k] < postX0 + 0.5);
             check('...every floor tied as it grows, 3 floors: lines at Z 5.2 / 5.4 / 5.6 / 5.8 ' + [lv['5.2'], lv['5.4'], lv['5.6'], lv['5.8']].join(' / ') + ', ' + stairs + ' climbs front-5.4-5.6-5.8; each floor from the post\'s back edge (X ' +
                   ['5.4', '5.6', '5.8'].map(k => liftX0[k] !== undefined ? liftX0[k].toFixed(2) : '-').join(' / ') + ', the post from ' + postX0.toFixed(2) + '), nothing left for the layers over it (' + aboveX.length + ' lines); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
@@ -1204,6 +1204,43 @@ async function main() {
             const c2 = await capRun({ layerEdits: [{ fromZ: 5.6, toZ: 5.6, waveFrom: [75.2, 90] }] });
             check('...a layer edit\'s Waves start, picked 3 mm behind the ledge on a floor layer over the waves: the cap from ' + (edge - c2.capX).toFixed(2) + ' mm behind it, the post\'s back an ordinary layer laid first, the waves at their own speed',
               c2.ok && c2.first !== 'Overhang wall' && Math.abs(edge - c2.capX - 3) < 0.4 && c2.ordX < c2.capX + 0.1 && c2.capF.join() === '4' && c2.bandF.join() === '4', JSON.stringify(c2));
+            /* ...BUILD ABOVE AS IT GOES (waveBuildUp; the owner, 2026-12-20: "print this entire built up wave in a stepped ... as-it-goes way from
+               wave to top surface, infill and all", with "hilbert curve floors"): the same piece - 1.4 mm over the band - every layer over the
+               waves laid inside the wave layer, a strip each climb. Replayed on a height map: each bead lands on the layer under it (or on
+               sparse infill), none beside a taller one but the floor's perimeter by its ties, and the print ends above what it built. */
+            const buildRun = async (extra) => {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 95 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeed: 4, waveFloorLayers: 2,
+                  waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }, extra) });
+              if (!r.ok) return { ok: false, reason: r.reason };
+              const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'), C = 0.25, H = new Map(), key = (x, y) => Math.round(x / C) + ',' + Math.round(y / C);
+              let layer = 0, zc = 0, px = 0, py = 0, ft = '', lastZ = null; const o = { ok: true, blocks: [], air: 0, tall: 0, n: 0, climbs: 0, top: 0, feats: {}, endZ: 0, back: {} };
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { layer = +m[1]; zc = layer; if (layer > 5.1) o.blocks.push(layer); } if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) { zc = +m[1]; o.endZ = zc; }
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2];
+                  if (/ E[\d.]/.test(m[3])) {
+                    const len = Math.hypot(x - px, y - py), n = Math.max(1, Math.ceil(len / C)), lv = Math.round(zc / 0.2);
+                    if (layer > 5.1) {
+                      if (lastZ !== zc) { o.climbs++; lastZ = zc; } o.top = Math.max(o.top, zc);
+                      if (zc > 5.3) { o.feats[ft] = 1; if (ft !== 'Overhang wall' && !(zc.toFixed(1) in o.back)) o.back[zc.toFixed(1)] = +Math.max(x, px).toFixed(1); }
+                      for (let q = 0; q <= n; q++) { const sx = px + (x - px) * q / n, sy = py + (y - py) * q / n; let under = 0, higher = 0;
+                        for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) { const hh = H.get(key(sx + dx * C, sy + dy * C)) || 0; if (hh >= lv - 1) under = 1; if (hh > lv && Math.abs(dx) < 2 && Math.abs(dy) < 2) higher = 1; }
+                        o.n++; if (!under && zc > 5.3 && zc < 6.3) o.air++; if (higher && zc > 5.5) o.tall++; }
+                    }
+                    for (let q = 0; q <= n; q++) { const k2 = key(px + (x - px) * q / n, py + (y - py) * q / n); if ((H.get(k2) || 0) < lv) H.set(k2, lv); }
+                  }
+                  px = x; py = y; } });
+              o.feats = Object.keys(o.feats).sort();
+              return o;
+            };
+            const b1 = await buildRun({}), b0 = await buildRun({ waveBuildUp: false });
+            check('...build above as it goes, hilbert floors: the 7 layers over the band are laid in the wave layer (its block the last: ' + JSON.stringify(b1.blocks) + ', up to Z ' + b1.top + ', ' + b1.climbs + ' changes of height; off: ' + b0.blocks.length + ' blocks), walls, solid infill and the top among them',
+              b1.ok && b0.ok && b1.blocks.join() === '5.2' && b0.blocks.length === 8 && Math.abs(b1.top - 6.6) < 1e-6 && b1.climbs > 100 &&
+                ['Inner wall', 'Internal solid infill', 'Outer wall', 'Top surface'].every(f => b1.feats.indexOf(f) >= 0), JSON.stringify([b1, b0]).slice(0, 600));
+            check('...every bead of them on the layer under it (' + b1.air + ' of ' + b1.n + ' samples over nothing), none beside a taller one (' + b1.tall + '); the print ends above what it built (Z ' + b1.endZ + ')',
+              b1.air <= b1.n / 500 && b1.tall <= b1.n / 2000 && b1.endZ >= 6.6 + 0.3, JSON.stringify(b1).slice(0, 400));
+            const bk = Object.keys(b1.back).map(Number).sort((p, q) => p - q).map(z => b1.back[z.toFixed(1)]);
+            check('...the first climb is a slope: each layer\'s first strip stops further back than the one below (' + bk.join(', ') + ')', bk.length >= 5 && bk.every((v, k) => !k || v <= bk[k - 1] + 0.05) && bk[0] - bk[bk.length - 1] > 2, JSON.stringify(b1.back));
           }
           /* ...A GAP HELD ON FACING SIDES BY ONE ISLAND - a box's lid (four walls), a slot (three): grown from one side of it, the fronts sweeping
              straight across from the longest held edge onto the far wall, each front laid end to end (wall, gap, wall) - not grown in from every

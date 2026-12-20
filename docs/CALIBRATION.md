@@ -842,6 +842,36 @@ lays its pins and holes at 50 mm/s outer and 75 inner (a quarter of 200 and 300)
 Read in raking light: round and smooth with the seam a dot is right, a pin leaning, wobbly or blobbed or a hole gone oval or rough is too
 fast; the fastest swatch as good as the slowest is the one. Lock writes the Small perimeters rows (speed, and up to 5 mm).
 
+## Waves: Build above as it goes (2026-12-20)
+
+The owner: "the stepped wave worked to hold the wave band straight, but it's still pulling up immediately when anything goes on top ...
+print this entire built up wave in a stepped ... as-it-goes way from wave to top surface, infill and all", with "hilbert curve floors".
+
+**Build above as it goes** (Waves test tick; the Print card's row of the same name; `wave_overhang_build_up`). The layers over the band
+are sliced as ever - walls, solid infill, sparse infill, top - and then laid *with* the wave instead of after it:
+
+- every **Build step** mm the waves grow (2), the nozzle climbs through the layers above and lays a strip of each, then comes down for
+  the next fronts;
+- each layer's strip stands **Step back** mm (0.6) behind the one below: the slope the nozzle comes down beside. This is the nozzle
+  clearance - the Step-back limit test says what a nozzle clears;
+- **Build layers**: how many layers up are built this way (0: all of them, to the top or the next wave layer).
+
+The lip grows out at its full thickness; nothing is laid on a finished thin sheet. Every bead is flat, at its own layer's height - only
+the order is new - so a pattern needs no special handling: lines that cross a strip's edge are cut there, and since each layer's strips
+stand back from the last, the cuts of one layer lie over whole bead on the next.
+
+- **Floor pattern** becomes every built layer's solid infill and top (Hilbert curve for the owner's first test), not the floor layers'
+  alone. Sparse infill stays the profile's.
+- **Tie above** is independent: with it on, the tied floors (Floor layers) stay strands laid in the sweep, and the building starts on the
+  layers over them. Off, the first layer over the waves is built in strips too.
+- Only what is within 10 mm of the waves is built with them; the rest of each layer prints in its own turn, beside a slope the other way.
+- The wave layer's block in the G-code holds all of it; the layers it emptied have no block. The print's last lift and the end routine
+  clear the top of what was built (and of tied floors, which they did not before).
+
+Code: `waveBuildUp` in `nso_slicer.js` (the cut and the order), `path.waveLift` / `item.build` in `nso-print-planner.js` (the heights, a
+retraction at every change of height, hops over what is built). Guards: `print:slice` (the band replayed on a height map: every bead on
+the layer under it, none beside a taller one), `print:calibrate-drive`.
+
 ## Waves: cap depth and cap speed (2026-12-19)
 
 The owner, on the wave band built above: "The wave originally started right at the edge of the pillar ... I ended up just pushing it back
