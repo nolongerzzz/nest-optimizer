@@ -4095,7 +4095,7 @@
             if (o.waveBuildUp) L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below) };   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
-            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
+            waveFloor = fl > 0 || (o.waveBuildUp && o.waveEaseLayers > 0) ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
           }
           /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
              over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the
@@ -5456,6 +5456,17 @@
     /* a connected fill (rectilinear's zigzag, a grid's runs) sweeps corner to corner: neither end at the post (the owner's band, 2026-12-20:
        its chain began 24 mm out and ended at the tip). Broken back into its straight lines - the short joins along the outline dropped -
        each line laid from its end nearer the post, the lines out from the post: those that touch it first, side by side, then on out */
+    /* BUILT ABOVE AS IT GOES (o.waveBuildUp): the strips are laid out from the post already, whatever the pattern - an eased layer is its
+       lines over the band, walls and fill alike, at the eased speed at most (the owner, 2026-12-20: "speed is our enemy until we get up a few
+       layers"), each left whole */
+    if (o.waveBuildUp) {
+      if (o.waveEaseSpeedMm > 0) paths.forEach(function (pa) {
+        if (pa.wave || !pa.pts || pa.pts.length < 2 || !over(pa)) return;
+        pa.floorSpeed = pa.floorSpeed > 0 ? Math.min(pa.floorSpeed, o.waveEaseSpeedMm) : o.waveEaseSpeedMm;
+        pa.waveEase = true;
+      });
+      return;
+    }
     var lines = [], slot = -1, tmpl = null;
     for (var k = paths.length - 1; k >= 0; k--) {
       var pa = paths[k];
@@ -5465,7 +5476,10 @@
         var a = pts[q - 1], b = pts[q];
         if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 4 * (pa.width || 0.45)) long.push([a, b]);
       }
-      if (!long.length) long = [[pts[0], pts[pts.length - 1]]];
+      if (!long.length) {                                    /* no straight line in it (a Hilbert curve): left whole, at the eased speed */
+        if (o.waveEaseSpeedMm > 0) { pa.floorSpeed = pa.floorSpeed > 0 ? Math.min(pa.floorSpeed, o.waveEaseSpeedMm) : o.waveEaseSpeedMm; pa.waveEase = true; }
+        continue;
+      }
       long.forEach(function (ln) { lines.push({ src: pa, ln: dSeed(ln[1]) < dSeed(ln[0]) ? [ln[1], ln[0]] : ln }); });
       paths.splice(k, 1);
       slot = k; tmpl = tmpl || pa;

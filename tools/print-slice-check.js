@@ -1227,14 +1227,15 @@ async function main() {
                   waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }, extra) });
               if (!r.ok) return { ok: false, reason: r.reason };
               const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'), C = 0.25, H = new Map(), key = (x, y) => Math.round(x / C) + ',' + Math.round(y / C);
-              let layer = 0, zc = 0, px = 0, py = 0, ft = '', lastZ = null; const o = { ok: true, blocks: [], air: 0, tall: 0, n: 0, climbs: 0, top: 0, feats: {}, endZ: 0, back: {} };
-              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { layer = +m[1]; zc = layer; if (layer > 5.1) o.blocks.push(layer); } if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+              let layer = 0, zc = 0, px = 0, py = 0, ft = '', lastZ = null, Fb = 0; const o = { ok: true, v: {}, blocks: [], air: 0, tall: 0, n: 0, climbs: 0, top: 0, feats: {}, endZ: 0, back: {} };
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { layer = +m[1]; zc = layer; if (layer > 5.1) o.blocks.push(layer); } if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; if (/^G[01] /.test(l) && (m = / F([\d.]+)/.exec(l))) Fb = Math.round(+m[1] / 60);
                 if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) { zc = +m[1]; o.endZ = zc; }
                 if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2];
                   if (/ E[\d.]/.test(m[3])) {
                     const len = Math.hypot(x - px, y - py), n = Math.max(1, Math.ceil(len / C)), lv = Math.round(zc / 0.2);
                     if (layer > 5.1) {
                       if (lastZ !== zc) { o.climbs++; lastZ = zc; } o.top = Math.max(o.top, zc);
+                      if (zc > 5.3 && x > 80 && px > 80) o.v[zc.toFixed(1)] = Math.max(o.v[zc.toFixed(1)] || 0, Fb);
                       if (zc > 5.3) { o.feats[ft] = 1; if (ft !== 'Overhang wall' && !(zc.toFixed(1) in o.back)) o.back[zc.toFixed(1)] = +Math.max(x, px).toFixed(1); }
                       for (let q = 0; q <= n; q++) { const sx = px + (x - px) * q / n, sy = py + (y - py) * q / n; let under = 0, higher = 0;
                         for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) { const hh = H.get(key(sx + dx * C, sy + dy * C)) || 0; if (hh >= lv - 1) under = 1; if (hh > lv && Math.abs(dx) < 2 && Math.abs(dy) < 2) higher = 1; }
@@ -1252,6 +1253,12 @@ async function main() {
                 ['Inner wall', 'Internal solid infill', 'Outer wall', 'Top surface'].every(f => b1.feats.indexOf(f) >= 0), JSON.stringify([b1, b0]).slice(0, 600));
             check('...every bead of them on the layer under it (' + b1.air + ' of ' + b1.n + ' samples over nothing), none beside a taller one (' + b1.tall + '); the print ends above what it built (Z ' + b1.endZ + ')',
               b1.air <= b1.n / 500 && b1.tall <= b1.n / 2000 && b1.endZ >= 6.6 + 0.3, JSON.stringify(b1).slice(0, 400));
+            /* ...EASED with it (the owner, 2026-12-20: "I definitely want to slow the floors down, as speed is our enemy until we get up a few
+               layers ... What if I just set the eased layers back on?"): no tie, no floor layers, 4 eased layers at 15 mm/s - over the band every
+               line of the first four layers, walls and Hilbert fill alike, at 15 at most; the layers over them at the profile's */
+            const b2 = await buildRun({ waveTie: false, waveOutline: false, waveFloorLayers: 0, waveEase: 4, waveEaseSpeed: 15 });
+            check('...eased with it (no tie, no floors, 4 layers at 15 mm/s): over the band the first four layers at ' + ['5.4', '5.6', '5.8', '6.0'].map(z => b2.v[z]).join(', ') + ' mm/s at most, the next at ' + b2.v['6.2'] + '; the Hilbert fill still there',
+              b2.ok && ['5.4', '5.6', '5.8', '6.0'].every(z => b2.v[z] > 0 && b2.v[z] <= 15) && b2.v['6.2'] > 30 && b2.feats.indexOf('Internal solid infill') >= 0 && b2.air <= b2.n / 500 && b2.tall === 0, JSON.stringify(b2).slice(0, 500));
             const bk = Object.keys(b1.back).map(Number).sort((p, q) => p - q).map(z => b1.back[z.toFixed(1)]);
             check('...the first climb is a slope: each layer\'s first strip stops further back than the one below (' + bk.join(', ') + ')', bk.length >= 5 && bk.every((v, k) => !k || v <= bk[k - 1] + 0.05) && bk[0] - bk[bk.length - 1] > 2, JSON.stringify(b1.back));
           }
