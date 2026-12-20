@@ -4029,6 +4029,12 @@
               lineFill = [];
             } else if (o.sparsePattern === 'honeycomb') lineFill = honeycombFill(g.polys(sparse), P.boxCentre, dirA, i % 3, sInf / dens, sInf, o.sparseAnchorMaxMm);
           }
+          /* BUILT ABOVE A WAVE AS IT GOES: the sparse infill straight lines ALONG the waves' fronts, one family, every layer on the same lines
+             (a global grid from the ledge) - each line lies whole in one strip. The profile's pattern crosses the strips, and they cut it into
+             pieces a strip wide: 2 mm strokes, a retraction and a hop at each (the owner, 2026-12-20: "this little mini stroke jumping that's
+             causing the remaining issues"). The same density: the lines sInf / density apart. */
+          if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
+            lineFill = connect(scanFill(g.polys(sparse), P._builtOver.a, sInf / dens, P._builtOver.ledgeY + 0.123), 0, hull);
           if (lineFill) {
             lineFill.forEach(function (pth) { L.paths.push({ feature: 'Sparse infill', width: wInf, closed: false, pts: pth.pts }); });
           } else if (!g.isEmpty(sparse) && oS.sparseDensity > 0 && o.sparsePattern === 'gyroid') {
