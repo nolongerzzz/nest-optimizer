@@ -1359,6 +1359,17 @@ async function main() {
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
                 if ((m = /^M106 S([\d.]+)/.exec(l))) { if (+m[1] === 255) on = true; if (on) seen[m[1]] = (seen[m[1]] || 0) + 1; } });
               delete seen['0'];   /* (the print's end, in the same block) */
+              /* ...and OFF THE WAVE TO A STRIP, UP: with a floor fan the floor lines count as wave strands, and the step from a front's end to the
+                 strip behind it skimmed the fronts just laid (the owner's 60 mm lip, 2026-12-20: flattened wedges in from the edge every 9 mm) */
+              let zq = 0, fq = '', ox = 0, oy = 0, pendT = null, lowT = 0, deps = 0;
+              gl.forEach(l => { let m; if ((m = /^; FEATURE: (.*)$/.exec(l))) fq = m[1];
+                if ((m = /^G1 Z([\d.]+)$/.exec(l))) { zq = +m[1]; if (pendT) pendT.push(zq); }
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2], ex = / E[\d.]/.test(m[3]), zm = /Z([\d.]+)/.exec(m[3]);
+                  if (ex) { if (fq === 'Overhang wall' && zq < 5.3 && Math.abs(y - oy) > 20) pendT = [];
+                    else { if (pendT && zq > 5.3) { deps++; if (!(Math.max(...pendT, 0) > 5.7)) lowT++;   /* (the first climb, nothing built yet: a hop to 5.8) */ } pendT = null; } }
+                  else if (pendT) pendT.push(zm ? +zm[1] : zq);
+                  if (zm) zq = +zm[1]; ox = x; oy = y; } });
+              check('...and off the wave to a strip the nozzle goes UP first: ' + deps + ' departures, ' + lowT + ' of them a travel at the fronts\' height', r.ok && deps > 5 && lowT === 0, JSON.stringify([deps, lowT]));
               const ks = Object.keys(seen).sort();
               check('...and a floor fan of 50 % with it: after the first front the fan set to ' + JSON.stringify(seen) + ' - the wave\'s and the floors\', and the layer\'s once at the end',
                 r.ok && seen['255'] > 5 && seen['127.5'] > 5 && ks.length === 3 && ks.filter(k => k !== '255' && k !== '127.5').every(k => seen[k] === 1), JSON.stringify(seen));

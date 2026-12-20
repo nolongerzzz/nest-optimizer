@@ -1148,7 +1148,10 @@
          2026-12-18: a retract, a hop and a blob at the start of every front. The drop
          from the tie back down to the next front, out at the free edge, is retracted however short - unretracted it drew a hair off the tie's
          end across the air at every front, all along that edge: the owner's first tied print, 2026-12-19) */
-      var waveStep = sameObj && it.wave && prev && prev.wave && d < WAVE_STEP_MM;
+      /* (NOT to or from what is built above as it goes: with a floor fan set its floor lines count as wave strands, and the step from a front's
+         end to the strip behind it went 0.2 mm over the fronts just laid, 3 mm back across them, the nozzle barely retracted - the owner's 60 mm
+         lip, 2026-12-20: glossy flattened wedges in from the edge, every 9 mm, where three or four climbs in a row left from that edge) */
+      var waveStep = sameObj && it.wave && prev && prev.wave && d < WAVE_STEP_MM && !it.build && !prev.build;
       /* ...and the climb too (the owner, 2026-12-19, 0.35 / 0.15 with the floor's perimeter: "It oozes out just before it jumps, and wipes right
          there as it's laying the upper step" - the back edge only, the front where it drops crisp): every change of height between strands is
          retracted - off the front, up, over, pushed back at the tie's start; strand to strand at one height steps on as before */
