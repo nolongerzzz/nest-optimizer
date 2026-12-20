@@ -1371,9 +1371,11 @@ async function main() {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
                   { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
-                let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, was = false, sl = null; const sls = [];
+                let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, was = false, sl = null, lastEx = false, plunge = 0; const sls = [];
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
                   if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                  /* (straight down where the last line ended, before any travel: into what was just laid) */
+                  if ((m = /^G1 Z([\d.]+)$/.exec(l)) && lastEx && +m[1] < zc - 0.05) plunge++;
                   if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
                   if (/^G1 E-/.test(l)) retr = true;
                   if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2], ex = / E[\d.]/.test(m[3]);
@@ -1384,14 +1386,15 @@ async function main() {
                     if (!ex && zc > 5.3 && ft === 'Sparse infill' && was && !retr && Math.hypot(x - px, y - py) > 1.05) bare++;
                     /* (the sparse infill's strokes: along the fronts, each whole in its strip - not the profile's pattern cut a strip wide) */
                     if (ex && zc > 5.3 && ft === 'Sparse infill') { if (!sl) { sl = { len: 0 }; sls.push(sl); } sl.len += Math.hypot(x - px, y - py); } else sl = null;
+                    lastEx = ex;
                     was = ex && ft === 'Sparse infill'; if (ex) retr = false;
                     px = x; py = y; } });
                 const sv = sls.map(q => q.len).sort((p, q) => p - q);
-                return { ok: r.ok, gap: +gap.toFixed(2), bare, sparse: sv.length, sparseMed: sv.length ? +sv[sv.length >> 1].toFixed(1) : 0, sparseShort: sv.filter(v => v < 3).length };
+                return { ok: r.ok, gap: +gap.toFixed(2), bare, plunge, sparse: sv.length, sparseMed: sv.length ? +sv[sv.length >> 1].toFixed(1) : 0, sparseShort: sv.filter(v => v < 3).length };
               };
               const l0 = await lead(0), l6 = await lead(6);
-              check('...a head start of 6 mm: the nearest a built line comes to the wave\'s leading edge ' + l6.gap + ' mm (with none: ' + l0.gap + '); sparse infill steps over a millimetre without a retraction: ' + l6.bare + '; its strokes ' + l6.sparse + ', half over ' + l6.sparseMed + ' mm, ' + l6.sparseShort + ' under 3 mm',
-                l0.ok && l6.ok && l6.gap > 5 && l0.gap < 2.5 && l6.gap - l0.gap > 4 && l6.bare === 0 && l0.bare === 0 && l6.sparse > 0 && l6.sparseMed > 20 && l6.sparseShort <= l6.sparse / 10, JSON.stringify([l0, l6]));
+              check('...a head start of 6 mm: the nearest a built line comes to the wave\'s leading edge ' + l6.gap + ' mm (with none: ' + l0.gap + '); sparse infill steps over a millimetre without a retraction: ' + l6.bare + '; its strokes ' + l6.sparse + ', half over ' + l6.sparseMed + ' mm, ' + l6.sparseShort + ' under 3 mm; the nozzle brought straight down onto a line just laid (the last strips, top of one to the foot of the next - the owner\'s 60 mm lip: "bounces down like it\'s a spring board"): ' + l6.plunge + ' times',
+                l0.ok && l6.ok && l6.gap > 5 && l0.gap < 2.5 && l6.gap - l0.gap > 4 && l6.plunge === 0 && l0.plunge === 0 && l6.bare === 0 && l0.bare === 0 && l6.sparse > 0 && l6.sparseMed > 20 && l6.sparseShort <= l6.sparse / 10, JSON.stringify([l0, l6]));
             }
             /* ...A SMALL POST BUILT WHOLE (the owner, 2026-12-20: "this little back ledge that gets left behind ... I don't understand the logic
                of building half the ramp while the toolhead is already there"): the test piece's 6 mm post, 3.6 mm over the band - every layer

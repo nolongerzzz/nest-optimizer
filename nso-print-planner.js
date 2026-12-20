@@ -3596,7 +3596,11 @@
           flushRetract();
           var atHop = false;
           /* a tie above (it.lift): up before the step to it, so the nozzle never drags across the fronts it ties */
-          if (it.lift > 0 && st.zLift !== it.lift) {
+          /* ...UP only: to a LOWER lifted line (built above as it goes: from the top of one strip to the foot of the next, when no front comes
+             between - the last strips, laid after the waves are done) the nozzle would come straight DOWN here, into what it has just laid
+             (the owner's 60 mm lip, 2026-12-20: "a hard bounce or two ... comes off the top and bounces down like it's a spring board" - 2.2 mm
+             into the lip). It goes down after the travel, at the line's own start (wentDown, below). */
+          if (it.lift > 0 && it.lift > (st.zLift || 0)) {
             /* ...STEPPED OFF FIRST (the owner, 2026-12-19: the back edge "pulling up a bit", where each front climbs): straight up off a strand's
                end, the end still soft on the nozzle's tip, tugged it up at every front; on along the strand past the part's edge, into the air,
                the thread snaps level, and the climb is clear of the part - from there over to the tie (the drop's side, sideways first, was flat) */
