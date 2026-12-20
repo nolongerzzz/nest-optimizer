@@ -888,6 +888,61 @@
   var FLOOR_PATTERNS = { profile: 'the profile\'s pattern', zigzag: 'rectilinear', monotonic: 'monotonic', monotonicline: 'monotonic line', concentric: 'concentric',
                          archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral' };
   var WAVE_TIE_LAG_CAL = 2;   /* the slicer's WAVE_TIE_LAG: a level is laid this many fronts behind the one under it (nso_slicer.js) */
+
+  /*
+   * THE STEP-BACK STAIRS (the Step-back limit's quick reading; nso_slicer.js stepProbePaths lays them, and reads off the part where the foot
+   * is and how far each strip climbs - so the part is drawn here as that lays it, STEP_STAIR its STEP_PROBE). In a stair's own frame the foot
+   * - the row the nozzle dips to - is y = 0 and the stair stands toward -y: level m's front line (2m + 1) rows back, odd levels half a row
+   * more; the stair's body ends 4 rows behind the top level's front; behind it rails, one line every 4 mm, out to some 29 mm - the ground
+   * the sweep has covered. Along x, a strip for each value, lowest first, in groups of five with a slot between, to count by.
+   */
+  var STEP_STAIR = { strip: 2, slot: 1, group: 5, edge: 0.6, foot: 2, bodyRows: 4, railPitch: 4, railEnd: 1, reach: 29, apart: 50, over: 15 };
+  function stepStairGeom(ctx, vals) {
+    var S = STEP_STAIR, h = ctx.layerMm || 0.2, w = num(ctx.wallMm, 0.42), sp = w - h * (1 - Math.PI / 4), N = vals[vals.length - 1];
+    var pos = function (m) { return (WAVE_TIE_LAG_CAL * m + 1 + (m % 2 ? 0.5 : 0)) * sp; };
+    var ws = vals.length > 10 ? Math.max(1.5, round(10 * S.strip / vals.length, 1)) : S.strip;
+    var xs = vals.map(function (v, k) { var x = S.edge + k * ws + Math.floor(k / S.group) * S.slot; return [x, x + ws]; });
+    var back = -pos(N) - S.bodyRows * sp, rails = [];
+    for (var y = back - S.railPitch; ; y -= S.railPitch) { rails.push(y); if (y <= -S.reach + 0.5) break; }
+    return { h: h, w: w, sp: sp, N: N, pos: pos, ws: ws, xs: xs, back: back, rails: rails, x1: xs[xs.length - 1][1] + S.edge, y0: rails[rails.length - 1] - S.railEnd - 0.2, y1: S.foot };
+  }
+  function stepStairs(ctx, vals, speed) {
+    var S = STEP_STAIR;
+    vals = vals.slice().sort(function (a, b) { return a - b; });
+    /* (two layers of base - the first and one more - and the layer the nozzle dips to: whatever the layer heights, the stair's levels land on layers) */
+    var G = stepStairGeom(ctx, vals), base = round(num(ctx.firstLayerMm, 0.2) + G.h, 4), zb = base + G.h, cx = G.x1 / 2, cy = (G.y0 + G.y1) / 2;
+    /* toward the front (the stair's own frame), the right, the back, the left: the frame turned a quarter each, the piece out on its own side */
+    var sides = [['front', 0, -1], ['right', 1, 0], ['back', 0, 1], ['left', -1, 0]];
+    var out = [];
+    sides.forEach(function (sd, q) {
+      var put = function (x0, y0, z0, x1, y1, z1) {
+        var c = [[x0 - cx, y0 - cy], [x1 - cx, y1 - cy]].map(function (pt) {
+          var r = q === 0 ? pt : q === 1 ? [-pt[1], pt[0]] : q === 2 ? [-pt[0], -pt[1]] : [pt[1], -pt[0]];
+          return [r[0] + sd[1] * S.apart, r[1] + sd[2] * S.apart];
+        });
+        box(Math.min(c[0][0], c[1][0]), Math.min(c[0][1], c[1][1]), z0, Math.max(c[0][0], c[1][0]), Math.max(c[0][1], c[1][1]), z1, out);
+      };
+      put(0, G.y0, 0, G.x1, G.y1, zb);                                             /* the base, and the layer the nozzle dips to */
+      for (var m = 1; m <= G.N; m++) {                                             /* the stair's body: level m over every strip that tall, a group at a time */
+        var k0 = 0; while (vals[k0] < m) k0++;
+        for (var g0 = Math.floor(k0 / S.group) * S.group; g0 < vals.length; g0 += S.group) {
+          var ka = Math.max(k0, g0), kb = Math.min(vals.length, g0 + S.group) - 1;
+          put(G.xs[ka][0], G.back - G.w / 2, zb + (m - 1) * G.h, G.xs[kb][1], -G.pos(m) + G.w / 2, zb + m * G.h);
+        }
+      }
+      vals.forEach(function (v, k) { G.rails.forEach(function (y) { put(G.xs[k][0], y - G.w / 2, zb, G.xs[k][1], y + G.w / 2, zb + v * G.h); }); });   /* the rails, each strip's as tall as it */
+    });
+    return {
+      /* one piece, four islands: the slicer builds them together, a level at a time (stepProbePaths) */
+      pieces: [{ name: 'Step-back stairs', soup: out, at: [0, 0], printOver: { stepLevels: G.N, stepAt: base, stepSpeed: speed, stepProbe: 1 } }],
+      rows: Object.assign({}, TEST_ROWS, { timelapse: false }),
+      bands: vals.map(function (v) { return { label: v + (v === 1 ? ' level' : ' levels'), value: v }; }),
+      words: '4 stairs, ' + round(G.x1, 1) + ' x ' + round(G.y1 - G.y0, 1) + ' mm, one toward each side of the nozzle - the front, the right, the back and the left of the bed, each out on its own side, its stair rising toward the bed\'s edge. ' +
+        'Each is ' + vals.length + ' strips side by side, ' + vals.join(', ') + ' levels tall (' + round(vals[0] * G.h, 2) + ' to ' + round(G.N * G.h, 2) + ' mm), the lowest at one end' +
+        (vals.length > S.group ? ', in groups of ' + S.group + ' with a slot between' : '') + '; each level stands ' + WAVE_TIE_LAG_CAL + ' rows behind the one under it, and thin rails behind the stair stand for the ground already covered. ' +
+        'All four are built together, a level at a time; after each level the nozzle comes down to the foot of each and runs along it at ' + speed + ' mm/s, ' + S.over + ' mm past each end, laying nothing.'
+    };
+  }
   var WAVE_KEYS = { speed: 'waveSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed',
                     floors: 'waveFloorLayers', floorSpeed: 'waveFloorSpeed', floorWallSpeed: 'waveFloorWallSpeed', floorFan: 'waveFloorFan', fillFirst: 'waveFloorFillFirst',
                     floorWalls: 'waveFloorWalls', along: 'waveFloorAlong', dash: 'waveFloorDash', gap: 'waveFloorGap', reach: 'waveReach',
@@ -1990,21 +2045,32 @@
     /*
      * STEP-BACK LIMIT (the owner, 2026-12-20: "Build a step-back limit test to find out how many layers we can step ... Plan is to step this
      * thing up as high as we can physically print, so the entire lip grows with the wave"; then: "make the step-back test not a wave test" -
-     * the nozzle's clearance alone, on solid ground): slabs side by side on the bed, each a solid base and, over it, the tie's stepping with
-     * no waves - each row of ordinary solid line laid, then the nozzle climbs a level for each layer over it, WAVE_TIE_LAG (2) rows further
-     * back each (nso_slicer.js stepSweepPaths) - each slab a different number of levels. Where the nozzle's tip or cone starts to drag through
-     * what it just laid is the limit, with nothing else in the way: no strand sagging, no lip curling.
+     * the nozzle's clearance alone, on solid ground; then, of the slabs: "This one takes an hour and a half. What can we do about finding
+     * results in a quicker method of test. Looking for a hard number verified through a print, where the limit is for the A1 mini").
+     *
+     * STAIRS (the default): what the tie asks of the printer is that nothing on the toolhead touches what stands behind the nozzle while it is
+     * down on the newest row - the stair of levels, each WAVE_TIE_LAG (2) rows further back, and behind that the ground already covered, as
+     * many levels high. That is the same whenever the stair was laid, so it is built a level at a time, each whole, and after each the nozzle
+     * comes down to the foot and runs the row the sweep would be laying, dry (nso_slicer.js stepProbePaths, NSO's nso_step_sweep_probe). A
+     * piece is strips side by side, each stopping at its own number of levels (Start, Step, Stop: 2, 4 ... 20): a strip's top stays as it
+     * was, and every later dip runs the whole toolhead over it, so a strip is marked if and only if that many levels touch. Four pieces, the
+     * stair toward the front, the back, the left and the right of the nozzle: a toolhead is not the same all round, and a wave grows any way.
+     *
+     * SLABS (the first version): the sweep itself - every row laid, then the nozzle up a layer for each level, WAVE_TIE_LAG rows further back
+     * each (stepSweepPaths) - a slab for each number of levels. Every level on every row: slow. For a last look at the number the stairs gave.
      */
     {
       id: 'wavestep', title: 'Step-back limit', brim: 'none',
-      fixes: 'How many levels the nozzle can climb behind a fresh line, on solid ground - no waves: slabs side by side, each laid in one sweep, every row followed by a step up a layer for each level, two rows further back each - each slab a different number of levels. Where the nozzle starts to drag or scrape is its limit, for the tie above waves.',
-      params: function () { return { start: 2, step: 2, bands: 4, speed: 20 }; },
+      fixes: 'How many levels the nozzle can climb behind a fresh line before something on the toolhead touches what it laid - on solid ground, no waves. Stairs: four small stairs, one toward each side of the nozzle, built a level at a time; after each level the nozzle comes back down to the foot and runs along it, dry. Each stair is strips side by side, each stopping at its own number of levels: a strip the toolhead touched is marked. Slabs: the sweep itself, a slab for each number of levels - slow; for a last look at the number.',
+      params: function () { return { start: 2, step: 2, bands: 10, speed: 20 }; },
       extra: ['speed'],
       plan: function (ctx, p) {
-        var h = ctx.layerMm || 0.2, X = 24, Y = 24, G = 8, base = 1, vals = [], v0 = clamp(num(p.speed, 20), 2, 200);
-        var n = clamp(Math.round(p.bands), 1, 10);
+        var h = ctx.layerMm || 0.2, vals = [], v0 = clamp(num(p.speed, 20), 2, 200);
+        var n = clamp(Math.round(p.bands), 1, 30);
         for (var k = 0; k < n; k++) { var v = clamp(Math.round(p.start + k * p.step), 1, 30); if (vals.indexOf(v) < 0) vals.push(v); }
         if (p.values && p.values.length) vals = p.values.map(function (v) { return clamp(Math.round(v), 1, 30); });
+        if (p.shape !== 'slabs') return stepStairs(ctx, vals, v0);
+        var X = 24, Y = 24, G = 8, base = 1;
         var fit = Math.max(1, Math.floor(((ctx.bedMm || 180) - 20 + G) / (X + G)));
         vals = vals.slice(0, fit);
         var m = vals.length;
@@ -2021,7 +2087,7 @@
             'Each row of solid line, then a step up a layer for each level, ' + WAVE_TIE_LAG_CAL + ' rows further back each, at ' + v0 + ' mm/s; no waves.'
         };
       },
-      read: 'Look across the top of each slab in raking light, and at its back edge: smooth even rows, no scuffs, smears or ridges dragged through the upper levels, no blobs where the nozzle climbs, no gap or bulge where the sweep ends. The first slab with marks from the nozzle is past the limit: lock the one before it.',
+      read: 'Stairs: each stair is strips side by side, the lowest at one end, each a step taller than the last, in two groups with a slot between. Find the lowest strip with a mark on it - a scuff, a smear, a groove melted in, a rail behind it bent or broken - on any of the four stairs: the limit is the strip before it. Tick that one and Lock it; or tick it and the marked one and Narrow down, for the levels between. Nothing marked: Wider up. A knock or a scrape heard as the nozzle comes down is the same reading - the print can be stopped there. Slabs: look across the top of each slab in raking light; the first with marks from the nozzle is past the limit.',
       unit: 'levels', step: 1,
       result: function (ctx, v) { return { waveFloorLayers: Math.round(clamp(v, 1, 30)) }; },
       resultWords: function (r) { return 'waves tied ' + r.waveFloorLayers + (r.waveFloorLayers === 1 ? ' level' : ' levels') + ' up'; }
@@ -2637,7 +2703,7 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Torture test|Outer wall speed|Inner wall speed|Fuzzy skin)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Torture test|Outer wall speed|Inner wall speed|Fuzzy skin)\b/;
 
   function prefs(key) {
     var o;

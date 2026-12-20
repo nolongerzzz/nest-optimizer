@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -838,6 +838,15 @@
       return lp.closed ? lp.pts[0] : lp.pts[lp.pts.length - 1];
     };
     if (!L || L.paths.length < 2 || !region || g.isEmpty(region)) return endOf(L ? L.paths : []);
+    /* (the stairs and dips of the Step-back limit - stepProbePaths - are built together, a level across every island at a time: they keep
+       their own order, after the layer's own paths, island by island) */
+    var probe = L.paths.filter(function (p) { return p.stepProbe; });
+    if (probe.length) {
+      L.paths = L.paths.filter(function (p) { return !p.stepProbe; });
+      islandOrder(g, L, region, from);
+      L.paths = L.paths.concat(probe);
+      return endOf(L.paths);
+    }
     var parts = g.parts(region);
     if (parts.length < 2) return endOf(L.paths);
     var ins = parts.map(function (pc) { return insideIndex(g.polys(pc)); });
@@ -4074,7 +4083,15 @@
             P._stepDone = true;
             var stepUp = [];
             for (var su = 1; su <= Math.round(o.stepSweepLevels) && i + su < n; su++) { var rS = P.Snp ? P.Snp[i + su] : S[i + su]; if (!rS || g.isEmpty(rS)) break; stepUp.push(rS); }
-            var ssw = stepSweepPaths(g, region, stepUp, oW.outerWallWidthMm, h, o);
+            /* THE STAIR AND DIP (o.stepSweepProbe: the test's quick reading): the stair built level by level over the layer as it is laid, the
+               nozzle back down to the foot after each; the layers over it lay nothing more */
+            var spb = o.stepSweepProbe && stepUp.length ? stepProbePaths(g, region, stepUp, oW.outerWallWidthMm, h, o) : null;
+            if (spb && spb.paths.length) {
+              L.paths = L.paths.concat(spb.paths);
+              P._waveTied = spb.tied.slice(); P._waveSeamAt = heldCentre(g, region);
+              L.stepSweep = { levels: stepUp.length, probe: true, dips: spb.dips, stairs: spb.stairs };
+            }
+            var ssw = spb ? { paths: [] } : stepSweepPaths(g, region, stepUp, oW.outerWallWidthMm, h, o);
             if (ssw.paths.length) {
               var keepW = L.paths.filter(function (pa) { return pa.feature === 'Outer wall'; });
               L.paths = ssw.paths.concat(keepW);
@@ -5434,6 +5451,77 @@
       for (var j = 1; j <= N; j++) level(r - j * WAVE_TIE_LAG, j);
     }
     return { paths: out, tied: ups.map(function (reg) { return g.offset(reg, -w); }), rows: R };
+  }
+  /* THE STAIR AND DIP (o.stepSweepProbe, NSO's nso_step_sweep_probe: Calibrate's Step-back limit, the quick reading; the owner, 2026-12-20:
+     "finding results in a quicker method of test ... a hard number verified through a print"). The sweep lays every level on every row, and
+     a slab reads one count: an hour and a half for four. What it asks is only whether anything on the toolhead touches what stands behind the
+     nozzle when it is down on the newest row - and that is the same whenever the stair was laid. So the stair is built here a level at a
+     time, each whole, and after each the nozzle comes down to the foot and runs the row the sweep would be laying (a DIP: no plastic), with
+     the stair where the sweep leaves it: level m's nearest line 2m + 1 rows behind (odd levels half a row more, over the joints), then the
+     ground the sweep has covered, m levels high - here rails, one line every STEP_PROBE.railPitch mm, back to the piece's end.
+       The part says how far each strip climbs: the layers over this one (ups) are strips side by side along the row, each as many levels
+     tall as it has layers. A strip's top stays as it was when its last level went down, and every dip after runs the whole toolhead over
+     it (the dip overruns the piece by STEP_PROBE.over mm at each end). So a strip is marked if and only if that many levels touch.
+       Which way a stair stands is read off the part: the foot is on the side where the layer over this one stands furthest in from this
+     one's edge. Worked in the stair's own frame - u along the rows, v from the stair out to the foot - and turned back at the end */
+  var STEP_PROBE = { bodyRows: 4, railPitch: 4, railEnd: 1, over: 15, buildSpeedMm: 150, buildAccel: 6000, dipArea: 1e-4 };   /* (built at an ordinary solid line's pace, the filament's flow limit over it; the dip at the test's Speed, the strand's gentle acceleration) */
+  function stepProbePos(m, sp) { return (WAVE_TIE_LAG * m + 1 + (m % 2 ? 0.5 : 0)) * sp; }   /* level m's nearest line, behind the row being laid */
+  function stepProbePaths(g, region, ups, w, h, o) {
+    var sp = spacingOf(w, h), area = sp * h, vDip = o.stepSweepSpeedMm > 0 ? o.stepSweepSpeedMm : 20;
+    var box = function (polys) { var b = [Infinity, Infinity, -Infinity, -Infinity]; polys.forEach(function (P) { P.forEach(function (q) { if (q[0] < b[0]) b[0] = q[0]; if (q[1] < b[1]) b[1] = q[1]; if (q[0] > b[2]) b[2] = q[0]; if (q[1] > b[3]) b[3] = q[1]; }); }); return b[0] <= b[2] ? b : null; };
+    var upP = ups.map(function (reg) { return g.polys(reg); });
+    /* A STAIR FOR EACH ISLAND of the layer (the test's four, one toward each side of the nozzle), and all of them built together: level m on
+       every stair, then every stair's dip, then level m + 1. Nothing on the plate is ever taller than the level being read, so the first
+       touch anywhere is one layer deep, and no travel crosses anything taller than the nozzle's own height */
+    var stairs = g.polys(region).map(function (isle) {
+      var B = box([isle]);
+      var mine = upP.map(function (ps) { return ps.filter(function (P) { var q = box([P]); return q && q[0] > B[0] - 1e-3 && q[1] > B[1] - 1e-3 && q[2] < B[2] + 1e-3 && q[3] < B[3] + 1e-3; }); });
+      var N = 0; while (N < mine.length && mine[N].length) N++;
+      if (!N) return null;
+      var U = box(mine[0]), gaps = [B[3] - U[3], U[0] - B[0], U[1] - B[1], B[2] - U[2]], side = 0;
+      gaps.forEach(function (q, k) { if (q > gaps[side] + 1e-6) side = k; });
+      var n = [[0, 1], [-1, 0], [0, -1], [1, 0]][side], t = [n[1], -n[0]];
+      var toC = function (q) { return [q[0] * t[0] + q[1] * t[1], q[0] * n[0] + q[1] * n[1]]; }, toW = function (q) { return [q[0] * t[0] + q[1] * n[0], q[0] * t[1] + q[1] * n[1]]; };
+      var inC = function (ps) { return ps.map(function (P) { return P.map(toC); }); };
+      var Bc = box(inC([isle])), Uc = box(inC(mine[0]));
+      var lane = Uc[3] - w / 2 + stepProbePos(1, sp), back = lane - stepProbePos(N, sp) - STEP_PROBE.bodyRows * sp;
+      var path = function (pts, lift, ar, v, dip) {
+        var pa = { feature: 'Internal solid infill', width: w, closed: false, pts: pts.map(toW), wave: true, waveArea: ar, waveSpeed: v, waveFan: null, stepSweep: true, stepProbe: true };
+        if (lift > 0) { pa.waveLift = lift; pa.waveAccel = STEP_PROBE.buildAccel; }
+        if (dip) pa.stepDip = dip;
+        return pa;
+      };
+      var levels = [];
+      for (var m = 1; m <= N; m++) {
+        /* where this level runs along the rows: the spans its pieces cover (a group of strips each - the stair's body and its rails alike) */
+        var runs = [];
+        inC(mine[m - 1]).map(function (P) { var q = box([P]); return [q[0], q[2]]; }).sort(function (a, b) { return a[0] - b[0]; })
+          .forEach(function (q) { var l = runs[runs.length - 1]; if (l && q[0] < l[1] + 1e-3) l[1] = Math.max(l[1], q[1]); else runs.push(q.slice()); });
+        runs = runs.map(function (q) { return [q[0] + w / 2, q[1] - w / 2]; }).filter(function (q) { return q[1] - q[0] > w; });
+        if (!runs.length) break;
+        var front = lane - stepProbePos(m, sp), rows = [], rails = [], lines = [];
+        for (var y = front; y > back - 1e-6; y -= sp) rows.unshift(y);
+        for (var yr = back - STEP_PROBE.railPitch; yr > Bc[1] + STEP_PROBE.railEnd - 1e-6; yr -= STEP_PROBE.railPitch) rails.push(yr);
+        runs.forEach(function (q) {
+          /* the stair: one line back and forth, from the back row out to the front one - the newest row last, as the sweep's */
+          var pts = [];
+          rows.forEach(function (yy, k) { if (k % 2) pts.push([q[1], yy], [q[0], yy]); else pts.push([q[0], yy], [q[1], yy]); });
+          lines.push(path(pts, h * m, area, STEP_PROBE.buildSpeedMm));
+          /* the ground behind it: rails */
+          rails.forEach(function (yy, k) { lines.push(path(k % 2 ? [[q[1], yy], [q[0], yy]] : [[q[0], yy], [q[1], yy]], h * m, area, STEP_PROBE.buildSpeedMm)); });
+        });
+        /* the dip: down at one end, clear of the piece, along the foot and out past the other end */
+        var a0 = Bc[0] - STEP_PROBE.over, a1 = Bc[2] + STEP_PROBE.over;
+        levels.push({ lines: lines, dip: path(m % 2 ? [[a0, lane], [a1, lane]] : [[a1, lane], [a0, lane]], 0, area * STEP_PROBE.dipArea, vDip, m) });
+      }
+      return { levels: levels, lane: toW([(Bc[0] + Bc[2]) / 2, lane]), toward: [-n[0], -n[1]] };
+    }).filter(Boolean);
+    var out = [], dips = 0, top = stairs.reduce(function (q, st) { return Math.max(q, st.levels.length); }, 0);
+    for (var lv = 0; lv < top; lv++) {
+      stairs.forEach(function (st) { if (st.levels[lv]) st.levels[lv].lines.forEach(function (pa) { out.push(pa); }); });
+      stairs.forEach(function (st) { if (st.levels[lv]) { out.push(st.levels[lv].dip); dips++; } });
+    }
+    return { paths: out, tied: ups.map(function (reg) { return g.offset(reg, w); }), dips: dips, stairs: stairs.map(function (st) { return { levels: st.levels.length, lane: st.lane, toward: st.toward }; }) };
   }
   function seedDist(F) {                                         /* distance from the held layer's outline */
     return function (p) {

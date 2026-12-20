@@ -623,8 +623,13 @@ async function main() {
   console.log('-- the step-back limit (the owner, 2026-12-20: "how many layers we can step")');
   await put('wavestep');
   const wst = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.stepLevels : null]));
-  check('four slabs on solid ground, 2 to 8 levels swept, each its own', wst, [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8]]);
+  check('stairs by default: one piece of four stairs, 20 levels, the stair and dip', [await val('cal-wavestep-shape'), wst, await page.evaluate(() => window.NSO_Print.card.readPieces()[0].printOver.stepProbe)], ['stairs', [['Step-back stairs', 20]], 1]);
   check('...and it slices', /layers/i.test(await sliceNow()), true);
+  /* the slabs stay as a method: the sweep itself (the owner, 2026-12-20: "make the step-back test not a wave test") */
+  await set('cal-wavestep-shape', 'slabs'); await put('wavestep');
+  check('Slabs: five on solid ground, 2 to 10 levels swept, each its own', await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.stepLevels : null])),
+    [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8], ['Step-back 10 levels', 10]]);
+  await set('cal-wavestep-shape', 'stairs');
   check('the Waves Floor pattern: a dropdown, the profile\'s to begin with, Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['profile', true]);
   /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20: "hilbert curve floors with build above as it goes ticked. keep everything else adjustable") */
   check('Build above as it goes: off to begin with, every 2 mm, 0.6 mm back, all the layers', [await val('cal-waves-build'), await val('cal-waves-buildStep'), await val('cal-waves-buildBack'), await val('cal-waves-buildLayers')], [false, '2', '0.6', '0']);

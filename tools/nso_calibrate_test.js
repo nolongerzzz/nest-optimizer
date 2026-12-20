@@ -493,10 +493,29 @@ async function main() {
     { const fpw = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, floorPattern: 'hilbertcurve' })), fpd = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
       check('the Waves Floor pattern: the profile\'s by default, Hilbert curve to the floor rows and the name', fpd.rows.waveFloorPattern === 'profile' && fpw.rows.waveFloorPattern === 'hilbertcurve' &&
             /hilbert curve/.test(fpw.pieces[0].name) && CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floorPattern: 'bogus' })).rows.waveFloorPattern === 'profile', JSON.stringify([fpw.rows.waveFloorPattern, fpw.pieces[0].name])); }
-    { const st = CAL.test('wavestep'), sp = st.plan(ctx, st.params(ctx)), tops = sp.pieces.map(pc => +bbox(pc.soup)[5].toFixed(2));
-      check('the Step-back limit, on solid ground (2026-12-20: "not a wave test"): 2, 4, 6, 8 levels, a 1 mm slab each, one layer plus its levels over it, swept at 20 mm/s, no waves',
-            JSON.stringify(sp.pieces.map(pc => [pc.printOver.stepLevels, pc.printOver.stepAt, pc.printOver.stepSpeed])) === '[[2,1,20],[4,1,20],[6,1,20],[8,1,20]]' && JSON.stringify(tops) === '[1.6,2,2.4,2.8]' &&
-            !sp.rows.waveOverhangs && !sp.rows.waveTie && JSON.stringify(st.result(ctx, 6)) === '{"waveFloorLayers":6}', JSON.stringify([sp.pieces.map(pc => [pc.name, pc.printOver]), tops, sp.rows])); }
+    /* THE STEP-BACK LIMIT'S STAIRS (the owner, 2026-12-20: "This one takes an hour and a half ... a quicker method of test ... a hard number
+       verified through a print"): one piece of four stairs, one toward each side of the nozzle, strips 2 to 20 levels tall; the slabs stay as
+       a method */
+    { const st = CAL.test('wavestep'), sp = st.plan(ctx, st.params(ctx)), pc = sp.pieces[0], bb = bbox(pc.soup), r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
+      /* a stair's strips, read off the soup: the tallest thing over each x across the front stair's body (y under the plate's middle) */
+      const topAt = (x, y) => { let z = 0; for (let k = 0; k < pc.soup.length; k += 9) { const xs = [pc.soup[k], pc.soup[k + 3], pc.soup[k + 6]], ys = [pc.soup[k + 1], pc.soup[k + 4], pc.soup[k + 7]], zs = [pc.soup[k + 2], pc.soup[k + 5], pc.soup[k + 8]];
+        if (Math.abs(zs[0] - zs[1]) < 1e-9 && Math.abs(zs[0] - zs[2]) < 1e-9 && x > Math.min(...xs) && x < Math.max(...xs) && y > Math.min(...ys) && y < Math.max(...ys)) z = Math.max(z, zs[0]); } return +z.toFixed(2); };
+      const h = 0.2, sp0 = 0.42 - h * (1 - Math.PI / 4), yBody = -50 + 16.1 - 2 - 41 * sp0 - 2 * sp0, strips = [];
+      for (let k = 0; k < 10; k++) strips.push(topAt(-11.1 + 0.6 + k * 2 + Math.floor(k / 5) + 1, yBody));
+      check('the Step-back limit: stairs by default - one piece, four stairs 50 mm out on the front, right, back and left (a closed solid each: ' + JSON.stringify([r.merged, r.parts, d.verdict]) + '), 22.2 x 32.2 mm, 4.6 mm tall, the dip at 20 mm/s',
+            sp.pieces.length === 1 && pc.name === 'Step-back stairs' && JSON.stringify(pc.printOver) === '{"stepLevels":20,"stepAt":0.4,"stepSpeed":20,"stepProbe":1}' &&
+            r.merged && r.parts === 4 && d.verdict === 'PASS' && Math.abs(bb[3] - bb[0] - 132.2) < 0.1 && Math.abs(bb[4] - bb[1] - 132.2) < 0.1 && Math.abs(bb[5] - 4.6) < 1e-6 &&
+            !sp.rows.waveOverhangs && !sp.rows.waveTie && sp.rows.timelapse === false, JSON.stringify([pc.name, pc.printOver, bb, r.merged, r.parts, d.verdict]));
+      check('...each stair ten strips, 2 to 20 levels tall by 2 (' + strips.join(', ') + ' mm over the bed), a slot after the fifth; the bands the same, and a result is the Floor layers',
+            JSON.stringify(strips) === JSON.stringify([2, 4, 6, 8, 10, 12, 14, 16, 18, 20].map(v => +(0.6 + v * h).toFixed(2))) && topAt(-11.1 + 0.6 + 10.5, yBody) === 0.6 &&
+            sp.bands.map(b => b.value).join() === '2,4,6,8,10,12,14,16,18,20' && JSON.stringify(st.result(ctx, 12)) === '{"waveFloorLayers":12}', JSON.stringify([strips, sp.bands.map(b => b.value)]));
+      const nr = st.plan(ctx, Object.assign(st.params(ctx), { values: [11, 12, 13, 14] }));
+      check('...a narrowed round: its own values, a strip each (11, 12, 13, 14), the stairs 14 levels tall', nr.pieces[0].printOver.stepLevels === 14 && nr.bands.map(b => b.value).join() === '11,12,13,14' && Math.abs(bbox(nr.pieces[0].soup)[5] - 3.4) < 1e-6,
+            JSON.stringify([nr.pieces[0].printOver, nr.bands]));
+      const sl = st.plan(ctx, Object.assign(st.params(ctx), { shape: 'slabs' })), tops = sl.pieces.map(q => +bbox(q.soup)[5].toFixed(2));
+      check('...Slabs, the sweep itself (2026-12-20: "not a wave test"): as many as fit - 2, 4, 6, 8, 10 levels, a 1 mm slab each, one layer plus its levels over it, swept at 20 mm/s, no waves',
+            JSON.stringify(sl.pieces.map(q => [q.printOver.stepLevels, q.printOver.stepAt, q.printOver.stepSpeed, q.printOver.stepProbe])) === '[[2,1,20,null],[4,1,20,null],[6,1,20,null],[8,1,20,null],[10,1,20,null]]' && JSON.stringify(tops) === '[1.6,2,2.4,2.8,3.2]' &&
+            !sl.rows.waveOverhangs && !sl.rows.waveTie, JSON.stringify([sl.pieces.map(q => [q.name, q.printOver]), tops, sl.rows])); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));
       check('the Waves test starts at 0.35 / 0.15 on PLA and PETG alike (the owner, 2026-12-19: "they work best on both"), tied, with the floor\'s perimeter',
             [wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim].join() === '0.35,0.15,0.35,0.15,1,1' && CAL.test('waves').plan(ctxFor('profile'), wpl).rows.waveOutline === true,
