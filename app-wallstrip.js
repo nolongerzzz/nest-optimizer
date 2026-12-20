@@ -224,7 +224,7 @@
       }
       lit('bracket', '#0e7490');
       poly(B.outer, 0, H); g.fill(); g.stroke();
-      poly([[0, -B.tab.len], [B.tab.a1, -B.tab.len], [B.tab.a1, 0], [0, 0]], 0, H); g.fill();
+      if (B.tab) { poly([[0, -B.tab.len], [B.tab.a1, -B.tab.len], [B.tab.a1, 0], [0, 0]], 0, H); g.fill(); }      // no tab with the bracket pocket off
       /* the window: the triangle between leg, arm and brace, each side moved in by the web (the kernel rounds its corners) */
       var x0 = B.tri[0][0], dx = B.tri[1][0] - x0, dy = B.leg - B.heel, Lh = Math.hypot(dx, dy), wb = B.web;
       var yv = -dy + (wb * Lh + wb * dy) / dx, xh = x0 + ((dy - wb) * dx - wb * Lh) / dy;

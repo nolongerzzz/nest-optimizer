@@ -10,7 +10,8 @@
    4. Add bar drops it lying on its back (29.2 tall with its tabs), Add on a pair drops Bar A and Bar B; one Undo each
    5. the Rail part made for the locked plate: a pad and seven tabs, two taken away with clicks on its own view, Tabs and
       Pad off make it plain again, Add rail drops it on its back
-   6. Bottom rail on: both rails previewed; Print Bottom drops the bottom rail alone; Bracket pocket off on the Strip part */
+   6. Bottom rail on: both rails previewed; Print Bottom drops the bottom rail alone; Bracket pocket off on the Strip part,
+      previewed, and the card reopened with it saved - and no page error in the whole run */
 'use strict';
 
 const { withApp } = require('./nso_app_harness');
@@ -35,6 +36,8 @@ const clickSlot = async (page, wallX) => {
 };
 
 withApp(async (page) => {
+  const pageErrors = [];
+  page.on('pageerror', e => pageErrors.push(e.message));
   await page.evaluate(() => { try { ['nso.wallbar.v1', 'nso.wallhook.v1', 'nso.wallstrip.v3', 'nso.wallplate.v1', 'nso.wallmount.part.v1', 'nso.wallmount.plates.v1'].forEach(k => localStorage.removeItem(k)); } catch (e) { /* none */ } });
   await page.reload();
   await page.waitForFunction(() => window.nsoWallMount && window.nsoWallBar && window.nsoWallPlate && typeof state !== 'undefined', null, { timeout: 90000 });
@@ -139,6 +142,14 @@ withApp(async (page) => {
   await setField(page, 'chk-ws-pocket', false);
   await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.last.part === 'strip' && nsoWallStrip.spec().bracket.pocket === false && !document.getElementById('ws-readout').textContent.startsWith('Building'); });
   check('Bracket pocket off: the strip still makes, with the bottom rail\'s sockets in its top piece', await page.evaluate(() => { const P = nsoWallStrip.plan(); return P.ok && !P.segs[P.segs.length - 1].pocket && P.segs[P.segs.length - 1].lowRail !== null; }));
+  check('and it is previewed: the drawing did not stop it (a bracket with no tab)', (await page.evaluate(() => nsoWallStrip.state().ghosts)) > 0);
+  /* the card opened afresh with the pocket off saved (how the user met it): no error, ghosts on the plate */
+  await page.reload();
+  await page.waitForFunction(() => window.nsoWallStrip && typeof state !== 'undefined', null, { timeout: 90000 });
+  await page.evaluate(() => { document.getElementById('menu-wallmount').open = true; });
+  await settled(page, () => { const s = nsoWallStrip.state(); return s.ok && s.ghosts > 0; });
+  check('the card opened afresh with the pocket off: ghosts on the plate', (await page.evaluate(() => nsoWallStrip.state().ghosts)) > 0);
+  check('no page errors anywhere in this run', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));
 }).then(() => {
   console.log(fails ? '\nFAIL: ' + fails + ' gate(s)' : '\nall gates held');
   process.exit(fails ? 1 : 0);
