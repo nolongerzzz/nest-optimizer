@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -488,6 +488,15 @@ async function main() {
     { const ap = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floors: 1, above: 3 })), ab = bbox(ap.pieces[0].soup);
       check('the Waves Built above lever: 3 mm more over one floor, post and band alike (8.4 mm tall), named so; 0 by default', Math.abs(ab[5] - 8.4) < 1e-6 && /3 mm built above/.test(ap.pieces[0].name) &&
             CAL.test('waves').params(ctx).above === 0 && !/built above/.test(wplan.pieces[0].name), JSON.stringify([ab, ap.pieces[0].name])); }
+    /* the floor's own pattern and the step-back limit (the owner, 2026-12-20: "I need to test Hilbert-curve floors and other patterns"; "Build a
+       step-back limit test to find out how many layers we can step") */
+    { const fpw = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, floorPattern: 'hilbertcurve' })), fpd = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
+      check('the Waves Floor pattern: the profile\'s by default, Hilbert curve to the floor rows and the name', fpd.rows.waveFloorPattern === 'profile' && fpw.rows.waveFloorPattern === 'hilbertcurve' &&
+            /hilbert curve/.test(fpw.pieces[0].name) && CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floorPattern: 'bogus' })).rows.waveFloorPattern === 'profile', JSON.stringify([fpw.rows.waveFloorPattern, fpw.pieces[0].name])); }
+    { const st = CAL.test('wavestep'), sp = st.plan(ctx, st.params(ctx)), tops = sp.pieces.map(pc => +bbox(pc.soup)[5].toFixed(2));
+      check('the Step-back limit: 2, 4, 6, 8 levels, a band each, each its own Floor layers, the band one layer plus its levels thick over the 5 mm post, tie and perimeter on',
+            JSON.stringify(sp.pieces.map(pc => pc.printOver.waveFloorLayers)) === '[2,4,6,8]' && JSON.stringify(tops) === '[5.6,6,6.4,6.8]' && sp.rows.waveTie === true && sp.rows.waveOutline === true && sp.rows.waveEase === 0 &&
+            JSON.stringify(st.result(ctx, 6)) === '{"waveFloorLayers":6}', JSON.stringify([sp.pieces.map(pc => [pc.name, pc.printOver]), tops])); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));
       check('the Waves test starts at 0.35 / 0.15 on PLA and PETG alike (the owner, 2026-12-19: "they work best on both"), tied, with the floor\'s perimeter',
             [wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim].join() === '0.35,0.15,0.35,0.15,1,1' && CAL.test('waves').plan(ctxFor('profile'), wpl).rows.waveOutline === true,

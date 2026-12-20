@@ -221,13 +221,15 @@
     { key: 'waveFan', id: 'slice-set-wave-fan', cfg: 'wave_overhang_fan_speed', kind: 'int', lo: 0, hi: 100, def: 100 },
     /* the layers over the waves (nso_slicer.js waveFloorPaths): laid out from the held edge; 0 / -1 the profile's speed and fan */
     { key: 'waveTemp', id: 'slice-set-wave-temp', cfg: 'wave_overhang_nozzle_temp', kind: 'int', lo: 0, hi: 300, def: 0 },
-    { key: 'waveFloorLayers', id: 'slice-set-wave-floor', cfg: 'wave_overhang_floor_layers', kind: 'int', lo: 0, hi: 10, def: 2 },
+    { key: 'waveFloorLayers', id: 'slice-set-wave-floor', cfg: 'wave_overhang_floor_layers', kind: 'int', lo: 0, hi: 30, def: 2 },
     { key: 'waveFloorSpeed', id: 'slice-set-wave-floor-speed', cfg: 'wave_overhang_floor_print_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorWallSpeed', id: 'slice-set-wave-floor-wall', cfg: 'wave_overhang_floor_perimeter_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorFan', id: 'slice-set-wave-floor-fan', cfg: 'wave_overhang_floor_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
     { key: 'waveFloorFillFirst', id: 'slice-set-wave-floor-first', cfg: 'wave_overhang_floor_fill_first', kind: 'bool', def: false },
     { key: 'waveOutline', id: 'slice-set-wave-outline', cfg: 'wave_overhang_outline', kind: 'bool', def: true },
     /* the eased layers over the floors (nso_slicer.js THE EASED LAYERS; the owner, 2026-12-20: the infill above "too fast, and starts at the lip") */
+    /* the floor layers' own pattern over waves (untied floors; 'profile': the solid infill's) */
+    { key: 'waveFloorPattern', id: 'slice-set-wave-floor-pattern', cfg: 'wave_overhang_floor_pattern', kind: 'enum', opts: ['profile', 'zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral'], def: 'profile' },
     { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 20, def: 3 },
     { key: 'waveEaseSpeed', id: 'slice-set-wave-ease-speed', cfg: 'wave_overhang_ease_speed', kind: 'num', lo: 0, hi: 300, def: 30 },
     { key: 'waveFloorWalls', id: 'slice-set-wave-floor-walls', cfg: 'wave_overhang_floor_wall_loops', kind: 'int', lo: -1, hi: 10, def: -1 },
@@ -1399,7 +1401,7 @@
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
-                   'waveFloorLayers', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
+                   'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {

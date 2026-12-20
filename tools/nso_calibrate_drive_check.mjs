@@ -620,6 +620,13 @@ async function main() {
   check('three steps on 5 mm pillars, each as far out as the locked band (30 mm): 17 mm tall, 96 mm long, waves on', stair, ['Wave stair 3 x 30 mm', 17, 96, true]);
   const stRead = await sliceNow();
   check('...and it slices', /layers/i.test(stRead), true);
+  console.log('-- the step-back limit (the owner, 2026-12-20: "how many layers we can step")');
+  await put('wavestep');
+  const wst = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.waveFloorLayers : null]));
+  check('four bands, 2 to 8 levels tied, each its own Floor layers', wst, [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8]]);
+  check('...tie on, waves on', await page.evaluate(() => [document.getElementById('slice-set-wave-tie').checked, document.getElementById('slice-set-wave').checked]), [true, true]);
+  check('...and it slices', /layers/i.test(await sliceNow()), true);
+  check('the Waves Floor pattern: a dropdown, the profile\'s to begin with, Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['profile', true]);
   /* the floor dialed in the Waves test (the owner, 2026-12-08: "a floor option that can be dialed in ... find a max clean wave+floor combo") */
   await set('cal-waves-reach', 40); await set('cal-waves-floors', 3); await set('cal-waves-floorFan', 30); await set('cal-waves-floorWalls', 1);
   await put('waves');
