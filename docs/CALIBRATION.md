@@ -63,6 +63,8 @@ The owner's layout: one **Dial in** fold, its sections in this order, each test 
 | **Retraction** | Pillars - Cones (not built yet) |
 | **Special tests** | Waves - Wave stair - Torture test |
 
+**Profile now** (2026-12-20, the owner: "Apply this to all of the calibrate tests"): under each test's description, a line with what the setting it dials in is now - the card's row, else the filament's, else the profile's (PA: the filament's pressure_advance; top surface flow 1; first layer flow 100 %; no fan cap: the filament's fan as high as it swings; fuzzy skin off: its numbers when on) - in the words its lock would use, so Start and Stop can be set round it. The Waves test shows its own in its fields' placeholders; the Wave stair and the torture test lock nothing and show none.
+
 The four verified-default tests are unchanged (nozzle temperature, flow ratio, first layer flow, cooling fan - the quick ones); the
 tests numbered as the page shows them (tools/nso_calibrate_markup.js).
 

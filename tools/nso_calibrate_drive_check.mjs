@@ -64,6 +64,12 @@ async function main() {
   check('Calibrate: the panel; the printer, its nozzle and Slice stay; the print rows and sections go',
     [await shown('cal-panel'), await shown('print-printer'), await shown('slice-set-nozzle'), await shown('btn-sup-all'), await shown('slice-readout'),
      await shown('slice-set-filament'), await shown('sup-on'), await shown('print-sec-printer'), await shown('sup-preset')], [true, true, true, true, true, false, false, false, false]);
+  const nowOf = (ids) => page.evaluate((is) => is.map((i) => { const n = document.getElementById('cal-' + i + '-now'); return n && !n.hidden ? n.textContent : null; }), ids);
+  check('every test that locks a setting says what the profile has now (the owner, 2026-12-20: "Apply this to all of the calibrate tests")',
+        await nowOf(['temp', 'bed', 'flow', 'clarity', 'pa', 'retract', 'wallout', 'fan', 'firstfan', 'fuzzy', 'waves', 'torture']),
+        ['Profile now: nozzle 220 °C, first layer 220 °C.', 'Profile now: bed 65 °C on the Textured PEI Plate.', 'Profile now: flow ratio 0.98.', 'Profile now: flow ratio 0.98.',
+         'Profile now: pressure advance K 0.02.', 'Profile now: retraction 0.8 mm.', 'Profile now: outer wall speed 200 mm/s.', 'Profile now: no fan cap - the filament\'s fan, up to 100 %.',
+         'Profile now: first layers fan 0 % (the first layer).', 'Profile now: fuzzy skin off (Classic, 0.3 mm thick when on).', null, null]);
   check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, Bambu PLA Basic (Profile (PLA) is off the list)', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Bambu PLA Basic.');
   check('Dial in is open; What\'s wrong? and the notes are shut',
     await page.evaluate(() => ['quick', 'wrong', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false]);

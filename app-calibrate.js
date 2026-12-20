@@ -1749,7 +1749,7 @@
       read: 'On the plate, before you take them off: look at each tile\'s corners and edges - lifted or curled is too much fan for the plate to hold. Then the top of the second layer in raking light: lines lying flat and merged over the first is right; soft, smeared lines with a bulged edge is too little; lines that stayed round and separate, or ride up, is too much. Pick the most fan that keeps the corners down.',
       unit: '%', step: 5,
       result: function (ctx, v) { return { firstFan: Math.round(clamp(v, 0, 100)), fanOff: FIRST_FAN_LAYERS }; },
-      resultWords: function (r) { return 'first layers fan ' + r.firstFan + ' %' + (r.fanOff ? ' (the first ' + r.fanOff + ' layers)' : ''); }
+      resultWords: function (r) { return 'first layers fan ' + r.firstFan + ' %' + (r.fanOff ? ' (the first ' + (+r.fanOff === 1 ? 'layer' : r.fanOff + ' layers') + ')' : ''); }
     },
     /*
      * ELEPHANT FOOT (the owner, 2026-12-08: "an elephant foot compensation test, where the first layer is slightly smaller than the next ...
@@ -2605,6 +2605,38 @@
   }
   function savePref(key, field, value) { var o = prefs(key); o[field] = value; try { if (storage) storage.setItem(key, JSON.stringify(o)); } catch (e) { /* private window */ } }
   function safe(fn) { try { return fn(); } catch (e) { return null; } }
+  /* THE PROFILE'S NUMBER OVER EVERY TEST (the owner, 2026-12-20, after the Waves fields showed theirs: "Apply this to all of the calibrate
+     tests"): what the setting a test dials in is now - the card's row, else the filament's, else the profile's - in the test's own words
+     (its base test's, so Clarity reads as the flow ratio it changes), a reference to set Start and Stop round. The Waves test shows its
+     own in its fields' placeholders; a test with nothing to lock (the stair, the torture test) shows none. */
+  var NOW_DEFAULT = { pa: function (ctx) { return ctx.paDefault; }, topFlow: 1, firstFlow: 100 };
+  var NOW_KEEP = { bedPlate: 1, firstPlate: 1, smallPerimR: 1, fanOff: 0 };
+  function nowWords(t, ctx) {
+    if (!t.result || !t.resultWords || t.noPick || (t.fields && t.fields.some(function (f) { return f.prof; }))) return null;
+    var p = safe(function () { return t.params(ctx); }) || {};
+    var probe = safe(function () { return t.result(ctx, num(p.start, num(p.value, 1)), p); });
+    if (!probe) return null;
+    var r = {}, gap = false;
+    Object.keys(probe).forEach(function (k) {
+      if (NOW_KEEP[k]) { r[k] = probe[k]; return; }
+      var v = ctx.rows ? ctx.rows[k] : null;
+      if (v == null || v === '') v = ctx.base ? ctx.base[k] : null;
+      if (v == null || v === '') { var d = NOW_DEFAULT[k]; v = typeof d === 'function' ? d(ctx) : d; }
+      if (v == null || v === '') gap = true;
+      r[k] = typeof v === 'string' && v.trim() !== '' && isFinite(+v) ? +v : v;
+    });
+    /* no fan cap: the filament's own fan, as high as it swings */
+    if (gap && 'fanMax' in probe && r.fanMax == null) {
+      var c = ctx.cooling || {}, hi = Math.max(num(c.fan_max_speed, 0), String(c.enable_overhang_bridge_fan) !== '0' ? num(c.overhang_fan_speed, 0) : 0);
+      return 'no fan cap - the filament\'s fan, up to ' + hi + ' %';
+    }
+    if (gap) return null;
+    var words = (t.base && TEST_BY_ID[t.base] && TEST_BY_ID[t.base].resultWords) || t.resultWords;
+    var w = safe(function () { return words(r); });
+    /* fuzzy skin off on the card: its numbers are what it would be with it on */
+    if (w && t.id === 'fuzzy' && ctx.rows && (ctx.rows.fuzzy == null || ctx.rows.fuzzy === 'none')) w = 'fuzzy skin off (' + w.replace(/^fuzzy skin /, '') + ' when on)';
+    return w;
+  }
 
   function P() { return root.NSO_Print || null; }
   function st() { return typeof state !== 'undefined' && state ? state : null; }   // eslint-disable-line no-undef
@@ -2632,6 +2664,7 @@
       firstLayerMm: num(raw('initial_layer_print_height'), 0.2),
       layerMm: num(settings && settings.layer, num(raw('layer_height'), 0.2)), wallMm: num(raw('outer_wall_line_width'), 0.42), maxLayerMm: num(raw('max_layer_height'), 0),
       /* the profile's own speeds and wall loops (the Waves test's placeholders: OWN) */
+      paDefault: (function () { var fk = pr && cfg && fil !== 'profile' ? safe(function () { return pr.filamentKeys(cfg, fil); }) : null; var v = fk && fk.pressure_advance != null ? fk.pressure_advance : raw('pressure_advance'); v = Array.isArray(v) ? v[0] : v; return v == null || v === '' ? null : num(v, null); })(),
       solidSpeed: num(raw('internal_solid_infill_speed'), 0) || null, outerWallSpeed: num(raw('outer_wall_speed'), 0) || null, wallLoops: num(raw('wall_loops'), NaN),
       maxXY: Math.min(num(raw('machine_max_speed_x'), 500), num(raw('machine_max_speed_y'), 500)), perAxis: String(raw('printer_structure') || '') === 'i3',
       /* the walls' own line and acceleration (the wall speed towers' reach) */
@@ -3280,6 +3313,12 @@
       /* the filament's stated range over a temperature test's Start and Stop (the owner, 2026-12-10: "so I'm not shooting in the dark") */
       var rg = $('cal-' + t.id + '-range');
       if (rg) { var rgT = t.id === 'bed' ? plateRangeWords(ctx) : rangeWords(ctx); rg.textContent = rgT; rg.hidden = !rgT; }
+      var nw = $('cal-' + t.id + '-now');
+      if (!nw && typeof document !== 'undefined' && document.createElement) {
+        var fx = sec.querySelector && sec.querySelector('.cal-fixes');
+        if (fx) { nw = document.createElement('p'); nw.id = 'cal-' + t.id + '-now'; nw.className = 'bend-readout cal-range cal-now'; nw.hidden = true; fx.insertAdjacentElement('afterend', nw); }
+      }
+      if (nw) { var nwT = nowWords(t, ctx); nw.textContent = nwT ? 'Profile now: ' + nwT + '.' : ''; nw.hidden = !nwT; }
       fillPick(t, ctx);
       var rd = $('cal-' + t.id + '-round');
       if (rd) {
