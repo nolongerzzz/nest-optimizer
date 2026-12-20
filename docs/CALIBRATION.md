@@ -903,6 +903,9 @@ stand back from the last, the cuts of one layer lie over whole bead on the next.
   alone. Sparse infill stays the profile's.
 - **Tie above** is independent: with it on, the tied floors (Floor layers) stay strands laid in the sweep, and the building starts on the
   layers over them. Off, the first layer over the waves is built in strips too.
+- **Eased layers / Eased speed** slow it down: with Build above ticked, every line over the band on the first Eased layers after the
+  floors - walls and fill alike, whatever the pattern - goes at Eased speed at most (the owner: "speed is our enemy until we get up a few
+  layers"). It works at Floor layers 0 too. The strips are already laid out from the post, so nothing is re-ordered.
 - Only what is within 10 mm of the waves is built with them; the rest of each layer prints in its own turn, beside a slope the other way.
 - The wave layer's block in the G-code holds all of it; the layers it emptied have no block. The print's last lift and the end routine
   clear the top of what was built (and of tied floors, which they did not before).
