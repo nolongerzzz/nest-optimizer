@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=28c2e8ba" />
+  <link rel="stylesheet" href="styles.css?v=2828dd57" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -5038,6 +5038,50 @@
               <p class="ms-note" id="ms-ledit-read">&mdash;</p>
             </div>
           </div>
+          <!-- LINE EDIT, the Slice side, closed until opened: hand edits to the lines of the open slice (nso-gcode-edit.js,
+               docs/GSCOPE-EDIT.md) - pick a line on the slider's top layer, drag it or its ends, set its speed, flow, fan, order;
+               Apply writes them into the file's G-code. app-microscope.js owns it (xeSync). -->
+          <div id="ms-xedit-row" class="ms-row" data-on="slice">
+            <button id="ms-xedit-toggle" type="button" class="ms-disclose" aria-expanded="false" aria-controls="ms-xedit"
+                    title="Edit the slice's lines by hand: click a line on the slider's top layer, then move it, stretch it, change its speed, flow, fan or when it is laid. Nothing is made for you - every change is one you make to a line the slicer laid.">Line edit</button>
+            <div id="ms-xedit" hidden>
+              <p class="ms-note" id="ms-xedit-read">&mdash;</p>
+              <p class="ms-note" id="ms-xedit-sel">Nothing picked.</p>
+              <label class="ms-ledit-field">Speed
+                <input id="ms-xedit-speed" type="number" min="5" max="500" step="5" placeholder="100" title="The picked lines' speed, a share of what it is now, %"> %
+              </label>
+              <label class="ms-ledit-field">Flow
+                <input id="ms-xedit-flow" type="number" min="5" max="300" step="5" placeholder="100" title="How much the picked lines lay, a share of what they lay now, %"> %
+              </label>
+              <label class="ms-ledit-field">Fan
+                <input id="ms-xedit-fan" type="number" min="0" max="100" step="5" placeholder="as is" title="The part fan while the picked lines are laid, %; put back after each">  %
+                <button id="ms-xedit-set" type="button" disabled title="Add the speed, flow and fan filled in above to the edits, for every picked line">Set</button>
+              </label>
+              <div class="ms-ledit-field">Move by
+                <input id="ms-xedit-dx" type="number" step="0.1" placeholder="X" title="Move the picked lines this far in X, mm (or drag them on the layer)" aria-label="Move in X, mm">
+                <input id="ms-xedit-dy" type="number" step="0.1" placeholder="Y" title="Move the picked lines this far in Y, mm" aria-label="Move in Y, mm">
+                <button id="ms-xedit-nudge" type="button" disabled title="Move the picked lines by X and Y">Move</button>
+              </div>
+              <div class="ms-btn-row" role="group" aria-label="When the picked line is laid">
+                <button id="ms-xedit-first" type="button" disabled title="Lay the picked line first on its layer (among its own piece's lines)">First</button>
+                <button id="ms-xedit-earlier" type="button" disabled title="Lay the picked line one line earlier">Earlier</button>
+                <button id="ms-xedit-later" type="button" disabled title="Lay the picked line one line later">Later</button>
+                <button id="ms-xedit-last" type="button" disabled title="Lay the picked line last on its layer (among its own piece's lines)">Last</button>
+              </div>
+              <div class="ms-btn-row">
+                <button id="ms-xedit-reverse" type="button" disabled title="Lay the picked line from its other end (its green and orange dots swap)">Reverse</button>
+                <button id="ms-xedit-delete" type="button" disabled title="Do not lay the picked line: its G-code is commented out">Delete</button>
+                <button id="ms-xedit-none" type="button" disabled title="Pick nothing (Escape)">Unpick</button>
+              </div>
+              <div id="ms-xedit-list" class="ms-ledit-list"></div>
+              <div class="ms-btn-row">
+                <button id="ms-xedit-apply" type="button" disabled title="Write the edits waiting into the file's G-code and open it again here, on the same layers">Apply edits</button>
+                <button id="ms-xedit-undo" type="button" disabled title="Take the last round of applied edits back out of the file">Undo</button>
+                <button id="ms-xedit-revert" type="button" disabled title="The file as it came: every hand edit taken out">Revert</button>
+                <button id="ms-xedit-download" type="button" title="Download the file as it stands, hand edits in (.gcode.3mf)">Download</button>
+              </div>
+            </div>
+          </div>
           <!-- The in-house slicer's settings (nso_slicer.js, docs/SLICER.md), the
                Slice side, collapsed. app-gscope-slice.js owns them: their defaults
                are the plate's printer profile, and they take effect on the next
@@ -5297,6 +5341,7 @@
   <script src="nso_paint_segment.js?v=e0ef30d2"></script>
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
+  <script src="nso-gcode-edit.js"></script>
   <script src="nso-gcode-lines.js?v=c820f518"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
@@ -5528,7 +5573,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=45b92008"></script>
+  <script src="app-microscope.js?v=d43db7dd"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js
@@ -5560,7 +5605,7 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=dcaee057"></script>
+  <script src="app-print.js?v=87f0ff0f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=b67e7be6"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

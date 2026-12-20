@@ -100,6 +100,10 @@ const ROWS = [
   /* LAYER EDIT (2026-12-19): on the plate's slice only - the layers' fill and line direction, sliced again by the Print card */
   ['ms-ledit-row', 'slice', ['ms-ledit-toggle', 'ms-ledit', 'ms-ledit-layers', 'ms-ledit-range', 'ms-ledit-top', 'ms-ledit-fill', 'ms-ledit-density', 'ms-ledit-angle',
                              'ms-ledit-angle-custom', 'ms-ledit-speed', 'ms-ledit-pick', 'ms-ledit-unpick', 'ms-ledit-start-read', 'ms-ledit-apply', 'ms-ledit-clear', 'ms-ledit-list', 'ms-ledit-read']],
+  /* LINE EDIT (2026-12-20): on every slice - hand edits to its lines, written into the file's G-code (docs/GSCOPE-EDIT.md) */
+  ['ms-xedit-row', 'slice', ['ms-xedit-toggle', 'ms-xedit', 'ms-xedit-read', 'ms-xedit-sel', 'ms-xedit-speed', 'ms-xedit-flow', 'ms-xedit-fan', 'ms-xedit-set', 'ms-xedit-dx', 'ms-xedit-dy', 'ms-xedit-nudge',
+                             'ms-xedit-first', 'ms-xedit-earlier', 'ms-xedit-later', 'ms-xedit-last', 'ms-xedit-reverse', 'ms-xedit-delete', 'ms-xedit-none', 'ms-xedit-list',
+                             'ms-xedit-apply', 'ms-xedit-undo', 'ms-xedit-revert', 'ms-xedit-download']],
   /* G-scope shows a slice and sets none (docs/PRINT-CARD.md): the Slice row is the note saying whose settings made it */
   ['ms-slice-row', 'slice', ['ms-slice-settings-note']],
   ['ms-measure-row', 'slice', ['ms-measure-toggle', 'ms-measure', 'ms-measure-head', 'ms-measure-warn', 'ms-measure-feats', 'ms-measure-layers-toggle',
@@ -111,9 +115,9 @@ const BAR = ['ms-mv', 'ms-play-prev', 'ms-play-run', 'ms-play-next', 'ms-play-sc
 const SETTINGS = ['ms-settings', 'ms-settings-full', 'ms-settings-toggle', 'ms-settings-body'];
 const PREVIEW = ['ms-preview-card', 'ms-pv-file', 'ms-pv-head', 'ms-pv-export', 'ms-pv-back', 'ms-pv-tools'];
 const NORMAL_ROWS = ['ms-region-row', 'ms-whole-row'];
-const SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-slice-row', 'ms-measure-row'];
+const SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-xedit-row', 'ms-slice-row', 'ms-measure-row'];
 /* ...the plate's slice (the Print card's) adds Layer edit (2026-12-19); an imported file has none (no card to slice it again) */
-const PLATE_SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-ledit-row', 'ms-slice-row', 'ms-measure-row'];
+const PLATE_SLICE_ROWS = ['ms-region-row', 'ms-band-row', 'ms-render-row', 'ms-ledit-row', 'ms-xedit-row', 'ms-slice-row', 'ms-measure-row'];
 /* Export: one card, from the corner, as it was. */
 const EXPORT_IDS = ['ms-btn-export-plate', 'ms-btn-export-stl', 'ms-btn-export-solid-plate', 'ms-btn-export-solid-stl',
                     'ms-btn-slice-export-plate', 'ms-btn-slice-export-stl'];
@@ -587,7 +591,7 @@ withApp(async (page, logs) => {
                                              note: document.getElementById('ms-slice-settings-note').textContent }));
     check('an imported .gcode.3mf (plate 2) is the Slice side: data-side, cardSide() and viewMode() say slice',
       st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
-    check('...6 rows: REGION, TAKE BAND, Toolpath | Solid, the Slice note, Measure, Play', J(st.rows) === J(SLICE_ROWS), J(st.rows));
+    check('...6 rows: REGION, TAKE BAND, Toolpath | Solid, Line edit, the Slice note, Measure', J(st.rows) === J(SLICE_ROWS), J(st.rows));
     check('...the switch: Slice active, Normal DISABLED (a sliced file has no mesh), Slice enabled',
       st.slice.active && st.slice.pressed === 'true' && !st.slice.disabled && !st.normal.active && st.normal.disabled, J([st.normal, st.slice]));
     check('...the Slice report is hidden; the Slice note says this file is sliced already', imp.readout === 'none' && /sliced already/.test(imp.note), J(imp));
@@ -627,7 +631,7 @@ withApp(async (page, logs) => {
       seen.aria && seen.busyCls && seen.labels.every(l => l === 'Slice'), J({ aria: seen.aria, busyCls: seen.busyCls, labels: Array.from(new Set(seen.labels)) }));
     st = await cardState(page);
     check('the Slice side: data-side, cardSide() and viewMode() say slice', st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
-    check('...exactly 6 rows: REGION, TAKE BAND, Toolpath | Solid, Layer edit (the plate\'s slice), the Slice note, Measure', J(st.rows) === J(PLATE_SLICE_ROWS), J(st.rows));
+    check('...exactly 7 rows: REGION, TAKE BAND, Toolpath | Solid, Layer edit (the plate\'s slice), Line edit, the Slice note, Measure', J(st.rows) === J(PLATE_SLICE_ROWS), J(st.rows));
     check('...Slice active, Normal enabled (it goes back to the mesh) and not busy',
       st.slice.active && st.slice.pressed === 'true' && !st.normal.active && st.normal.pressed === 'false' && !st.normal.disabled && !st.busy && st.slice.text === 'Slice', J([st.normal, st.slice, st.busy]));
     check('...Whole part is not shown on the Slice side (Escape is its job there); Take band is enabled',

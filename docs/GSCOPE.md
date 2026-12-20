@@ -771,6 +771,9 @@ position of that layer, and ... slow that layer down so it doesn't yank the wave
   layer's infill begins at the line end nearest the click and works out from there. Walls
   keep their place and order; gap infill is not moved. The point is cleared after Apply.
 
+**Line edit (2026-12-20).** Hand edits to the lines of a slice - pick, drag, speed, flow, fan,
+order, reverse, delete - with no generated paths. See [GSCOPE-EDIT.md](GSCOPE-EDIT.md).
+
 **Waves drawn as they print (2026-12-19).** A strand laid in air - NSO's wave fronts, and
 bridges - is not squashed to the layer height, so its flow over the layer height (the
 stadium model every other line is read with) made it far wider than it lies: a wave's

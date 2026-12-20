@@ -3605,6 +3605,9 @@ select:focus, input:focus {
 .ms-main-card .ms-ledit-field { display: grid; grid-template-columns: 100px max-content max-content max-content; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .ms-main-card .ms-ledit-field select { width: auto; max-width: 130px; }
 .ms-main-card .ms-ledit-field input[type="number"] { width: 64px; }
+/* Line edit (docs/GSCOPE-EDIT.md): its rows hold a third control, so the label column gives way */
+.ms-main-card #ms-xedit .ms-ledit-field { grid-template-columns: 62px max-content max-content max-content; }
+.ms-main-card #ms-xedit .ms-ledit-field input[type="number"] { width: 58px; }
 .ms-main-card .ms-ledit-start button.active { background: rgba(34,197,94,0.22); border-color: #22c55e; }
 .ms-main-card #ms-ledit-unpick { padding: 0 6px; min-width: 0; }
 .ms-main-card .ms-ledit-list { margin: 4px 0; max-height: 160px; overflow: auto; }

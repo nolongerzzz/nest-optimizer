@@ -508,7 +508,11 @@ var NSO_MICROSCOPE = (function () {
             return null;
           }
           res.warnings.forEach(function (w) { console.warn(filename + ': ' + w); });
-          return open(toolpathDoc(filename, res));
+          var opened = open(toolpathDoc(filename, res));
+          /* (the file's own bytes ride on the document: Line edit rewrites its G-code and packs it again) */
+          if (opened && opened.then) return opened.then(function (dd) { if (dd) dd.nsoBytes = bytes; return dd; });
+          if (opened) opened.nsoBytes = bytes;
+          return opened;
         })
         .catch(function (err) {
           console.error(err);
@@ -2252,6 +2256,7 @@ var NSO_MICROSCOPE = (function () {
     if (!v || e.button !== 0 || pull) return;
     if (!doc) { notePlatePress(e); return; }
     if (leditPickPress(e)) return;
+    if (xePress(e)) return;
     if (cmpPick && cmpPick.shape === 'lasso' && lassoBegin(e)) return;     // Compare, Lasso: this press draws the loop
     var own = boxOwnsPress(e);
     if (own) {                                     // the box's dots and face: the older handler has them
@@ -2481,6 +2486,7 @@ var NSO_MICROSCOPE = (function () {
 
   function onPullKey(e) {
     // Compare, Pieces / Lasso: Escape leaves the pick
+    if (e.key === 'Escape' && xe.open && xe.sel.length && !pull && !(e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) { xe.sel = []; xeSync(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && leditPicking) { leditSetPicking(false); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && cmpPick && !pull) { comparePickCancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key !== 'Escape' || !pull || pull.live || pull.cancelled) return;
@@ -3748,6 +3754,8 @@ var NSO_MICROSCOPE = (function () {
     // capture phase, before OrbitControls sees it, only when it lands on the
     // selection (plate 1) or on a piece (plate 2); anywhere else the orbit has it.
     el.addEventListener('pointerdown', onPressCapture, true);
+    /* (a click that picked or dragged a line in Line edit is that tool's alone) */
+    el.addEventListener('click', function (e) { if (xe.eat) { xe.eat = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     window.addEventListener('pointermove', onPullMove);
     window.addEventListener('pointerup', onPullUp);
     window.addEventListener('pointercancel', onPullUp);
@@ -5410,6 +5418,7 @@ var NSO_MICROSCOPE = (function () {
     return e.fill || e.density || e.angleDeg != null || e.speedPct || e.startAt ? e : null;
   }
   function syncLayerEdit() {
+    xeSync();
     var box = $('ms-ledit'), tg = $('ms-ledit-toggle'), row = $('ms-ledit-row');
     if (row) row.style.display = onCardSlice() && !previewMode ? '' : 'none';   /* the plate's slice only: an imported file has no card to slice it again */
     if (tg) tg.setAttribute('aria-expanded', String(leditOpen));
@@ -5483,6 +5492,316 @@ var NSO_MICROSCOPE = (function () {
     P.setLayerEdits(P.layerEdits().concat([e]));
     leditReslice('Added: ' + leditWhat(e) + '. ');
   }
+
+  /* ============================================================================================================================
+   * LINE EDIT (2026-12-20; docs/GSCOPE-EDIT.md). The owner: "Sometimes I feel like the slicer is stupid, and I need to be able to
+   * manipulate what it draws in a custom way" - "an easy to use full-scale editor ... standard g-code edits". Hand edits to the lines
+   * of the open slice, nothing made by the app: click a line on the slider's top layer (Shift adds), drag it to move it, drag an end
+   * to make it reach further or stop shorter, or set its speed, flow, fan, order, direction - then Apply writes them into the file's
+   * G-code (nso-gcode-edit.js) and opens it again here. The plate's slice hands the edited file to the Print card (Export and Send
+   * carry it); an imported file is downloaded from here. Undo steps back a round; Revert is the file as it came.
+   * ========================================================================================================================== */
+  var xe = { open: false, busy: false, doc: null, text: null, part: null, runs: null, byId: null, byZi: null, sel: [], pending: [], history: [], group: null, drag: null, landing: null, said: '', eat: false };
+  function xeOk() { return !!(doc && doc.kind === 'toolpath' && !previewMode && window.NSO_GcodeEdit && doc.nsoBytes); }
+  function xeBind(text, part) {
+    var E = window.NSO_GcodeEdit, zi = new Map();
+    doc.segments.forEach(function (s) { if (s.mv && s.mv.line != null && !zi.has(s.mv.line)) zi.set(s.mv.line, s.zi); });
+    xe.doc = doc; xe.text = text; xe.part = part; xe.runs = E.runs(text); xe.byId = {}; xe.byZi = {}; xe.sel = []; xe.pending = [];
+    xe.runs.forEach(function (r) {
+      for (var ln = r.first + 1; ln <= r.last + 1 && r.zi == null; ln++) if (zi.has(ln)) r.zi = zi.get(ln);
+      xe.byId[r.id] = r;
+      if (r.zi != null) (xe.byZi[r.zi] || (xe.byZi[r.zi] = [])).push(r);
+    });
+  }
+  /** The open slice's G-code read for editing (once per document); a file just edited lands with its history. */
+  function xeEnsure() {
+    if (!xeOk()) return Promise.resolve(false);
+    if (xe.doc === doc && xe.text) return Promise.resolve(true);
+    var land = xe.landing;
+    xe.landing = null;
+    if (land && land.name === doc.name) {
+      xeBind(land.text, land.part);
+      xe.history = land.history; xe.said = land.said || ''; xe.busy = false;
+      if (land.zr && doc.zLevels.length) { var near = function (z) { var b = 0; doc.zLevels.forEach(function (lz, k) { if (Math.abs(lz - z) < Math.abs(doc.zLevels[b] - z)) b = k; }); return b; }; setZRange(near(land.zr[0]), near(land.zr[1])); }
+      return Promise.resolve(true);
+    }
+    var d0 = doc, zip;
+    try { zip = window.NSO3MFRead.openZip(doc.nsoBytes); } catch (err) { return Promise.resolve(false); }
+    var parts = window.NSOGcodeLines.listPlateGcode(zip);
+    if (!parts.length) return Promise.resolve(false);
+    return zip.read(parts[0].name).then(function (raw) {
+      if (doc !== d0) return false;
+      xeBind(new TextDecoder().decode(raw), parts[0].name);
+      xe.history = []; xe.said = ''; xe.busy = false;
+      return true;
+    }, function () { return false; });
+  }
+  /** A line's points as the edits waiting would leave them, and whether it is deleted. */
+  function xeShape(run) {
+    var pts = run.pts.map(function (p) { return p.slice(); }), del = false, changed = false, extra = xe.drag && xe.drag.moved ? xe.drag : null;
+    xe.pending.forEach(function (ed) {
+      if (ed.run !== run.id) return;
+      changed = true;
+      if (ed.op === 'move') pts.forEach(function (p) { p[0] += ed.dx; p[1] += ed.dy; });
+      else if (ed.op === 'start') pts[0] = ed.to.slice();
+      else if (ed.op === 'end') pts[pts.length - 1] = ed.to.slice();
+      else if (ed.op === 'reverse') pts.reverse();
+      else if (ed.op === 'delete') del = true;
+    });
+    if (extra && extra.kind === 'move' && xe.sel.indexOf(run.id) >= 0) { pts.forEach(function (p) { p[0] += extra.d[0]; p[1] += extra.d[1]; }); changed = true; }
+    if (extra && extra.kind !== 'move' && extra.run === run.id && extra.to) { pts[extra.kind === 'start' ? 0 : pts.length - 1] = extra.to.slice(); changed = true; }
+    return { pts: pts, deleted: del, changed: changed };
+  }
+  function xeScreen(x, y) {
+    var r = view.renderer.domElement.getBoundingClientRect(), q = new THREE.Vector3(x - doc.cx, zAt(zr.hi), -(y - doc.cy)).project(view.camera);
+    return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height];
+  }
+  function xePtSeg(p, a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2)) : 0; return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy); }
+  /** The line of the slider's top layer under the pointer, or null. */
+  function xeHit(e) {
+    var p = layerPointAt(e);
+    if (!p || !xe.byZi) return null;
+    var d = view.camera.position.distanceTo(view.controls.target), best = null, bd = Math.max(0.4, d * 0.012);
+    (xe.byZi[zr.hi] || []).forEach(function (run) {
+      var pts = xeShape(run).pts;
+      for (var k = 1; k < pts.length; k++) { var dd = xePtSeg(p, pts[k - 1], pts[k]); if (dd < bd) { bd = dd; best = run; } }
+    });
+    return best ? { run: best, at: p } : null;
+  }
+  /** A selected line's end under the pointer (its dots): { run, kind: 'start' | 'end' }, or null. */
+  function xeHandleAt(e) {
+    var best = null, bd = 11;
+    xe.sel.forEach(function (id) {
+      var run = xe.byId[id];
+      if (!run || run.zi !== zr.hi || run.locked) return;
+      var pts = xeShape(run).pts;
+      [['start', pts[0]], ['end', pts[pts.length - 1]]].forEach(function (h) {
+        var s = xeScreen(h[1][0], h[1][1]), dd = Math.hypot(s[0] - e.clientX, s[1] - e.clientY);
+        if (dd < bd) { bd = dd; best = { run: id, kind: h[0] }; }
+      });
+    });
+    return best;
+  }
+  function xeAdd(ed) {
+    /* a second drag of the same thing is the same edit, further: moves add up, a dragged end is where it was last put */
+    var last = null;
+    for (var k = xe.pending.length - 1; k >= 0; k--) if (xe.pending[k].run === ed.run) { last = xe.pending[k]; break; }
+    if (last && last.op === ed.op && ed.op === 'move') { last.dx = +(last.dx + ed.dx).toFixed(3); last.dy = +(last.dy + ed.dy).toFixed(3); if (!last.dx && !last.dy) xe.pending.splice(xe.pending.indexOf(last), 1); return; }
+    if (last && last.op === ed.op && (ed.op === 'start' || ed.op === 'end')) { last.to = ed.to; return; }
+    if (last && last.op === ed.op && (ed.op === 'speed' || ed.op === 'flow' || ed.op === 'fan')) { last.pct = ed.pct; return; }
+    if (last && last.op === 'reverse' && ed.op === 'reverse') { xe.pending.splice(xe.pending.indexOf(last), 1); return; }
+    if (ed.op === 'delete' && xe.pending.some(function (q) { return q.run === ed.run && q.op === 'delete'; })) return;
+    xe.pending.push(ed);
+  }
+  /** A press while Line edit is open: an end's dot (drag it), a line (pick it; drag moves the picked). True when the press was its. */
+  function xePress(e) {
+    if (!xe.open || xe.busy || !xeOk() || xe.doc !== doc || !xe.runs || !zr || leditPicking) return false;
+    var h = xeHandleAt(e), hit = h ? null : xeHit(e);
+    if (!h && !hit) return false;
+    e.stopImmediatePropagation(); e.preventDefault();
+    xe.eat = true;
+    if (h) xe.drag = { kind: h.kind, run: h.run, moved: false, x0: e.clientX, y0: e.clientY, to: null };
+    else {
+      var id = hit.run.id, on = xe.sel.indexOf(id) >= 0;
+      if (e.shiftKey) { if (on) xe.sel.splice(xe.sel.indexOf(id), 1); else xe.sel.push(id); }
+      else if (!on) xe.sel = [id];
+      xe.drag = xe.sel.indexOf(id) >= 0 && !xe.sel.some(function (q) { return xe.byId[q].locked; }) ? { kind: 'move', from: hit.at, d: [0, 0], moved: false, x0: e.clientX, y0: e.clientY } : null;
+    }
+    if (xe.drag) { window.addEventListener('pointermove', xeDragMove, true); window.addEventListener('pointerup', xeDragEnd, true); }
+    xeSync();
+    return true;
+  }
+  function xeDragMove(e) {
+    var dg = xe.drag;
+    if (!dg) return;
+    if (!dg.moved && Math.hypot(e.clientX - dg.x0, e.clientY - dg.y0) < 4) return;
+    var p = layerPointAt(e);
+    if (!p) return;
+    dg.moved = true;
+    if (dg.kind === 'move') dg.d = [+(p[0] - dg.from[0]).toFixed(2), +(p[1] - dg.from[1]).toFixed(2)]; else dg.to = p;
+    xeDraw();
+    var rd = $('ms-xedit-read');
+    if (rd) rd.textContent = dg.kind === 'move' ? 'Moving: X ' + dg.d[0].toFixed(2) + ', Y ' + dg.d[1].toFixed(2) + ' mm' : 'The line\'s ' + dg.kind + ' at X ' + p[0].toFixed(2) + ', Y ' + p[1].toFixed(2);
+  }
+  function xeDragEnd() {
+    var dg = xe.drag;
+    window.removeEventListener('pointermove', xeDragMove, true); window.removeEventListener('pointerup', xeDragEnd, true);
+    xe.drag = null;
+    if (dg && dg.moved) {
+      if (dg.kind === 'move') { if (dg.d[0] || dg.d[1]) xe.sel.forEach(function (id) { xeAdd({ run: id, op: 'move', dx: dg.d[0], dy: dg.d[1] }); }); }
+      else if (dg.to) xeAdd({ run: dg.run, op: dg.kind, to: dg.to });
+    }
+    xeSync();
+  }
+  /** The picked and the edited lines of the top layer, drawn over the slice: white picked, amber changed, red deleted; green start, orange end. */
+  function xeDraw() {
+    var v = view;
+    if (xe.group) { if (xe.group.parent) xe.group.parent.remove(xe.group); xe.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); xe.group = null; }
+    drawDirty = true;
+    if (!v || !xe.open || !xeOk() || xe.doc !== doc || !xe.runs || !zr) return;
+    var ids = xe.sel.slice();
+    xe.pending.forEach(function (ed) { if (ids.indexOf(ed.run) < 0) ids.push(ed.run); });
+    var g = new THREE.Group(), y = zAt(zr.hi) + 0.06;
+    g.name = 'line-edit';
+    ids.forEach(function (id) {
+      var run = xe.byId[id];
+      if (!run || run.zi !== zr.hi) return;
+      var sh = xeShape(run), picked = xe.sel.indexOf(id) >= 0, w = Math.max(0.2, (run.width || 0.42) * 0.55), pos = [];
+      for (var k = 1; k < sh.pts.length; k++) {
+        var a = sh.pts[k - 1], b = sh.pts[k], dx = b[0] - a[0], dy = b[1] - a[1], ln = Math.hypot(dx, dy);
+        if (ln < 1e-6) continue;
+        var nx = -dy / ln * w, ny = dx / ln * w, P = function (q, s) { return [q[0] + s * nx - doc.cx, y, -(q[1] + s * ny - doc.cy)]; };
+        var q1 = P(a, 1), q2 = P(a, -1), q3 = P(b, -1), q4 = P(b, 1);
+        pos.push.apply(pos, q1.concat(q2, q3, q1, q3, q4));
+      }
+      if (pos.length) {
+        var geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: sh.deleted ? 0xef4444 : sh.changed ? 0xfbbf24 : 0xffffff, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: sh.deleted ? 0.55 : picked ? 0.95 : 0.7 }));
+        m.renderOrder = 997;
+        g.add(m);
+      }
+      if (picked && !sh.deleted) [[sh.pts[0], 0x22c55e], [sh.pts[sh.pts.length - 1], 0xf97316]].forEach(function (h) {
+        var dot = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.3, w * 1.3), 16, 12), new THREE.MeshBasicMaterial({ color: h[1], depthTest: false }));
+        dot.renderOrder = 998;
+        dot.position.set(h[0][0] - doc.cx, y + 0.05, -(h[0][1] - doc.cy));
+        g.add(dot);
+      });
+    });
+    xe.group = g;
+    v.scene.add(g);
+  }
+  /** The layer's lines in the order they would be laid with the edits waiting: [ids]. */
+  function xeOrder(run) {
+    var E = window.NSO_GcodeEdit, all = xe.runs.filter(function (r) { return r.layer === run.layer; }), lst = all.map(function (r) { return r.id; });
+    xe.pending.forEach(function (ed) {
+      var r = xe.byId[ed.run];
+      if (ed.op !== 'order' || !r || r.layer !== run.layer) return;
+      E.reorder(lst, all.filter(function (q) { return q.object === r.object; }).map(function (q) { return q.id; }), r.id, ed);
+    });
+    return lst;
+  }
+  function xeWords(ed) {
+    var r = xe.byId[ed.run], who = r ? (r.feature || 'Line') + (r.zi != null ? ', layer ' + (r.zi + 1) : '') : 'A line';
+    var what = ed.op === 'speed' ? 'speed ' + ed.pct + ' %' : ed.op === 'flow' ? 'flow ' + ed.pct + ' %' : ed.op === 'fan' ? 'fan ' + ed.pct + ' %' : ed.op === 'delete' ? 'deleted'
+      : ed.op === 'move' ? 'moved X ' + ed.dx.toFixed(2) + ', Y ' + ed.dy.toFixed(2) : ed.op === 'start' ? 'start to X ' + ed.to[0].toFixed(2) + ', Y ' + ed.to[1].toFixed(2)
+      : ed.op === 'end' ? 'end to X ' + ed.to[0].toFixed(2) + ', Y ' + ed.to[1].toFixed(2) : ed.op === 'reverse' ? 'laid from its other end'
+      : ed.first ? 'laid first' : ed.last ? 'laid last' : ed.before != null ? 'laid earlier' : 'laid later';
+    return who + ': ' + what;
+  }
+  function xeSync() {
+    var row = $('ms-xedit-row'), box = $('ms-xedit'), tg = $('ms-xedit-toggle');
+    if (row) row.style.display = doc && doc.kind === 'toolpath' && !previewMode ? '' : 'none';
+    if (tg) tg.setAttribute('aria-expanded', String(xe.open));
+    if (box) box.hidden = !xe.open;
+    if (!xe.open || !xeOk()) { xeDraw(); return; }
+    if (xe.doc !== doc || !xe.text) {
+      var rd0 = $('ms-xedit-read');
+      if (rd0 && !xe.landing) rd0.textContent = 'Reading the file\'s lines...';
+      xeEnsure().then(function (ok) { if (ok) xeSync(); else if (rd0) rd0.textContent = 'This file\'s G-code could not be read for editing.'; });
+      xeDraw();
+      return;
+    }
+    xe.sel = xe.sel.filter(function (id) { return xe.byId[id]; });
+    var n = xe.sel.length, one = n === 1 ? xe.byId[xe.sel[0]] : null, locked = xe.sel.some(function (id) { return xe.byId[id].locked; });
+    var selEl = $('ms-xedit-sel');
+    if (selEl) {
+      if (!n) selEl.textContent = 'Nothing picked.';
+      else if (one) { var ord = xeOrder(one); selEl.textContent = (one.feature || 'Line') + ' - ' + one.len.toFixed(1) + ' mm' + (one.f > 0 ? ', ' + Math.round(one.f / 60) + ' mm/s' : '') + (one.fan != null ? ', fan ' + one.fan + ' %' : '') +
+        ', laid ' + (ord.indexOf(one.id) + 1) + ' of ' + ord.length + ' on its layer' + (one.locked ? ' - ' + one.locked + ': speed and fan only' : ''); }
+      else selEl.textContent = n + ' lines picked' + (locked ? ' (some can take speed and fan only)' : '');
+    }
+    ['ms-xedit-set', 'ms-xedit-reverse', 'ms-xedit-delete', 'ms-xedit-first', 'ms-xedit-earlier', 'ms-xedit-later', 'ms-xedit-last', 'ms-xedit-nudge', 'ms-xedit-none'].forEach(function (id) { setDisabled($(id), !n || xe.busy); });
+    setDisabled($('ms-xedit-apply'), !xe.pending.length || xe.busy);
+    setDisabled($('ms-xedit-undo'), !xe.history.length || xe.busy);
+    setDisabled($('ms-xedit-revert'), !xe.history.length || xe.busy);
+    setDisabled($('ms-xedit-download'), xe.busy);
+    var ap = $('ms-xedit-apply');
+    if (ap) ap.textContent = xe.pending.length ? 'Apply ' + xe.pending.length + ' edit' + (xe.pending.length === 1 ? '' : 's') : 'Apply edits';
+    var ul = $('ms-xedit-list');
+    if (ul) {
+      ul.innerHTML = '';
+      xe.pending.forEach(function (ed, k) {
+        var it = document.createElement('div'); it.className = 'ms-ledit-item';
+        var t = document.createElement('span'); t.textContent = xeWords(ed);
+        var x = document.createElement('button'); x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Drop this edit'; x.setAttribute('aria-label', 'Drop: ' + xeWords(ed));
+        x.addEventListener('click', function () { xe.pending.splice(k, 1); xeSync(); });
+        it.appendChild(t); it.appendChild(x); ul.appendChild(it);
+      });
+    }
+    var rd = $('ms-xedit-read');
+    if (rd && !xe.busy && !(xe.drag && xe.drag.moved)) rd.textContent = xe.said ? xe.said
+      : xe.pending.length ? 'Waiting: ' + xe.pending.length + ' edit' + (xe.pending.length === 1 ? '' : 's') + ' (amber). Apply writes them into the file.'
+      : n ? 'Drag the line to move it; drag its green (start) or orange (end) dot to make it reach further or stop shorter.'
+      : 'Click a line on the slider\'s top layer (Shift adds another).' + (xe.history.length ? ' This file holds ' + xe.history.length + ' round' + (xe.history.length === 1 ? '' : 's') + ' of hand edits.' : '');
+    xe.said = xe.pending.length || n ? '' : xe.said;
+    xeDraw();
+  }
+  /** The slice's 3MF with its plate G-code (and that G-code's MD5) replaced: the Print card's packer does it. */
+  function xeRepack(bytes, part, text) {
+    var P = window.NSO_Print && window.NSO_Print.card;
+    return P && P.repackGcode ? P.repackGcode(bytes, part, text) : Promise.reject(new Error('the Print card is not loaded'));
+  }
+  /** The file's G-code becomes `text`: packed, handed to the Print card (the plate's slice) and opened here again on the same layers. */
+  function xeCommit(text, said, history) {
+    var rd = $('ms-xedit-read'), name = doc.name, card = onCardSlice(), P = leditCard();
+    xe.busy = true;
+    if (rd) rd.textContent = 'Writing the file...';
+    xeSync();
+    var fail = function (why) { xe.busy = false; xe.landing = null; xe.said = 'Not written: ' + why; xeSync(); };
+    return xeRepack(doc.nsoBytes, xe.part, text).then(function (bytes) {
+      xe.landing = { name: name, text: text, part: xe.part, history: history, said: said, zr: zr ? [zAt(zr.lo), zAt(zr.hi)] : null };
+      if (card) {
+        if (!P || !P.setEdited || !P.setEdited(bytes, history.length)) return fail('the Print card\'s slice has moved on - slice the plate again.');
+        if (!P.previewInGscope({ asSlice: true })) return fail('G-scope could not open the edited file.');
+        return true;
+      }
+      return load(name, bytes.slice().buffer).then(function (d) { if (!d) return fail('the edited file did not open.'); xeSync(); return true; });
+    }, function (err) { fail((err && err.message) || String(err)); });
+  }
+  function xeApply() {
+    if (!xe.pending.length || xe.busy || xe.doc !== doc) return Promise.resolve(false);
+    var res = window.NSO_GcodeEdit.apply(xe.text, xe.pending), n = xe.pending.length - res.errors.length;
+    if (res.text === xe.text) { xe.said = res.errors.length ? 'Not made: ' + res.errors.join('; ') : 'Nothing to change.'; xe.pending = []; xeSync(); return Promise.resolve(false); }
+    var hist = xe.history.concat([xe.text]).slice(-20);
+    return xeCommit(res.text, n + ' edit' + (n === 1 ? '' : 's') + ' written into the file' + (res.errors.length ? '; not made: ' + res.errors.join('; ') : '') + (onCardSlice() ? '. The Print card\'s Export and Send carry them; slicing again starts from the slicer\'s lines.' : '. Download saves the edited file.'), hist);
+  }
+  function xeUndo() { if (!xe.history.length || xe.busy) return Promise.resolve(false); var h = xe.history.slice(), t = h.pop(); return xeCommit(t, 'The last round of edits undone.', h); }
+  function xeRevert() { if (!xe.history.length || xe.busy) return Promise.resolve(false); return xeCommit(xe.history[0], 'The file as it came: every hand edit taken out.', []); }
+  function xeDownload() {
+    if (!doc || !doc.nsoBytes) return;
+    var a = document.createElement('a'), url = URL.createObjectURL(new Blob([doc.nsoBytes], { type: 'application/octet-stream' }));
+    a.href = url; a.download = doc.name.replace(/(\.gcode)?\.3mf$/i, '') + (xe.history.length ? '-edited' : '') + '.gcode.3mf';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+  /** One of the box's buttons, on every picked line. */
+  function xeDo(op) {
+    if (!xe.sel.length || xe.busy) return;
+    var num = function (id) { var v = parseFloat(($(id) || {}).value); return isFinite(v) ? v : null; };
+    xe.sel.slice().forEach(function (id) {
+      var run = xe.byId[id];
+      if (op === 'set') {
+        var sp = num('ms-xedit-speed'), fl = num('ms-xedit-flow'), fn = num('ms-xedit-fan');
+        if (sp != null && sp > 0 && sp !== 100) xeAdd({ run: id, op: 'speed', pct: Math.max(5, Math.min(500, Math.round(sp))) });
+        if (fl != null && fl > 0 && fl !== 100 && !run.locked) xeAdd({ run: id, op: 'flow', pct: Math.max(5, Math.min(300, Math.round(fl))) });
+        if (fn != null && fn >= 0) xeAdd({ run: id, op: 'fan', pct: Math.max(0, Math.min(100, Math.round(fn))) });
+      } else if (run.locked) return;
+      else if (op === 'nudge') { var dx = num('ms-xedit-dx') || 0, dy = num('ms-xedit-dy') || 0; if (dx || dy) xeAdd({ run: id, op: 'move', dx: dx, dy: dy }); }
+      else if (op === 'reverse' || op === 'delete') xeAdd({ run: id, op: op });
+      else if (op === 'first') xe.pending.push({ run: id, op: 'order', first: true });
+      else if (op === 'last') xe.pending.push({ run: id, op: 'order', last: true });
+      else if (op === 'earlier' || op === 'later') {
+        var lst = xeOrder(run), at = lst.indexOf(id), step = op === 'earlier' ? -1 : 1, k = at + step;
+        while (k >= 0 && k < lst.length && xe.byId[lst[k]].object !== run.object) k += step;
+        if (k >= 0 && k < lst.length) xe.pending.push(op === 'earlier' ? { run: id, op: 'order', before: lst[k] } : { run: id, op: 'order', after: lst[k] });
+      }
+    });
+    if (op === 'set') ['ms-xedit-speed', 'ms-xedit-flow', 'ms-xedit-fan'].forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+    if (op === 'nudge') ['ms-xedit-dx', 'ms-xedit-dy'].forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+    xeSync();
+  }
+  function xeSetOpen(on) { xe.open = !!on; if (!xe.open) { xe.sel = []; } xeSync(); return xe.open ? xeEnsure().then(function (ok) { xeSync(); return ok; }) : Promise.resolve(false); }
 
   function syncMeasure() {
     var M = window.NSOMeasure, head = $('ms-measure-head');
@@ -8210,6 +8529,13 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-btn-isolate', 'click', function () { isolateBoxes(); });
     bind('ms-btn-step-back', 'click', function () { stepBack(); });
     bind('ms-measure-toggle', 'click', function () { setMeasureOpen(!measureOpen); });
+    bind('ms-xedit-toggle', 'click', function () { xeSetOpen(!xe.open); });
+    ['set', 'reverse', 'delete', 'first', 'earlier', 'later', 'last', 'nudge'].forEach(function (op) { bind('ms-xedit-' + op, 'click', function () { xeDo(op); }); });
+    bind('ms-xedit-none', 'click', function () { xe.sel = []; xeSync(); });
+    bind('ms-xedit-apply', 'click', function () { xeApply(); });
+    bind('ms-xedit-undo', 'click', function () { xeUndo(); });
+    bind('ms-xedit-revert', 'click', function () { xeRevert(); });
+    bind('ms-xedit-download', 'click', xeDownload);
     bind('ms-ledit-toggle', 'click', function () { leditOpen = !leditOpen; syncLayerEdit(); });
     bind('ms-ledit-range', 'click', function () { leditTop = false; syncLayerEdit(); });
     bind('ms-ledit-top', 'click', function () { leditTop = true; syncLayerEdit(); });
@@ -8345,7 +8671,7 @@ var NSO_MICROSCOPE = (function () {
     /** A slice the app made (the plate's one slice, for the Slice switch): opened as a file is, but not the IMPORTED file - it is the plate's. */
     openSlice: function (filename, arrayBuffer, opts) {
       cardSliceName = filename; setPreviewMode(!!(opts && opts.preview)); openPanel(); toBedPlate(opts);
-      return loadFile(filename, arrayBuffer).then(function (d) { if (leditPending) leditLanded(); else syncLayerEdit(); return d; });
+      return loadFile(filename, arrayBuffer).then(function (d) { if (leditPending) leditLanded(); else syncLayerEdit(); xeSync(); return d; });
     },
     layerEdit: function () { return { open: leditOpen, top: leditTop, busy: leditBusy, draft: leditDraft(), onCardSlice: onCardSlice(), picking: leditPicking, startAt: leditStart && leditStart.slice(), mark: !!(leditMark && leditMark.parent) }; },
     /** Where the file's point (x, y) on the slider's top layer is on screen: [clientX, clientY], or null. */
@@ -8354,6 +8680,32 @@ var NSO_MICROSCOPE = (function () {
       var r = view.renderer.domElement.getBoundingClientRect(), q = new THREE.Vector3(x - doc.cx, zAt(zr.hi), -(y - doc.cy)).project(view.camera);
       return [r.left + (q.x + 1) / 2 * r.width, r.top + (1 - q.y) / 2 * r.height];
     },
+    /** Line edit (docs/GSCOPE-EDIT.md): its state; open it (resolves once the file's lines are read); the top layer's lines; where a
+     *  line's start / middle / end is on screen; pick; the box's buttons; apply, undo, revert. For the checks and the console. */
+    lineEdit: function () { return { open: xe.open, ready: !!(xe.doc === doc && xe.runs), busy: xe.busy, lines: xe.runs ? xe.runs.length : 0, picked: xe.sel.slice(), pending: JSON.parse(JSON.stringify(xe.pending)), rounds: xe.history.length, drawn: xe.group ? xe.group.children.length : 0 }; },
+    setLineEditOpen: xeSetOpen,
+    lineEditLines: function () {
+      if (!xe.runs || !zr || xe.doc !== doc) return [];
+      return (xe.byZi[zr.hi] || []).map(function (r) { var sh = xeShape(r), ord = xeOrder(r); return { id: r.id, feature: r.feature, len: r.len, e: r.e, f: r.f, fan: r.fan, pts: sh.pts, deleted: sh.deleted, laid: ord.indexOf(r.id) + 1, of: ord.length }; });
+    },
+    lineEditScreen: function (id, where) {
+      var r = xe.byId && xe.byId[id];
+      if (!r || !view || !zr) return null;
+      var pts = xeShape(r).pts, p = where === 'start' ? pts[0] : where === 'end' ? pts[pts.length - 1] : null;
+      if (!p) { /* the middle of the stretch that is furthest from its two dots: where a press takes the line, not a dot */
+        var a = pts[0], b = pts[pts.length - 1], far = -1;
+        for (var k = 1; k < pts.length; k++) {
+          var m = [(pts[k][0] + pts[k - 1][0]) / 2, (pts[k][1] + pts[k - 1][1]) / 2], d = Math.min(Math.hypot(m[0] - a[0], m[1] - a[1]), Math.hypot(m[0] - b[0], m[1] - b[1]));
+          if (d > far) { far = d; p = m; }
+        }
+        if (!p) p = a;
+      }
+      return xeScreen(p[0], p[1]);
+    },
+    lineEditPick: function (ids) { xe.sel = (ids || []).filter(function (id) { return xe.byId && xe.byId[id]; }); xeSync(); return xe.sel.slice(); },
+    lineEditDo: xeDo,
+    lineEditApply: xeApply, lineEditUndo: xeUndo, lineEditRevert: xeRevert,
+    lineEditText: function () { return xe.text; },
     setLayerEditOpen: function (on) { leditOpen = !!on; syncLayerEdit(); return leditOpen; },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));

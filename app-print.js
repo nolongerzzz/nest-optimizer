@@ -2976,6 +2976,7 @@
       line.classList.toggle('is-bad', !p);
       var nE = layerEditsNow().length;                       /* the plate's layer edits, made in G-scope, said on the card */
       if (p && nE) line.textContent += ' - ' + nE + ' layer edit' + (nE === 1 ? '' : 's') + ' (G-scope)';
+      if (p && S.result && S.result.ok && S.result.handEdits && isFresh()) line.textContent += ' - lines edited by hand (G-scope)';
     }
     // a printer picked since the rows were set starts them again at its profile's values
     if (!S.busy && (p ? p.id : null) !== S.seededFor) seedSettings(p);
@@ -3134,6 +3135,29 @@
     setBusy(false);
     readout('Slice cancelled.', false);
     if (job.finish) job.finish({ ok: false, reason: 'Slice cancelled.', cancelled: true });
+  }
+
+  /**
+   * HAND EDITS (G-scope's Line edit, 2026-12-20): the fresh slice's file replaced by one G-scope edited by hand (nso-gcode-edit.js), so
+   * Export and Send carry the edits. The slice itself is what it was: slicing again starts from the slicer's lines. `n`: how many
+   * rounds of edits it holds (0: the file as sliced again).
+   */
+  function setEdited(bytes, n) {
+    if (!S.result || !S.result.ok || !isFresh() || !bytes || !bytes.length) return false;
+    S.result.bytes = bytes;
+    S.result.handEdits = Math.max(0, n | 0);
+    refresh();
+    return true;
+  }
+
+  /** A sliced 3MF with one plate's G-code replaced by `text`, and that G-code's MD5 with it (G-scope's Line edit, docs/GSCOPE-EDIT.md). */
+  function repackGcode(bytes, part, text) {
+    var zip = window.NSO3MFRead.openZip(bytes), names = zip.names(), enc = new TextEncoder().encode(text), md5 = window.NSO_Gcode3mf && window.NSO_Gcode3mf.md5;
+    return Promise.all(names.map(function (nm) {
+      if (nm === part) return enc;
+      if (nm === part + '.md5' && md5) return new TextEncoder().encode(md5(enc));
+      return zip.read(nm);
+    })).then(function (datas) { return window.NSO3MF.buildZip(names.map(function (nm, k) { return { name: nm, data: datas[k] }; })); });
   }
 
   /** The finished file, or null (with the reason in the card) when the plate has moved on. */
@@ -3588,7 +3612,7 @@
     refresh();
     return c;
   }
-  api.card = { layerEdits: layerEditsNow, setLayerEdits: setLayerEdits, raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
+  api.card = { layerEdits: layerEditsNow, setLayerEdits: setLayerEdits, setEdited: setEdited, repackGcode: repackGcode, raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
                exportSlice: exportSlice, exportFromCard: exportFromCard, indicesFor: indicesFor,
                config: function () { return knownConfig(); }, settings: function () { return readSettings(); },
                state: function () { return { busy: S.busy, result: S.result, fresh: isFresh(), seeding: S.seeding != null, template: !!knownConfig() }; } };
