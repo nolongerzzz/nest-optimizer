@@ -622,9 +622,8 @@ async function main() {
   check('...and it slices', /layers/i.test(stRead), true);
   console.log('-- the step-back limit (the owner, 2026-12-20: "how many layers we can step")');
   await put('wavestep');
-  const wst = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.waveFloorLayers : null]));
-  check('four bands, 2 to 8 levels tied, each its own Floor layers', wst, [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8]]);
-  check('...tie on, waves on', await page.evaluate(() => [document.getElementById('slice-set-wave-tie').checked, document.getElementById('slice-set-wave').checked]), [true, true]);
+  const wst = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.stepLevels : null]));
+  check('four slabs on solid ground, 2 to 8 levels swept, each its own', wst, [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8]]);
   check('...and it slices', /layers/i.test(await sliceNow()), true);
   check('the Waves Floor pattern: a dropdown, the profile\'s to begin with, Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['profile', true]);
   /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20: "hilbert curve floors with build above as it goes ticked. keep everything else adjustable") */

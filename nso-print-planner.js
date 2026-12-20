@@ -435,6 +435,10 @@
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),
       waveFloorLayers: num(config, 'wave_overhang_floor_layers', 2),
       waveEaseLayers: Math.max(0, Math.round(num(config, 'wave_overhang_ease_layers', 3))),
+      /* the step sweep on solid ground (NSO's keys; Calibrate's Step-back limit sets them on its slabs) */
+      stepSweepLevels: Math.max(0, Math.min(30, Math.round(num(config, 'nso_step_sweep_levels', 0)))),
+      stepSweepAtMm: Math.max(0, num(config, 'nso_step_sweep_at', 0)),
+      stepSweepSpeedMm: Math.max(0, num(config, 'nso_step_sweep_speed', 20)),
       /* the floor layers' own pattern (an NSO key: 'zig-zag' / 'zigzag' / 'rectilinear', or one the engine draws as itself; absent: the solid's) */
       waveFloorPattern: (function () { var v = String(raw(config, 'wave_overhang_floor_pattern') || ''); return ENGINE_SURFACES[v] || (/^(zig-?zag|rectilinear)$/.test(v) ? 'zigzag' : null); })(),
       waveEaseSpeedMm: Math.max(0, num(config, 'wave_overhang_ease_speed', 30)),

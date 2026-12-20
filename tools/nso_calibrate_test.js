@@ -494,9 +494,9 @@ async function main() {
       check('the Waves Floor pattern: the profile\'s by default, Hilbert curve to the floor rows and the name', fpd.rows.waveFloorPattern === 'profile' && fpw.rows.waveFloorPattern === 'hilbertcurve' &&
             /hilbert curve/.test(fpw.pieces[0].name) && CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floorPattern: 'bogus' })).rows.waveFloorPattern === 'profile', JSON.stringify([fpw.rows.waveFloorPattern, fpw.pieces[0].name])); }
     { const st = CAL.test('wavestep'), sp = st.plan(ctx, st.params(ctx)), tops = sp.pieces.map(pc => +bbox(pc.soup)[5].toFixed(2));
-      check('the Step-back limit: 2, 4, 6, 8 levels, a band each, each its own Floor layers, the band one layer plus its levels thick over the 5 mm post, tie and perimeter on',
-            JSON.stringify(sp.pieces.map(pc => pc.printOver.waveFloorLayers)) === '[2,4,6,8]' && JSON.stringify(tops) === '[5.6,6,6.4,6.8]' && sp.rows.waveTie === true && sp.rows.waveOutline === true && sp.rows.waveEase === 0 &&
-            JSON.stringify(st.result(ctx, 6)) === '{"waveFloorLayers":6}', JSON.stringify([sp.pieces.map(pc => [pc.name, pc.printOver]), tops])); }
+      check('the Step-back limit, on solid ground (2026-12-20: "not a wave test"): 2, 4, 6, 8 levels, a 1 mm slab each, one layer plus its levels over it, swept at 20 mm/s, no waves',
+            JSON.stringify(sp.pieces.map(pc => [pc.printOver.stepLevels, pc.printOver.stepAt, pc.printOver.stepSpeed])) === '[[2,1,20],[4,1,20],[6,1,20],[8,1,20]]' && JSON.stringify(tops) === '[1.6,2,2.4,2.8]' &&
+            !sp.rows.waveOverhangs && !sp.rows.waveTie && JSON.stringify(st.result(ctx, 6)) === '{"waveFloorLayers":6}', JSON.stringify([sp.pieces.map(pc => [pc.name, pc.printOver]), tops, sp.rows])); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));
       check('the Waves test starts at 0.35 / 0.15 on PLA and PETG alike (the owner, 2026-12-19: "they work best on both"), tied, with the floor\'s perimeter',
             [wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim].join() === '0.35,0.15,0.35,0.15,1,1' && CAL.test('waves').plan(ctxFor('profile'), wpl).rows.waveOutline === true,

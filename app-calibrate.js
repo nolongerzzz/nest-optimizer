@@ -1989,43 +1989,39 @@
     },
     /*
      * STEP-BACK LIMIT (the owner, 2026-12-20: "Build a step-back limit test to find out how many layers we can step ... Plan is to step this
-     * thing up as high as we can physically print, so the entire lip grows with the wave. Not just the floors"): bands side by side, each tied
-     * above a different number of levels - its Floor layers, the band that many layers over its wave, every one laid in the sweep - at the
-     * card's wave settings (the Waves winner), tie and floor perimeter on. Each level is laid WAVE_TIE_LAG (2) fronts behind the one under it,
-     * so a band N levels up carries a staircase 2N fronts deep behind every new front: where the nozzle's tip and cone stop clearing it, or the
-     * strands stop holding, is the limit. The thickest band that is still flat and clean is the one to lock (its Floor layers).
+     * thing up as high as we can physically print, so the entire lip grows with the wave"; then: "make the step-back test not a wave test" -
+     * the nozzle's clearance alone, on solid ground): slabs side by side on the bed, each a solid base and, over it, the tie's stepping with
+     * no waves - each row of ordinary solid line laid, then the nozzle climbs a level for each layer over it, WAVE_TIE_LAG (2) rows further
+     * back each (nso_slicer.js stepSweepPaths) - each slab a different number of levels. Where the nozzle's tip or cone starts to drag through
+     * what it just laid is the limit, with nothing else in the way: no strand sagging, no lip curling.
      */
     {
       id: 'wavestep', title: 'Step-back limit', brim: 'none',
-      fixes: 'How many levels the tie can climb behind each new wave: bands side by side, each tied a different number of levels up - the whole band that thick, laid in the sweep with the wave - at the card\'s wave settings. The thickest band still flat and clean is how high the lip can grow with the wave.',
-      params: function (ctx) {
-        var rec = (store && store.get(ctx)) || {}, won = rec.waveReach != null && isFinite(+rec.waveReach) ? +rec.waveReach : null;
-        return { start: 2, step: 2, bands: 4, reach: won != null ? Math.min(won, 30) : 20 };
-      },
-      extra: ['reach'],
+      fixes: 'How many levels the nozzle can climb behind a fresh line, on solid ground - no waves: slabs side by side, each laid in one sweep, every row followed by a step up a layer for each level, two rows further back each - each slab a different number of levels. Where the nozzle starts to drag or scrape is its limit, for the tie above waves.',
+      params: function () { return { start: 2, step: 2, bands: 4, speed: 20 }; },
+      extra: ['speed'],
       plan: function (ctx, p) {
-        var h = ctx.layerMm || 0.2, L = clamp(num(p.reach, 20), 5, 40), W = 24, G = 8, post = 6, Z0 = 5, vals = [];
+        var h = ctx.layerMm || 0.2, X = 24, Y = 24, G = 8, base = 1, vals = [], v0 = clamp(num(p.speed, 20), 2, 200);
         var n = clamp(Math.round(p.bands), 1, 10);
         for (var k = 0; k < n; k++) { var v = clamp(Math.round(p.start + k * p.step), 1, 30); if (vals.indexOf(v) < 0) vals.push(v); }
         if (p.values && p.values.length) vals = p.values.map(function (v) { return clamp(Math.round(v), 1, 30); });
-        var fit = Math.max(1, Math.floor(((ctx.bedMm || 180) - 20 + G) / (W + G)));
+        var fit = Math.max(1, Math.floor(((ctx.bedMm || 180) - 20 + G) / (X + G)));
         vals = vals.slice(0, fit);
-        var m = vals.length, x0 = -(post + L) / 2;
+        var m = vals.length;
         return {
           pieces: vals.map(function (v, k) {
-            var T = h * (1 + v), y0 = (k - (m - 1) / 2) * (W + G) - W / 2, out = [];
-            box(x0, y0, 0, x0 + post, y0 + W, Z0 + T, out);                 /* the post */
-            box(x0 + post, y0, Z0, x0 + post + L, y0 + W, Z0 + T, out);     /* the band: one wave layer and v levels over it */
-            return { name: 'Step-back ' + v + (v === 1 ? ' level' : ' levels'), soup: out, at: [0, 0], printOver: { waveFloorLayers: v } };
+            var T = base + h * (1 + v), x0 = (k - (m - 1) / 2) * (X + G) - X / 2, out = [];
+            box(x0, -Y / 2, 0, x0 + X, Y / 2, T, out);
+            return { name: 'Step-back ' + v + (v === 1 ? ' level' : ' levels'), soup: out, at: [0, 0], printOver: { stepLevels: v, stepAt: base, stepSpeed: v0 } };
           }),
-          rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveEase: 0, timelapse: false, waveSpeedStep: 0 }),
+          rows: Object.assign({}, TEST_ROWS, { timelapse: false }),
           bands: vals.map(function (v) { return { label: v + (v === 1 ? ' level' : ' levels'), value: v }; }),
-          words: m + ' bands side by side, each ' + W + ' mm wide and ' + L + ' mm out from its own ' + post + ' mm post, ' + Z0 + ' mm up: ' +
-            vals.map(function (v) { return v + ' (' + round(h * (1 + v), 2) + ' mm thick)'; }).join(', ') + ' levels tied over the wave, front of the plate to the back - the thicker the band, the more levels. ' +
-            'Each level ' + WAVE_TIE_LAG_CAL + ' fronts behind the one under it; tie and floor perimeter on, the rest at the card\'s wave settings.'
+          words: m + ' slabs side by side, ' + X + ' x ' + Y + ' mm, each a ' + base + ' mm solid base and over it ' +
+            vals.map(function (v) { return v + ' (' + round(base + h * (1 + v), 2) + ' mm tall)'; }).join(', ') + ' levels laid in one sweep, left to right - the taller the slab, the more levels. ' +
+            'Each row of solid line, then a step up a layer for each level, ' + WAVE_TIE_LAG_CAL + ' rows further back each, at ' + v0 + ' mm/s; no waves.'
         };
       },
-      read: 'Look at each band from the side and from underneath: flat and level with the post, every front welded to the one before, the staircase behind it smooth, no scuffs or drag marks on the top levels, the edges straight. The first band that lifts, sags, gets dragged or scraped by the nozzle is past the limit: lock the one before it.',
+      read: 'Look across the top of each slab in raking light, and at its back edge: smooth even rows, no scuffs, smears or ridges dragged through the upper levels, no blobs where the nozzle climbs, no gap or bulge where the sweep ends. The first slab with marks from the nozzle is past the limit: lock the one before it.',
       unit: 'levels', step: 1,
       result: function (ctx, v) { return { waveFloorLayers: Math.round(clamp(v, 1, 30)) }; },
       resultWords: function (r) { return 'waves tied ' + r.waveFloorLayers + (r.waveFloorLayers === 1 ? ' level' : ' levels') + ' up'; }
