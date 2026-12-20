@@ -3395,6 +3395,7 @@
         var oBase = o, oSBase = oS, lEdits = P.role === 'part' && o.layerEdits && o.layerEdits.length ? o.layerEdits : null;
         for (var i = 0; i < n; i++) {
           o = oBase; oS = oSBase;
+          var builtAlong = null;                                   /* ...and its frame whatever the pattern: the top's lines along the fronts */
           var builtFrame = null;                                   /* a layer built above a wave as it goes: its Hilbert frame (below) */
           var lEdit = lEdits ? layerEditAt(lEdits, PL[i].printZ) : null;
           var lEditA = lEdit && lEdit.angleDeg != null && isFinite(lEdit.angleDeg) ? lEdit.angleDeg * Math.PI / 180 : null;
@@ -3757,6 +3758,16 @@
             var sInf = spacingOf(wInf, h), solidJoin = o.solidPattern === 'lines' ? 0 : 3 * sInf;
             var hull = g.polys(g.offset(inner, wInf / 2 + 1e-4));
             var dens = feat === 'Top surface' && o.topDensity > 0 && o.topDensity < 1 ? o.topDensity : feat === 'Bottom surface' && o.bottomDensity > 0 && o.bottomDensity < 1 ? o.bottomDensity : 1;
+            /* THE TOP OF WHAT IS BUILT ABOVE A WAVE AS IT GOES: straight lines along the waves' fronts, each whole in one strip - not the floors'
+               pattern (the owner's print, 2026-12-20: the Hilbert top grooved along the curve's block boundaries, and cut by the strips) */
+            if (feat === 'Top surface' && builtAlong) {
+              g.parts(cs).forEach(function (pc) {
+                connect(scanFill(g.polys(pc), builtAlong.a, sInf / dens, builtAlong.ledgeY + sInf / 2), 0, hull).forEach(function (pth) {
+                  L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts });
+                });
+              });
+              return;
+            }
             if (pattern === 'monotonic' || pattern === 'monotonicline') {
               var line = pattern === 'monotonicline', sM = sInf / dens, room = cs;
               if (line) {
@@ -3995,6 +4006,7 @@
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
           var builtPat = o.waveBuildUp && P._builtOver && !waveZone && o.waveFloorPattern && P.role === 'part' ? o.waveFloorPattern : null;
+          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' ? P._builtOver : null;
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           solidFill(topOnly, 'Top surface', builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
@@ -5097,6 +5109,12 @@
               for (var m = 0; m < left.length; m++) {
                 var pp = left[m].pts, a0 = pp[0], a1 = pp[pp.length - 1];
                 var d0 = here ? Math.hypot(a0[0] - here[0], a0[1] - here[1]) : 0, d1 = here && !left[m].closed ? Math.hypot(a1[0] - here[0], a1[1] - here[1]) : Infinity;
+                /* (a WALL running out along the lip is laid OUTWARD, from the end of the last strip's piece - never begun at its far end, over
+                   nothing: the owner's print, 2026-12-20, a bead at every start along the lip's side edges) */
+                if (!left[m].closed && /wall/i.test(left[m].feature || '')) {
+                  var e0 = dOf(a0[0], a0[1]), e1 = dOf(a1[0], a1[1]);
+                  if (e1 > e0 + 0.3) d1 = Infinity; else if (e0 > e1 + 0.3) d0 = Infinity;
+                }
                 if (d0 < bd) { bd = d0; bi = m; rev = false; }
                 if (d1 < bd) { bd = d1; bi = m; rev = true; }
               }

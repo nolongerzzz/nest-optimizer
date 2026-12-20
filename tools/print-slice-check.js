@@ -1322,6 +1322,17 @@ async function main() {
               const lens = hil.map(h => h.len).sort((p, q) => p - q), med = lens.length ? lens[lens.length >> 1] : 0;
               check('...no crumbs, no jumping: the Hilbert fill over the band in ' + hil.length + ' pieces, half of them over ' + med.toFixed(1) + ' mm, ' + lens.filter(v => v < 1).length + ' under a millimetre; ' + retr + ' retractions in the whole print',
                 r.ok && med > 5 && lens.filter(v => v < 1).length < hil.length / 20 && retr < 400, JSON.stringify([hil.length, med, retr]));
+              /* ...THE TOP in lines along the fronts, each whole in its strip, and the lip's SIDE WALLS laid outward (the owner's print, 2026-12-20:
+                 the Hilbert top grooved and cut; a bead at every wall start along the side edges) */
+              let z2 = 0, f2 = '', qx = 0, qy = 0, tp = null, wl = null; const tops = [], walls = [];
+              gl.forEach(l => { let m; if ((m = /^; FEATURE: (.*)$/.exec(l))) f2 = m[1]; if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) z2 = +m[1];
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2], ex = / E[\d.]/.test(m[3]);
+                  if (ex && z2 > 5.3 && f2 === 'Top surface') { if (!tp) { tp = { len: 0, dx: 0 }; tops.push(tp); } tp.len += Math.hypot(x - qx, y - qy); tp.dx += Math.abs(x - qx); } else tp = null;
+                  if (ex && z2 > 5.3 && / wall$/.test(f2)) { if (!wl) { wl = { x0: qx, x1: x }; walls.push(wl); } wl.x1 = x; } else wl = null;
+                  qx = x; qy = y; } });
+              const tl = tops.map(t => t.len).sort((p, q) => p - q), along = walls.filter(w => Math.abs(w.x1 - w.x0) > 1);
+              check('...the top in ' + tops.length + ' lines along the fronts, half over ' + (tl.length ? tl[tl.length >> 1] : 0).toFixed(1) + ' mm, none across them; the lip\'s side walls laid outward: ' + along.filter(w => w.x1 > w.x0).length + ' of ' + along.length + ' pieces',
+                tops.length > 20 && tl[tl.length >> 1] > 20 && tops.every(t => t.dx < 0.5) && along.length > 100 && along.every(w => w.x1 > w.x0), JSON.stringify([tops.length, along.length]));
             }
             /* ...UNDER THE WAVE'S FAN (the owner's print, 2026-12-20: "the fan was dropping to 30 while it was still laying the wave ... I have
                not seen a bottom surface like this for a long time" - every strip took the layer's fan): from the first front to the lip's end one
