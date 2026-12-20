@@ -356,6 +356,16 @@ PASS, the coves filled — they had run as tiny tunnels, so the solid's genus dr
 from 2 to 0. *Float* on those coves instead ran the whole 20 mm seam and wedged the
 lower clip's top into the upper clip's wall between the bridges — not a cove tool.
 
+The deep bite is a box, not the fill's own outline grown: regionAt grown 1.5 came back
+*stepped* along the face from point to point (0.02 steps every half millimetre — the
+owner saw stripes on the slope). The fill's box grown by the trim depth, cut off on the
+face's own line (0.02 past it), then trimmed: the slope is one flat face again. The
+straddle's other two inside corners (the lower clip's top against the upper clip's walls:
+first point on the wall, second on the top, Out to the edge, Trim to the round) — all
+four bridges PASS. Then Blend > Round edges, R 1, on the eight sloped faces' outside
+edges: PASS and clean. Filleting the 16 inside corners too also PASSes, but the fillets'
+ends leave small jagged teeth where they run out against the neighbouring bridge.
+
 On the owner's straddle (`pipe_16__hole_5__wd1031.stl`: two clips fused back to
 back at 90°, edges rounded 1 mm, arriving with 4 non-manifold edges at the seam): two
 clicks each side — the lower clip's side 6 mm below the junction, the upper clip's

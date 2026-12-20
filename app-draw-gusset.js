@@ -140,13 +140,7 @@
        straddle's left side: 0.1 past the outside face) */
     function trim(pts) {
       if (!edgeCut) return pts;
-      var o2 = edgeCut.o, d2 = edgeCut.d, out = [];
-      function f(p) { return (p[0] - o2[0]) * d2[0] + (p[1] - o2[1]) * d2[1]; }
-      for (var i = 0; i < pts.length; i++) {
-        var P0 = pts[i], P1 = pts[(i + 1) % pts.length], f0 = f(P0), f1 = f(P1);
-        if (f0 <= 0) out.push(P0);
-        if ((f0 < 0 && f1 > 0) || (f0 > 0 && f1 < 0)) { var t = f0 / (f0 - f1); out.push([P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t]); }
-      }
+      var o2 = edgeCut.o, d2 = edgeCut.d, out = clipHalf(pts, function (p) { return (p[0] - o2[0]) * d2[0] + (p[1] - o2[1]) * d2[1]; });
       return out.length >= 3 ? out : pts;
     }
     if (prefs.reach === 'edge') {
@@ -184,9 +178,21 @@
       prism = outlinePrism(L.b, axis, 4 * AB.length() + 10);
       if (!prism.ok) return { ok: false, reason: prism.reason };
     }
-    var bOpts = { mode: prefs.mode, thickness: prefs.thickness, bite: prism ? Math.max(prefs.bite, prism.depth) : prefs.bite };
+    var bOpts = { mode: prefs.mode, thickness: prefs.thickness, bite: prefs.bite };
     var br = SK.bridge(loops, [a2[0], a2[1]], [b2[0], b2[1]], bOpts);
     if (!br.ok) return { ok: false, reason: br.reason };
+    if (prism && prefs.mode === 'fill') {
+      /* the deep bite as a box, not as the fill's own: the fill's outline grown 1.5 by regionAt came back stepped along
+         the face from point to point (0.02 steps every half millimetre - the owner saw them as stripes). Its box grown
+         by the trim depth, cut off on the face's own line (0.02 past it): inside the walls that is the walls; in the
+         coves their rounds left, it fills them; the trim then takes it back to the wall's outline */
+      var ux = b2[0] - a2[0], uy = b2[1] - a2[1], ul = Math.hypot(ux, uy), nn = [-uy / ul, ux / ul], sd = br.side || 1;
+      var bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity, dd = prism.depth;
+      br.pts.forEach(function (p) { bx0 = Math.min(bx0, p[0]); by0 = Math.min(by0, p[1]); bx1 = Math.max(bx1, p[0]); by1 = Math.max(by1, p[1]); });
+      var rect = [[bx0 - dd, by0 - dd], [bx1 + dd, by0 - dd], [bx1 + dd, by1 + dd], [bx0 - dd, by1 + dd]];
+      var face = clipHalf(rect, function (q) { return -(sd * ((q[0] - a2[0]) * nn[0] + (q[1] - a2[1]) * nn[1]) + SK.FLUSH_GAP); });
+      if (face.length >= 3) br = { ok: true, pts: face, area: br.area, side: br.side, exact: true, closedGap: br.closedGap };
+    }
     /* the depth: where the two walls both run, shortened by the insets; 0.02 past each end the walls reach (flush) */
     function span(face) { var lo = Infinity, hi = -Infinity; face.pts.forEach(function (p) { var z = p.clone().sub(o).dot(axis); if (z < lo) lo = z; if (z > hi) hi = z; }); return [lo, hi]; }
     var sa = span(L.a.face), sb = span(L.b.face), z0 = Math.max(sa[0], sb[0]), z1 = Math.min(sa[1], sb[1]), z0f = z0, z1f = z1;
@@ -285,6 +291,17 @@
       return { ok: true, soup: NSO_CSG.manifoldToSoup(r) };
     } catch (e) { return { ok: false, reason: (e && e.message) || String(e) }; }
     finally { if (A) A.delete(); if (B) B.delete(); if (r) r.delete(); }
+  }
+
+  /* a polygon cut by a half-plane: the part where f <= 0 */
+  function clipHalf(pts, f) {
+    var out = [];
+    for (var i = 0; i < pts.length; i++) {
+      var P0 = pts[i], P1 = pts[(i + 1) % pts.length], f0 = f(P0), f1 = f(P1);
+      if (f0 <= 0) out.push(P0);
+      if ((f0 < 0 && f1 > 0) || (f0 > 0 && f1 < 0)) { var t = f0 / (f0 - f1); out.push([P0[0] + (P1[0] - P0[0]) * t, P0[1] + (P1[1] - P0[1]) * t]); }
+    }
+    return out;
   }
 
   function frameSoupPts(fs, fn) { for (var i = 0; i < fs.length; i += 3) fn(fs[i], fs[i + 1], fs[i + 2]); }
