@@ -966,7 +966,7 @@
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
-             reach: r(p.reach, 30, 5, 80, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 20, 1),
+             reach: r(p.reach, 30, 5, 160, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 20, 1),
              capDepth: r(p.capDepth, 0, 0, 50, 1), capSpeed: r(p.capSpeed, 0, 0, 300, 0), ease: r(p.ease, 3, 0, 20, 0), easeSpeed: r(p.easeSpeed, 30, 0, 300, 0),
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile',
              build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 20, 1), buildBack: r(p.buildBack, 0.6, 0.1, 10, 2), buildLead: r(p.buildLead, 0, 0, 50, 1), buildLayers: r(p.buildLayers, 0, 0, 200, 0) };
