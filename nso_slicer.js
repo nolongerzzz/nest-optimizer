@@ -4991,7 +4991,7 @@
               -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
      o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
      a curved one, ironing: left as they are. */
-  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
   function polysDist(polys, x, y) {
     var best = Infinity;
     for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
@@ -5033,10 +5033,21 @@
       var inZone = insideIndex(B.zone);
       var dOf = function (x, y) { return inZone(x, y) ? distTo(B.below, x, y) : -distTo(B.zone, x, y); };
       var groups = {}, K = 0, pieces = 0;
+      /* WHAT STANDS BEHIND THE WAVES, IF IT IS LITTLE, IS BUILT WHOLE: a post a few mm deep - nothing of it left behind as a sloped ledge a
+         millimetre wide, to be laid later a layer at a time (the owner, 2026-12-20: "I don't understand the logic of building half the ramp
+         while the toolhead is already there"). The slope is for a part that goes on far behind the waves: there only what is within
+         WAVE_BUILD_NEAR_MM is built with them. Little: nothing of the layers above further than WAVE_BUILD_ALL_MM from the waves. */
+      var farBack = 0;
+      for (var kf = 1; i + kf < layers.length && kf <= maxK; kf++) {
+        var Uf = layers[i + kf];
+        if (Uf.wave || Uf._waveBuild || Math.abs(Uf.h - L.h) > 1e-6) break;
+        Uf.paths.forEach(function (pa) { if (pa.pts) pa.pts.forEach(function (q) { var d = dOf(q[0], q[1]); if (d < farBack) farBack = d; }); });
+      }
+      var allBack = -farBack <= WAVE_BUILD_ALL_MM;
       for (var k = 1; i + k < layers.length && k <= maxK; k++) {
         var U = layers[i + k];
         if (U.wave || U._waveBuild || Math.abs(U.h - L.h) > 1e-6) break;
-        var lift = +(U.printZ - L.printZ).toFixed(5), backEdge = -WAVE_BUILD_NEAR_MM + k * back, kept = [], movedAny = false;
+        var lift = +(U.printZ - L.printZ).toFixed(5), backEdge = allBack ? -Infinity : -WAVE_BUILD_NEAR_MM + k * back, kept = [], movedAny = false;
         var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + k * back) / step - 1e-9)); };
         U.paths.forEach(function (pa, qi) {
           if (pa.zs || pa.iron || pa.wave || !pa.pts || pa.pts.length < 2) { kept.push(pa); return; }

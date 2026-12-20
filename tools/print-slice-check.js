@@ -1393,13 +1393,26 @@ async function main() {
               check('...a head start of 6 mm: the nearest a built line comes to the wave\'s leading edge ' + l6.gap + ' mm (with none: ' + l0.gap + '); sparse infill steps over a millimetre without a retraction: ' + l6.bare + '; its strokes ' + l6.sparse + ', half over ' + l6.sparseMed + ' mm, ' + l6.sparseShort + ' under 3 mm',
                 l0.ok && l6.ok && l6.gap > 5 && l0.gap < 2.5 && l6.gap - l0.gap > 4 && l6.bare === 0 && l0.bare === 0 && l6.sparse > 0 && l6.sparseMed > 20 && l6.sparseShort <= l6.sparse / 10, JSON.stringify([l0, l6]));
             }
+            /* ...A SMALL POST BUILT WHOLE (the owner, 2026-12-20: "this little back ledge that gets left behind ... I don't understand the logic
+               of building half the ramp while the toolhead is already there"): the test piece's 6 mm post, 3.6 mm over the band - every layer
+               above the waves in the wave layer's block, none after it */
+            {
+              const tri = []; const bxs = (x0, y0, z0, x1, y1, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+                [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
+              bxs(-18, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'small', soup: new Float32Array(tri), sourceId: 94 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              const zs = gl.map(l => /^; Z_HEIGHT: ([\d.]+)$/.exec(l)).filter(Boolean).map(m => +m[1]);
+              check('...a small post built whole with its lip: the last layer block Z ' + zs[zs.length - 1] + ' (the wave layer), nothing left to lay after it', r.ok && Math.abs(zs[zs.length - 1] - 5.2) < 1e-6, JSON.stringify(zs.slice(-4)));
+            }
             /* ...AND AWAY FROM IT OVER ITS TOP (the owner's print, 2026-12-20: "slight collision immediately after the lip completed, before
                heading back to finish the pillar" - the layer change's spiral came down from the built top to the wave layer's hop): a taller
                piece, the post's back still to lay when the lip is done - no move after the lip under its top until the layers reach it */
             {
               const tri = []; const bxs = (x0, y0, z0, x1, y1, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
                 [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
-              bxs(-18, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);
+              bxs(-42, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);   /* (a post 30 mm deep: more than is built whole with the waves) */
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'tall', soup: new Float32Array(tri), sourceId: 96 }], a1.bed), { config: tpl, printer: a1 },
                 { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];

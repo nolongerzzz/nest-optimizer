@@ -920,6 +920,7 @@ stand back from the last, the cuts of one layer lie over whole bead on the next.
   floors - walls and fill alike, whatever the pattern - goes at Eased speed at most (the owner: "speed is our enemy until we get up a few
   layers"). It works at Floor layers 0 too. The strips are already laid out from the post, so nothing is re-ordered.
 - Only what is within 10 mm of the waves is built with them; the rest of each layer prints in its own turn, beside a slope the other way.
+- **A small post is built whole.** If nothing of the layers above is further than 20 mm behind the waves, all of it is built with them and no ledge is left behind (2026-12-20: on the 6 mm post the 10 mm limit and its slope left a ledge under a millimetre wide on the upper layers, laid later a layer at a time). The 10 mm limit and its slope apply only to a part that goes on further back.
 - The wave layer's block in the G-code holds all of it; the layers it emptied have no block. The print's last lift and the end routine
   clear the top of what was built (and of tied floors, which they did not before).
 
