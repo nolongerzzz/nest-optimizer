@@ -227,6 +227,9 @@
     { key: 'waveFloorFan', id: 'slice-set-wave-floor-fan', cfg: 'wave_overhang_floor_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
     { key: 'waveFloorFillFirst', id: 'slice-set-wave-floor-first', cfg: 'wave_overhang_floor_fill_first', kind: 'bool', def: false },
     { key: 'waveOutline', id: 'slice-set-wave-outline', cfg: 'wave_overhang_outline', kind: 'bool', def: true },
+    /* the eased layers over the floors (nso_slicer.js THE EASED LAYERS; the owner, 2026-12-20: the infill above "too fast, and starts at the lip") */
+    { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 20, def: 3 },
+    { key: 'waveEaseSpeed', id: 'slice-set-wave-ease-speed', cfg: 'wave_overhang_ease_speed', kind: 'num', lo: 0, hi: 300, def: 30 },
     { key: 'waveFloorWalls', id: 'slice-set-wave-floor-walls', cfg: 'wave_overhang_floor_wall_loops', kind: 'int', lo: -1, hi: 10, def: -1 },
     { key: 'waveFloorAlong', id: 'slice-set-wave-floor-along', cfg: 'wave_overhang_floor_along_waves', kind: 'bool', def: false },
     { key: 'waveOneSide', id: 'slice-set-wave-one-side', cfg: 'wave_overhang_one_side', kind: 'bool', def: true },   /* (always, since 2026-12-07: the row hidden) */
@@ -1396,7 +1399,7 @@
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
-                   'waveFloorLayers', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
+                   'waveFloorLayers', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {
