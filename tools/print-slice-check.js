@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveEase: 3, waveEaseSpeed: 30, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1121,6 +1121,28 @@ async function main() {
               if (Math.abs(zt - 5.4) < 1e-6 && ftT === 'Outer wall') tipO = Math.max(tipO, +m[1]); });
             check('...the wave reaches the tip\'s wall line: wave to X ' + tipW + ', the floor\'s wall at ' + tipO, rp.ok && Math.abs(tipW - tipO) < 0.06, JSON.stringify([tipW, tipO]));
             check('...each climb stepped off the edge first: ' + offUp + ' climbs from off the part, ' + straightUp + ' straight up off a strand\'s end', rp.ok && offUp > 60 && straightUp === 0, JSON.stringify([offUp, straightUp]));
+            /* THE EASED LAYERS (2026-12-20, the owner's band with 3 mm built over its 2 floors: "It lifted when the infill pattern went down. It's too
+               fast, and starts at the lip like before"): the 3 layers over the floors lay their fill over the band line by line, each from its end
+               nearer the post out to the tip, at 30 mm/s at most; the layer after goes back to the part's own */
+            const re = await PRINT.build(PRINT.pieceObjects([{ name: 'ease', soup: new Float32Array([].concat(bx(-3, 3, -20, 20, 0, 8), bx(-3, 33, -20, 20, 5, 8))), sourceId: 95 }], a1.bed), { config: tpl, printer: a1 },
+              { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveOutline: true, timelapse: false, waveTie: true, waveFloorLayers: 2 }) });
+            const gle = re.ok ? L.text(await L.R.openZip(re.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+            let ze = 0, fte = '', fe = 0, ex = null, minXe = Infinity; const ease = {};
+            gle.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) ze = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) fte = m[1];
+              if ((m = /^G1 .*F(\d+)/.exec(l))) fe = +m[1];
+              if (!(m = /^G1 X([\d.]+) Y([\d.]+)(.*)$/.exec(l))) return;
+              const x = +m[1];
+              if (Math.abs(ze - 5.2) < 1e-6 && / E[\d.]/.test(m[3])) minXe = Math.min(minXe, x);
+              if (ze > 5.7 && ze < 6.5 && fte === 'Sparse infill' && / E[\d.]/.test(m[3]) && ex != null) {
+                const k = ze.toFixed(1), e = ease[k] || (ease[k] = { lines: 0, inward: 0, fMax: 0 });
+                e.fMax = Math.max(e.fMax, fe);
+                if (Math.max(ex, x) > minXe + 7) { e.lines++; if (x < ex - 0.01) e.inward++; }
+              }
+              ex = x; });
+            const eased = ['5.8', '6.0', '6.2'].map(k => ease[k] || { lines: 0, inward: 9, fMax: 0 }), after = ease['6.4'] || { fMax: 0 };
+            check('...the 3 layers over the floors eased: their fill over the band laid from the post out (' + eased.map(e => e.lines + ' lines, ' + e.inward + ' inward').join(' / ') + '), at most 30 mm/s (F' +
+                  eased.map(e => e.fMax).join(', F') + '); the layer after at its own (F' + after.fMax + ')',
+                  re.ok && eased.every(e => e.lines > 10 && e.inward === 0 && e.fMax <= 1800) && after.fMax > 1800, JSON.stringify(ease));
           }
           /* ...ONE SIDE, ZONE BY ZONE (the owner, 2026-12-07: "verify that every wave option ... grows from one side"): one part, four columns and a
              bigger block - a shelf off one column to the left, one off another to the right, a span from a 6 mm column across to a 3 mm one, the

@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      waveFloorLayers: 2, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      waveFloorLayers: 2, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4030,6 +4030,15 @@
             L.waveFloor = true;
             waveFloor.left--;
           }
+          /* THE EASED LAYERS (o.waveEaseLayers / waveEaseSpeedMm, NSO's wave_overhang_ease_layers / _speed): the first layers over the floors -
+             the part going on up, sparse infill and all - laid over the band from the post out and slowly. The owner's tied 2-floor PLA band
+             (2026-12-20): the floors held, then "It lifted when the infill pattern went down. It's too fast, and starts at the lip like
+             before": a fill line started at the tip and pulled at full speed drags the thin lip up off the post's side. */
+          else if (waveFloor && waveFloor.ease > 0 && !waveZone && P.role === 'part') {
+            waveEasePaths(L.paths, waveFloor, o);
+            L.waveEase = true;
+            waveFloor.ease--;
+          }
           if (waveZone) {
             /* (tied above: one level a floor layer, each kept inside the layer it is laid on) */
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
@@ -4041,7 +4050,7 @@
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
-            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, angle: wAng } : null;
+            waveFloor = fl > 0 ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
           }
           /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
              over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the
@@ -5240,8 +5249,8 @@
      first, lifted as the rest went down against it; every plate curled up, the 10 mm one too. Over waves, then, a fill path starts at the
      end nearest the held edge and the fill works outward, the way the waves did - the free tip laid last - and the floor's paths may be
      slowed and their fan changed (wave_overhang_floor_print_speed, _perimeter_speed, _fan_speed; 0 / -1: the profile's, as Unlayered). */
-  function waveFloorPaths(paths, F, o, g) {
-    var dSeed = function (p) {                                   /* distance from the held layer's outline */
+  function seedDist(F) {                                         /* distance from the held layer's outline */
+    return function (p) {
       var best = Infinity;
       F.seed.forEach(function (pl) {
         for (var k = 0, n = pl.length; k < n; k++) {
@@ -5253,6 +5262,44 @@
       });
       return best;
     };
+  }
+  /* the eased layers' fill over the band (see THE EASED LAYERS): each line that crosses it started at its end nearer the post, the lines in
+     order out from the post in the places the fill had, none faster than o.waveEaseSpeedMm */
+  function waveEasePaths(paths, F, o) {
+    var dSeed = seedDist(F), over = function (pa) { return pa.pts.some(function (q) { return F.zoneIn(q[0], q[1]); }); };
+    /* a connected fill (rectilinear's zigzag, a grid's runs) sweeps corner to corner: neither end at the post (the owner's band, 2026-12-20:
+       its chain began 24 mm out and ended at the tip). Broken back into its straight lines - the short joins along the outline dropped -
+       each line laid from its end nearer the post, the lines out from the post: those that touch it first, side by side, then on out */
+    var lines = [], slot = -1, tmpl = null;
+    for (var k = paths.length - 1; k >= 0; k--) {
+      var pa = paths[k];
+      if (!FILL_FEATURES[pa.feature] || pa.closed || pa.pts.length < 2 || !over(pa)) continue;
+      var pts = pa.pts, long = [];
+      for (var q = 1; q < pts.length; q++) {
+        var a = pts[q - 1], b = pts[q];
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 4 * (pa.width || 0.45)) long.push([a, b]);
+      }
+      if (!long.length) long = [[pts[0], pts[pts.length - 1]]];
+      long.forEach(function (ln) { lines.push({ src: pa, ln: dSeed(ln[1]) < dSeed(ln[0]) ? [ln[1], ln[0]] : ln }); });
+      paths.splice(k, 1);
+      slot = k; tmpl = tmpl || pa;
+    }
+    if (!lines.length) return;
+    var step = Math.max(0.2, tmpl.width || 0.45), cur = null, out = [];
+    while (lines.length) {
+      var best = -1, bb = Infinity, bd = Infinity;
+      for (var m = 0; m < lines.length; m++) {
+        var st = lines[m].ln[0], bucket = Math.floor(dSeed(st) / (4 * step)), d = cur ? Math.hypot(st[0] - cur[0], st[1] - cur[1]) : 0;
+        if (bucket < bb || (bucket === bb && d < bd)) { best = m; bb = bucket; bd = d; }
+      }
+      var L1 = lines.splice(best, 1)[0];
+      out.push(Object.assign({}, L1.src, { pts: [L1.ln[0], L1.ln[1]], closed: false, waveEase: true, floorSpeed: o.waveEaseSpeedMm > 0 ? o.waveEaseSpeedMm : L1.src.floorSpeed }));
+      cur = L1.ln[1];
+    }
+    paths.splice.apply(paths, [slot, 0].concat(out));
+  }
+  function waveFloorPaths(paths, F, o, g) {
+    var dSeed = seedDist(F);
     var over = function (pa) { return pa.pts.some(function (q) { return F.zoneIn(q[0], q[1]); }); };
     /* THE FLOOR AS A GRID (o.waveFloorGridMm, NSO's wave_overhang_floor_grid_spacing; 0: solid). The owner's thin 30 mm plate, 2026-12-05:
        flat and clean from the cap - then the first solid floor, its 45 deg lines swept diagonally from the post's corner to the tip's

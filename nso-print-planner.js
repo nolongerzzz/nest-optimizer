@@ -433,6 +433,8 @@
       waveSpeedMm: num(config, 'wave_overhang_print_speed', 4),   /* (NSO's 4 since 2026-12-07 - the owner's clean setting; Unlayered's 2) */
       waveFanPct: num(config, 'wave_overhang_fan_speed', 100),
       waveFloorLayers: num(config, 'wave_overhang_floor_layers', 2),
+      waveEaseLayers: Math.max(0, Math.round(num(config, 'wave_overhang_ease_layers', 3))),
+      waveEaseSpeedMm: Math.max(0, num(config, 'wave_overhang_ease_speed', 30)),
       waveFloorSpeedMm: num(config, 'wave_overhang_floor_print_speed', 0),
       waveFloorWallSpeedMm: num(config, 'wave_overhang_floor_perimeter_speed', 0),
       waveFloorFanPct: num(config, 'wave_overhang_floor_fan_speed', -1),
