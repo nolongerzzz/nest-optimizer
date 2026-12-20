@@ -5579,6 +5579,9 @@
       if (fill && !pa.waveGrid && !pa.closed && pa.pts.length > 1 && dSeed(pa.pts[pa.pts.length - 1]) < dSeed(pa.pts[0])) pa.pts.reverse();
       if (fill) fills.push(k);
       var v = fill ? o.waveFloorSpeedMm : o.waveFloorWallSpeedMm;
+      /* (built above as it goes, and no floor speed of its own: a floor is no faster than the eased layers over it - the owner, 2026-12-20:
+         "everything but the waves are moving rather fast") */
+      if (!(v > 0) && o.waveBuildUp && o.waveEaseSpeedMm > 0) v = o.waveEaseSpeedMm;
       if (v > 0) pa.floorSpeed = v;
       if (o.waveFloorFanPct >= 0) pa.floorFan = o.waveFloorFanPct;
       pa.waveFloor = true;

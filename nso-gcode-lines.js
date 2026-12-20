@@ -484,7 +484,9 @@
         /* ...and a line laid a layer or two over its tag on purpose - NSO's wave tie (o.waveTie: after each front the nozzle steps up a
            layer and lays a bead over the joint, 'G1 Z' then the line): drawn up there, where it is laid, not flat on the wave under it
            (the owner, 2026-12-18: "I don't see a step up at all in the slice") */
-        var lifted = zHeightTag > 0 && nz > zHeightTag + 0.05 && nz < zHeightTag + 1.5;
+        /* ...or many layers over it - the layers built above a wave as it goes (o.waveBuildUp: a strip of each, every climb, all in the wave
+           layer's block; the owner, 2026-12-20: "Slices with no top as well" - the top was in the file, drawn flat on the wave) */
+        var lifted = zHeightTag > 0 && nz > zHeightTag + 0.05 && nz < zHeightTag + 45;
         var atZ = zHeightTag > 0 && !lay0.ownZ && !lifted ? zHeightTag : nz;
         /* ...but it stays in its layer: G-scope's levels, its slider and Play go by zLevel, so a wave's ties play in the file's order between the
            fronts - each front, then the climb over it - not pulled out into a level of their own after the whole wave (the owner, 2026-12-18:
