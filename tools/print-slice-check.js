@@ -1379,6 +1379,19 @@ async function main() {
                   if (front && built8) { rets8++; if (wiped) wiped8++; if (wiped && wipeZ) rose8++; }
                   built8 = !front && z8 > 5.3; wiped = false; } });
               check('...back to the wave with a clean tip: ' + rets8 + ' returns from a strip, ' + wiped8 + ' after a wipe along the last line, ' + rose8 + ' of the wipes rising', r.ok && rets8 > 5 && wiped8 === rets8 && rose8 === 0, JSON.stringify([rets8, wiped8, rose8]));
+              /* ...AND THAT RETURN IS SHORT: the last line of the stop ends on the side the wave goes on from (the owner's 30 mm wide lip,
+                 2026-12-21: 17 returns of 18 from the far side, across the whole lip with the filament drawn back) */
+              let f9prev = '', f9last = '', lay9 = 0, f9 = '', z9 = 0, px9 = 0, py9 = 0, ex9 = 0, ey9 = 0, built9 = false, far9 = 0, n9 = 0;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay9 = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) f9 = m[1];
+                if (Math.abs(lay9 - 5.2) > 1e-6) return;
+                if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) z9 = +m[1];
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2];
+                  if (/ E[\d.]/.test(m[3])) { const front = f9 === 'Overhang wall' && z9 < 5.3;
+                    if (front && built9 && f9prev === 'Top surface') { n9++; if (Math.abs(py9 - ey9) > 20) far9++; }
+                    built9 = !front && z9 > 5.3; f9prev = built9 ? f9last : ''; ex9 = x; ey9 = y; }
+                  px9 = x; py9 = y; }
+                f9last = f9; });
+              check('...and that return is short: ' + n9 + ' returns from the top, ' + far9 + ' from the lip\'s far side', r.ok && n9 > 5 && far9 === 0, JSON.stringify([n9, far9]));
               /* ...THE TOP'S LINES FROM THE BACK OUTWARD (the owner's 60 and 100 mm lips, 2026-12-21: a ridge along the top at every strip and
                  rows of pits - each strip's lines laid from its outer edge back, the last squeezed in between two): every line of the top
                  over the lip further out than the one before it */

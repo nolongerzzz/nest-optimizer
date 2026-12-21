@@ -5123,8 +5123,10 @@
          it rides the nozzle all the way up to the front edge along the new wave until it makes the turn. The turn squeezes it off"): the
          last line laid before the nozzle goes back down to the wave is wiped back along itself as it retracts - the strips' pieces are
          otherwise left with no wipe, the nozzle lifted straight off the hot top with its thread */
+      var backTo = null;
       var emit = function (upTo) {
         var before = out.length;
+        backTo = upTo !== Infinity && here ? here : null;
         emit0(upTo);
         var lastPk = out.length > before ? out[out.length - 1] : null;
         if (lastPk && upTo !== Infinity && !lastPk.closed && lastPk.pts.length >= 2) lastPk.wipeBack = true;
@@ -5172,6 +5174,15 @@
                 }
                 if (d0 < bd) { bd = d0; bi = m; rev = false; }
                 if (d1 < bd) { bd = d1; bi = m; rev = true; }
+              }
+              /* ...AND THE LAST OF THEM ENDS ON THE SIDE THE WAVE GOES ON FROM: each line the other way to the one before, counted back from the
+                 last - so the way back down to the wave is the few mm to the tip, not a travel across the whole lip with the filament
+                 drawn back (the owner's 30 mm wide lip, 2026-12-21: 17 returns of 18 from the far side, 29 mm) */
+              if (backTo && topMin < Infinity) {
+                var nTop = 0; for (var mn = 0; mn < left.length; mn++) if (topAlong(left[mn]) < Infinity) nTop++;
+                var pe = left[bi].pts, endA = pe[pe.length - 1], endB = pe[0];
+                var nearA = Math.hypot(endA[0] - backTo[0], endA[1] - backTo[1]) <= Math.hypot(endB[0] - backTo[0], endB[1] - backTo[1]);
+                rev = (nTop % 2 === 1) !== nearA;     /* (an odd number left, this one included: this line ends at the wave's side) */
               }
               var pk = left.splice(bi, 1)[0];
               if (rev) pk.pts.reverse();
