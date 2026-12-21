@@ -5112,6 +5112,11 @@
           /* a climb: layer by layer up, each layer's pieces from the nearest end to the nozzle on to the nearest next - a strip laid along
              its length, not in the order the layer was sliced in ("lots of jumping when it steps up") */
           var grp = groups[bands[next++]], byK = {};
+          /* WHAT IS LEFT WHEN THE WAVES ARE DONE, A LAYER AT A TIME: the last strips' pieces together, each layer across all of them before the
+             next - not strip by strip, every layer of a strip 1.6 mm wide laid straight onto the last, ten deep in seconds (the owner's P1S
+             30 mm lip, 2026-12-21: a line of pits across the top two thirds out and the top matte from there to the tip - where the strips
+             laid after the last front begin, "all the heat gets trapped under"). Each layer's remainder lies on the one below's: laid first */
+          if (upTo === Infinity) while (next < bands.length) grp = grp.concat(groups[bands[next++]]);
           grp.forEach(function (it) { (byK[it.k] = byK[it.k] || []).push(it.pa); });
           Object.keys(byK).map(Number).sort(function (a, b2) { return a - b2; }).forEach(function (kk) {
             var left = byK[kk];

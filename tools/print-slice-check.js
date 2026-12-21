@@ -1343,6 +1343,15 @@ async function main() {
                   if (/ E[\d.]/.test(m[3])) { run += Math.hypot(x - sx, y - sy); if (z3 > 5.3 && z3 < 7.7) lifted = true; }
                   sx = x; sy = y; } });
               check('...no stroke on its own between two retractions: ' + lone + ' runs under 4 mm over the lip', r.ok && lone <= 4, String(lone));
+              /* ...WHAT IS LEFT WHEN THE WAVES ARE DONE, A LAYER AT A TIME (the owner's P1S lip, 2026-12-21: pits across the top where the strips
+                 laid after the last front begin, each strip all its layers at once - the heat trapped under): after the last front no line
+                 is laid lower than the one before it */
+              let z4 = 0, lay4 = 0, f4 = '', lastFront = -1; const exz = [];
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay4 = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) f4 = m[1]; if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) z4 = +m[1];
+                if (Math.abs(lay4 - 5.2) < 1e-6 && /^G1 X[-\d.]+ Y[-\d.]+ E[\d.]/.test(l)) { if (f4 === 'Overhang wall' && z4 < 5.3) lastFront = exz.length; exz.push(z4); } });
+              const tailZ = exz.slice(lastFront + 1); let downs = 0; for (let q = 1; q < tailZ.length; q++) if (tailZ[q] < tailZ[q - 1] - 1e-6) downs++;
+              check('...what is left when the waves are done goes on a layer at a time: ' + tailZ.length + ' lines after the last front, from Z ' + tailZ[0] + ' to ' + tailZ[tailZ.length - 1] + ', ' + downs + ' laid lower than the one before',
+                r.ok && tailZ.length > 50 && downs === 0 && tailZ[tailZ.length - 1] > tailZ[0] + 0.5, JSON.stringify([tailZ.length, downs]));
             }
             /* ...UNDER THE WAVE'S FAN (the owner's print, 2026-12-20: "the fan was dropping to 30 while it was still laying the wave ... I have
                not seen a bottom surface like this for a long time" - every strip took the layer's fan): from the first front to the lip's end one
