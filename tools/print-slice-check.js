@@ -1343,6 +1343,19 @@ async function main() {
                   if (/ E[\d.]/.test(m[3])) { run += Math.hypot(x - sx, y - sy); if (z3 > 5.3 && z3 < 7.7) lifted = true; }
                   sx = x; sy = y; } });
               check('...no stroke on its own between two retractions: ' + lone + ' runs under 4 mm over the lip', r.ok && lone <= 4, String(lone));
+              /* ...BACK TO THE WAVE ON THE LAST FRONT LAID (the owner's 60 x 60 lips, 2026-12-21: "little globs ... following the leading edge"):
+                 the filament pushed back over a front already there, 2 mm in from its end, then the step out - never at the new front's
+                 start, out past the edge over nothing */
+              let z5 = 0, lay5 = 0, f5 = '', ux = 0, uy = 0, wasBuilt = false, backs = 0, onSheet = 0, maxX = -1e9, pendU = null;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay5 = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) f5 = m[1];
+                if (Math.abs(lay5 - 5.2) > 1e-6) return;
+                if ((m = /^G1 Z([\d.]+)$/.exec(l))) z5 = +m[1];
+                if (/^G1 E[\d.]/.test(l)) pendU = { x: ux, y: uy, z: z5, from: wasBuilt };
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2], ex = / E[\d.]/.test(m[3]), zr = / Z([\d.]+)/.exec(m[3]);
+                  if (ex) { if (f5 === 'Overhang wall' && z5 < 5.3) { if (pendU && pendU.from && pendU.z < 5.3) { backs++; if (pendU.x <= maxX + 1e-6) onSheet++; } maxX = Math.max(maxX, ux, x); wasBuilt = false; } else if (z5 > 5.3) wasBuilt = true; pendU = null; }
+                  if (zr) z5 = +zr[1];
+                  ux = x; uy = y; } });
+              check('...back to the wave from a strip: ' + backs + ' times, the filament pushed back over a front already laid ' + onSheet + ' times', r.ok && backs > 5 && onSheet === backs, JSON.stringify([backs, onSheet]));
               /* ...WHAT IS LEFT WHEN THE WAVES ARE DONE, A LAYER AT A TIME (the owner's P1S lip, 2026-12-21: pits across the top where the strips
                  laid after the last front begin, each strip all its layers at once - the heat trapped under): after the last front no line
                  is laid lower than the one before it */

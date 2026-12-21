@@ -1130,6 +1130,7 @@
   var WAVE_STEP_OFF_MM = 1;  // a climb to a tie: on past the strand's end, off the part, before going up
   var BUILD_SPARSE_STEP_MM = 1;   // built above as it goes: sparse infill steps unretracted only this far - past it the step crosses an open cell and strings (the owner, 2026-12-20)
   var BUILD_CLIMB_MM = 0.45;      // built above as it goes: a step up to the next layer of the strip (under this much) a few mm on is unretracted
+  var WAVE_PRIME_IN_MM = 2, WAVE_PRIME_NEAR_MM = 1.5, WAVE_PRIME_STEP_V = 20;   // back to the wave from a built strip: down on the last front this far in from its end (if it ends this near the new front's start), then out at this speed
   var WAVE_STEP_MM = 4;      // wave strands this close step to the next unretracted (planTravels)
   function planTravels(items, S, from, retractAtEnd) {
     var pos = from;
@@ -3641,7 +3642,20 @@
             closeObject();
             openObject(it.obj);
           }
+          /* BACK TO THE WAVE FROM A STRIP BUILT ABOVE: DOWN ON THE LAST FRONT LAID, THE FILAMENT PUSHED BACK THERE, then the step out to the new
+             front's start - not down at that start, out past the wave's edge over nothing, where what was pushed back standing still (and
+             what hung from the nozzle after the travel) went down as a glob at the leading edge, front after front (the owner's 60 x 60 lips,
+             2026-12-21: "these little globs seem to have been following the leading edge ... coming up from hops up and down from the wave,
+             then getting dragged"). On the last front, WAVE_PRIME_IN_MM in from its end: on the sheet, under the strips still to come, and
+             clear of the strips that stand (the nearest is a step back behind that front) */
+          var landAt = pt, lf = st.lastFront;
+          if (t.retract && !atHop && it.wave && !it.build && !(it.lift > 0) && prev && prev.build && lf && lf.li === li && lf.obj === it.obj) {
+            var fp = lf.pts, eN = fp[fp.length - 1], e0 = fp[fp.length - 2];
+            var sl = Math.hypot(eN[0] - e0[0], eN[1] - e0[1]);
+            if (dist(eN, pt) < WAVE_PRIME_NEAR_MM && sl > 3 * WAVE_PRIME_IN_MM) landAt = [eN[0] + (e0[0] - eN[0]) * WAVE_PRIME_IN_MM / sl, eN[1] + (e0[1] - eN[1]) * WAVE_PRIME_IN_MM / sl];
+          }
           if (t.retract || atHop) {
+            var ptStart = pt; pt = landAt;
             accel(travelA(first));
             if (!atHop && prev && it.obj !== prev.obj) fanAhead(it, t.from, pt, t.hop ? z + R.hop : null);
             /* (to a curved line the head is already up, as high as the surface between needs: straight across at that height) */
@@ -3661,6 +3675,8 @@
             st.zLift = it.lift > 0 && !it.np && (wentDown || st.zLift === it.lift) ? it.lift : 0;
             st.wipeLifted = false; st.z = z;
             deretract();
+            pt = ptStart;
+            if (landAt !== pt) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(WAVE_PRIME_STEP_V * 60, 0));     /* (out to the front's start) */
           } else if (it.np && st.npStep && !atHop) {
             /* a curved line's step from the one before (npStep): straight to its start and its height, no lift */
             /* ...at the higher of its two ends - up first if the new line starts higher, down after if lower - never sloping into either */
@@ -3712,6 +3728,8 @@
         var zNow = z;
         /* (what was built above with a wave stands until the layers reach it: a hop clears its top, st.builtZ, whichever layer it is on) */
         if (it.build && it.lift > 0 && !(st.builtZ >= z + it.lift)) st.builtZ = z + it.lift;
+        /* (the last wave front laid, for the way back to the wave from a strip: see landAt) */
+        if (it.wave && !it.build && !(it.lift > 0) && it.feature === 'Overhang wall' && it.pts.length >= 2) st.lastFront = { li: li, obj: it.obj, pts: it.pts };
         if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; if (!npDown && !(it.lift > 0 && st.zLift === it.lift)) put('G1 Z' + fx(zNow)); if (it.lift > 0) st.zLift = it.lift; }
         npDown = false;
         for (var m = 1; m < it.pts.length; m++) {
