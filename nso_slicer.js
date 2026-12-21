@@ -4991,7 +4991,7 @@
               -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
      o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
      a curved one, ironing: left as they are. */
-  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 5, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
   function polysDist(polys, x, y) {
     var best = Infinity;
     for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
@@ -5116,8 +5116,18 @@
           Object.keys(byK).map(Number).sort(function (a, b2) { return a - b2; }).forEach(function (kk) {
             var left = byK[kk];
             while (left.length) {
+              /* THE WALL PIECES BESIDE THE NOZZLE FIRST, then the fill - which carries it across the lip to the wall pieces at the other
+                 side edge: not the fill first and both edges' walls after it, a travel across the lip between them at every layer (the
+                 owner's 30 mm lip, 2026-12-21: loose along the side edges - each little wall stroke between two retractions) */
+              var wallNear = false;
+              if (here) for (var mw = 0; mw < left.length && !wallNear; mw++) {
+                if (left[mw].closed || !/wall/i.test(left[mw].feature || '')) continue;
+                var pw = left[mw].pts;
+                wallNear = Math.min(Math.hypot(pw[0][0] - here[0], pw[0][1] - here[1]), Math.hypot(pw[pw.length - 1][0] - here[0], pw[pw.length - 1][1] - here[1])) < WAVE_BUILD_WALL_NEAR_MM;
+              }
               var bi = 0, rev = false, bd = Infinity;
               for (var m = 0; m < left.length; m++) {
+                if (wallNear && (left[m].closed || !/wall/i.test(left[m].feature || ''))) continue;
                 var pp = left[m].pts, a0 = pp[0], a1 = pp[pp.length - 1];
                 var d0 = here ? Math.hypot(a0[0] - here[0], a0[1] - here[1]) : 0, d1 = here && !left[m].closed ? Math.hypot(a1[0] - here[0], a1[1] - here[1]) : Infinity;
                 /* (a WALL running out along the lip is laid OUTWARD, from the end of the last strip's piece - never begun at its far end, over

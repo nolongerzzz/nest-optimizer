@@ -1333,6 +1333,16 @@ async function main() {
               const tl = tops.map(t => t.len).sort((p, q) => p - q), along = walls.filter(w => Math.abs(w.x1 - w.x0) > 1);
               check('...the top in ' + tops.length + ' lines along the fronts, half over ' + (tl.length ? tl[tl.length >> 1] : 0).toFixed(1) + ' mm, none across them; the lip\'s side walls laid outward: ' + along.filter(w => w.x1 > w.x0).length + ' of ' + along.length + ' pieces',
                 tops.length > 20 && tl[tl.length >> 1] > 20 && tops.every(t => t.dx < 0.5) && along.length > 100 && along.every(w => w.x1 > w.x0), JSON.stringify([tops.length, along.length]));
+              /* ...NO STROKE ON ITS OWN BETWEEN TWO RETRACTIONS (the owner's 30 mm lip at 0.8 mm retraction, 2026-12-21: "a little loose on the
+                 under side along the edges" - 244 side wall strokes of a few mm, each between a retraction and a hop either side, starved): a
+                 strip's wall pieces go on from the fill beside them and up to the next layer's a bare step */
+              let z3 = 0, sx = 0, sy = 0, run = 0, lone = 0, lifted = false;
+              gl.forEach(l => { let m; if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) z3 = +m[1];
+                if (/^G1 E-/.test(l)) { if (lifted && run > 0 && run < 4) lone++; run = 0; lifted = false; }
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2];
+                  if (/ E[\d.]/.test(m[3])) { run += Math.hypot(x - sx, y - sy); if (z3 > 5.3 && z3 < 7.7) lifted = true; }
+                  sx = x; sy = y; } });
+              check('...no stroke on its own between two retractions: ' + lone + ' runs under 4 mm over the lip', r.ok && lone <= 4, String(lone));
             }
             /* ...UNDER THE WAVE'S FAN (the owner's print, 2026-12-20: "the fan was dropping to 30 while it was still laying the wave ... I have
                not seen a bottom surface like this for a long time" - every strip took the layer's fan): from the first front to the lip's end one
@@ -1382,7 +1392,7 @@ async function main() {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
                   { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
-                let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, was = false, sl = null, lastEx = false, plunge = 0; const sls = [];
+                let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, bareP = false, was = false, sl = null, lastEx = false, plunge = 0; const sls = [];
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
                   if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
                   /* (straight down where the last line ended, before any travel: into what was just laid) */
@@ -1394,7 +1404,9 @@ async function main() {
                     if (ex && ft === 'Overhang wall' && zc < 5.3) { wx = Math.max(wx, x); gap = Math.min(gap, pend); }
                     if (ex && zc > 5.3 && wx > -1e9) pend = Math.min(pend, wx - Math.max(x, px));
                     /* (a travel between two sparse infill lines over a millimetre, no retraction before it) */
-                    if (!ex && zc > 5.3 && ft === 'Sparse infill' && was && !retr && Math.hypot(x - px, y - py) > 1.05) bare++;
+                    if (!ex && zc > 5.3 && ft === 'Sparse infill' && was && !retr && Math.hypot(x - px, y - py) > 1.05) bareP = true;
+                    /* (...counted when the next line laid is sparse infill too: the step on to the wall beside it crosses no open cell) */
+                    if (ex) { if (bareP && ft === 'Sparse infill') bare++; bareP = false; }
                     /* (the sparse infill's strokes: along the fronts, each whole in its strip - not the profile's pattern cut a strip wide) */
                     if (ex && zc > 5.3 && ft === 'Sparse infill') { if (!sl) { sl = { len: 0 }; sls.push(sl); } sl.len += Math.hypot(x - px, y - py); } else sl = null;
                     lastEx = ex;

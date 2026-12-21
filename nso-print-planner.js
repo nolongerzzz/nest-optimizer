@@ -1129,6 +1129,7 @@
    *  retracts, hops, and how far. Fills `it.travel`. */
   var WAVE_STEP_OFF_MM = 1;  // a climb to a tie: on past the strand's end, off the part, before going up
   var BUILD_SPARSE_STEP_MM = 1;   // built above as it goes: sparse infill steps unretracted only this far - past it the step crosses an open cell and strings (the owner, 2026-12-20)
+  var BUILD_CLIMB_MM = 0.45;      // built above as it goes: a step up to the next layer of the strip (under this much) a few mm on is unretracted
   var WAVE_STEP_MM = 4;      // wave strands this close step to the next unretracted (planTravels)
   function planTravels(items, S, from, retractAtEnd) {
     var pos = from;
@@ -1157,12 +1158,21 @@
          retracted - off the front, up, over, pushed back at the tie's start; strand to strand at one height steps on as before */
       if (waveStep) retract = (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0);
       /* ...and to or from a strip built above with the wave (item.build): every change of height retracted, the same way */
-      if (sameObj && prev && (it.build || prev.build) && (prev.lift > 0 ? prev.lift : 0) !== (it.lift > 0 ? it.lift : 0)) retract = true;
+      /* (NOT strip piece to strip piece a step UP, a few mm on - the wall piece at the lip's side edge, then the layer over it: the owner's
+         30 mm lip at 0.8 mm retraction, 2026-12-21, "a little loose on the under side along the edges" and hairs down both sides - 244 wall
+         strokes of 1.6 - 3.2 mm, 0.07 - 0.1 mm of filament each, every one between a full retraction and a hop either side: starved. The
+         nozzle goes up first, then over - on to what the strip has just laid) */
+      var liftP = prev && prev.lift > 0 ? prev.lift : 0, liftI = it.lift > 0 ? it.lift : 0;
+      /* (sparse infill line to sparse infill line only BUILD_SPARSE_STEP_MM: that step crosses an open cell. To or from the wall beside it, not) */
+      var buildNear = d < (it.feature === 'Sparse infill' && prev && prev.feature === 'Sparse infill' ? BUILD_SPARSE_STEP_MM : WAVE_STEP_MM);
+      var buildClimb = sameObj && prev && it.build && prev.build && liftI > liftP && liftI - liftP < BUILD_CLIMB_MM && buildNear;
+      if (buildClimb) retract = false;
+      else if (sameObj && prev && (it.build || prev.build) && liftP !== liftI) retract = true;
       /* ...and strip piece to strip piece at one height, a few mm apart - the next block of a Hilbert curve, the next line of the infill, the
          wall beside the fill: a bare step, as wave strand to wave strand (the owner's first built print, 2026-12-20: "it seems off with
          retraction ... jumping around laying globs" - 5337 retractions and hops in the one layer). Sparse infill to sparse infill further:
          what oozes is inside the part. */
-      else if (sameObj && prev && it.build && prev.build && d < (it.feature === 'Sparse infill' || prev.feature === 'Sparse infill' ? BUILD_SPARSE_STEP_MM : WAVE_STEP_MM)) retract = false;
+      else if (sameObj && prev && it.build && prev.build && buildNear) retract = false;
       /* CURVED LINE TO CURVED LINE, LIFTED: retracted, however short the hop (the owner's P1S dome, 2026-12-05: threads slipping out along the
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */
