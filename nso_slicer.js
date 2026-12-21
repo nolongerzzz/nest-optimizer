@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4991,7 +4991,7 @@
               -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
      o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
      a curved one, ironing: left as they are. */
-  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 3.5, WAVE_BUILD_TOP_ROW_MM = 0.2, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 3.5, WAVE_BUILD_TOP_ROW_MM = 0.2, WAVE_COAST_AREA_MM2 = 0.002, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
   function polysDist(polys, x, y) {
     var best = Infinity;
     for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
@@ -5275,8 +5275,19 @@
                      waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null };
           if (lift > 0) pa.waveLift = lift;
           if (o.waveAccel > 0) pa.waveAccel = o.waveAccel;          /* the part's own wave acceleration, for the planner's M204 */
+          if (coasting) { pa.waveArea = WAVE_COAST_AREA_MM2; pa.waveCoast = true; }
           out.push(pa);
         };
+        /* COAST AT THE TURNS (o.waveCoastMm; NSO's wave_overhang_coast): a front's last few tenths laid with next to nothing fed - the pressure
+           in the nozzle runs out into the line's end. At full flow to the edge, a dead stop and the turn back, it pushed a pile out at the
+           corner that the next front squeezed up (the owner watching, 2026-12-21: "squished up as the wave came to make the turn. Not from
+           above") */
+        var coasting = false, Lc = o.waveCoastMm > 0 && !(lift > 0) ? o.waveCoastMm : 0;
+        if (Lc && pathLenW(pts) > 4 * Lc + w) {
+          var cc = cutAlong(pts, pathLenW(pts) - Lc), tailPts = cc.after;
+          pts = cc.before;
+          var endC = tailPts[tailPts.length - 1];
+        } else Lc = 0;
         /* SLOW AT THE TURNS (o.waveTurnMm at o.waveTurnSpeedMm; NSO's wave_overhang_turn_length / _turn_speed): a strand's first and last
            few mm laid slow, its middle at its own speed. The owner's speed test (2026-12-07): the band bonds fine at 6-8 mm/s, but its corners
            drooped and it bounced as it sped up - each strand's end, where the head turns back for the next, still soft when the next is
@@ -5286,6 +5297,7 @@
           var a1 = cutAlong(pts, Lt), a2 = cutAlong(a1.after, Ls - 2 * Lt);
           strand(a1.before, o.waveTurnSpeedMm); strand(a2.before, v); strand(a2.after, o.waveTurnSpeedMm);
         } else strand(pts, Lt ? o.waveTurnSpeedMm : v);
+        if (Lc) { coasting = true; strand(tailPts, Lt ? o.waveTurnSpeedMm : v); coasting = false; pts = pts.concat([endC]); }
         here = pts[pts.length - 1];
       }
     };

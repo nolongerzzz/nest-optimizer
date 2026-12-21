@@ -853,6 +853,8 @@
                           <input type="number" id="cal-waves-turnLen" step="0.5" inputmode="decimal" autocomplete="off" title="How far before and after each turn the front slows down. 0: off."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-turnSpeed">Turn speed
                           <input type="number" id="cal-waves-turnSpeed" step="0.5" inputmode="decimal" autocomplete="off" title="The speed at the turns, when Slow at turns is on."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-waves-coast">Coast
+                          <input type="number" id="cal-waves-coast" step="0.1" inputmode="decimal" autocomplete="off" title="Each front's last this many mm laid with next to no filament fed: the pressure in the nozzle runs out into the end of the line, not into a pile at the turn. 0: off."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-reach">Reach
                           <input type="number" id="cal-waves-reach" step="5" inputmode="decimal" autocomplete="off" title="How far out the band goes from the post, mm (30: the wide band). Once a print is clean, go further out until it is not: the last clean one is the combination to lock, and the Wave stair's steps take its reach."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-width">Width
@@ -1402,6 +1404,9 @@
                     <label class="vp-bend-field" for="slice-set-wave-turn-speed">at
                       <input type="number" id="slice-set-wave-turn-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
                              title="The speed of a wave strand's ends (Slow at the turns). Only used where the wave speed is faster." autocomplete="off"><span>mm/s</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-coast">Coast at the turns
+                      <input type="number" id="slice-set-wave-coast" value="0" min="0" max="5" step="0.1" inputmode="decimal"
+                             title="Each wave strand's last this many mm laid with next to no filament fed: the pressure in the nozzle runs out into the strand's end, not into a pile at the turn. 0: off." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-accel">Wave acceleration
                       <input type="number" id="slice-set-wave-accel" value="300" min="0" max="20000" step="100" inputmode="decimal"
                              title="How hard the head speeds up and slows down on a wave strand, mm/s². Low (300-1000) eases each strand from its slow ends into its fast middle and round each turn, instead of snapping - the snap tugs the strand before it has set. 300 with the wave speed's 4 laid the band flat. 0: the outer wall's." autocomplete="off"><span>mm/s²</span></label>
@@ -5450,7 +5455,7 @@
   <script src="nso-gcode-lines.js?v=95b8cc98"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=3c6860ba"></script>
+  <script src="nso_slicer.js?v=055b2b77"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -5704,15 +5709,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=faa55ab2"></script>
+  <script src="nso-print-planner.js?v=cb969eb7"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=ca37f03a"></script>
+  <script src="app-print.js?v=1fde4148"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=88404ab4"></script>
+  <script src="app-calibrate.js?v=a1fe7314"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

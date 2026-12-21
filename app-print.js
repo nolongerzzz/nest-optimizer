@@ -244,6 +244,7 @@
     { key: 'waveSpeedEvery', id: 'slice-set-wave-speed-every', cfg: 'wave_overhang_speed_every', kind: 'num', lo: 1, hi: 50, def: 5 },
     { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 20, def: 0 },
     { key: 'waveTurnSpeed', id: 'slice-set-wave-turn-speed', cfg: 'wave_overhang_turn_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
+    { key: 'waveCoast', id: 'slice-set-wave-coast', cfg: 'wave_overhang_coast', kind: 'num', lo: 0, hi: 5, def: 0 },
     { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 300 },
     { key: 'waveTie', id: 'slice-set-wave-tie', cfg: 'wave_overhang_tie', kind: 'bool', def: false },
     { key: 'timelapse', id: 'slice-set-timelapse', cfg: 'nso_layer_hook_blocks', kind: 'bool', def: false },
@@ -1412,7 +1413,7 @@
   var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveBuildLayers', 'waveOutline', 'waveTie', 'waveAccel',
-                   'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed',
+                   'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast',
                    'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */

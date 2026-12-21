@@ -471,6 +471,7 @@
       waveSpeedEveryMm: num(config, 'wave_overhang_speed_every', 5),
       waveTurnMm: num(config, 'wave_overhang_turn_length', 0),
       waveTurnSpeedMm: num(config, 'wave_overhang_turn_speed', 2),
+      waveCoastMm: num(config, 'wave_overhang_coast', 0),
       waveTie: num(config, 'wave_overhang_tie', 0) === 1,
       /* LAYER EDITS (nso_layer_edits: G-scope's Layer edit, 2026-12-19): [{ fromZ, toZ, fill: 'solid'|'sparse'|null, density (0-1)|null,
          angleDeg|null }] - the layers in each Z range filled as it says (nso_slicer.js) */
@@ -1086,7 +1087,7 @@
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
         var item = {
-          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, wipeBack: !!p.wipeBack, pts: pts,
+          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, wipeBack: !!p.wipeBack, coast: !!p.waveCoast, pts: pts,
           wave: !!p.wave || p.floorFan >= 0, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : p.floorFan >= 0 ? p.floorFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings, section: L.sectionPolys
@@ -3741,7 +3742,8 @@
         /* (what was built above with a wave stands until the layers reach it: a hop clears its top, st.builtZ, whichever layer it is on) */
         if (it.build && it.lift > 0 && !(st.builtZ >= z + it.lift)) st.builtZ = z + it.lift;
         /* (the last wave front laid, for the way back to the wave from a strip: see landAt) */
-        if (it.wave && !it.build && !(it.lift > 0) && it.feature === 'Overhang wall' && it.pts.length >= 2) st.lastFront = { li: li, obj: it.obj, pts: it.pts };
+        /* (a front's coasted end is the same line on: the last front is the whole of it) */
+        if (it.wave && !it.build && !(it.lift > 0) && it.feature === 'Overhang wall' && it.pts.length >= 2) st.lastFront = it.coast && st.lastFront && st.lastFront.li === li && st.lastFront.obj === it.obj ? { li: li, obj: it.obj, pts: st.lastFront.pts.slice(0, -1).concat([it.pts[it.pts.length - 1]]) } : { li: li, obj: it.obj, pts: it.pts };
         if (it.dz && (it.np || Math.abs(it.dz[0]) > 1e-6)) { zNow = z + it.dz[0]; if (!npDown && !(it.lift > 0 && st.zLift === it.lift)) put('G1 Z' + fx(zNow)); if (it.lift > 0) st.zLift = it.lift; }
         npDown = false;
         for (var m = 1; m < it.pts.length; m++) {
