@@ -4991,7 +4991,7 @@
               -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
      o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
      a curved one, ironing: left as they are. */
-  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 5, WAVE_BUILD_TOP_ROW_MM = 0.2, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 3.5, WAVE_BUILD_TOP_ROW_MM = 0.2, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
   function polysDist(polys, x, y) {
     var best = Infinity;
     for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
