@@ -1086,7 +1086,7 @@
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
         var item = {
-          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, pts: pts,
+          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, wipeBack: !!p.wipeBack, pts: pts,
           wave: !!p.wave || p.floorFan >= 0, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : p.floorFan >= 0 ? p.floorFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings, section: L.sectionPolys
@@ -2915,7 +2915,7 @@
       if (!pd.it.retractAfter || R.length <= 0) return;
       /* off a wave strand, no wipe: the role-based wipe ran back along it at the wave's 2 mm/s, retracting as it dragged over a strand
          just laid in the air (the owner's thin model, 2026-12-04) - it retracts where it ends instead */
-      if (R.wipe && R.wipeDistance > 0 && pd.lastPts.length > 1 && !pd.it.strand) {
+      if (R.wipe && R.wipeDistance > 0 && pd.lastPts.length > 1 && (!pd.it.strand || pd.it.wipeBack)) {
         /* retract_before_wipe: that share standing still at the path's end, so the nozzle leaves with the pressure already off it (the owner's TPU
            string test: retracting along the wipe drags a nozzle still pushing through the soft wall it has just laid). The rest during the wipe;
            with all of it before, the wipe is a bare move. */
@@ -2927,7 +2927,8 @@
         accel(S.accel.def);
         var wp = pd.it.loop ? wipeForward(pd.lastPts[pd.lastPts.length - 1], pd.it.loop, R.wipeDistance) : wipePath(pd.lastPts, R.wipeDistance, pd.it.feature === 'Top surface');
         var wl = pathLength(wp);
-        var spent = 0, gone = 0, z0 = st.z, lift = st.z != null && wl > 0 ? WIPE_LIFT_MM : 0;
+        /* (a strip's last line, built above as it goes: level, at the line's own height - st.z is the layer's, the line is lifted over it) */
+        var spent = 0, gone = 0, z0 = st.z, lift = st.z != null && wl > 0 && !pd.it.wipeBack ? WIPE_LIFT_MM : 0;
         for (var q = 1; q < wp.length; q++) {
           // what the file says, so the cycle sums to the retraction to the last digit
           var share = +fe(rest * RETRACT_DURING_WIPE * dist(wp[q - 1], wp[q]) / wl);

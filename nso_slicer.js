@@ -5119,7 +5119,17 @@
         topD.set(pa, d);
         return d;
       };
+      /* BACK TO THE WAVE WITH A CLEAN TIP (the owner watching, 2026-12-21: "the majority is coming down ... from top line to wave, then some of
+         it rides the nozzle all the way up to the front edge along the new wave until it makes the turn. The turn squeezes it off"): the
+         last line laid before the nozzle goes back down to the wave is wiped back along itself as it retracts - the strips' pieces are
+         otherwise left with no wipe, the nozzle lifted straight off the hot top with its thread */
       var emit = function (upTo) {
+        var before = out.length;
+        emit0(upTo);
+        var lastPk = out.length > before ? out[out.length - 1] : null;
+        if (lastPk && upTo !== Infinity && !lastPk.closed && lastPk.pts.length >= 2) lastPk.wipeBack = true;
+      };
+      var emit0 = function (upTo) {
         while (next < bands.length && bands[next] <= upTo) {
           /* a climb: layer by layer up, each layer's pieces from the nearest end to the nozzle on to the nearest next - a strip laid along
              its length, not in the order the layer was sliced in ("lots of jumping when it steps up") */

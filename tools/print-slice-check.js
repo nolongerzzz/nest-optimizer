@@ -1367,6 +1367,18 @@ async function main() {
                   if (!front && wasFront && z7 < 5.5) { ups++; if (ret7) upRet++; }
                   wasFront = front; ret7 = false; } });
               check('...from the wave up onto the first strip a bare step: ' + ups + ' times, ' + upRet + ' with a retraction', r.ok && ups > 5 && upRet <= 1, JSON.stringify([ups, upRet]));
+              /* ...BACK TO THE WAVE WITH A CLEAN TIP (the owner watching, 2026-12-21: the glob "coming down ... from top line to wave", riding the
+                 nozzle along the new front to the turn): the last line of each stop wiped back along itself as it retracts, level */
+              let lay8 = 0, f8 = '', z8 = 0, wiped = false, wipeZ = false, inW = false, built8 = false, rets8 = 0, wiped8 = 0, rose8 = 0;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay8 = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) f8 = m[1];
+                if (Math.abs(lay8 - 5.2) > 1e-6) return;
+                if (l === '; WIPE_START') { inW = true; wiped = true; wipeZ = false; } if (l === '; WIPE_END') inW = false;
+                if (inW && /^G1 X.* Z[\d.]/.test(l)) wipeZ = true;
+                if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) z8 = +m[1];
+                if (/^G1 X[-\d.]+ Y[-\d.]+ E[\d.]/.test(l)) { const front = f8 === 'Overhang wall' && z8 < 5.3;
+                  if (front && built8) { rets8++; if (wiped) wiped8++; if (wiped && wipeZ) rose8++; }
+                  built8 = !front && z8 > 5.3; wiped = false; } });
+              check('...back to the wave with a clean tip: ' + rets8 + ' returns from a strip, ' + wiped8 + ' after a wipe along the last line, ' + rose8 + ' of the wipes rising', r.ok && rets8 > 5 && wiped8 === rets8 && rose8 === 0, JSON.stringify([rets8, wiped8, rose8]));
               /* ...THE TOP'S LINES FROM THE BACK OUTWARD (the owner's 60 and 100 mm lips, 2026-12-21: a ridge along the top at every strip and
                  rows of pits - each strip's lines laid from its outer edge back, the last squeezed in between two): every line of the top
                  over the lip further out than the one before it */
