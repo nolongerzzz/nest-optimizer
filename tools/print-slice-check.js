@@ -1548,6 +1548,12 @@ async function main() {
         check('...Wave temp 200: the nozzle goes to 200 at the layer change before the waves (' + JSON.stringify(evW) + ') and back to the profile\'s after them, with M104 and no wait; the readout says so',
           tW.ok && evW.length === 2 && evW[0][0] === 200 && Math.abs(evW[0][1] - 5.0) < 1e-6 && Math.abs(evW[1][1] - 5.2) < 1e-6 && evW[1][0] === tW.stats.nozzleTemp || (tW.ok && evW.length === 2 && evW[0][0] === 200 && evW[1][0] > 200 && !bodyW.some(l => /^M109 S200/.test(l)) && tW.stats.waveTemp && tW.stats.waveTemp.layers === 1),
           JSON.stringify([tW.reason, evW, tW.stats && tW.stats.waveTemp]));
+        /* ...NEVER REFUSED UNDER THE NOZZLE TEMPERATURE THE PRINT RUNS AT (the owner, 2026-12-21: dialed in at 240 on a 190 - 230 filament, the
+           wave temperature typed 235 - "I was already printing out of range, and now that I try to move a little closer, it fails") */
+        const tHot = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, nozzleTemp: 255, waveTemp: 250 }) });
+        const tOut = await PRINT.build(tee, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { waveOverhangs: true, waveTemp: 250 }) });
+        check('...a wave temperature past the filament\'s range but under the nozzle\'s own (255, waves at 250) slices; at the profile\'s nozzle temperature it is refused',
+          tHot.ok && !tOut.ok && /wave temperature/.test(tOut.reason || ''), JSON.stringify([tHot.ok, tHot.reason, tOut.ok, tOut.reason]));
         const roofWB = await movesAt(dWB, 5.2);
         check('...Wave overhangs instead of bridges: the doorway\'s roof is grown as waves too, no bridge left', !roofWB.some(m => m.ft === 'Bridge') && roofWB.filter(m => m.ft === 'Overhang wall').reduce((a, m) => a + m.len, 0) > 400,
           JSON.stringify([...new Set(roofWB.map(m => m.ft))]));

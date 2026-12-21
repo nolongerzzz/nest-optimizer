@@ -2682,8 +2682,12 @@
       var v = o != null ? o : c; v = Array.isArray(v) ? v[0] : v; return +v || 0;
     })();
     var waveT = +opts.waveTemp > 0 ? +opts.waveTemp : waveCfg > 0 ? waveCfg : null;
-    if (waveT != null && (waveT < S.temp.rangeLow || waveT > S.temp.rangeHigh)) {
-      return { ok: false, reason: 'the wave temperature is ' + waveT + ' \u00b0C; this filament prints between ' + S.temp.rangeLow + ' and ' + S.temp.rangeHigh + ' \u00b0C.' };
+    /* (never refused between the filament's range and the nozzle temperature the print already runs at: the owner, 2026-12-21, the nozzle
+       dialed in at 240 on a 190 - 230 filament, the wave temperature lowered to 235 - "I was already printing out of range, and now that I
+       try to move a little closer, it fails") */
+    var waveLo = Math.min(S.temp.rangeLow, S.temp.nozzle), waveHi = Math.max(S.temp.rangeHigh, S.temp.nozzle);
+    if (waveT != null && (waveT < waveLo || waveT > waveHi)) {
+      return { ok: false, reason: 'the wave temperature is ' + waveT + ' \u00b0C; this filament prints between ' + waveLo + ' and ' + waveHi + ' \u00b0C.' };
     }
     var waveLayer = waveT == null ? [] : printing.map(function (li0, pj0) {
       return pj0 > 0 && res.objects.some(function (ob) { var Lr = ob.layers[li0]; return Lr && Lr.paths.some(function (pth) { return pth.wave; }); });
