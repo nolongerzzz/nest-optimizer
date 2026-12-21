@@ -648,6 +648,11 @@ async function main() {
     ['Wave band 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, floor perimeter, 40 mm out + 3 floors (fan 30 %, 1 wall)', '3', '30', '1', false]);
   const wfRead = await sliceNow();
   check('...and it slices', /layers/i.test(wfRead), true);
+  /* ...WIDER (the owner, 2026-12-21: "a width lever to test wider than 40mm"): the band and its post 50 wide */
+  await set('cal-waves-width', 50); await put('waves');
+  check('...Width 50: the piece named so and 50 mm across', await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; let lo = 1e9, hi = -1e9;
+    for (let i = 1; i < p.soup.length; i += 3) { lo = Math.min(lo, p.soup[i]); hi = Math.max(hi, p.soup[i]); } return [/, 50 mm wide/.test(p.name), Math.round(hi - lo)]; }), [true, 50]);
+  await set('cal-waves-width', 40);
   const cnt = await page.evaluate(() => document.querySelectorAll('#cal-waves-pick input').length);
   await tick('waves', [cnt - 1]); await page.click('#cal-waves-lock');
   check('Lock it: the floor saved with the waves, and the stair\'s steps take its 40 mm reach', [await text('cal-waves-done'), await val('cal-stair-reach')],

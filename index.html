@@ -829,7 +829,7 @@
                       <summary class="cal-sec-head" title="The NSO-only tests: waves, the wave stair and the torture test.">Special tests</summary>
                       <div class="cal-test" id="cal-test-waves">
                         <p class="cal-test-head"><span class="cal-n">21</span> Waves</p>
-                        <p class="hint cal-fixes">The wide wave band (40 wide, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
+                        <p class="hint cal-fixes">The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
                         <label class="vp-bend-field" for="cal-waves-speed">Speed
                           <input type="number" id="cal-waves-speed" step="0.5" inputmode="decimal" autocomplete="off" title="The fronts' speed (Wave speed)."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-accel">Acceleration
@@ -848,6 +848,8 @@
                           <input type="number" id="cal-waves-turnSpeed" step="0.5" inputmode="decimal" autocomplete="off" title="The speed at the turns, when Slow at turns is on."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-reach">Reach
                           <input type="number" id="cal-waves-reach" step="5" inputmode="decimal" autocomplete="off" title="How far out the band goes from the post, mm (30: the wide band). Once a print is clean, go further out until it is not: the last clean one is the combination to lock, and the Wave stair's steps take its reach."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-waves-width">Width
+                          <input type="number" id="cal-waves-width" step="5" inputmode="decimal" autocomplete="off" title="How wide the band and its post are, mm (40): the length of every wave front. Wider is a longer front to keep flat before going further out."><span>mm</span></label>
                         <p class="hint cal-sub">Floor: the layers laid on the band</p>
                         <label class="vp-bend-field" for="cal-waves-floors">Floor layers
                           <input type="number" id="cal-waves-floors" step="1" inputmode="decimal" autocomplete="off" title="The layers laid on the band as its floor (Wave floor layers): laid out from the held edge to the tip, the tip last. 0: the band alone."><span>layers</span></label>
@@ -5703,7 +5705,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=ca37f03a"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=4350b878"></script>
+  <script src="app-calibrate.js?v=f9506c4d"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
