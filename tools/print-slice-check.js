@@ -1356,6 +1356,17 @@ async function main() {
                   if (zr) z5 = +zr[1];
                   ux = x; uy = y; } });
               check('...back to the wave from a strip: ' + backs + ' times, the filament pushed back over a front already laid ' + onSheet + ' times', r.ok && backs > 5 && onSheet === backs, JSON.stringify([backs, onSheet]));
+              /* ...FROM THE WAVE UP ONTO THE FIRST STRIP, A BARE STEP (the owner, 2026-12-21: "the hops dropping little turds along the wave ...
+                 from when it goes wave to hilbert, just behind the lip"): no retraction between a front and the strip laid next */
+              let lay7 = 0, f7 = '', z7 = 0, wasFront = false, ret7 = false, ups = 0, upRet = 0;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay7 = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) f7 = m[1];
+                if (Math.abs(lay7 - 5.2) > 1e-6) return;
+                if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) z7 = +m[1];
+                if (/^G1 E-/.test(l)) ret7 = true;
+                if (/^G1 X[-\d.]+ Y[-\d.]+ E[\d.]/.test(l)) { const front = f7 === 'Overhang wall' && z7 < 5.3;
+                  if (!front && wasFront && z7 < 5.5) { ups++; if (ret7) upRet++; }
+                  wasFront = front; ret7 = false; } });
+              check('...from the wave up onto the first strip a bare step: ' + ups + ' times, ' + upRet + ' with a retraction', r.ok && ups > 5 && upRet <= 1, JSON.stringify([ups, upRet]));
               /* ...THE TOP'S LINES FROM THE BACK OUTWARD (the owner's 60 and 100 mm lips, 2026-12-21: a ridge along the top at every strip and
                  rows of pits - each strip's lines laid from its outer edge back, the last squeezed in between two): every line of the top
                  over the lip further out than the one before it */

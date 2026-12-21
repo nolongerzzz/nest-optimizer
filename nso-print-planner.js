@@ -1129,6 +1129,7 @@
    *  retracts, hops, and how far. Fills `it.travel`. */
   var WAVE_STEP_OFF_MM = 1;  // a climb to a tie: on past the strand's end, off the part, before going up
   var BUILD_SPARSE_STEP_MM = 1;   // built above as it goes: sparse infill steps unretracted only this far - past it the step crosses an open cell and strings (the owner, 2026-12-20)
+  var WAVE_UP_MM = 6;            // built above as it goes: from a wave front's end up onto the first strip this near behind it, unretracted
   var BUILD_CLIMB_MM = 0.45;      // built above as it goes: a step up to the next layer of the strip (under this much) a few mm on is unretracted
   var WAVE_PRIME_IN_MM = 2, WAVE_PRIME_NEAR_MM = 1.5, WAVE_PRIME_STEP_V = 20;   // back to the wave from a built strip: down on the last front this far in from its end (if it ends this near the new front's start), then out at this speed
   var WAVE_STEP_MM = 4;      // wave strands this close step to the next unretracted (planTravels)
@@ -1167,7 +1168,11 @@
       /* (sparse infill line to sparse infill line only BUILD_SPARSE_STEP_MM: that step crosses an open cell. To or from the wall beside it, not) */
       var buildNear = d < (it.feature === 'Sparse infill' && prev && prev.feature === 'Sparse infill' ? BUILD_SPARSE_STEP_MM : WAVE_STEP_MM);
       var buildClimb = sameObj && prev && it.build && prev.build && liftI > liftP && liftI - liftP < BUILD_CLIMB_MM && buildNear;
-      if (buildClimb) retract = false;
+      /* ...AND FROM THE WAVE UP ONTO THE FIRST STRIP BEHIND IT, the same bare step: one layer up and a few mm back along the edge just laid
+         (the owner, 2026-12-21: "the hops dropping little turds along the wave ... from when it goes wave to hilbert, just behind the lip" -
+         at every stop a retraction at the front's end, a hop, and the filament pushed back on the lip's edge 4 mm behind) */
+      var waveUp = sameObj && prev && it.build && !prev.build && prev.wave && !(liftP > 0) && liftI > 0 && liftI < BUILD_CLIMB_MM && d < WAVE_UP_MM;
+      if (buildClimb || waveUp) retract = false;
       else if (sameObj && prev && (it.build || prev.build) && liftP !== liftI) retract = true;
       /* ...and strip piece to strip piece at one height, a few mm apart - the next block of a Hilbert curve, the next line of the infill, the
          wall beside the fill: a bare step, as wave strand to wave strand (the owner's first built print, 2026-12-20: "it seems off with
@@ -1178,7 +1183,7 @@
          edge, never covered). Near the rim the top's lines are short arches with both ends at the rim, and the 1.3 mm hop between them was under
          the minimum travel: the head lifted, slowly, under pressure, and drew a thread up off every line's end. A step (NP_STEP_MM) stays as it was */
       if (it.np && prev && prev.np && sameObj && d > NP_STEP_MM) retract = true;
-      it.travel = { from: pos, d: d, retract: retract, hop: retract && S.retract.hop > 0 && !waveStep };
+      it.travel = { from: pos, d: d, retract: retract, hop: retract && S.retract.hop > 0 && !waveStep, waveUp: !retract && !!waveUp };
       if (prev) prev.retractAfter = retract;
       pos = it.pts[it.pts.length - 1];
     });
@@ -3626,6 +3631,12 @@
             if (t.retract && pv && pv.wave && it.wave && it.lift > (st.zLift || 0) && pe && it.section && it.section.length) {
               var dd = dist(pa, pe), so = dd > EPS ? [pe[0] + (pe[0] - pa[0]) * WAVE_STEP_OFF_MM / dd, pe[1] + (pe[1] - pa[1]) * WAVE_STEP_OFF_MM / dd] : null;
               if (so && !insideRings(it.section, so[0], so[1])) { accel(travelA(first)); put('G1 X' + gx(so[0]) + ' Y' + gy(so[1]) + ' F' + fmt(travelV(first) * 60, 0)); }
+            }
+            /* (from the wave up onto the first strip, unretracted: well clear of the fronts just laid on the way back over them - at the
+               strip's own height the nozzle is a layer above them, and they are the softest of the lip; then down at the strip's start) */
+            if (t.waveUp) {
+              put('G1 Z' + fx(z + it.lift + R.hop)); accel(travelA(first));
+              put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             }
             put('G1 Z' + fx(z + it.lift)); st.zLift = it.lift;
           }
