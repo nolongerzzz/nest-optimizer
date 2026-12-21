@@ -5152,14 +5152,29 @@
           });
         }
       };
+      /* HOW FAR THE WAVE HAS GROWN IS ITS NEAREST POINT, AND NO FRONT STILL TO COME NEARER (a corner or a round band, 2026-12-21: a front
+         round an outside corner is 1.4 times as far out at the corner as along the sides - by its furthest point every strip was "grown
+         past" with the sides 6 mm short, the strips laid on air and the last fronts driven through them): each front's least distance out,
+         and after each the least of all that follow */
+      var frontMin = [], sufMin = [], fi = 0;
       L.paths.forEach(function (pa) {
-        var front = pa.wave && !(pa.waveLift > 0);
+        if (!(pa.wave && !(pa.waveLift > 0)) || !pa.pts) return;
+        var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, dm = Infinity;
+        for (var q = 0; q < pts.length; q++) {
+          var n = q ? Math.max(1, Math.ceil(Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]))) : 1;
+          for (var m = 1; m <= n; m++) { var t = q ? m / n : 1, A = q ? pts[q - 1] : pts[0]; var d = dOf(A[0] + (pts[q][0] - A[0]) * t, A[1] + (pts[q][1] - A[1]) * t); if (d < dm) dm = d; }
+        }
+        frontMin.push(dm);
+      });
+      for (var fs = frontMin.length - 1, run = Infinity; fs >= 0; fs--) { run = Math.min(run, frontMin[fs]); sufMin[fs] = run; }
+      L.paths.forEach(function (pa) {
+        var front = pa.wave && !(pa.waveLift > 0) && !!pa.pts;
         /* before the next front: the strips the wave has grown past - by waveBuildLeadMm more, its head start (the owner, 2026-12-20: "the wave
            doesn't need immediate trailing to fly straight and flat") */
-        if (front && grown > -Infinity) emit(Math.floor((grown - lead + 1e-6) / step));
+        if (front && grown > -Infinity) emit(Math.floor((Math.min(grown, sufMin[fi]) - lead + 1e-6) / step));
         out.push(pa);
         if (pa.pts && pa.pts.length) here = pa.closed ? pa.pts[0] : pa.pts[pa.pts.length - 1];
-        if (front) pa.pts.forEach(function (q3) { var d = dOf(q3[0], q3[1]); if (d > grown) grown = d; });
+        if (front) { if (frontMin[fi] > grown) grown = frontMin[fi]; fi++; }
       });
       emit(Infinity);
       L.paths = out;

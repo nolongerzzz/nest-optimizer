@@ -653,6 +653,16 @@ async function main() {
   check('...Width 50: the piece named so and 50 mm across', await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; let lo = 1e9, hi = -1e9;
     for (let i = 1; i < p.soup.length; i += 3) { lo = Math.min(lo, p.soup[i]); hi = Math.max(hi, p.soup[i]); } return [/, 50 mm wide/.test(p.name), Math.round(hi - lo)]; }), [true, 50]);
   await set('cal-waves-width', 40);
+  /* ...THE OTHER SHAPES (the owner, 2026-12-21: "round, inside corner, outside corner ... in a drop down"): each named and sized */
+  const shapeOf = async (v) => { await page.selectOption('#cal-waves-shape', v); await put('waves');
+    return page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i < p.soup.length; i += 3) { x0 = Math.min(x0, p.soup[i]); x1 = Math.max(x1, p.soup[i]); y0 = Math.min(y0, p.soup[i + 1]); y1 = Math.max(y1, p.soup[i + 1]); }
+      return [p.name.replace(/^Wave band ([a-z ]*?), .*$/, '$1'), Math.round(x1 - x0), Math.round(y1 - y0)]; }); };
+  check('...Shape: round (a disc 40 out: 92 across), outside corner (50 square), inside corner (46 square)',
+    [await shapeOf('round'), await shapeOf('cornerOut'), await shapeOf('cornerIn')], [['round', 92, 92], ['outside corner', 50, 50], ['inside corner', 46, 46]]);
+  const shRead = await sliceNow();
+  check('...and the inside corner slices', /layers/i.test(shRead), true);
+  await page.selectOption('#cal-waves-shape', 'straight');
   const cnt = await page.evaluate(() => document.querySelectorAll('#cal-waves-pick input').length);
   await tick('waves', [cnt - 1]); await page.click('#cal-waves-lock');
   check('Lock it: the floor saved with the waves, and the stair\'s steps take its 40 mm reach', [await text('cal-waves-done'), await val('cal-stair-reach')],

@@ -3646,6 +3646,10 @@
             if (!atHop && prev && it.obj !== prev.obj) fanAhead(it, t.from, pt, t.hop ? z + R.hop : null);
             /* (to a curved line the head is already up, as high as the surface between needs: straight across at that height) */
             if (atHop || (it.np && k > 0 && items[k - 1].np)) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
+            /* (over what was built above as it goes: STRAIGHT UP first, then across - not up along the travel, through the strips that stand
+               between: a round band or a corner, 2026-12-21, the travel from one side of the post to the other climbing from 5.4 through what
+               stood 7.6 high round the post. A straight band's travels run along its strips and never met them) */
+            else if (t.hop && st.builtZ > z) { put('G1 Z' + fx(Math.max(z + R.hop + Math.max(st.zLift || 0, it.lift > 0 ? it.lift : 0), st.builtZ + R.hop))); put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0)); }
             else if (t.hop) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(Math.max(z + R.hop + Math.max(st.zLift || 0, it.lift > 0 ? it.lift : 0), st.builtZ > z ? st.builtZ + R.hop : 0)) + ' F' + fmt(travelV(first) * 60, 0));   /* (over the ties: a hop above them) */
             else put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
             /* (a wipe rose, and no hop takes the nozzle down again: down to the layer before the line starts) */

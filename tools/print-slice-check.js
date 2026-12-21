@@ -1441,6 +1441,32 @@ async function main() {
               const zs = gl.map(l => /^; Z_HEIGHT: ([\d.]+)$/.exec(l)).filter(Boolean).map(m => +m[1]);
               check('...a small post built whole with its lip: the last layer block Z ' + zs[zs.length - 1] + ' (the wave layer), nothing left to lay after it', r.ok && Math.abs(zs[zs.length - 1] - 5.2) < 1e-6, JSON.stringify(zs.slice(-4)));
             }
+            /* ...ROUND AN OUTSIDE CORNER (the Waves test's other shapes, 2026-12-21: a 10 mm square post, the band 20 mm out on two sides and
+               round the corner): a front there is 1.4 times as far from the post at its corner as along its sides - no strip laid past
+               where the fronts' sides have got to (laid on air, the last fronts driven through it), and no travel climbing through what
+               stands round the post: a hop over the built strips goes straight up first */
+            {
+              const tri = []; const bxs = (x0, y0, z0, x1, y1, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+                [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
+              bxs(-15, -15, 0, -5, -5, 7.6); bxs(-15, -15, 5, 15, 15, 7.6);
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'corner', soup: new Float32Array(tri), sourceId: 97 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              /* (how far out a point is, as the fronts go: past the post's corner at 85, 85 on either side) */
+              const sOf = (x, y) => Math.max(x - 85, y - 85);
+              let lay = 0, zc = 0, ft = '', px = 0, py = 0, reach = -1e9, ahead = 0, lifted = 0, ramps = 0, built = false;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                if (Math.abs(lay - 5.2) > 1e-6) return;
+                if ((m = /^G1 Z([\d.]+)$/.exec(l))) zc = +m[1];
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2], ex = / E[\d.]/.test(m[3]), zr = / Z([\d.]+)/.exec(m[3]);
+                  if (ex && ft === 'Overhang wall' && zc < 5.3) reach = Math.max(reach, Math.min(sOf(px, py), sOf(x, y)));
+                  else if (ex && zc > 5.3) { built = true; lifted++; if (Math.max(sOf(px, py), sOf(x, y)) > reach + 0.6) ahead++; }
+                  if (!ex && zr && built && Math.hypot(x - px, y - py) > 3) ramps++;      /* (a travel that climbs as it goes, strips standing) */
+                  if (zr) zc = +zr[1];
+                  px = x; py = y; } });
+              check('...round an outside corner: ' + lifted + ' lines built above, ' + ahead + ' of them past where the fronts\' sides had got to; ' + ramps + ' travels climbing as they go over the strips',
+                r.ok && lifted > 500 && ahead === 0 && ramps === 0, JSON.stringify([r.reason, lifted, ahead, ramps]));
+            }
             /* ...AND AWAY FROM IT OVER ITS TOP (the owner's print, 2026-12-20: "slight collision immediately after the lip completed, before
                heading back to finish the pillar" - the layer change's spiral came down from the built top to the wave layer's hop): a taller
                piece, the post's back still to lay when the lip is done - no move after the lip under its top until the layers reach it */

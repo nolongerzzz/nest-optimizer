@@ -971,6 +971,8 @@
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile',
              build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 20, 1), buildBack: r(p.buildBack, 0.6, 0.1, 10, 2), buildLead: r(p.buildLead, 0, 0, 50, 1), buildLayers: r(p.buildLayers, 0, 0, 200, 0) };
   }
+  /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
+  var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
   function waveLabel(v) {
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
@@ -1897,7 +1899,7 @@
      * Lock: its values are this filament's wave settings, put in the rows whenever it is picked.
      */
     {
-      id: 'waves', title: 'Waves', history: true,
+      id: 'waves', title: 'Waves', history: true, shapeKeeps: true,
       fixes: 'The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.',
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
                { k: 'temp', unit: '°C', own: 0, prof: OWN.temp }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'reach', unit: 'mm' }, { k: 'width', unit: 'mm' },
@@ -1925,11 +1927,27 @@
            that much taller over its floors - the post and the band alike - printed as any part is, walls, infill and a top, from the layer over
            the floors up: what a real part does on a wave once its floors are tied in */
         var v = waveValues(p), h = ctx.layerMm || 0.2, T = h * (1 + v.floors) + v.above, L = v.reach, W = v.width, x0 = -(6 + L) / 2, y0 = -W / 2;
+        /* THE OTHER SHAPES (the owner, 2026-12-21: "setup the waves test section with the other shapes we've tested (round, inside corner,
+           outside corner) in a drop down so we can try our new method on different style waves" - models/wave-reach band_round,
+           band_corner_out, band_corner_in, here as far out as Reach): round - a 12 mm round post, the band a disc Reach out all round, the
+           fronts rings; outside corner - a 10 mm square post, the band Reach out on two sides and round the corner between; inside corner -
+           an L-shaped post 6 mm thick, the notch between its arms (Reach square) filled, fronts from both arms meeting in the corner */
+        var shape = shapeIn('waves', 'straight'), SH = WAVE_SHAPES[shape] ? shape : 'straight';
+        L = Math.min(L, WAVE_SHAPES[SH].reach);
+        var shapeWords = SH === 'round' ? 'Round: a 12 mm round post 5 mm tall, the band one layer (' + h + ' mm) a disc ' + L + ' mm out all round (' + (12 + 2 * L) + ' mm across)'
+          : SH === 'cornerOut' ? 'Outside corner: a 10 mm square post 5 mm tall, the band one layer (' + h + ' mm) ' + L + ' mm out on two sides and round the corner between (' + (10 + L) + ' mm square)'
+          : SH === 'cornerIn' ? 'Inside corner: an L-shaped post 6 mm thick and 5 mm tall, its arms ' + (6 + L) + ' mm long, the band one layer (' + h + ' mm) filling the ' + L + ' mm square between them'
+          : 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) ' + L + ' mm out and ' + W + ' wide';
         return {
-          pieces: [{ name: 'Wave band ' + waveLabel(v), soup: (function () {
-            var out = [];
-            box(x0, y0, 0, x0 + 6, y0 + W, 5 + T, out);               /* the post: 6 mm thick, as wide as Width (40), 5 tall */
-            box(x0 + 6, y0, 5, x0 + 6 + L, y0 + W, 5 + T, out);      /* the band and its floor: the reach out */
+          pieces: [{ name: 'Wave band ' + (SH === 'straight' ? '' : WAVE_SHAPES[SH].name + ', ') + waveLabel(Object.assign({}, v, { reach: L, width: SH === 'straight' ? v.width : 40 })), soup: (function () {
+            var out = [], c;
+            if (SH === 'round') { pin(0, 0, 6, 0, 5 + T, 64, out); ringZ(0, 6 + L, 5, 5 + T, 128, out); }
+            else if (SH === 'cornerOut') { c = -(10 + L) / 2; box(c, c, 0, c + 10, c + 10, 5 + T, out); box(c, c, 5, c + 10 + L, c + 10 + L, 5 + T, out); }
+            else if (SH === 'cornerIn') { c = -(6 + L) / 2; box(c, c, 0, c + 6, c + 6 + L, 5 + T, out); box(c, c, 0, c + 6 + L, c + 6, 5 + T, out); box(c, c, 5, c + 6 + L, c + 6 + L, 5 + T, out); }
+            else {
+              box(x0, y0, 0, x0 + 6, y0 + W, 5 + T, out);               /* the post: 6 mm thick, as wide as Width (40), 5 tall */
+              box(x0 + 6, y0, 5, x0 + 6 + L, y0 + W, 5 + T, out);      /* the band and its floor: the reach out */
+            }
             return out;
           })(), at: [0, 0] }],
           rows: Object.assign({}, TEST_ROWS, { waveOverhangs: true, waveCap: true, waveOutline: !!(v.tie && v.perim), waveTie: !!v.tie, timelapse: false, waveSpeedStep: 0,
@@ -1939,7 +1957,7 @@
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveFloorPattern: v.floorPattern,
             waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers }),
           bands: [{ label: waveLabel(v), value: 0 }],
-          words: 'The wide band: a 6 mm post 5 mm tall, the band one layer (' + h + ' mm) ' + L + ' mm out and ' + W + ' wide' + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
+          words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
             (v.tie && v.perim ? ' Floor perimeter: each tied floor stops a wall short of the edge, and its own layer lays an outer wall round it last, once the floor is done; the wave layer itself stays edge to edge, no outline.' : '') +
             (v.capDepth > 0 ? ' Cap depth: the cap only ' + v.capDepth + ' mm back from the ledge; the post behind it prints first as an ordinary layer, at the profile\'s speed.' : '') +
@@ -3531,7 +3549,8 @@
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
       var shp = t.fields ? $('cal-' + t.id + '-shape') : null;
-      if (shp) shp.addEventListener('change', function () { t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
+      /* (the Waves test's shape is one more lever: the other fields stay as typed - t.shapeKeeps) */
+      if (shp) shp.addEventListener('change', function () { if (!t.shapeKeeps) t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () {
