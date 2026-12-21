@@ -4991,7 +4991,7 @@
               -NEAR + k * back): the rest of each layer prints in its own turn, beside that slope.
      o.waveBuildLayers: how many layers up (0: every layer over the waves, to the top or the next wave layer). A layer of another height,
      a curved one, ironing: left as they are. */
-  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 5, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
+  var WAVE_BUILD_NEAR_MM = 10, WAVE_BUILD_ALL_MM = 20, WAVE_BUILD_WALL_NEAR_MM = 5, WAVE_BUILD_TOP_ROW_MM = 0.2, WAVE_BUILD_SAMPLE_MM = 0.2, WAVE_BUILD_CRUMB_MM = 1;
   function polysDist(polys, x, y) {
     var best = Infinity;
     for (var p = 0; p < polys.length; p++) for (var q = 0, pl = polys[p]; q < pl.length; q++) {
@@ -5107,6 +5107,18 @@
       }
       if (!K) continue;
       var bands = Object.keys(groups).map(Number).sort(function (a, b2) { return a - b2; }), out = [], next = 0, grown = -Infinity, here = null;
+      /* (how far out a top surface line lies, if it runs along the strip - both ends as far out; Infinity for anything else) */
+      var topD = new Map();
+      var topAlong = function (pa) {
+        if (topD.has(pa)) return topD.get(pa);
+        var d = Infinity;
+        if (!pa.closed && pa.feature === 'Top surface' && pa.pts.length >= 2) {
+          var e0 = dOf(pa.pts[0][0], pa.pts[0][1]), e1 = dOf(pa.pts[pa.pts.length - 1][0], pa.pts[pa.pts.length - 1][1]);
+          if (Math.abs(e0 - e1) < WAVE_BUILD_TOP_ROW_MM) d = (e0 + e1) / 2;
+        }
+        topD.set(pa, d);
+        return d;
+      };
       var emit = function (upTo) {
         while (next < bands.length && bands[next] <= upTo) {
           /* a climb: layer by layer up, each layer's pieces from the nearest end to the nozzle on to the nearest next - a strip laid along
@@ -5130,9 +5142,16 @@
                 var pw = left[mw].pts;
                 wallNear = Math.min(Math.hypot(pw[0][0] - here[0], pw[0][1] - here[1]), Math.hypot(pw[pw.length - 1][0] - here[0], pw[pw.length - 1][1] - here[1])) < WAVE_BUILD_WALL_NEAR_MM;
               }
+              /* THE TOP'S LINES FROM THE BACK OUTWARD, each beside the last (the owner's 60 and 100 mm lips, 2026-12-21: a ridge along the
+                 top at every strip, rows of pits on the P1S - each strip's four lines were laid from its outer edge back, nearest the nozzle
+                 first, so the first lay with nothing beside it and the last was squeezed into a slot between its own strip and the one
+                 before): of the top surface's lines that run along the strip, only the one nearest the ledge is next */
+              var topMin = Infinity;
+              if (!wallNear) for (var mt = 0; mt < left.length; mt++) { var dt = topAlong(left[mt]); if (dt < topMin) topMin = dt; }
               var bi = 0, rev = false, bd = Infinity;
               for (var m = 0; m < left.length; m++) {
                 if (wallNear && (left[m].closed || !/wall/i.test(left[m].feature || ''))) continue;
+                if (topMin < Infinity && !(topAlong(left[m]) < topMin + WAVE_BUILD_TOP_ROW_MM)) continue;
                 var pp = left[m].pts, a0 = pp[0], a1 = pp[pp.length - 1];
                 var d0 = here ? Math.hypot(a0[0] - here[0], a0[1] - here[1]) : 0, d1 = here && !left[m].closed ? Math.hypot(a1[0] - here[0], a1[1] - here[1]) : Infinity;
                 /* (a WALL running out along the lip is laid OUTWARD, from the end of the last strip's piece - never begun at its far end, over

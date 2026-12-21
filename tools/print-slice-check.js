@@ -1356,6 +1356,15 @@ async function main() {
                   if (zr) z5 = +zr[1];
                   ux = x; uy = y; } });
               check('...back to the wave from a strip: ' + backs + ' times, the filament pushed back over a front already laid ' + onSheet + ' times', r.ok && backs > 5 && onSheet === backs, JSON.stringify([backs, onSheet]));
+              /* ...THE TOP'S LINES FROM THE BACK OUTWARD (the owner's 60 and 100 mm lips, 2026-12-21: a ridge along the top at every strip and
+                 rows of pits - each strip's lines laid from its outer edge back, the last squeezed in between two): every line of the top
+                 over the lip further out than the one before it */
+              let lay6 = 0, f6 = '', tx = 0, ty = 0, topN = 0, topBack = 0, topLast = -1e9;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay6 = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) f6 = m[1];
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], y = +m[2];
+                  if (Math.abs(lay6 - 5.2) < 1e-6 && f6 === 'Top surface' && / E[\d.]/.test(m[3]) && Math.abs(x - tx) < 0.05 && Math.abs(y - ty) > 20) { topN++; if (x < topLast - 0.05) topBack++; topLast = x; }
+                  tx = x; ty = y; } });
+              check('...the top over the lip from the back outward: ' + topN + ' lines, ' + topBack + ' laid nearer the post than the one before', r.ok && topN > 20 && topBack === 0, JSON.stringify([topN, topBack]));
               /* ...WHAT IS LEFT WHEN THE WAVES ARE DONE, A LAYER AT A TIME (the owner's P1S lip, 2026-12-21: pits across the top where the strips
                  laid after the last front begin, each strip all its layers at once - the heat trapped under): after the last front no line
                  is laid lower than the one before it */
