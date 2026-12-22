@@ -3393,16 +3393,19 @@
     monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', chords: 'archimedeanchords',
     hilbertcurve: 'hilbertcurve', hilbert: 'hilbertcurve', octagramspiral: 'octagramspiral', octagram: 'octagramspiral',
     wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };
+  /* (a number after "wave" is that tied floor's own speed, mm/s - "wave, wave 8, wave 12": the owner, 2026-12-22, "tie as many in as
+     needed, and if possible speed a few up if the print allows"; none: the waves' speed) */
   function floorPatternList(v) {
-    var out = [];
-    (Array.isArray(v) ? v : String(v || '').toLowerCase().split(/[^a-z]+/)).forEach(function (t) { var nme = FLOOR_LIST_NAMES[String(t).toLowerCase()]; if (nme && out.length < 30) out.push(nme); });
+    var out = [], re = /([a-z]+)\s*(\d+(?:\.\d+)?)?/g, m, src = Array.isArray(v) ? v.join(', ') : String(v || '');
+    out.speeds = [];
+    while ((m = re.exec(src.toLowerCase())) && out.length < 30) { var nme = FLOOR_LIST_NAMES[m[1]]; if (nme) { out.push(nme); out.speeds.push(nme === 'wave' && +m[2] > 0 ? Math.min(300, +m[2]) : 0); } }
     return out;
   }
 
   function sliceObjects(objects, opts, wasm) {
     var o = defaultsFor(opts && opts.nozzleMm, opts);
     var fpl = floorPatternList(o.waveFloorPatterns);
-    if (fpl.length) { var fpT = 0; while (fpT < fpl.length && fpl[fpT] === 'wave') fpT++; o = Object.assign({}, o, { _floorPats: fpl, _tieCount: fpT, waveFloorLayers: fpl.length, waveTie: fpT > 0 }); }
+    if (fpl.length) { var fpT = 0; while (fpT < fpl.length && fpl[fpT] === 'wave') fpT++; o = Object.assign({}, o, { _floorPats: fpl, _tieSpeeds: fpl.speeds, _tieCount: fpT, waveFloorLayers: fpl.length, waveTie: fpT > 0 }); }
     /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
        profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
     if (o.spiralMode) o = Object.assign({}, o, { wallLoops: 1, sparseDensity: 0, topShellLayers: 0, topShellThicknessMm: 0 });
@@ -5618,8 +5621,10 @@
     }
     var tcs = Math.cos(tieA || 0), tsn = Math.sin(tieA || 0), tieYs = [];
     var yRot = function (q) { return -q[0] * tsn + q[1] * tcs; };
+    var tieV = function (j, v) { var s = o._tieSpeeds && o._tieSpeeds[j - 1]; return s > 0 ? s : v; };   /* (a tied floor's own speed, from the list) */
     var tieLine = function (yT, j, v, area) {
       if (!tieRoom[j - 1] || !tieRoom[j - 1].length) return;
+      v = tieV(j, v);
       var a = [-1e4 * tcs - yT * tsn, -1e4 * tsn + yT * tcs], b = [1e4 * tcs - yT * tsn, 1e4 * tsn + yT * tcs];
       var tp = clipLine([a, b], tieRoom[j - 1]).filter(function (pc) { return pathLenW(pc.pts) > w; });
       if (tp.length) lay(tp, area || capArea, v, h * j);
@@ -5750,7 +5755,7 @@
       var tp = [];
       ringsOf(g.offset(src, dT)).forEach(function (r) { tp = tp.concat(clipLine(r, tieRoom[j - 1])); });
       tp = tp.filter(function (pc) { return pathLenW(pc.pts) > w; });
-      if (tp.length) lay(tp, capArea, speedAt(k), h * j);
+      if (tp.length) lay(tp, capArea, tieV(j, speedAt(k)), h * j);
     };
     var climb = function (k) { for (var j = 1; j <= tieLevels.length; j++) tieAfter(k - j * WAVE_TIE_LAG, j); };
     frontPieces.forEach(function (pcs, k) {

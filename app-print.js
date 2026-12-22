@@ -332,7 +332,7 @@
     { key: 'smoothCoef', id: 'slice-set-smooth-coef', cfg: 'smooth_coefficient', kind: 'int', lo: 0, hi: 1000, def: 80 }
   ];
   EXTRA_ROWS.forEach(function (R) { SETTINGS_DEFAULT[R.key] = R.def; });
-  function textOf(v) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 30).join(', '); }
+  function textOf(v) { return (String(v == null ? '' : v).toLowerCase().match(/[a-z]+(\s*\d+(\.\d+)?)?/g) || []).slice(0, 30).map(function (t) { return t.replace(/\s*(\d)/, ' $1'); }).join(', '); }
   function extraFromConfig(config, R) {
     var v = cfgRaw(config, R.cfg);
     if (R.kind === 'surface') return SURFACE_FROM_CONFIG[v] || R.def;

@@ -1549,7 +1549,7 @@ async function main() {
                sweep, the next a Hilbert curve in its own layer, the one after neither */
             {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: true, waveSpeed: 4, waveFloorLayers: 0, waveFloorPatterns: 'wave, hilbert' }) });
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: true, waveSpeed: 4, waveFloorLayers: 0, waveFloorPatterns: 'wave 9, hilbert' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let lay = 0, zc = 0, ft = '', tied1 = 0, tied2 = 0, f2 = 0, f3 = 0;
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1];
@@ -1559,8 +1559,8 @@ async function main() {
                   if (Math.abs(lay - 5.2) < 1e-6 && ft === 'Overhang wall') { if (Math.abs(zc - 5.4) < 1e-6) tied1++; if (zc > 5.5) tied2++; }
                   if (ft === 'Internal solid infill') { if (Math.abs(lay - 5.6) < 1e-6) f2++; if (Math.abs(lay - 5.8) < 1e-6) f3++; }
                 } });
-              check('...a pattern for each floor, "wave, hilbert": ' + tied1 + ' tied lines on the first floor and ' + tied2 + ' higher, ' + f2 + ' strokes of Hilbert curve on the second, ' + f3 + ' of fill on the layer after',
-                r.ok && tied1 > 20 && tied2 === 0 && f2 > 1000 && f3 < f2 / 4, JSON.stringify([r.ok, tied1, tied2, f2, f3]));
+              check('...a pattern for each floor, "wave 9, hilbert" (the tied floor at 9 mm/s): ' + tied1 + ' tied lines on the first floor and ' + tied2 + ' higher, ' + f2 + ' strokes of Hilbert curve on the second, ' + f3 + ' of fill on the layer after',
+                r.ok && tied1 > 20 && tied2 === 0 && f2 > 1000 && f3 < f2 / 4 && gl.filter(l => / F540$/.test(l)).length > 20 /* (the tied floor at its own 9 mm/s) */, JSON.stringify([r.ok, tied1, tied2, f2, f3]));
             }
             /* ...A SMALL POST BUILT WHOLE (the owner, 2026-12-20: "this little back ledge that gets left behind ... I don't understand the logic
                of building half the ramp while the toolhead is already there"): the test piece's 6 mm post, 3.6 mm over the band - every layer

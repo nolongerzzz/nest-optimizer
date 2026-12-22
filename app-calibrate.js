@@ -971,8 +971,9 @@
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
     var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
     /* A PATTERN FOR EACH FLOOR (floorList; the owner, 2026-12-22: "wave-wave hilbert"): the list is the floors - their count, and the tie */
-    var fl = String(p.floorList == null ? '' : p.floorList).toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').filter(function (t) { return FLOOR_LIST[t]; }).map(function (t) { return FLOOR_LIST[t]; }).slice(0, 30);
-    if (fl.length) p = Object.assign({}, p, { floors: fl.length, tie: fl[0] === 'wave' ? 1 : 0 });
+    /* (a number after "wave" is that tied floor's own speed, mm/s: "wave, wave 8, wave 12") */
+    var fl = (String(p.floorList == null ? '' : p.floorList).toLowerCase().match(/[a-z]+(\s*\d+(\.\d+)?)?/g) || []).map(function (t) { var m = /^([a-z]+)\s*([\d.]+)?$/.exec(t), nme = FLOOR_LIST[m[1]]; return nme ? nme + (nme === 'wave' && +m[2] > 0 ? ' ' + Math.min(300, +m[2]) : '') : null; }).filter(Boolean).slice(0, 30);
+    if (fl.length) p = Object.assign({}, p, { floors: fl.length, tie: /^wave/.test(fl[0]) ? 1 : 0 });
     return { floorList: fl.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),

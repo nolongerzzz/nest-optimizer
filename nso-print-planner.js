@@ -443,7 +443,7 @@
       stepSweepProbe: num(config, 'nso_step_sweep_probe', 0) > 0,      /* the stair and dip in place of the sweep (nso_slicer.js stepProbePaths) */
       /* the floor layers' own pattern (an NSO key: 'zig-zag' / 'zigzag' / 'rectilinear', or one the engine draws as itself; absent: the solid's) */
       waveFloorPattern: (function () { var v = String(raw(config, 'wave_overhang_floor_pattern') || ''); return ENGINE_SURFACES[v] || (/^(wavescales|herringbone|chevron)$/.test(v) ? v : /^(zig-?zag|rectilinear)$/.test(v) ? 'zigzag' : null); })(),
-      waveFloorPatterns: String(raw(config, 'wave_overhang_floor_patterns') || '').toLowerCase().replace(/[^a-z, ]+/g, ' ').slice(0, 300),   /* a pattern for each floor (the slicer's floorPatternList) */
+      waveFloorPatterns: String(raw(config, 'wave_overhang_floor_patterns') || '').toLowerCase().replace(/[^a-z0-9., ]+/g, ' ').slice(0, 400),   /* a pattern for each floor (the slicer's floorPatternList) */
       patternSizeMm: Math.max(1, Math.min(30, num(config, 'wave_overhang_floor_pattern_size', 4))),   /* the motif patterns' size (motifFill) */
       waveEaseSpeedMm: Math.max(0, num(config, 'wave_overhang_ease_speed', 30)),
       waveEaseToMm: Math.max(0, num(config, 'wave_overhang_ease_to', 0)),
