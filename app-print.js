@@ -229,7 +229,9 @@
     { key: 'waveOutline', id: 'slice-set-wave-outline', cfg: 'wave_overhang_outline', kind: 'bool', def: true },
     /* the eased layers over the floors (nso_slicer.js THE EASED LAYERS; the owner, 2026-12-20: the infill above "too fast, and starts at the lip") */
     /* the floor layers' own pattern over waves (untied floors; 'profile': the solid infill's) */
-    { key: 'waveFloorPattern', id: 'slice-set-wave-floor-pattern', cfg: 'wave_overhang_floor_pattern', kind: 'enum', opts: ['profile', 'zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral'], def: 'profile' },
+    { key: 'waveFloorPattern', id: 'slice-set-wave-floor-pattern', cfg: 'wave_overhang_floor_pattern', kind: 'enum', opts: ['profile', 'zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron'], def: 'profile' },
+    /* ...and how big its motif is drawn (nso_slicer.js motifFill: wave scales, herringbone, chevron) */
+    { key: 'waveFloorPatternSize', id: 'slice-set-wave-floor-pattern-size', cfg: 'wave_overhang_floor_pattern_size', kind: 'num', lo: 1, hi: 30, def: 4 },
     /* THE STEP SWEEP on solid ground (nso_slicer.js stepSweepPaths): no row on the card - Calibrate's Step-back limit sets them on each slab (printOver) */
     { key: 'stepLevels', id: 'slice-set-step-levels', cfg: 'nso_step_sweep_levels', kind: 'int', lo: 0, hi: 30, def: 0 },
     { key: 'stepAt', id: 'slice-set-step-at', cfg: 'nso_step_sweep_at', kind: 'num', lo: 0, hi: 300, def: 0 },
@@ -346,7 +348,7 @@
   }
   function extraWrite(R, v) { return R.kind === 'surface' ? SURFACE_TO_CONFIG[v] : R.kind === 'pct' ? v + '%' : R.kind === 'bool' ? (v ? '1' : '0') : String(v); }
   var SURFACE_KEYS = ['top_surface_pattern', 'bottom_surface_pattern', 'internal_solid_infill_pattern'];
-  var PATTERN_LABEL = { zigzag: 'rectilinear', archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral', '3dhoneycomb': '3D honeycomb', adaptivecubic: 'adaptive cubic' };
+  var PATTERN_LABEL = { zigzag: 'rectilinear', archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral', wavescales: 'wave scales', '3dhoneycomb': '3D honeycomb', adaptivecubic: 'adaptive cubic' };
   var BRIM_TO_CONFIG = { auto: 'auto_brim', outer: 'outer_only', both: 'outer_and_inner', none: 'no_brim' };
 
   // ---- filaments ---------------------------------------------------------------
@@ -1418,7 +1420,7 @@
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveBuildLayers', 'waveBuildRim', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast',
-                   'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
+                   'waveFloorLayers', 'waveFloorPattern', 'waveFloorPatternSize', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {

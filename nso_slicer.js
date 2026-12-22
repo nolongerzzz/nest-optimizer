@@ -231,7 +231,7 @@
   };
 
   /** A pattern by the name Bambu Studio's list gives it: this slicer's zigzag is its Rectilinear. */
-  function patternLabel(p) { return p === 'zigzag' ? 'rectilinear' : p === 'archimedeanchords' ? 'archimedean chords' : p === 'hilbertcurve' ? 'hilbert curve' : p === 'octagramspiral' ? 'octagram spiral' : p === '3dhoneycomb' ? '3D honeycomb' : p === 'adaptivecubic' ? 'adaptive cubic' : p; }
+  function patternLabel(p) { return p === 'zigzag' ? 'rectilinear' : p === 'archimedeanchords' ? 'archimedean chords' : p === 'hilbertcurve' ? 'hilbert curve' : p === 'octagramspiral' ? 'octagram spiral' : p === '3dhoneycomb' ? '3D honeycomb' : p === 'adaptivecubic' ? 'adaptive cubic' : p === 'wavescales' ? 'wave scales' : p; }
 
   function wallWidthFor(nozzle) {
     var d = (typeof nozzle === 'number' && nozzle > 0) ? nozzle : 0.4;
@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildRim: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildRim: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -1684,6 +1684,138 @@
         last = pc;
       });
     });
+    return out;
+  }
+
+  // ===========================================================================
+  // Motif fills - wave scales, herringbone, chevron: NSO's own, no Studio pattern behind them
+  // ===========================================================================
+
+  /* Three solid fills drawn as a motif repeated over the plate (the owner, 2026-12-22: "custom infill/layer patterns ... made available for
+     the wave tests" - a seigaiha print and a herringbone / chevron chart). Every line one bead spacing from the next, so each is a solid layer:
+       - wavescales   rows of round scales, each row half a radius up from the last and a radius along; a scale is the half rings about its
+                      centre, one spacing apart, cut where the scales of the rows in front lie over it. Laid ring to ring, there and back;
+       - herringbone  planks HERRINGBONE_ASPECT widths long, each at a right angle to the next, stepping up a staircase; a plank is the lines
+                      along it, there and back as one stroke;
+       - chevron      lines that turn a right angle every `size` mm, each nested in the last.
+     sizeMm: the scale's radius / twice a plank's width / one leg of the chevron across. The motif sits on the plate's own grid (origin), so
+     every layer's - and every strip's of a layer built above a wave - is the one drawing, cut to the region. */
+  var MOTIF_PATTERNS = { wavescales: 1, herringbone: 1, chevron: 1 };
+  var MOTIF_SAG_MM = 0.01;            // a ring as a polyline: no further than this from the true arc
+  var MOTIF_LAP = 0.3;                // a scale's rings run this much of a spacing short of touching the scale in front (bead edge to bead edge: 0.5)
+  var HERRINGBONE_ASPECT = 3;         // a plank's length in widths
+  var MOTIF_MAX_CELLS = 250000;       // more motifs than this over a region: not a fill
+
+  /**
+   * polys filled with a motif -> [{ closed: false, pts }] in laying order.
+   *   s       bead spacing;  sizeMm  the motif's size (above);  angle  the frame's turn (rad);  origin  the plate's grid origin [x, y]
+   *   linkMm  two strokes whose ends are no further apart than this are one, when the join stays inside
+   *   startAt where the nozzle is: the nearest stroke goes first
+   */
+  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt) {
+    if (!polys.length || !(s > 0) || !MOTIF_PATTERNS[kind]) return [];
+    var c = Math.cos(angle), sn = Math.sin(angle), og = origin || [0, 0], ox = og[0] * c + og[1] * sn, oy = -og[0] * sn + og[1] * c;
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    polys.forEach(function (P) { P.forEach(function (q) {
+      var X = q[0] * c + q[1] * sn - ox, Y = -q[0] * sn + q[1] * c - oy;
+      if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+    }); });
+    if (!(x1 > x0) || !(y1 > y0)) return [];
+    var size = sizeMm > 0 ? sizeMm : 4, groups = [], mod = function (a, n) { return ((a % n) + n) % n; };
+    if (kind === 'wavescales') {
+      var N = Math.max(2, Math.round(size / s)), R = N * s, Rc = R + MOTIF_LAP * s, Rc2 = Rc * Rc, half = R / 2;
+      if ((x1 - x0 + 2 * R) * (y1 - y0 + R) / (R * R) > MOTIF_MAX_CELLS) return [];
+      /* a point of a scale in row j is covered when a scale of a row in front (below) lies over it */
+      var hidden = function (px, py, j) {
+        for (var dj = 1; dj <= 4; dj++) {
+          var jj = j - dj, cy = jj * half, dy = py - cy;
+          if (dy > Rc) break;
+          var odd = mod(jj, 2), ii = Math.round((px / R - odd) / 2);
+          for (var di = -1; di <= 1; di++) { var dx = px - (2 * (ii + di) + odd) * R; if (dx * dx + dy * dy < Rc2) return true; }
+        }
+        return false;
+      };
+      for (var j = Math.ceil((y0 - R) / half); j * half <= y1; j++) {
+        var oddJ = mod(j, 2), row = [];
+        for (var i = Math.ceil(((x0 - R) / R - oddJ) / 2); (2 * i + oddJ) * R <= x1 + R; i++) {
+          var cx = (2 * i + oddJ) * R, cyJ = j * half, lines = [];
+          for (var k = 0; k < N; k++) {
+            var r = R - s / 2 - k * s, n = Math.max(4, Math.ceil(Math.PI / Math.min(0.3, Math.sqrt(8 * MOTIF_SAG_MM / r))));
+            var at = function (th) { return [cx + r * Math.cos(th), cyJ + r * Math.sin(th)]; };
+            var vis = function (th) { var p = at(th); return !hidden(p[0], p[1], j); };
+            /* where the ring goes under a scale in front, to a thousandth of a step */
+            var edge = function (tv, th) { for (var b = 0; b < 12; b++) { var tm = (tv + th) / 2; if (vis(tm)) tv = tm; else th = tm; } return tv; };
+            var run = null, runs = [], was = false;
+            for (var q = 0; q <= n; q++) {
+              var th = Math.PI * q / n, v = vis(th);
+              if (v && !was) { run = q ? [at(edge(th, Math.PI * (q - 1) / n))] : []; runs.push(run); }
+              if (v) run.push(at(th));
+              else if (was) run.push(at(edge(Math.PI * (q - 1) / n, th)));
+              was = v;
+            }
+            if (k % 2) { runs.reverse(); runs.forEach(function (rn) { rn.reverse(); }); }
+            runs.forEach(function (rn) { if (rn.length > 1) lines.push(rn); });
+          }
+          if (lines.length) row.push(lines);
+        }
+        if (mod(j, 2)) row.reverse();
+        row.forEach(function (gp) { groups.push(gp); });
+      }
+    } else if (kind === 'herringbone') {
+      var m = Math.max(2, Math.round(size / 2 / s)), W = m * s, K = HERRINGBONE_ASPECT, len = K * W;
+      if ((x1 - x0 + 2 * len) * (y1 - y0 + 2 * len) / (W * len) > MOTIF_MAX_CELLS) return [];
+      /* on the squares W across: the square (u, v) starts a plank along X where u + v is a multiple of 2 K, one along Y K further on */
+      for (var v2 = Math.floor(y0 / W) - K; v2 * W <= y1; v2++) for (var u = Math.floor(x0 / W) - K; u * W <= x1; u++) {
+        var t = mod(u + v2, 2 * K);
+        if (t !== 0 && t !== K) continue;
+        var ln = [];
+        for (var jl = 0; jl < m; jl++) {
+          var off = (jl + 0.5) * s, lo = s / 2, hi = len - s / 2, e0 = jl % 2 ? hi : lo, e1 = jl % 2 ? lo : hi;
+          if (t === 0) ln.push([u * W + e0, v2 * W + off], [u * W + e1, v2 * W + off]);
+          else ln.push([u * W + off, v2 * W + e0], [u * W + off, v2 * W + e1]);
+        }
+        groups.push([ln]);
+      }
+    } else {
+      var A = Math.max(2 * s, size), p = s * Math.SQRT2, i0 = Math.floor(x0 / A), i1 = Math.ceil(x1 / A);
+      if ((y1 - y0 + A) / p * (i1 - i0 + 1) > MOTIF_MAX_CELLS) return [];
+      for (var nl = Math.ceil((y0 - A) / p); nl * p <= y1; nl++) {
+        var zz = [];
+        for (var ia = i0; ia <= i1; ia++) zz.push([ia * A, nl * p + (mod(ia, 2) ? A : 0)]);
+        if (mod(nl, 2)) zz.reverse();
+        groups.push([zz]);
+      }
+    }
+    /* to the plate, cut to the region, and each stroke joined to the last where that is a short step inside it */
+    var link2 = linkMm > 0 ? linkMm * linkMm : 0, paths = [], path = null;
+    groups.forEach(function (gp) {
+      gp.forEach(function (ln) {
+        var world = ln.map(function (q) { var X = q[0] + ox, Y = q[1] + oy; return [X * c - Y * sn, X * sn + Y * c]; });
+        clipLine(world, polys).forEach(function (pc) {
+          if (pathLength(pc.pts, false) < s / 4) return;                        /* a nick at the region's edge */
+          var e = path ? path.pts[path.pts.length - 1] : null, b = pc.pts[0];
+          if (e) { var dx = b[0] - e[0], dy = b[1] - e[1], d2 = dx * dx + dy * dy; }
+          if (e && d2 <= link2 && (d2 < 1e-12 || (inside(polys, (e[0] + b[0]) / 2, (e[1] + b[1]) / 2) && !crossesOutline(polys, e, b)))) path.pts = path.pts.concat(d2 < 1e-12 ? pc.pts.slice(1) : pc.pts);
+          else { path = { closed: false, pts: pc.pts }; paths.push(path); }
+        });
+      });
+    });
+    /* ...and laid nearest first from where the nozzle is, a stroke from whichever end is nearer */
+    var out = [], cur = startAt || (paths.length ? paths[0].pts[0] : null), used = new Uint8Array(paths.length);
+    for (var left = paths.length; left > 0; left--) {
+      var best = -1, bd = Infinity, flip = false;
+      for (var w = 0; w < paths.length; w++) {
+        if (used[w]) continue;
+        var pp = paths[w].pts, a0 = pp[0], b0 = pp[pp.length - 1];
+        var da = (a0[0] - cur[0]) * (a0[0] - cur[0]) + (a0[1] - cur[1]) * (a0[1] - cur[1]), db = (b0[0] - cur[0]) * (b0[0] - cur[0]) + (b0[1] - cur[1]) * (b0[1] - cur[1]);
+        if (da < bd) { bd = da; best = w; flip = false; }
+        if (db < bd) { bd = db; best = w; flip = true; }
+      }
+      used[best] = 1;
+      if (flip) paths[best].pts.reverse();
+      out.push(paths[best]);
+      cur = paths[best].pts[paths[best].pts.length - 1];
+    }
     return out;
   }
 
@@ -3885,6 +4017,15 @@
               });
               return;
             }
+            if (MOTIF_PATTERNS[pattern]) {
+              /* a motif (motifFill): on a 45 degree layer the scales upright, the chevron's lines along X, the planks along the diagonals */
+              var lastM = L.paths.length ? L.paths[L.paths.length - 1] : null;
+              motifFill(g.polys(cs), pattern, sInf / dens, o.patternSizeMm, pattern === 'herringbone' ? solidAngle : solidAngle - Math.PI / 4, o.gridOriginMm, 3 * sInf / dens,
+                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null).forEach(function (pth) {
+                L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts, motif: true });
+              });
+              return;
+            }
             if (pattern === 'concentric') {
               var lastP = L.paths.length ? L.paths[L.paths.length - 1] : null;
               concentricFill(g, ringRoom(cs, feat === 'Top surface', sInf), wInf, h, sInf, true, lastP ? (lastP.closed ? lastP.pts[0] : lastP.pts[lastP.pts.length - 1]) : null).forEach(function (pth) {
@@ -5769,7 +5910,7 @@
         var a = pts[q - 1], b = pts[q];
         if (Math.hypot(b[0] - a[0], b[1] - a[1]) >= 4 * (pa.width || 0.45)) long.push([a, b]);
       }
-      if (!long.length) {                                    /* no straight line in it (a Hilbert curve): left whole, at the eased speed */
+      if (!long.length || pa.motif) {                        /* no straight line in it (a Hilbert curve), or a motif's stroke: left whole, at the eased speed */
         if (o.waveEaseSpeedMm > 0) { pa.floorSpeed = pa.floorSpeed > 0 ? Math.min(pa.floorSpeed, o.waveEaseSpeedMm) : o.waveEaseSpeedMm; pa.waveEase = true; }
         continue;
       }
@@ -7704,6 +7845,7 @@
     arachneWalls: arachneWalls,
     medialPaths: medialPaths,
     concentricFill: concentricFill,
+    motifFill: motifFill,
     spiralFill: spiralFill,
     hilbertFill: hilbertFill,
     honeycomb3dFill: honeycomb3dFill,
