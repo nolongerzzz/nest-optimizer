@@ -58,6 +58,15 @@ withApp(async (page, logs) => {
   check('one bed: Preview lands on plate 1, in preview mode, only that plate standing', p1.ok && one.preview && J(one.live) === J(['lens']) && one.plate === 'lens' && one.docs.lens && J(one.docs.lens.pieces) === J(['bed1box']), J({ p1, one }));
   const lens1 = await page.evaluate(() => { window.__lens1 = NSO_MICROSCOPE.plateDoc('lens'); return true; });
 
+  /* THE NOZZLE MARKER GOES WITH ITS PLATE (the owner, 2026-12-22: "this phantom of the plate 1 preview showing up on plate 2 when I click on it") */
+  const fr = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60)))));
+  await page.evaluate(() => { const M = NSO_MICROSCOPE, z = M.zRange(); M.setZRange(0, z.hi, 0.5, 0.5); }); await fr();
+  const ph = { on: await page.evaluate(() => NSO_MICROSCOPE.headShown()) };
+  await page.evaluate(() => NSO_MICROSCOPE.showPlate('take')); await fr(); ph.away = await page.evaluate(() => NSO_MICROSCOPE.headShown());
+  await page.evaluate(() => NSO_MICROSCOPE.showPlate('lens')); await fr(); ph.back = await page.evaluate(() => NSO_MICROSCOPE.headShown());
+  await page.evaluate(() => { const M = NSO_MICROSCOPE, z = M.zRange(); M.setZRange(0, z.hi); }); await fr();
+  check('the slider part-way on plate 1: its nozzle marker is not left in the scene on plate 2, and is back with plate 1', ph.on && !ph.away && ph.back, J(ph));
+
   console.log('\n=== 2. bed 2 ===');
   await close();
   await page.evaluate(() => NSO_BEDS.add());

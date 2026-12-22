@@ -1008,6 +1008,11 @@ var NSO_MICROSCOPE = (function () {
     flushPending();
     if (!opts.quiet) clearHover();
     var dx = -plateOffset(name);
+    /* The nozzle marker and trail (the slider's, Play's) sit in the scene, not in the plate's own groups: left there they showed on the
+       plate clicked - plate 1's path over an empty plate 2 (the owner, 2026-12-22). They go with the plate left, and come back with it. */
+    if (scrubHead && view) { view.scene.remove(scrubHead); disposeTree(scrubHead); scrubHead = null; }
+    if (playRunning) playRunSet(false);
+    playClear();
     stashPlate();
     ballsInScene(false);
     plateName = name;
@@ -1020,6 +1025,7 @@ var NSO_MICROSCOPE = (function () {
     // so a change rebuilds nothing: only what reads the document is redrawn.
     if (!zr || zr.n !== zSteps()) zr = { lo: 0, hi: Math.max(0, zSteps() - 1), n: zSteps() };
     redrawDoc(false);
+    if (doc && doc.kind === 'toolpath') drawScrub();
     syncPlate();
     docListeners.forEach(function (fn) {
       try { fn(doc); } catch (err) { console.error('[g-scope] document listener', err); }
@@ -8877,6 +8883,8 @@ var NSO_MICROSCOPE = (function () {
     setZRange: setZRange,
     setZHead: setZHead,
     /** The part-way top handle: null on a whole layer. `lines` is the part layer's segments drawn, `head` the nozzle group. */
+    /** Is a nozzle marker / trail (the slider's or Play's) in the scene now? */
+    headShown: function () { return !!scrubHead || !!playGroup; },
     scrubState: function () {
       var t = scrubTop();
       if (!t) return null;
