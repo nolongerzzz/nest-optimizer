@@ -275,7 +275,7 @@
       bottomShellThicknessMm: 0,
       sparseDensity: BAMBU_PROFILE_06.sparseDensity,
       sparsePattern: BAMBU_PROFILE_06.sparsePattern,   // 'grid' | 'zigzag' (Bambu's Rectilinear; 'rectilinear' is taken for it) | 'alignedrectilinear' (every layer one way) | 'lines' | 'concentric' | 'archimedeanchords' | '3dhoneycomb' | 'gyroid' | 'cubic' | 'adaptivecubic' | 'honeycomb' | 'lightning'
-      solidPattern: BAMBU_PROFILE_06.solidPattern,     // 'zigzag' | 'monotonic' | 'monotonicline' | 'lines' | 'concentric' | 'archimedeanchords' | 'hilbertcurve' | 'octagramspiral': the internal solid infill, and the surfaces unless they say
+      solidPattern: BAMBU_PROFILE_06.solidPattern,     // 'zigzag' | 'monotonic' | 'monotonicline' | 'lines' | 'concentric' | 'archimedeanchords' | 'hilbertcurve' | 'octagramspiral' | 'wavescales' | 'herringbone' | 'chevron' (motifFill): the internal solid infill, and the surfaces unless they say
       topPattern: null,                    // the top surface's own pattern ('concentric'); null -> solidPattern
       bottomPattern: null,                 // the first layer's own pattern ('concentric'); null -> solidPattern
       infillDirectionDeg: BAMBU_PROFILE_06.infillDirectionDeg,
@@ -1711,17 +1711,20 @@
    *   s       bead spacing;  sizeMm  the motif's size (above);  angle  the frame's turn (rad);  origin  the plate's grid origin [x, y]
    *   linkMm  two strokes whose ends are no further apart than this are one, when the join stays inside
    *   startAt where the nozzle is: the nearest stroke goes first
+   *   half    the drawing moved half a motif along the frame's X (a scale's radius, a chevron's leg): over a wave every layer points the
+   *           way the waves grow, and every other layer is laid so - its lines across those of the layer under it, not on them
    */
-  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt) {
+  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt, half) {
     if (!polys.length || !(s > 0) || !MOTIF_PATTERNS[kind]) return [];
     var c = Math.cos(angle), sn = Math.sin(angle), og = origin || [0, 0], ox = og[0] * c + og[1] * sn, oy = -og[0] * sn + og[1] * c;
+    var size = sizeMm > 0 ? sizeMm : 4, groups = [], mod = function (a, n) { return ((a % n) + n) % n; };
+    if (half) ox += kind === 'wavescales' ? Math.max(2, Math.round(size / s)) * s : kind === 'chevron' ? Math.max(2 * s, size) : 0;
     var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     polys.forEach(function (P) { P.forEach(function (q) {
       var X = q[0] * c + q[1] * sn - ox, Y = -q[0] * sn + q[1] * c - oy;
       if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
     }); });
     if (!(x1 > x0) || !(y1 > y0)) return [];
-    var size = sizeMm > 0 ? sizeMm : 4, groups = [], mod = function (a, n) { return ((a % n) + n) % n; };
     if (kind === 'wavescales') {
       var N = Math.max(2, Math.round(size / s)), R = N * s, Rc = R + MOTIF_LAP * s, Rc2 = Rc * Rc, half = R / 2;
       if ((x1 - x0 + 2 * R) * (y1 - y0 + R) / (R * R) > MOTIF_MAX_CELLS) return [];
@@ -3529,6 +3532,7 @@
           o = oBase; oS = oSBase;
           var builtAlong = null;                                   /* ...and its frame whatever the pattern: the top's lines along the fronts */
           var builtFrame = null;                                   /* a layer built above a wave as it goes: its Hilbert frame (below) */
+          var motifFrame = null;                                   /* a floor or built layer over a wave: which way its waves grow ({ a, k }: motifFill) */
           var lEdit = lEdits ? layerEditAt(lEdits, PL[i].printZ) : null;
           var lEditA = lEdit && lEdit.angleDeg != null && isFinite(lEdit.angleDeg) ? lEdit.angleDeg * Math.PI / 180 : null;
           if (lEdit && lEdit.density > 0) { o = Object.assign({}, o, { sparseDensity: lEdit.density }); oS = Object.assign({}, oS, { sparseDensity: lEdit.density }); }
@@ -4019,9 +4023,11 @@
             }
             if (MOTIF_PATTERNS[pattern]) {
               /* a motif (motifFill): on a 45 degree layer the scales upright, the chevron's lines along X, the planks along the diagonals */
-              var lastM = L.paths.length ? L.paths[L.paths.length - 1] : null;
-              motifFill(g.polys(cs), pattern, sInf / dens, o.patternSizeMm, pattern === 'herringbone' ? solidAngle : solidAngle - Math.PI / 4, o.gridOriginMm, 3 * sInf / dens,
-                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null).forEach(function (pth) {
+              /* ...OVER A WAVE the scales and the chevron point the way the waves grow, on every layer (the owner, 2026-12-22: "turned 90 degrees
+                 so they point where they're going on these waves"), every other layer half a motif along (motifFill's half) */
+              var lastM = L.paths.length ? L.paths[L.paths.length - 1] : null, mf = pattern !== 'herringbone' ? motifFrame : null;
+              motifFill(g.polys(cs), pattern, sInf / dens, o.patternSizeMm, mf ? mf.a : pattern === 'herringbone' ? solidAngle : solidAngle - Math.PI / 4, o.gridOriginMm, 3 * sInf / dens,
+                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null, mf ? mf.k % 2 === 0 : false).forEach(function (pth) {
                 L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts, motif: true });
               });
               return;
@@ -4151,12 +4157,16 @@
              pattern; the owner, 2026-12-22, a band one layer thick: "this doesn't look like it's drawing hilbert on the floor") */
           builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && Math.round(o.waveBuildLayers || 0) !== 1 ? P._builtOver : null;
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
+          var overWave = P._waveFrame && P._waveFrame.a != null && P.role === 'part' ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
+          motifFrame = builtPat ? overWave : null;
           solidFill(topOnly, 'Top surface', builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
              their own pattern; null: the solid infill's */
           var floorPat = waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorPattern ? o.waveFloorPattern : null;
+          motifFrame = floorPat || builtPat ? overWave : null;
           solidFill(internal, 'Internal solid infill', floorPat || builtPat || o.solidPattern);
+          motifFrame = null;
 
           /* a spiral and a 3D honeycomb are laid about the middle of the object's own box on every layer, so each layer's lines lie on the last one's */
           if (!P.boxCentre && !g.isEmpty(sparse) && ({ archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, cubic: 1, adaptivecubic: 1, honeycomb: 1 })[o.sparsePattern]) {
@@ -4287,6 +4297,7 @@
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
+            P._waveFrame = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);   /* which way these waves grow: the motifs over them point there */
             if (o.waveBuildUp) {
               P._builtOver = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
               L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below), ref: P._builtOver };

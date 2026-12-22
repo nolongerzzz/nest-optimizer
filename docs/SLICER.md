@@ -617,10 +617,16 @@ every line lies one bead spacing from the next, so each is a solid layer.
 
 The frame follows the layer's infill angle (on a 45 degree layer the scales
 stand upright, the chevron's lines run along X, the planks along the
-diagonals), so it turns a quarter each layer. They are offered as the **Floor
-pattern** over waves (`wave_overhang_floor_pattern`, with
+diagonals), so it turns a quarter each layer. **Over a wave** (a floor layer, or
+one built above as it goes) the scales and the chevron point the way the waves
+grow instead, on every layer (`waveBuildFrame`; the owner, 2026-12-22: "turned
+90 degrees so they point where they're going on these waves"), every other
+layer moved half a motif along the fronts so its lines cross those under it;
+herringbone keeps the layer's angle. They are offered as the **Floor pattern**
+over waves (`wave_overhang_floor_pattern`, with
 `wave_overhang_floor_pattern_size`: Pattern size, 1 to 30 mm) on the Print card
-and in Calibrate's Waves test; `solidPattern` takes them too. On the eased
+and in Calibrate's Waves test, and in the Print card's solid infill, top and
+bottom surface lists (Pattern size sets their size there too). On the eased
 layers a motif's stroke is left whole at the eased speed (as a Hilbert curve's).
 
 ### Octagram spiral (`'octagramspiral'`: the surfaces and the solid infill)

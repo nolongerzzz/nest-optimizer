@@ -353,7 +353,8 @@
   /* the project's pattern names the engine draws as themselves; every other one is its lines (zigzag) */
   var ENGINE_PATTERNS = { grid: 'grid', concentric: 'concentric', archimedeanchords: 'archimedeanchords', '3dhoneycomb': '3dhoneycomb', gyroid: 'gyroid', cubic: 'cubic', adaptivecubic: 'adaptivecubic', honeycomb: 'honeycomb', lightning: 'lightning' };
   var ENGINE_SURFACES = { concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral',
-                         monotonic: 'monotonic', monotonicline: 'monotonicline' };
+                         monotonic: 'monotonic', monotonicline: 'monotonicline',
+                         wavescales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };   /* (NSO's own motifs: nso_slicer.js motifFill) */
 
   /* a line width key: its own value, 0 / absent the profile's line_width, absent too: null (the slicer's own) */
   function lw(config, key) {

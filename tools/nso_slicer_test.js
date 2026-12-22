@@ -1085,6 +1085,20 @@ function frustum(n, r0, r1, z0, z1) {
         mp.length > 0 && cover > 0.95 && Math.abs(ratio - 1) < 0.06 && outside === 0 && big.length > 0 && big.reduce((n, pa) => n + pa.pts.length, 0) < mp.reduce((n, pa) => n + pa.pts.length, 0),
         (cover * 100).toFixed(1) + ' % covered, length x' + ratio.toFixed(3) + ', ' + mp.length + ' strokes (' + big.length + ' at 8 mm)');
     });
+    /* ...OVER A WAVE they point the way it grows (the owner, 2026-12-22: "turned 90 degrees so they point where they're going on these waves"):
+       a band out along +X from a post, two floors of chevron - every corner of every line on a row along the growth (y a whole leg apart), its point
+       forward or back along it; and of wave scales - each ring's ends behind its middle */
+    { const bx = (x0, y0, z0, x1, y1, z1, out) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+        [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(out, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      const soup = []; bx(-18, -20, 0, -12, 20, 6, soup); bx(-12, -20, 5, 18, 20, 6, soup);
+      const floors = (pat) => SL.sliceObjects([{ name: 'band', soup: new Float32Array(soup) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveFloorLayers: 2, waveFloorPattern: pat, patternSizeMm: 4 }), wasm)
+        .objects[0].layers.map(L => L.paths.filter(pa => pa.motif)).filter(m => m.length);
+      const cv = floors('chevron'), cols = cv.map(m => { const s = new Set(); m.forEach(pa => { for (let i = 1; i + 1 < pa.pts.length; i++) { const A = pa.pts[i - 1], B = pa.pts[i], C2 = pa.pts[i + 1];
+        if (Math.abs((B[0] - A[0]) * (C2[1] - B[1]) - (B[1] - A[1]) * (C2[0] - B[0])) > 0.5 && B[0] > -8 && B[0] < 14 && Math.abs(B[1]) < 16) s.add(((((B[1] % 4) + 4.005) % 4)).toFixed(1)); } }); return [...s]; });
+      const ws = floors('wavescales'); let fwd = 0, arcs = 0;
+      (ws[0] || []).forEach(pa => { const P = pa.pts; if (P.length < 8) return; arcs++; const mid = P[P.length >> 1]; if (mid[0] > (P[0][0] + P[P.length - 1][0]) / 2) fwd++; });
+      check('over a wave that grows along +X: two chevron floors, each line\'s corners on rows along the growth a leg apart, and wave scales\' rings bowed the way the waves go',
+        cv.length === 2 && cols.every(c => c.length === 1) && arcs > 50 && fwd / arcs > 0.75, JSON.stringify(cols) + ', ' + fwd + ' of ' + arcs + ' rings'); }
     check('the lists\' name for the scales', SL.patternLabel('wavescales') === 'wave scales' && SL.patternLabel('herringbone') === 'herringbone');
   }
 

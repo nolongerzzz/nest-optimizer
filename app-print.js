@@ -182,10 +182,12 @@
   var PATTERN_FROM_CONFIG = { grid: 'grid', 'zig-zag': 'zigzag', alignedrectilinear: 'alignedrectilinear', zigzag: 'zigzag', line: 'lines', lines: 'lines', concentric: 'concentric', archimedeanchords: 'archimedeanchords', '3dhoneycomb': '3dhoneycomb', gyroid: 'gyroid', cubic: 'cubic', adaptivecubic: 'adaptivecubic', honeycomb: 'honeycomb', lightning: 'lightning', rectilinear: 'zigzag' };
   /* the surfaces row: the top, the bottom and the solid infill as one choice (Bambu's three rows); zigzag is its Rectilinear and what any
      other pattern of a template (monotonic...) is sliced as */
-  var SURFACE_TO_CONFIG = { zigzag: 'zig-zag', monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral' };
+  var SURFACE_TO_CONFIG = { zigzag: 'zig-zag', monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral',
+                            wavescales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };   /* (the last three NSO's own: nso_slicer.js motifFill) */
   /* a surface pattern as a profile names it -> the card's (Studio's Aligned Rectilinear is drawn as its Rectilinear) */
   var SURFACE_FROM_CONFIG = { 'zig-zag': 'zigzag', zigzag: 'zigzag', rectilinear: 'zigzag', alignedrectilinear: 'zigzag', monotonic: 'monotonic', monotonicline: 'monotonicline',
-                              concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral' };
+                              concentric: 'concentric', archimedeanchords: 'archimedeanchords', hilbertcurve: 'hilbertcurve', octagramspiral: 'octagramspiral',
+                              wavescales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };
   /* STUDIO'S STRENGTH AND LINE WIDTH ROWS (the owner, 2026-11-24: "add the rest of these levers"), one table: the setting, its row, Studio's key,
      what it is, its range and Bambu's default. Each starts at the profile's value and is written only when moved off it (configOverlay).
        surface  a pattern of the top, the bottom or the solid infill (SURFACE_TO_CONFIG)
