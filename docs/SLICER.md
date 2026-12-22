@@ -622,7 +622,10 @@ one built above as it goes) the scales and the chevron point the way the waves
 grow instead, on every layer (`waveBuildFrame`; the owner, 2026-12-22: "turned
 90 degrees so they point where they're going on these waves"), every other
 layer moved half a motif along the fronts so its lines cross those under it;
-herringbone keeps the layer's angle. They are offered as the **Floor pattern**
+herringbone keeps the layer's angle. All three are laid out along the growth
+there, never nearest first (`motifFill`'s `grow`): scales row by row, chevron
+line by line, herringbone plank by plank in bands a plank's width deep, each
+plank begun at its end nearer what holds the wave. They are offered as the **Floor pattern**
 over waves (`wave_overhang_floor_pattern`, with
 `wave_overhang_floor_pattern_size`: Pattern size, 1 to 30 mm) on the Print card
 and in Calibrate's Waves test, and in the Print card's solid infill, top and

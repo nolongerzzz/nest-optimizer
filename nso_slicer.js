@@ -1714,7 +1714,11 @@
    *   half    the drawing moved half a motif along the frame's X (a scale's radius, a chevron's leg): over a wave every layer points the
    *           way the waves grow, and every other layer is laid so - its lines across those of the layer under it, not on them
    */
-  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt, half) {
+  /*   grow    over a wave: the angle of the frame whose +Y the waves grow along (waveBuildFrame's a). The strokes are then laid out along it,
+   *           never nearest first - chevron line by line, herringbone plank by plank in bands a plank's width deep, each plank begun at its
+   *           end nearer what holds the wave (the owner, 2026-12-22: "super important for the waves to grow, as the bottom band is highly
+   *           fragile to just the wrong touch"). null: nearest first from startAt */
+  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt, half, grow) {
     if (!polys.length || !(s > 0) || !MOTIF_PATTERNS[kind]) return [];
     var c = Math.cos(angle), sn = Math.sin(angle), og = origin || [0, 0], ox = og[0] * c + og[1] * sn, oy = -og[0] * sn + og[1] * c;
     var size = sizeMm > 0 ? sizeMm : 4, groups = [], mod = function (a, n) { return ((a % n) + n) % n; };
@@ -1780,6 +1784,17 @@
         }
         groups.push([ln]);
       }
+      if (grow != null) {
+        /* out along the growth: its direction in this frame, the planks in bands W deep along it, each band there and back along the fronts */
+        var gx = -Math.sin(grow - angle), gy = Math.cos(grow - angle), pj = function (q) { return q[0] * gx + q[1] * gy; }, sd = function (q) { return q[0] * gy - q[1] * gx; };
+        groups.forEach(function (gp) {
+          var ln = gp[0], cxm = (ln[0][0] + ln[ln.length - 1][0]) / 2, cym = (ln[0][1] + ln[ln.length - 1][1]) / 2, lo = Infinity;
+          ln.forEach(function (q) { var v = pj(q); if (v < lo) lo = v; });
+          if (pj(ln[0]) > pj(ln[ln.length - 1])) ln.reverse();
+          gp.band = Math.floor(lo / W + 1e-6); gp.side = sd([cxm, cym]);
+        });
+        groups.sort(function (p1, p2) { return p1.band - p2.band || (((p1.band % 2) + 2) % 2 ? p2.side - p1.side : p1.side - p2.side); });
+      }
     } else {
       var A = Math.max(2 * s, size), p = s * Math.SQRT2, i0 = Math.floor(x0 / A), i1 = Math.ceil(x1 / A);
       if ((y1 - y0 + A) / p * (i1 - i0 + 1) > MOTIF_MAX_CELLS) return [];
@@ -1806,7 +1821,7 @@
     });
     /* WAVE SCALES ARE LAID SCALE BY SCALE, ROW BY ROW along the frame's +Y - over a wave, out from what holds it - each from its middle out to
        its rim (the owner, 2026-12-22: nearest-first "jumping out to them and coming back to fill the gaps between" - "wave by wave") */
-    if (kind === 'wavescales') return paths;
+    if (kind === 'wavescales' || grow != null) return paths;
     /* ...and laid nearest first from where the nozzle is, a stroke from whichever end is nearer */
     var out = [], cur = startAt || (paths.length ? paths[0].pts[0] : null), used = new Uint8Array(paths.length);
     for (var left = paths.length; left > 0; left--) {
@@ -4049,8 +4064,9 @@
               /* ...OVER A WAVE the scales and the chevron point the way the waves grow, on every layer (the owner, 2026-12-22: "turned 90 degrees
                  so they point where they're going on these waves"), every other layer half a motif along (motifFill's half) */
               var lastM = L.paths.length ? L.paths[L.paths.length - 1] : null, mf = pattern !== 'herringbone' ? motifFrame : null;
+              /* ...and all three are laid out along the growth, never nearest first (motifFill's grow) */
               motifFill(g.polys(cs), pattern, sInf / dens, o.patternSizeMm, mf ? mf.a : pattern === 'herringbone' ? solidAngle : solidAngle - Math.PI / 4, o.gridOriginMm, 3 * sInf / dens,
-                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null, mf ? mf.k % 2 === 0 : false).forEach(function (pth) {
+                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null, mf ? mf.k % 2 === 0 : false, motifFrame ? motifFrame.a : null).forEach(function (pth) {
                 L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts, motif: true });
               });
               return;

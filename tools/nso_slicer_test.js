@@ -1102,6 +1102,12 @@ function frustum(n, r0, r1, z0, z1) {
       let far = -Infinity, back = 0;
       (ws[0] || []).forEach(pa => { const x = pa.pts.reduce((m, q) => Math.min(m, q[0]), Infinity); back = Math.max(back, far - x); far = Math.max(far, pa.pts.reduce((m, q) => Math.max(m, q[0]), -Infinity)); });
       check('...the wave scales laid row by row out along the growth: no stroke reaches back more than a scale and a half behind the furthest laid', ws.length > 0 && back < 6.5, back.toFixed(2) + ' mm');
+      /* ...and so are the other two (the owner, 2026-12-22: "make the other two follow the same outward order ... the bottom band is highly
+         fragile to just the wrong touch"): over the band, chevron line by line, herringbone plank by plank - against nearest first */
+      const reach = (m) => { let f = -Infinity, b = 0; m.filter(pa => pa.pts.every(q => q[0] > -11)).forEach(pa => { const xs = pa.pts.map(q => q[0]); b = Math.max(b, f - Math.min(...xs)); f = Math.max(f, Math.max(...xs)); }); return b; };
+      const hb = floors('herringbone'), rc = cv.map(reach), rh = hb.map(reach);
+      check('...chevron and herringbone laid out along the growth too: over the band no chevron stroke reaches back more than a leg and a line, no plank more than its own length and a band',
+        cv.length === 2 && hb.length === 2 && Math.max(...rc) < 4.7 && Math.max(...rh) < 8.5, 'chevron ' + rc.map(v => v.toFixed(2)).join(', ') + ' mm; herringbone ' + rh.map(v => v.toFixed(2)).join(', ') + ' mm');
       check('over a wave that grows along +X: two chevron floors, each line\'s corners on rows along the growth a leg apart, and wave scales\' rings bowed the way the waves go',
         cv.length === 2 && cols.every(c => c.length === 1) && arcs > 50 && fwd / arcs > 0.75, JSON.stringify(cols) + ', ' + fwd + ' of ' + arcs + ' rings'); }
     check('the lists\' name for the scales', SL.patternLabel('wavescales') === 'wave scales' && SL.patternLabel('herringbone') === 'herringbone');
