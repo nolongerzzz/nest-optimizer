@@ -1495,6 +1495,27 @@ async function main() {
               check('...a head start of 6 mm: the nearest a built line comes to the wave\'s leading edge ' + l6.gap + ' mm (with none: ' + l0.gap + '); sparse infill steps over a millimetre without a retraction: ' + l6.bare + '; its strokes ' + l6.sparse + ', half over ' + l6.sparseMed + ' mm, ' + l6.sparseShort + ' under 3 mm; the nozzle brought straight down onto a line just laid (the last strips, top of one to the foot of the next - the owner\'s 60 mm lip: "bounces down like it\'s a spring board"): ' + l6.plunge + ' times',
                 l0.ok && l6.ok && l6.gap > 5 && l0.gap < 2.5 && l6.gap - l0.gap > 4 && l6.plunge === 0 && l0.plunge === 0 && l6.bare === 0 && l0.bare === 0 && l6.sparse > 0 && l6.sparseMed > 20 && l6.sparseShort <= l6.sparse / 10, JSON.stringify([l0, l6]));
             }
+            /* ...A FULL HEAD START: THE WHOLE WAVE, THEN THE SAME STEPPED BUILD (the owner, 2026-12-22: "it starts laying hilbert right in the
+               middle of the wave, first thing ... operate the same way it builds with build as it goes, but with a delayed start"): a head
+               start longer than the reach - nothing built before the last front, and after it strip by strip from the post out, each climbed */
+            {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 99, waveFloorPattern: 'hilbertcurve' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              let lay = 0, zc = 0, ft = '', px = 0, fronts = 0, builtN = 0, early = 0, hi = 0, climbs = 0, back = 0, lowX = -1e9, runX = -1e9;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
+                if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
+                if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const x = +m[1], ex = / E[\d.]/.test(m[3]);
+                  if (ex && ft === 'Overhang wall' && zc < 5.3) { fronts++; early += builtN; builtN = 0; }
+                  if (ex && zc > 5.3) { builtN++;
+                    /* (down to the first built layer again after a climb: a new strip - which begins no nearer the post than the last) */
+                    if (zc < 5.45) { if (hi > 5.75) { climbs++; if (runX < lowX - 0.5) back++; lowX = runX; runX = -1e9; } hi = zc; runX = Math.max(runX, x, px); }
+                    else hi = Math.max(hi, zc); }
+                  px = x; } });
+              check('...a head start past the tip: ' + fronts + ' fronts with ' + early + ' built lines laid before the last of them; after it ' + builtN + ' built lines in ' + (climbs + 1) + ' strips, each climbed from the first layer, ' + back + ' begun nearer the post than the one before',
+                r.ok && fronts > 20 && early === 0 && builtN > 100 && climbs >= 3 && back === 0, JSON.stringify({ fronts, early, builtN, climbs, back }));
+            }
             /* ...A SMALL POST BUILT WHOLE (the owner, 2026-12-20: "this little back ledge that gets left behind ... I don't understand the logic
                of building half the ramp while the toolhead is already there"): the test piece's 6 mm post, 3.6 mm over the band - every layer
                above the waves in the wave layer's block, none after it */

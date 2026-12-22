@@ -5124,12 +5124,12 @@
          last line laid before the nozzle goes back down to the wave is wiped back along itself as it retracts - the strips' pieces are
          otherwise left with no wipe, the nozzle lifted straight off the hot top with its thread */
       var backTo = null;
-      var emit = function (upTo) {
+      var emit = function (upTo, waveDone) {
         var before = out.length;
-        backTo = upTo !== Infinity && here ? here : null;
+        backTo = upTo !== Infinity && !waveDone && here ? here : null;
         emit0(upTo);
         var lastPk = out.length > before ? out[out.length - 1] : null;
-        if (lastPk && upTo !== Infinity && !lastPk.closed && lastPk.pts.length >= 2) lastPk.wipeBack = true;
+        if (lastPk && upTo !== Infinity && !waveDone && !lastPk.closed && lastPk.pts.length >= 2) lastPk.wipeBack = true;
       };
       var emit0 = function (upTo) {
         while (next < bands.length && bands[next] <= upTo) {
@@ -5216,9 +5216,17 @@
         if (pa.pts && pa.pts.length) here = pa.closed ? pa.pts[0] : pa.pts[pa.pts.length - 1];
         if (front) { if (frontMin[fi] > grown) grown = frontMin[fi]; fi++; }
       });
+      /* A FULL HEAD START - THE WHOLE WAVE FIRST, THEN THE SAME STEPPED BUILD (the owner, 2026-12-22: "giving the wave a full head start, but
+         also using the stepped technique after to build out to the tip ... it starts laying hilbert right in the middle of the wave, first
+         thing ... operate the same way it builds with build as it goes, but with a delayed start"): a head start so long that no strip was
+         laid while the wave grew - the strips the wave has grown past are then laid as they would have been, one at a time from the post
+         out, each climbed through its layers; only what lies past them is left to be laid a layer at a time. (A shorter head start, some
+         strips laid with the wave: its last strips stay a layer at a time - the P1S's pits, above) */
+      var delayed = lead > 0 && next === 0 && grown > -Infinity;
+      if (delayed) emit(Math.floor((grown + 1e-6) / step), true);
       emit(Infinity);
       L.paths = out;
-      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back, leadMm: lead };
+      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back, leadMm: lead, delayed: delayed };
     }
   }
 
