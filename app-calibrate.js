@@ -967,13 +967,40 @@
                     build: 'waveBuildUp', buildStep: 'waveBuildStep', buildBack: 'waveBuildBack', buildLead: 'waveBuildLead', buildLayers: 'waveBuildLayers', buildPhase: 'waveBuildPhase', topLines: 'waveBuildTopLines' };
   /* (Floor fill first and Floor along the waves: off for good - the owner, 2026-12-19: "We can remove the floor fill before walls/floor along
      the walls tickers under waves. Tie above as it grows is the default mode we need to build from". The floor is tied as the band grows) */
+  /* A PATTERN BOX FOR EACH FLOOR (the owner, 2026-12-22: "No text input. If one floor is selected, provide a floor 1: selection box for
+     pattern. If 2 floors are selected, open a floor 2 ... everything is in view and no mystery settings"): as many boxes as Floor layers
+     says, Floor 1 the one on the wave; what they hold is the list (cal-waves-floorList, unseen) the test is planned from. A new box
+     starts as the floor under it - the first as Wave lines with the tie on, Rectilinear without */
+  function waveFloorBoxes(changed) {
+    var box = $('cal-waves-floorSel'), hid = $('cal-waves-floorList'), fe = $('cal-waves-floors'), tpl = $('cal-waves-floorOpts'), tie = $('cal-waves-tie');
+    if (!box || !hid || !fe || !tpl) return;
+    var n = Math.max(0, Math.min(12, Math.round(parseFloat(fe.value) || 0)));
+    var have = [].map.call(box.querySelectorAll('select'), function (se) { return se.value; });
+    var from = changed ? have : String(hid.value || '').split(',').map(function (t) { return t.trim().split(' ')[0]; }).filter(Boolean);
+    var vals = [];
+    for (var i = 0; i < n; i++) vals.push(from[i] || vals[i - 1] || (tie && tie.checked ? 'wave' : 'zigzag'));
+    if (have.length !== n || have.join() !== vals.join()) {
+      box.textContent = '';
+      vals.forEach(function (v, i) {
+        var lab = document.createElement('label'), se = document.createElement('select');
+        lab.className = 'vp-bend-field'; lab.htmlFor = 'cal-waves-floor-' + (i + 1); lab.textContent = 'Floor ' + (i + 1) + (i === 0 ? ' (on the wave)' : '');
+        se.id = 'cal-waves-floor-' + (i + 1); se.className = 'vp-select'; se.autocomplete = 'off';
+        se.title = 'Floor ' + (i + 1) + '\'s pattern.' + (i === 0 ? ' The floor laid straight onto the wave.' : '');
+        se.appendChild(tpl.content.cloneNode(true)); se.value = v; if (se.selectedIndex < 0) se.value = 'zigzag';
+        se.addEventListener('change', function () { waveFloorBoxes(true); });
+        lab.appendChild(se); box.appendChild(lab);
+      });
+    }
+    var list = [].map.call(box.querySelectorAll('select'), function (se) { return se.value; }).join(', ');
+    if (hid.value !== list) { hid.value = list; if (changed) { hid.dataset.touched = '1'; hid.dispatchEvent(new Event('change', { bubbles: true })); } }
+  }
   function waveValues(p) {
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
     var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
     /* A PATTERN FOR EACH FLOOR (floorList; the owner, 2026-12-22: "wave-wave hilbert"): the list is the floors - their count, and the tie */
     /* (a number after "wave" is that tied floor's own speed, mm/s: "wave, wave 8, wave 12") */
     var fl = (String(p.floorList == null ? '' : p.floorList).toLowerCase().match(/[a-z]+(\s*\d+(\.\d+)?)?/g) || []).map(function (t) { var m = /^([a-z]+)\s*([\d.]+)?$/.exec(t), nme = FLOOR_LIST[m[1]]; return nme ? nme + (nme === 'wave' && +m[2] > 0 ? ' ' + Math.min(300, +m[2]) : '') : null; }).filter(Boolean).slice(0, 30);
-    if (fl.length) p = Object.assign({}, p, { floors: fl.length, tie: /^wave/.test(fl[0]) ? 1 : 0 });
+    if (fl.length) p = Object.assign({}, p, { floors: fl.length });      /* (the tie is the Tie box's: the list says which floors it can take) */
     return { floorList: fl.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
@@ -998,8 +1025,10 @@
       if (v.floorSpeed > 0) f.push(v.floorSpeed + ' mm/s');
       if (v.floorWallSpeed > 0) f.push('walls ' + v.floorWallSpeed + ' mm/s');
       if (v.floorWalls >= 0) f.push(v.floorWalls + (v.floorWalls === 1 ? ' wall' : ' walls'));
-      if (v.floorList) f.push('floors ' + v.floorList.replace(/, /g, ' > '));
-      else if (v.floorPattern && v.floorPattern !== 'profile') f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie ? ' (untied only)' : ''));
+      /* (floors all Wave lines, tied: the test as it always was - not named; the pattern above the floors is the built layers') */
+      var flAll = v.floorList && v.tie && v.floorList.split(', ').every(function (t) { return t === 'wave'; });
+      if (v.floorList && !flAll) f.push('floors ' + v.floorList.split(', ').map(function (t) { var nme = t.split(' ')[0]; return (nme === 'wave' ? 'wave lines' : FLOOR_PATTERNS[nme] || nme) + t.slice(nme.length); }).join(' > '));
+      if (v.floorPattern && v.floorPattern !== 'profile' && (v.build || !v.floorList) && !(v.floorList && v.floorPattern === 'zigzag')) f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie ? ' (untied only)' : ''));
       if (v.fillFirst) f.push('fill first');
       if (v.along) f.push('along');
       if (v.dash > 0 && v.gap > 0) f.push('dash ' + v.dash + '/' + v.gap);
@@ -1982,7 +2011,7 @@
         };
       },
       choiceOf: function (p) { var v = waveValues(p); return { label: waveLabel(v) }; },
-      read: 'Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners while the band goes down: less fan or less speed. Sagging or loose strands: more fan, or less flow. Lift as the floor goes on (the lip): keep Tie above on, a lower floor fan, one floor wall or none, or dashes. Once it is clean, go further out (Reach) until it is not: the last clean print is the one to lock.',
+      read: 'Look along the band from the side, and at its underside: flat all the way out, every strand welded to the one before, no ripples, the tip and the corners level with the post. Lift at the tip or the corners while the band goes down: less fan or less speed. Sagging or loose strands: more fan, or less flow. Lift as the floor goes on (the lip): keep Tie as it grows on, a lower floor fan, one floor wall or none, or dashes. Once it is clean, go further out (Reach) until it is not: the last clean print is the one to lock.',
       unit: '', step: 1,
       result: function (ctx, v, p) {
         var w = waveValues(p || {}), out = {};
@@ -3459,7 +3488,9 @@
           if (f.prof) { var pv = f.prof(ctx, df); el.placeholder = pv == null || pv === '' || (typeof pv === 'number' && !isFinite(pv)) ? '' : String(pv); }
           if (el.dataset.touched === '1') return;
           if (f.text) el.value = String(df[f.k] == null ? '' : df[f.k]); else if (f.bool) el.checked = !!+df[f.k]; else el.value = f.prof && +df[f.k] === f.own ? '' : String(df[f.k]);
+          if (el.tagName === 'SELECT' && el.selectedIndex < 0 && el.options.length) el.selectedIndex = 0;   /* (a choice the list no longer offers - "the profile's": its first) */
         });
+        if (t.id === 'waves') waveFloorBoxes();
       } else if (t.group !== 'quick' || t.ranged) {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
@@ -3566,6 +3597,8 @@
       var shp = t.fields ? $('cal-' + t.id + '-shape') : null;
       /* (the Waves test's shape is one more lever: the other fields stay as typed - t.shapeKeeps) */
       if (shp) shp.addEventListener('change', function () { if (!t.shapeKeeps) t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
+      /* (the Waves test's floor boxes follow Floor layers - before the fields' own listener reads them) */
+      if (t.id === 'waves' && $('cal-waves-floors')) ['input', 'change'].forEach(function (ev) { $('cal-waves-floors').addEventListener(ev, function () { waveFloorBoxes(true); }); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () {

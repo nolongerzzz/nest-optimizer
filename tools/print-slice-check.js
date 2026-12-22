@@ -1550,7 +1550,7 @@ async function main() {
                sweep, the next a Hilbert curve in its own layer, the one after neither */
             {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: true, waveSpeed: 4, waveFloorLayers: 0, waveFloorPatterns: 'wave 9, hilbert' }) });
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeed: 4, waveFloorLayers: 0, waveFloorPatterns: 'wave 9, hilbert' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let lay = 0, zc = 0, ft = '', tied1 = 0, tied2 = 0, f2 = 0, f3 = 0;
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1];

@@ -611,7 +611,7 @@ async function main() {
   check('...after the lock "Tie above as it grows" still ticked (the owner, 2026-12-19: "the default mode we need to build from"), Floor fill before walls and Floor along the waves gone',
         await page.evaluate(() => [document.getElementById('cal-waves-tie').checked, !!document.getElementById('cal-waves-fillFirst'), !!document.getElementById('cal-waves-along')]), [true, false, false]);
   await page.uncheck('#cal-waves-tie'); await put('waves');
-  check('Untick "Tie above as it grows": the next print lays the band and then its floors, named without it', (await chips('waves')).join(' | '), '4 mm/s, accel 300, fan 45 %, 0.35 / 0.15 + 2 floors');
+  check('Untick "Tie as it grows": the next print lays the band and then its floors - Wave lines still, as their boxes say, in their own layers - named for it', (await chips('waves')).join(' | '), '4 mm/s, accel 300, fan 45 %, 0.35 / 0.15 + 2 floors (floors wave lines > wave lines)');
   await page.check('#cal-waves-tie');
   console.log('-- the wave stair');
   await put('stair');
@@ -630,7 +630,8 @@ async function main() {
   check('Slabs: five on solid ground, 2 to 10 levels swept, each its own', await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? p.printOver.stepLevels : null])),
     [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8], ['Step-back 10 levels', 10]]);
   await set('cal-wavestep-shape', 'stairs');
-  check('the Waves Floor pattern: a dropdown, the profile\'s to begin with, Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['profile', true]);
+  check('the Waves Floor pattern: a dropdown, Rectilinear to begin with - no "the profile\'s" (the owner, 2026-12-22: "call it what it is"), Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['zigzag', true]);
+  check('a pattern box for each floor: two floors, two boxes, Wave lines with the tie on; three floors, a third like the second; the Advanced levers folded away', await page.evaluate(() => { const f = document.getElementById('cal-waves-floors'), was = f.value, rd = () => [...document.querySelectorAll('#cal-waves-floorSel select')].map((s) => s.value).join(' '); const a = rd(); f.value = '3'; f.dispatchEvent(new Event('change', { bubbles: true })); const b = rd(); f.value = was; f.dispatchEvent(new Event('change', { bubbles: true })); return [a, b, rd(), document.getElementById('cal-waves-floorList').value, document.getElementById('cal-waves-adv').open, !!document.querySelector('#cal-waves-adv #cal-waves-spacing'), !document.querySelector('#cal-waves-floorPattern option[value=profile]')]; }), ['wave wave', 'wave wave wave', 'wave wave', 'wave, wave', false, true, true]);
   /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20: "hilbert curve floors with build above as it goes ticked. keep everything else adjustable") */
   check('Build above as it goes: off to begin with, every 2 mm, 0.6 mm back, all the layers', [await val('cal-waves-build'), await val('cal-waves-buildStep'), await val('cal-waves-buildBack'), await val('cal-waves-buildLayers')], [false, '2', '0.6', '0']);
   await page.check('#cal-waves-build'); await set('cal-waves-floorPattern', 'hilbertcurve'); await set('cal-waves-buildBack', 0.8); await set('cal-waves-buildLead', 6); await put('waves');

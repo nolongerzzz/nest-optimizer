@@ -5988,3 +5988,9 @@ select.ms-colour-by[hidden] { display: none; }
 #microscope.ms-preview #ms-slice-readout,
 #microscope.ms-preview #ms-hint-badge,
 #microscope.ms-preview #ms-mode-badge { display: none !important; }
+
+/* The Waves test: a pattern box for each floor, and the rarely touched levers folded away (the owner, 2026-12-22: "everything is in view and no mystery settings") */
+.sup-card.print-card .cal-test .cal-floor-sel, .sup-card.print-card .cal-test .cal-adv { display: flex; flex-direction: column; gap: 3px; }
+.sup-card.print-card .cal-test .cal-floor-sel > .vp-bend-field, .sup-card.print-card .cal-test .cal-adv > .vp-bend-field { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 36px; }
+.cal-test .cal-adv { margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
+.cal-test .cal-adv > .cal-adv-head { cursor: pointer; font-size: 11.5px; font-weight: 600; padding: 6px 2px; opacity: 0.85; }

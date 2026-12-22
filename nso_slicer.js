@@ -3388,7 +3388,7 @@
      pattern-per layer list, as I'd like to try wave-wave hilbert etc"): the floors over a wave named one by one, first floor first -
      "wave, wave, hilbert". "wave": the floor tied to the wave in its sweep, strands along the fronts - while every floor under it is one
      too; after another pattern, straight lines along the fronts, untied. The rest: the floor's fill in that pattern. The list is the count
-     of floors, and its leading waves the count tied; an empty list leaves Floor layers, Tie above and Floor pattern as they are */
+     of floors, and - with Tie above on - its leading waves the count tied; an empty list leaves Floor layers and Floor pattern as they are */
   var FLOOR_LIST_NAMES = { wave: 'wave', waves: 'wave', tie: 'wave', tied: 'wave', profile: 'profile', zigzag: 'zigzag', rectilinear: 'zigzag', rect: 'zigzag', lines: 'zigzag',
     monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', chords: 'archimedeanchords',
     hilbertcurve: 'hilbertcurve', hilbert: 'hilbertcurve', octagramspiral: 'octagramspiral', octagram: 'octagramspiral',
@@ -3405,7 +3405,8 @@
   function sliceObjects(objects, opts, wasm) {
     var o = defaultsFor(opts && opts.nozzleMm, opts);
     var fpl = floorPatternList(o.waveFloorPatterns);
-    if (fpl.length) { var fpT = 0; while (fpT < fpl.length && fpl[fpT] === 'wave') fpT++; o = Object.assign({}, o, { _floorPats: fpl, _tieSpeeds: fpl.speeds, _tieCount: fpT, waveFloorLayers: fpl.length, waveTie: fpT > 0 }); }
+    /* (the tie is Tie above's to give: unticked, a "wave" floor is lines along the fronts in its own layer - the owner, 2026-12-22: "no mystery settings") */
+    if (fpl.length) { var fpT = 0; while (o.waveTie && fpT < fpl.length && fpl[fpT] === 'wave') fpT++; o = Object.assign({}, o, { _floorPats: fpl, _tieSpeeds: fpl.speeds, _tieCount: fpT, waveFloorLayers: fpl.length, waveTie: fpT > 0 }); }
     /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
        profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
     if (o.spiralMode) o = Object.assign({}, o, { wallLoops: 1, sparseDensity: 0, topShellLayers: 0, topShellThicknessMm: 0 });
