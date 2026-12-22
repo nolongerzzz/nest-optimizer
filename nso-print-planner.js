@@ -463,6 +463,7 @@
       waveBuildBackMm: Math.max(0.1, num(config, 'wave_overhang_build_back', 0.6) || 0.6),
       waveBuildLeadMm: Math.max(0, num(config, 'wave_overhang_build_lead', 0) || 0),
       waveBuildLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),
+      waveBuildRim: num(config, 'wave_overhang_build_rim', 0) === 1,
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),
       waveFloorGridMm: num(config, 'wave_overhang_floor_grid_spacing', 0),
       waveFloorRibPct: num(config, 'wave_overhang_floor_rib_reach', 100),
