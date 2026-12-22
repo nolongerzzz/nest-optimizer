@@ -4200,7 +4200,10 @@
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           var overWave = P._waveFrame && P._waveFrame.a != null && P.role === 'part' ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
           motifFrame = builtPat ? overWave : null;
-          solidFill(topOnly, 'Top surface', builtPat || o.topPattern || o.solidPattern);
+          /* (a floor named in the list keeps its pattern where it is the part's top too - the owner's slice, 2026-12-22: "wave, chevron,
+             herringbone" on a band three floors thick, its third floor the top's monotonic lines) */
+          var fpTop = fpHere && fpHere !== 'profile' ? (fpHere === 'wave' ? 'zigzag' : fpHere) : null;
+          solidFill(topOnly, 'Top surface', fpTop || builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
              their own pattern; null: the solid infill's */
