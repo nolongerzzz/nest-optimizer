@@ -4195,11 +4195,14 @@
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
           var fpBuilt = o._floorPats && P._builtOver ? o._floorPats[i - P._builtOver.i - 1] : null;      /* (a list of patterns: each built layer its own, the layers past the list the Floor pattern's) */
+          /* (a layer NAMED in the list keeps its pattern where it is the built top too - the owner's slice, 2026-12-22, "wave, chevron" on a lip
+             of two layers: "Where's my chevron?") */
+          var fpNamed = fpBuilt != null && fpBuilt !== 'wave' && fpBuilt !== 'profile';
           fpBuilt = fpBuilt == null || fpBuilt === 'wave' ? o.waveFloorPattern : fpBuilt === 'profile' ? null : fpBuilt;
           var builtPat = o.waveBuildUp && P._builtOver && !waveZone && fpBuilt && P.role === 'part' ? fpBuilt : null;
           /* (ONE built layer - Build layers 1 - is a floor, to be looked at and stacked on: where it is the part's top too it keeps the floor's
              pattern; the owner, 2026-12-22, a band one layer thick: "this doesn't look like it's drawing hilbert on the floor") */
-          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && Math.round(o.waveBuildLayers || 0) !== 1 ? P._builtOver : null;
+          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && Math.round(o.waveBuildLayers || 0) !== 1 && !fpNamed ? P._builtOver : null;
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           var overWave = P._waveFrame && P._waveFrame.a != null && P.role === 'part' ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
           motifFrame = builtPat ? overWave : null;
