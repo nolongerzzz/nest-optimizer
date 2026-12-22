@@ -4006,7 +4006,9 @@
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
           var builtPat = o.waveBuildUp && P._builtOver && !waveZone && o.waveFloorPattern && P.role === 'part' ? o.waveFloorPattern : null;
-          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' ? P._builtOver : null;
+          /* (ONE built layer - Build layers 1 - is a floor, to be looked at and stacked on: where it is the part's top too it keeps the floor's
+             pattern; the owner, 2026-12-22, a band one layer thick: "this doesn't look like it's drawing hilbert on the floor") */
+          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && Math.round(o.waveBuildLayers || 0) !== 1 ? P._builtOver : null;
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           solidFill(topOnly, 'Top surface', builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
