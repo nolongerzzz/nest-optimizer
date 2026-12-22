@@ -964,7 +964,7 @@
                     /* build above as it goes (the owner, 2026-12-20: "print this entire built up wave in a stepped ... as-it-goes way from wave to
                        top surface, infill and all"): the layers over the band laid with it - a strip of each every buildStep mm, each layer
                        buildBack mm behind the one below; buildLayers: how many up (0: all) */
-                    build: 'waveBuildUp', buildStep: 'waveBuildStep', buildBack: 'waveBuildBack', buildLead: 'waveBuildLead', buildLayers: 'waveBuildLayers' };
+                    build: 'waveBuildUp', buildStep: 'waveBuildStep', buildBack: 'waveBuildBack', buildLead: 'waveBuildLead', buildLayers: 'waveBuildLayers', buildPhase: 'waveBuildPhase' };
   /* (Floor fill first and Floor along the waves: off for good - the owner, 2026-12-19: "We can remove the floor fill before walls/floor along
      the walls tickers under waves. Tie above as it grows is the default mode we need to build from". The floor is tied as the band grows) */
   function waveValues(p) {
@@ -981,15 +981,15 @@
              reach: r(p.reach, 30, 5, 160, 0), width: r(p.width, 40, 10, 160, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 20, 1),
              capDepth: r(p.capDepth, 0, 0, 50, 1), capSpeed: r(p.capSpeed, 0, 0, 300, 0), ease: r(p.ease, 3, 0, 20, 0), easeSpeed: r(p.easeSpeed, 30, 0, 300, 0), easeTo: r(p.easeTo, 0, 0, 300, 0),
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile', patternSize: r(p.patternSize, 4, 1, 30, 1),
-             build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 20, 1), buildBack: r(p.buildBack, 0.6, 0.1, 10, 2), buildLead: r(p.buildLead, 0, 0, 50, 1), buildLayers: r(p.buildLayers, 0, 0, 200, 0) };
+             build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 20, 1), buildBack: r(p.buildBack, 0.6, 0.1, 10, 2), buildLead: r(p.buildLead, 0, 0, 50, 1), buildLayers: r(p.buildLayers, 0, 0, 200, 0), buildPhase: r(p.buildPhase, 0, 0, 50, 0) };
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
   function waveLabel(v) {
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
-      (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (v.tie ? ', tied above' : '') + (v.perim && (v.tie || (v.build && v.buildLayers === 1)) ? ', floor perimeter' : '') +
+      (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
       (v.capDepth > 0 ? ', cap ' + v.capDepth + ' mm' : '') + (v.capSpeed > 0 ? ', cap ' + v.capSpeed + ' mm/s at the back' : '') +
-      (v.build ? ', built above as it goes (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers' : '') + ')' : '');
+      (v.build ? ', built above as it goes (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers' : '') + (v.buildPhase > 0 ? ', in phases of ' + v.buildPhase + ', walls whole' : '') + ')' : '');
     if (v.reach != null && v.reach !== 30) w += ', ' + v.reach + ' mm out';
     if (v.width != null && v.width !== 40) w += ', ' + v.width + ' mm wide';
     if (v.floors > 0) {
@@ -1919,7 +1919,7 @@
                { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'floorList', text: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
                { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
                { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }, { k: 'ease', unit: 'layers' }, { k: 'easeSpeed', unit: 'mm/s' }, { k: 'easeTo', unit: 'mm/s' },
-               { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'buildLayers', unit: 'layers' },
+               { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'buildLayers', unit: 'layers' }, { k: 'buildPhase', unit: 'layers' },
                { k: 'capDepth', unit: 'mm' }, { k: 'capSpeed', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }],
       params: function (ctx) {
         var rec = (store && store.get(ctx)) || {}, petg = /petg/i.test(kindOf(ctx));
@@ -1929,7 +1929,7 @@
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
         var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
-                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0 };
+                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0 };
         Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
         /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
         d.tie = 1; d.perim = 1; d.fillFirst = 0; d.along = 0;
@@ -1968,11 +1968,11 @@
             waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
-            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildRim: !!(v.build && v.perim && v.buildLayers === 1) }),
+            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
-            (!v.tie && v.perim && v.build && v.buildLayers === 1 ? ' Floor perimeter: the one built layer\'s fill goes down in strips with the wave; its walls are laid whole round the finished floor after, not in strokes at each stop.' : '') +
+            (v.build && v.buildPhase > 0 ? ' In phases: ' + v.buildPhase + ' layer' + (v.buildPhase === 1 ? '' : 's') + ' at a time - the fill in strips from the post out, then that phase\'s walls whole, one continuous wall a layer.' : '') +
             (v.tie && v.perim ? ' Floor perimeter: each tied floor stops a wall short of the edge, and its own layer lays an outer wall round it last, once the floor is done; the wave layer itself stays edge to edge, no outline.' : '') +
             (v.capDepth > 0 ? ' Cap depth: the cap only ' + v.capDepth + ' mm back from the ledge; the post behind it prints first as an ordinary layer, at the profile\'s speed.' : '') +
             (v.capSpeed > 0 ? ' Cap speed: the cap\'s back row at ' + v.capSpeed + ' mm/s, each row nearer the ledge slower, the wave\'s ' + v.speed + ' mm/s at it.' : '') +
@@ -2451,7 +2451,7 @@
                       waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
                       waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along', waveTie: 'slice-set-wave-tie', waveOutline: 'slice-set-wave-outline',
                       waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
-                      waveCapDepth: 'slice-set-wave-cap-depth', waveCapSpeed: 'slice-set-wave-cap-speed', waveBuildUp: 'slice-set-wave-build-up', waveBuildStep: 'slice-set-wave-build-step', waveBuildBack: 'slice-set-wave-build-back', waveBuildLead: 'slice-set-wave-build-lead', waveBuildLayers: 'slice-set-wave-build-layers', waveBuildRim: 'slice-set-wave-build-rim', waveEase: 'slice-set-wave-ease', waveEaseSpeed: 'slice-set-wave-ease-speed', waveEaseTo: 'slice-set-wave-ease-to', waveFloorPattern: 'slice-set-wave-floor-pattern', waveFloorPatterns: 'slice-set-wave-floor-patterns', waveFloorPatternSize: 'slice-set-wave-floor-pattern-size',
+                      waveCapDepth: 'slice-set-wave-cap-depth', waveCapSpeed: 'slice-set-wave-cap-speed', waveBuildUp: 'slice-set-wave-build-up', waveBuildStep: 'slice-set-wave-build-step', waveBuildBack: 'slice-set-wave-build-back', waveBuildLead: 'slice-set-wave-build-lead', waveBuildLayers: 'slice-set-wave-build-layers', waveBuildPhase: 'slice-set-wave-build-phase', waveEase: 'slice-set-wave-ease', waveEaseSpeed: 'slice-set-wave-ease-speed', waveEaseTo: 'slice-set-wave-ease-to', waveFloorPattern: 'slice-set-wave-floor-pattern', waveFloorPatterns: 'slice-set-wave-floor-patterns', waveFloorPatternSize: 'slice-set-wave-floor-pattern-size',
                       /* the wall speed towers' winners (the Print card's Speed rows) */
                       outerSpeed: 'slice-set-outer-speed', innerSpeed: 'slice-set-inner-speed',
                       /* the fuzzy skin wall's winner (the Print card's Fuzzy skin rows; fuzzyDist the flat card's, in records locked before the wall) */
@@ -2870,7 +2870,7 @@
                  waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
                  waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
                  waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
-                 waveCapDepth: 'slice-set-wave-cap-depth', waveCapSpeed: 'slice-set-wave-cap-speed', waveBuildUp: 'slice-set-wave-build-up', waveBuildStep: 'slice-set-wave-build-step', waveBuildBack: 'slice-set-wave-build-back', waveBuildLead: 'slice-set-wave-build-lead', waveBuildLayers: 'slice-set-wave-build-layers', waveBuildRim: 'slice-set-wave-build-rim', waveEase: 'slice-set-wave-ease', waveEaseSpeed: 'slice-set-wave-ease-speed', waveEaseTo: 'slice-set-wave-ease-to', waveFloorPattern: 'slice-set-wave-floor-pattern', waveFloorPatterns: 'slice-set-wave-floor-patterns', waveFloorPatternSize: 'slice-set-wave-floor-pattern-size' };
+                 waveCapDepth: 'slice-set-wave-cap-depth', waveCapSpeed: 'slice-set-wave-cap-speed', waveBuildUp: 'slice-set-wave-build-up', waveBuildStep: 'slice-set-wave-build-step', waveBuildBack: 'slice-set-wave-build-back', waveBuildLead: 'slice-set-wave-build-lead', waveBuildLayers: 'slice-set-wave-build-layers', waveBuildPhase: 'slice-set-wave-build-phase', waveEase: 'slice-set-wave-ease', waveEaseSpeed: 'slice-set-wave-ease-speed', waveEaseTo: 'slice-set-wave-ease-to', waveFloorPattern: 'slice-set-wave-floor-pattern', waveFloorPatterns: 'slice-set-wave-floor-patterns', waveFloorPatternSize: 'slice-set-wave-floor-pattern-size' };
   /** The rows the tests set, back as they were before the first of them (C.testRowsWere) - only `test`'s own (its plan's rows, not the
    *  test rows Lock turns off itself) when given - and forgotten. */
   function restoreHeld(test) {

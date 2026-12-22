@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildRim: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -5228,12 +5228,14 @@
     var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;
     var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
     var lead = o.waveBuildLeadMm > 0 ? o.waveBuildLeadMm : 0;
-    /* THE BUILT FLOOR'S WALLS WHOLE, LAST (o.waveBuildRim, NSO's wave_overhang_build_rim; the owner, 2026-12-22: "the difference between
-       build as it goes and tie in, with floor perimeter, is the outside edge ... It completely gets away from the tiny wall strokes, and
-       right back to a normal outer wall line"): with one layer built, its walls are not cut into the strips - a stroke along each side
-       edge at every stop - but left to the layer's own turn, laid round the finished floor as any wall is. Only the fill, whatever its
-       pattern, goes down with the wave. One built layer only: under more, the walls would be laid at the foot of what stands beside them */
-    var rim = !!o.waveBuildRim && maxK === 1;
+    /* THE BUILD IN PHASES, EACH WITH ITS WALLS WHOLE (o.waveBuildPhase, NSO's wave_overhang_build_phase; the owner, 2026-12-22: "there's got
+       to be a way to thin the build out into vertical phases, so we don't collide with the next line up, while still leaving room for a
+       clean outer wall to be laid in a continuous swoop to avoid the micro walls ... hiding the rough wall strokes behind a perimeter"):
+       the layers over the waves are built that many at a time. A phase's fill goes down in strips from the post out - the first phase's
+       with the wave, behind its head start; each later one once the phase under it has reached the tip - and then the phase's walls
+       are laid whole, round what was built, lowest layer first: not a stroke along each side edge at every stop. 0: every layer at
+       every stop, walls and all, as before. (A wall that runs on far behind the waves is cut as before: its far part is its layer's) */
+    var phaseN = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0;
     var distTo = polysDist;
     for (var i = 0; i < layers.length; i++) {
       var L = layers[i], B = L._waveBuild;
@@ -5244,7 +5246,7 @@
       var step = B.ref && B.ref.stepEff > 0 ? B.ref.stepEff : o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2;
       var inZone = insideIndex(B.zone);
       var dOf = function (x, y) { return inZone(x, y) ? distTo(B.below, x, y) : -distTo(B.zone, x, y); };
-      var groups = {}, K = 0, pieces = 0;
+      var groups = {}, K = 0, pieces = 0, phases = [], rims = [];   /* (phases[p]: that phase's groups; rims[p]: its whole walls, with k) */
       /* WHAT STANDS BEHIND THE WAVES, IF IT IS LITTLE, IS BUILT WHOLE: a post a few mm deep - nothing of it left behind as a sloped ledge a
          millimetre wide, to be laid later a layer at a time (the owner, 2026-12-20: "I don't understand the logic of building half the ramp
          while the toolhead is already there"). The slope is for a part that goes on far behind the waves: there only what is within
@@ -5260,10 +5262,16 @@
         var U = layers[i + k];
         if (U.wave || U._waveBuild || Math.abs(U.h - L.h) > 1e-6) break;
         var lift = +(U.printZ - L.printZ).toFixed(5), backEdge = allBack ? -Infinity : -WAVE_BUILD_NEAR_MM + k * back, kept = [], movedAny = false;
-        var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + k * back) / step - 1e-9)); };
+        var ph = phaseN ? Math.floor((k - 1) / phaseN) : 0, kRel = phaseN ? (k - 1) % phaseN + 1 : k;   /* (the slope is within a phase) */
+        groups = phases[ph] = phases[ph] || {};
+        var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + kRel * back) / step - 1e-9)); };
         U.paths.forEach(function (pa, qi) {
           if (pa.zs || pa.iron || pa.wave || !pa.pts || pa.pts.length < 2) { kept.push(pa); return; }
-          if (rim && /wall/i.test(pa.feature || '')) { kept.push(pa); return; }
+          if (phaseN && /wall/i.test(pa.feature || '') && pa.feature !== 'Overhang wall') {
+            var back1 = false, ptsW = pa.pts;
+            for (var qw = 0; qw < ptsW.length && !back1; qw++) back1 = dOf(ptsW[qw][0], ptsW[qw][1]) < backEdge;
+            if (!back1) { (rims[ph] = rims[ph] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) }); movedAny = true; pieces++; return; }
+          }
           var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, runs = [], cur = null;
           for (var q = 1; q < pts.length; q++) {
             var A = pts[q - 1], Bp = pts[q], len = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
@@ -5319,6 +5327,7 @@
         if (movedAny) { K = k; U.waveBuilt = true; }
       }
       if (!K) continue;
+      groups = phases[0] || {};
       var bands = Object.keys(groups).map(Number).sort(function (a, b2) { return a - b2; }), out = [], next = 0, grown = -Infinity, here = null;
       /* (how far out a top surface line lies, if it runs along the strip - both ends as far out; Infinity for anything else) */
       var topD = new Map();
@@ -5438,8 +5447,21 @@
       var delayed = lead > 0 && next === 0 && grown > -Infinity;
       if (delayed) emit(Math.floor((grown + 1e-6) / step), true);
       emit(Infinity);
+      /* (the phases: the first one's walls, then each later phase - its strips from the post out, each climbed, and its walls) */
+      var layRims = function (p) {
+        (rims[p] || []).sort(function (a, b2) { return a.k - b2.k || a.q - b2.q; }).forEach(function (it) { out.push(it.pa); here = it.pa.closed ? it.pa.pts[0] : it.pa.pts[it.pa.pts.length - 1]; });
+      };
+      if (phaseN) {
+        layRims(0);
+        for (var pz = 1; pz < Math.max(phases.length, rims.length); pz++) {
+          groups = phases[pz] || {};
+          bands = Object.keys(groups).map(Number).sort(function (a, b2) { return a - b2; }); next = 0;
+          if (bands.length) emit(bands[bands.length - 1], true);
+          layRims(pz);
+        }
+      }
       L.paths = out;
-      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back, leadMm: lead, delayed: delayed, rim: rim };
+      L.wave.built = { layers: K, pieces: pieces, steps: bands.length, stepMm: step, backMm: back, leadMm: lead, delayed: delayed, phase: phaseN };
     }
   }
 

@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildRim: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildPhase: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1521,29 +1521,30 @@ async function main() {
               check('...a head start past the tip: ' + fronts + ' fronts with ' + early + ' built lines laid before the last of them; after it ' + builtN + ' built lines in ' + (climbs + 1) + ' strips, each climbed from the first layer, ' + back + ' begun nearer the post than the one before',
                 r.ok && fronts > 20 && early === 0 && builtN > 100 && climbs >= 3 && back === 0, JSON.stringify({ fronts, early, builtN, climbs, back }));
             }
-            /* ...ONE BUILT FLOOR, ITS WALLS WHOLE AND LAST (waveBuildRim; the owner, 2026-12-22: "it completely gets away from the tiny wall
-               strokes, and right back to a normal outer wall line"): Build layers 1 - with the option the wave layer lays the floor's fill
-               only, and the floor's own layer its walls; without, the walls are strokes in the wave layer */
+            /* ...THE BUILD IN PHASES, EACH WITH ITS WALLS WHOLE (waveBuildPhase; the owner, 2026-12-22: "thin the build out into vertical phases
+               ... a clean outer wall ... in a continuous swoop to avoid the micro walls"): phases of one layer - each built layer's walls
+               in a piece or two, laid after its fill and before the next layer's; without, a stroke at every stop. No wall round the wave */
             {
-              const one = async (rimOn) => {
+              const one = async (phase) => {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 1, waveBuildRim: rimOn, waveFloorPattern: 'hilbertcurve' }) });
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 3, waveBuildPhase: phase, waveFloorPattern: 'hilbertcurve' }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
-                let lay = 0, zc = 0, ft = '', strokes = 0, fill = 0, own = 0, was = false;
+                let lay = 0, zc = 0, ft = '', was = false, walls = {}, order = [], waveWall = 0;
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { lay = +m[1]; was = false; }
                   if ((m = /^; FEATURE: (.*)$/.exec(l))) { ft = m[1]; was = false; }
                   if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
                   if ((m = /^G1 X[-\d.]+ Y[-\d.]+(.*)$/.exec(l))) { const ex = / E[\d.]/.test(m[1]);
-                    if (ex && !was) {
-                      if (Math.abs(lay - 5.2) < 1e-6 && zc > 5.3) { if (/wall/i.test(ft) && ft !== 'Overhang wall') strokes++; else if (ft === 'Internal solid infill') fill++; }
-                      if (Math.abs(lay - 5.4) < 1e-6 && ft === 'Outer wall') own++;
+                    if (ex && !was && Math.abs(lay - 5.2) < 1e-6 && zc > 5.3) {
+                      const k = Math.round((zc - 5.2) / 0.2), w = /wall/i.test(ft) && ft !== 'Overhang wall';
+                      if (ft === 'Outer wall') walls[k] = (walls[k] || 0) + 1;
+                      const tag = k + (w ? 'w' : 'f'); if (order[order.length - 1] !== tag) order.push(tag);
                     }
                     was = ex; } });
-                return { ok: r.ok, strokes, fill, own };
+                return { ok: r.ok, walls, order: order.join(' ') };
               };
-              const r1 = await one(true), r0 = await one(false);
-              check('...one built floor, its walls whole and last: in the wave layer ' + r1.fill + ' pieces of its fill and ' + r1.strokes + ' wall strokes, its outer wall in its own layer in ' + r1.own + ' piece(s); without the option ' + r0.strokes + ' wall strokes in the wave layer',
-                r1.ok && r0.ok && r1.strokes === 0 && r1.fill > 5 && r1.own >= 1 && r1.own <= 2 && r0.strokes > 10, JSON.stringify([r1, r0]));
+              const r1 = await one(1), r0 = await one(0);
+              check('...the build in phases of one layer, 3 layers: outer wall pieces a layer ' + JSON.stringify(r1.walls) + ' (without phases ' + JSON.stringify(r0.walls) + '), and the order ends "' + r1.order.slice(-17) + '"',
+                r1.ok && r0.ok && [1, 2, 3].every(k => r1.walls[k] >= 1 && r1.walls[k] <= 3 && r0.walls[k] > 10) && /1w 2f 2w 3f 3w$/.test(r1.order), JSON.stringify([r1, r0]));
             }
             /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
                sweep, the next a Hilbert curve in its own layer, the one after neither */
