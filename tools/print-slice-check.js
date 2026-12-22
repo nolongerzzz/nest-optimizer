@@ -1543,8 +1543,8 @@ async function main() {
                 return { ok: r.ok, walls, order: order.join(' ') };
               };
               const r1 = await one(1), r0 = await one(0);
-              check('...the build in phases of one layer, 3 layers: outer wall pieces a layer ' + JSON.stringify(r1.walls) + ' (without phases ' + JSON.stringify(r0.walls) + '), and the order ends "' + r1.order.slice(-17) + '"',
-                r1.ok && r0.ok && [1, 2, 3].every(k => r1.walls[k] >= 1 && r1.walls[k] <= 3 && r0.walls[k] > 10) && /1w 2f 2w 3f 3w$/.test(r1.order), JSON.stringify([r1, r0]));
+              check('...the build in phases of one layer, 3 layers: outer wall pieces a layer ' + JSON.stringify(r1.walls) + ' (without phases ' + JSON.stringify(r0.walls) + '), and the order ends "' + r1.order.slice(-20) + '"',
+                r1.ok && r0.ok && [1, 2, 3].every(k => r1.walls[k] >= 1 && r1.walls[k] <= 3 && r0.walls[k] > 10) && /1w 2w 2f 2w 3w 3f 3w$/.test(r1.order) /* (each phase: the post's part of its walls, its fill from the post out, then the walls out over the waves - the owner, 2026-12-22) */, JSON.stringify([r1, r0]));
             }
             /* ...CASCADE LAYERS COUNT FROM THE FLOORS (the owner, 2026-12-22: "How many layers in the cascade should follow the floors? ... 0 means
                floors only"): two floors, the first tied - at 0 the second floor goes down with the wave and nothing higher; at 2, two more */

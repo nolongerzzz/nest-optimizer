@@ -5275,9 +5275,53 @@
         U.paths.forEach(function (pa, qi) {
           if (pa.zs || pa.iron || pa.wave || !pa.pts || pa.pts.length < 2) { kept.push(pa); return; }
           if (phaseN && /wall/i.test(pa.feature || '') && pa.feature !== 'Overhang wall') {
-            var back1 = false, ptsW = pa.pts;
-            for (var qw = 0; qw < ptsW.length && !back1; qw++) back1 = dOf(ptsW[qw][0], ptsW[qw][1]) < backEdge;
-            if (!back1) { (rims[ph] = rims[ph] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) }); movedAny = true; pieces++; return; }
+            /* THE POST FIRST (the owner, 2026-12-22, a four-floor phased cascade: "the 3 layer wall in the middle of the pillar is absolutely
+               not the way the cascade should begin. Followed by another leap forward onto the wave, before touching the back side of the
+               pillar" - and the file whose order "is sound and holds": each layer's walls round the post laid before anything on the wave).
+               A wall is cut where the first strip ends: its part over the post goes in that strip, as the unphased cascade lays it - so
+               the post stands, layer on layer, before the strips beside it; the part out over the waves is still one piece, with the
+               phase's walls. What is behind the build's back edge waits for its layer's own turn, as before. */
+            var ptsW = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, runsW = [], curW = null;
+            for (var qw = 1; qw < ptsW.length; qw++) {
+              var Aw = ptsW[qw - 1], Bw = ptsW[qw], lenW = Math.hypot(Bw[0] - Aw[0], Bw[1] - Aw[1]);
+              if (!(lenW > 1e-9)) continue;
+              var nW = Math.max(1, Math.ceil(lenW / WAVE_BUILD_SAMPLE_MM));
+              for (var mw = 0; mw < nW; mw++) {
+                var u0 = mw / nW, u1 = (mw + 1) / nW, um = (u0 + u1) / 2;
+                var bw = bandOf(dOf(Aw[0] + (Bw[0] - Aw[0]) * um, Aw[1] + (Bw[1] - Aw[1]) * um)), cw = bw < 0 ? -1 : bw === 0 ? 0 : 1;
+                var Pw = mw === nW - 1 ? Bw : [Aw[0] + (Bw[0] - Aw[0]) * u1, Aw[1] + (Bw[1] - Aw[1]) * u1];
+                if (curW && curW.c === cw) { if (mw > 0) curW.pts[curW.pts.length - 1] = Pw; else curW.pts.push(Pw); }
+                else { curW = { c: cw, pts: [mw === 0 ? Aw : [Aw[0] + (Bw[0] - Aw[0]) * u0, Aw[1] + (Bw[1] - Aw[1]) * u0], Pw] }; runsW.push(curW); }
+              }
+            }
+            var lenW2 = function (r) { for (var q3 = 1, ln3 = 0; q3 < r.pts.length; q3++) ln3 += Math.hypot(r.pts[q3][0] - r.pts[q3 - 1][0], r.pts[q3][1] - r.pts[q3 - 1][1]); return ln3; };
+            for (var mergedW = true; mergedW && runsW.length > 1;) {             /* (no crumbs: a short run joins its neighbour) */
+              mergedW = false;
+              for (var rw = 0; rw < runsW.length; rw++) {
+                if (lenW2(runsW[rw]) >= WAVE_BUILD_CRUMB_MM) continue;
+                var pvW = rw > 0 ? runsW[rw - 1] : null, nxW = rw + 1 < runsW.length ? runsW[rw + 1] : null, intoW = nxW || pvW;
+                if (!intoW || (intoW.c < 0) !== (runsW[rw].c < 0)) { intoW = intoW === nxW ? pvW : null; if (!intoW || (intoW.c < 0) !== (runsW[rw].c < 0)) continue; }
+                if (intoW === pvW) pvW.pts = pvW.pts.concat(runsW[rw].pts.slice(1)); else nxW.pts = runsW[rw].pts.concat(nxW.pts.slice(1));
+                runsW.splice(rw, 1); mergedW = true; break;
+              }
+            }
+            for (var rz = runsW.length - 1; rz > 0; rz--) if (runsW[rz].c === runsW[rz - 1].c) { runsW[rz - 1].pts = runsW[rz - 1].pts.concat(runsW[rz].pts.slice(1)); runsW.splice(rz, 1); }
+            if (runsW.length === 1 && runsW[0].c === 1) { (rims[ph] = rims[ph] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) }); movedAny = true; pieces++; return; }
+            if (runsW.length === 1 && runsW[0].c < 0) { kept.push(pa); return; }
+            if (runsW.length === 1) { (groups[0] = groups[0] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) }); movedAny = true; pieces++; return; }
+            if (runsW.length) {
+              if (pa.closed && runsW[0].c === runsW[runsW.length - 1].c) { var tailW = runsW.pop(); runsW[0].pts = tailW.pts.concat(runsW[0].pts.slice(1)); }
+              runsW.forEach(function (r) {
+                if (!(lenW2(r) > 0.05)) return;
+                var pc = Object.assign({}, pa, { closed: false, pts: r.pts });
+                delete pc.glide;
+                if (r.c < 0) { kept.push(pc); return; }
+                pc.waveLift = lift; pc.waveBuild = true; pc.noWipe = true;
+                if (r.c === 0) (groups[0] = groups[0] || []).push({ k: k, q: qi, pa: pc }); else (rims[ph] = rims[ph] || []).push({ k: k, q: qi, pa: pc });
+                movedAny = true; pieces++;
+              });
+              return;
+            }
           }
           var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, runs = [], cur = null;
           for (var q = 1; q < pts.length; q++) {
