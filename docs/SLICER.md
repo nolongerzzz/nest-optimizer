@@ -602,6 +602,27 @@ length is within 2.5 % of Bambu's, and 7284 points pinned on its lattice (1.5 mm
 and more in from the edge) lie within 0.015 mm of these lines; what differs is
 the links along the outline (`slicer:test` "The anti-vibration feet").
 
+### Motif fills (`'wavescales'`, `'herringbone'`, `'chevron'`: NSO's own)
+
+No Studio pattern stands behind these (the owner, 2026-12-22: custom patterns
+for the wave tests, from a seigaiha print and a herringbone / chevron chart).
+`motifFill` draws a motif over the plate's own grid and cuts it to the region;
+every line lies one bead spacing from the next, so each is a solid layer.
+
+| pattern | what is laid | size (`patternSizeMm`, 4) |
+|---|---|---|
+| wave scales | rows of round scales, each row half a radius up and a radius along; a scale is the half rings about its centre, cut where the scales in front lie over it, laid ring to ring there and back | a scale's radius (whole spacings) |
+| herringbone | planks three widths long, each at a right angle to the next up a staircase; a plank is the lines along it, one stroke | twice a plank's width |
+| chevron | lines that turn a right angle every leg, each nested in the last | one leg across |
+
+The frame follows the layer's infill angle (on a 45 degree layer the scales
+stand upright, the chevron's lines run along X, the planks along the
+diagonals), so it turns a quarter each layer. They are offered as the **Floor
+pattern** over waves (`wave_overhang_floor_pattern`, with
+`wave_overhang_floor_pattern_size`: Pattern size, 1 to 30 mm) on the Print card
+and in Calibrate's Waves test; `solidPattern` takes them too. On the eased
+layers a motif's stroke is left whole at the eased speed (as a Hilbert curve's).
+
 ### Octagram spiral (`'octagramspiral'`: the surfaces and the solid infill)
 
 Eight-pointed stars, one inside the next, drawn as one line from the middle

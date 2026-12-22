@@ -1062,6 +1062,30 @@ function frustum(n, r0, r1, z0, z1) {
     check('the lines turn with height: along X at layer 9, along Y at 17, along X again at 25', dirOf(8) === 'X' && dirOf(16) === 'Y' && dirOf(24) === 'X', [8, 16, 24].map(dirOf).join(' '));
     check('...and every line inside the walls', sparse.objects.every((o2, k) => [4, 9, 14, 19].every(li => fills(o2, li, 'sparse').every(p => p.pts.every(q => SL.inside([OUT[k].outline], q[0], q[1]))))));
     check('the lists\' name for the star', SL.patternLabel('octagramspiral') === 'octagram spiral' && SL.patternLabel('gyroid') === 'gyroid');
+    /* THE MOTIF FILLS (motifFill: wave scales, herringbone, chevron - NSO's own; the owner, 2026-12-22): each a solid layer. A 40 x 30 region
+       with a hole, the beads drawn 0.42 wide on a 0.1 mm raster: what they cover, the length laid against area / spacing, nothing outside */
+    ['wavescales', 'herringbone', 'chevron'].forEach(kind => {
+      const reg = [[[0, 0], [40, 0], [40, 30], [0, 30]], [[12, 10], [12, 20], [20, 20], [20, 10]]], s = 0.42, C = 0.1, NX = 400, NY = 300;
+      const run = (size) => SL.motifFill(reg, kind, s, size, kind === 'herringbone' ? Math.PI / 4 : 0, [0, 0], 3 * s, [0, 0]);
+      const mp = run(4), hit = new Uint8Array(NX * NY);
+      let len = 0, outside = 0;
+      const inReg = (x, y) => x > -1e-6 && x < 40 + 1e-6 && y > -1e-6 && y < 30 + 1e-6 && !(x > 12 + 1e-6 && x < 20 - 1e-6 && y > 10 + 1e-6 && y < 20 - 1e-6);
+      mp.forEach(pa => { for (let i = 1; i < pa.pts.length; i++) {
+        const A = pa.pts[i - 1], B = pa.pts[i], l = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.ceil(l / (C / 2)));
+        len += l;
+        for (let q = 0; q <= n; q++) { const x = A[0] + (B[0] - A[0]) * q / n, y = A[1] + (B[1] - A[1]) * q / n;
+          if (!inReg(x, y)) outside++;
+          for (let ix = Math.floor((x - s / 2) / C); ix <= Math.floor((x + s / 2) / C); ix++) for (let iy = Math.floor((y - s / 2) / C); iy <= Math.floor((y + s / 2) / C); iy++) {
+            if (ix < 0 || iy < 0 || ix >= NX || iy >= NY) continue;
+            const cx = (ix + 0.5) * C, cy = (iy + 0.5) * C; if ((cx - x) * (cx - x) + (cy - y) * (cy - y) <= s * s / 4) hit[iy * NX + ix] = 1; } } } });
+      let cells = 0, got = 0;
+      for (let iy = 0; iy < NY; iy++) for (let ix = 0; ix < NX; ix++) { const cx = (ix + 0.5) * C, cy = (iy + 0.5) * C; if (!inReg(cx, cy)) continue; cells++; if (hit[iy * NX + ix]) got++; }
+      const cover = got / cells, ratio = len / (1120 / s), big = run(8);
+      check(kind + ': a solid layer - the beads cover the region, the length laid is the area over the spacing within 6 %, nothing laid outside, and Pattern size 8 draws it bigger (fewer points along the strokes)',
+        mp.length > 0 && cover > 0.95 && Math.abs(ratio - 1) < 0.06 && outside === 0 && big.length > 0 && big.reduce((n, pa) => n + pa.pts.length, 0) < mp.reduce((n, pa) => n + pa.pts.length, 0),
+        (cover * 100).toFixed(1) + ' % covered, length x' + ratio.toFixed(3) + ', ' + mp.length + ' strokes (' + big.length + ' at 8 mm)');
+    });
+    check('the lists\' name for the scales', SL.patternLabel('wavescales') === 'wave scales' && SL.patternLabel('herringbone') === 'herringbone');
   }
 
   section('Cubic, adaptive cubic and honeycomb - against real Bambu slices (fixtures/slicer-cubic-, -adaptivecubic-, -honeycomb-reference.json, docs/SLICER.md)');

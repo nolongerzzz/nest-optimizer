@@ -493,6 +493,11 @@ async function main() {
     { const fpw = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, floorPattern: 'hilbertcurve' })), fpd = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
       check('the Waves Floor pattern: the profile\'s by default, Hilbert curve to the floor rows and the name', fpd.rows.waveFloorPattern === 'profile' && fpw.rows.waveFloorPattern === 'hilbertcurve' &&
             /hilbert curve/.test(fpw.pieces[0].name) && CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floorPattern: 'bogus' })).rows.waveFloorPattern === 'profile', JSON.stringify([fpw.rows.waveFloorPattern, fpw.pieces[0].name])); }
+    /* ...and NSO's own motifs (the owner, 2026-12-22: wave scales, herringbone, chevron), drawn Pattern size big */
+    { const W = CAL.test('waves'), mk = (o) => W.plan(ctx, Object.assign(W.params(ctx), { tie: 0 }, o)), ms = mk({ floorPattern: 'wavescales', patternSize: 6 }), mh = mk({ floorPattern: 'herringbone' }), mc = mk({ floorPattern: 'chevron', patternSize: 99 });
+      check('the Waves Floor pattern\'s motifs: wave scales, herringbone and chevron to the floor rows, Pattern size with them (4 mm unless typed, 30 at most) and in the name',
+            ms.rows.waveFloorPattern === 'wavescales' && ms.rows.waveFloorPatternSize === 6 && /wave scales 6 mm/.test(ms.pieces[0].name) && mh.rows.waveFloorPattern === 'herringbone' && mh.rows.waveFloorPatternSize === 4 &&
+            mc.rows.waveFloorPattern === 'chevron' && mc.rows.waveFloorPatternSize === 30 && W.params(ctx).patternSize === 4, JSON.stringify([ms.pieces[0].name, mh.rows.waveFloorPatternSize, mc.rows.waveFloorPatternSize])); }
     /* THE STEP-BACK LIMIT'S STAIRS (the owner, 2026-12-20: "This one takes an hour and a half ... a quicker method of test ... a hard number
        verified through a print"): one piece of four stairs, one toward each side of the nozzle, strips 2 to 20 levels tall; the slabs stay as
        a method */

@@ -872,7 +872,12 @@
                             <option value="archimedeanchords">Archimedean chords</option>
                             <option value="hilbertcurve">Hilbert curve</option>
                             <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales" title="Wave scales: rows of round scales, each a nest of half rings, the row in front lying over the one behind">Wave scales</option>
+                            <option value="herringbone" title="Herringbone: short planks of straight lines, each at a right angle to the next">Herringbone</option>
+                            <option value="chevron" title="Chevron: lines that turn a right angle every few millimetres, each nested in the last">Chevron</option>
                           </select></label>
+                        <label class="vp-bend-field" for="cal-waves-patternSize">Pattern size
+                          <input type="number" id="cal-waves-patternSize" step="0.5" inputmode="decimal" autocomplete="off" title="How big the Floor pattern's motif is drawn (Wave scales, Herringbone and Chevron only). Wave scales: a scale's radius. Herringbone: twice a plank's width - a plank is three widths long. Chevron: one leg across."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-floorFan">Floor fan
                           <input type="number" id="cal-waves-floorFan" step="5" inputmode="decimal" autocomplete="off" title="The part fan on the floor layers. Lower keeps them from shrinking hard against the band and lifting its lip. Empty (or -1): the filament's own fan - shown in grey (a range: it swings with the layer time)."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-waves-floorSpeed">Floor speed
@@ -1458,7 +1463,13 @@
                             <option value="archimedeanchords">Archimedean chords</option>
                             <option value="hilbertcurve">Hilbert curve</option>
                             <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales" title="Wave scales: rows of round scales, each a nest of half rings, the row in front lying over the one behind">Wave scales</option>
+                            <option value="herringbone" title="Herringbone: short planks of straight lines, each at a right angle to the next">Herringbone</option>
+                            <option value="chevron" title="Chevron: lines that turn a right angle every few millimetres, each nested in the last">Chevron</option>
                           </select></label>
+                    <label class="vp-bend-field" for="slice-set-wave-floor-pattern-size">Pattern size
+                      <input type="number" id="slice-set-wave-floor-pattern-size" value="4" min="1" max="30" step="0.5" inputmode="decimal"
+                             title="How big the Floor pattern's motif is drawn (Wave scales, Herringbone and Chevron only). Wave scales: a scale's radius. Herringbone: twice a plank's width - a plank is three widths long. Chevron: one leg across." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-ease">Eased layers
                       <input type="number" id="slice-set-wave-ease" value="3" min="0" max="20" step="1" inputmode="numeric"
                              title="The layers over the floors, as the part goes on up: over the waves their fill - sparse infill and all - starts at the post and goes out, slowly (Eased speed), so a line started at the tip and pulled fast does not drag the lip up. 0: none." autocomplete="off"><span>layers</span></label>
