@@ -498,6 +498,12 @@ async function main() {
       check('the Waves Floor pattern\'s motifs: wave scales, herringbone and chevron to the floor rows, Pattern size with them (4 mm unless typed, 30 at most) and in the name',
             ms.rows.waveFloorPattern === 'wavescales' && ms.rows.waveFloorPatternSize === 6 && /wave scales 6 mm/.test(ms.pieces[0].name) && mh.rows.waveFloorPattern === 'herringbone' && mh.rows.waveFloorPatternSize === 4 &&
             mc.rows.waveFloorPattern === 'chevron' && mc.rows.waveFloorPatternSize === 30 && W.params(ctx).patternSize === 4, JSON.stringify([ms.pieces[0].name, mh.rows.waveFloorPatternSize, mc.rows.waveFloorPatternSize])); }
+    /* ...EVERY ROW THE WAVES TEST PLANS HAS A PRINT CARD FIELD TO GO TO (the owner's slice, 2026-12-22: the Floor by floor list was in the
+       name and not in the file - its row had no entry in ROW_OF, and a row without one is dropped unsaid) */
+    { const W = CAL.test('waves'), pl = W.plan(ctx, Object.assign(W.params(ctx), { floorList: 'wave, hilbert, chevron' })), src = fs.readFileSync(path.join(ROOT, 'app-calibrate.js'), 'utf8');
+      const m = /var ROW_OF = \{([\s\S]*?)\};/.exec(src), miss = Object.keys(pl.rows).filter(k => !m || !new RegExp('\\b' + k + ': \'').test(m[1]));
+      check('every row the Waves test plans has its Print card field (ROW_OF); Floor by floor "wave, hilbert, chevron": 3 floors, tied, the list in its row',
+        miss.length === 0 && pl.rows.waveFloorPatterns === 'wave, hilbertcurve, chevron' && pl.rows.waveFloorLayers === 3 && pl.rows.waveTie === true, JSON.stringify([miss, pl.rows.waveFloorPatterns, pl.rows.waveFloorLayers, pl.rows.waveTie])); }
     /* THE STEP-BACK LIMIT'S STAIRS (the owner, 2026-12-20: "This one takes an hour and a half ... a quicker method of test ... a hard number
        verified through a print"): one piece of four stairs, one toward each side of the nozzle, strips 2 to 20 levels tall; the slabs stay as
        a method */
