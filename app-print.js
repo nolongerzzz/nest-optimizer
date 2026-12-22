@@ -237,6 +237,8 @@
     { key: 'stepProbe', id: 'slice-set-step-probe', cfg: 'nso_step_sweep_probe', kind: 'int', lo: 0, hi: 1, def: 0 },   /* 1: the stair and dip (stepProbePaths) */
     { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 20, def: 3 },
     { key: 'waveEaseSpeed', id: 'slice-set-wave-ease-speed', cfg: 'wave_overhang_ease_speed', kind: 'num', lo: 0, hi: 300, def: 30 },
+    /* the eased layers' speed ramp (the owner, 2026-12-22: "now would be a good time to add the speed ramp option"): 0 - none, a switch */
+    { key: 'waveEaseTo', id: 'slice-set-wave-ease-to', cfg: 'wave_overhang_ease_to', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'waveFloorWalls', id: 'slice-set-wave-floor-walls', cfg: 'wave_overhang_floor_wall_loops', kind: 'int', lo: -1, hi: 10, def: -1 },
     { key: 'waveFloorAlong', id: 'slice-set-wave-floor-along', cfg: 'wave_overhang_floor_along_waves', kind: 'bool', def: false },
     { key: 'waveOneSide', id: 'slice-set-wave-one-side', cfg: 'wave_overhang_one_side', kind: 'bool', def: true },   /* (always, since 2026-12-07: the row hidden) */
@@ -1414,7 +1416,7 @@
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveBuildLayers', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast',
-                   'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
+                   'waveFloorLayers', 'waveFloorPattern', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {

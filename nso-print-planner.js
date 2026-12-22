@@ -443,6 +443,7 @@
       /* the floor layers' own pattern (an NSO key: 'zig-zag' / 'zigzag' / 'rectilinear', or one the engine draws as itself; absent: the solid's) */
       waveFloorPattern: (function () { var v = String(raw(config, 'wave_overhang_floor_pattern') || ''); return ENGINE_SURFACES[v] || (/^(zig-?zag|rectilinear)$/.test(v) ? 'zigzag' : null); })(),
       waveEaseSpeedMm: Math.max(0, num(config, 'wave_overhang_ease_speed', 30)),
+      waveEaseToMm: Math.max(0, num(config, 'wave_overhang_ease_to', 0)),
       waveFloorSpeedMm: num(config, 'wave_overhang_floor_print_speed', 0),
       waveFloorWallSpeedMm: num(config, 'wave_overhang_floor_perimeter_speed', 0),
       waveFloorFanPct: num(config, 'wave_overhang_floor_fan_speed', -1),

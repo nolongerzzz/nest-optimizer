@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4101,8 +4101,13 @@
              (2026-12-20): the floors held, then "It lifted when the infill pattern went down. It's too fast, and starts at the lip like
              before": a fill line started at the tip and pulled at full speed drags the thin lip up off the post's side. */
           else if (waveFloor && waveFloor.ease > 0 && !waveZone && P.role === 'part') {
-            waveEasePaths(L.paths, waveFloor, o);
-            L.waveEase = true;
+            /* A RAMP, NOT A SWITCH (o.waveEaseToMm, NSO's wave_overhang_ease_to; the owner, 2026-12-21: "do we have speed ramping, or just a
+               switch from one speed to another?"): the first eased layer at the eased speed, each after it faster by the same step, the last
+               at this - then the part's own speeds. 0 (or no more than the eased speed, or one eased layer): every eased layer alike */
+            var easeN = Math.max(0, Math.round(o.waveEaseLayers || 0)), easeJ = easeN - waveFloor.ease;
+            var easeV = o.waveEaseToMm > o.waveEaseSpeedMm && o.waveEaseSpeedMm > 0 && easeN > 1 ? +(o.waveEaseSpeedMm + (o.waveEaseToMm - o.waveEaseSpeedMm) * easeJ / (easeN - 1)).toFixed(2) : o.waveEaseSpeedMm;
+            waveEasePaths(L.paths, waveFloor, easeV === o.waveEaseSpeedMm ? o : Object.assign({}, o, { waveEaseSpeedMm: easeV }));
+            L.waveEase = true; L.waveEaseSpeed = easeV;
             waveFloor.ease--;
           }
           /* THE STEP SWEEP ON SOLID GROUND (o.stepSweepLevels, NSO's nso_step_sweep_levels: Calibrate's Step-back limit; the owner, 2026-12-20:

@@ -905,6 +905,8 @@
                           <input type="number" id="cal-waves-ease" step="1" inputmode="numeric" autocomplete="off" title="The layers over the floors (with Built above): over the band their fill starts at the post and goes out, at Eased speed, so the infill does not drag the lip up. 0: none - the part's own order and speed."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-easeSpeed">Eased speed
                           <input type="number" id="cal-waves-easeSpeed" step="1" inputmode="decimal" autocomplete="off" title="The eased layers' fill over the band no faster than this. 0: its own speed, only laid from the post out."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-waves-easeTo">Eased up to
+                          <input type="number" id="cal-waves-easeTo" step="5" inputmode="decimal" autocomplete="off" title="A speed ramp over the eased layers: the first at Eased speed, each after it faster by the same step, the last at this - then the part's own speeds. 0: no ramp, every eased layer at Eased speed."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-dash">Floor wall dash
                           <input type="number" id="cal-waves-dash" step="1" inputmode="decimal" autocomplete="off" title="The floor walls laid as dashes this long, staggered layer to layer like brickwork. 0: whole walls."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-gap">Dash gap
@@ -1461,6 +1463,9 @@
                     <label class="vp-bend-field" for="slice-set-wave-ease-speed">Eased speed
                       <input type="number" id="slice-set-wave-ease-speed" value="30" min="0" max="300" step="1" inputmode="decimal"
                              title="The fill over the waves on the eased layers no faster than this, mm/s. 0: their own speed, only laid from the post out." autocomplete="off"><span>mm/s</span></label>
+                    <label class="vp-bend-field" for="slice-set-wave-ease-to">Eased up to
+                      <input type="number" id="slice-set-wave-ease-to" value="0" min="0" max="300" step="5" inputmode="decimal"
+                             title="A speed ramp over the eased layers: the first at Eased speed, each after it faster by the same step, the last at this, mm/s - then the part's own speeds. 0: no ramp." autocomplete="off"><span>mm/s</span></label>
                     <label class="vp-check" for="slice-set-wave-floor-along" title="The floor layers' fill laid parallel to the waves - across the shelf, like a second layer of waves - not at the usual angle. A line along the shelf shrinks along it as it cools and pulls the free end up; a line across it only ties the waves together and stiffens the shelf.">
                       <input type="checkbox" id="slice-set-wave-floor-along" autocomplete="off"> Floor fill along the waves</label>
                     <label class="vp-bend-field" for="slice-set-wave-floor-dash">Floor wall dash
@@ -5455,7 +5460,7 @@
   <script src="nso-gcode-lines.js?v=95b8cc98"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=a4e5cec2"></script>
+  <script src="nso_slicer.js?v=d1d4b9f5"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -5709,15 +5714,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=cb969eb7"></script>
+  <script src="nso-print-planner.js?v=52e6bd79"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=1fde4148"></script>
+  <script src="app-print.js?v=754a9215"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=a1fe7314"></script>
+  <script src="app-calibrate.js?v=07b3a5e1"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
