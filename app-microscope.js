@@ -510,8 +510,8 @@ var NSO_MICROSCOPE = (function () {
           res.warnings.forEach(function (w) { console.warn(filename + ': ' + w); });
           var opened = open(toolpathDoc(filename, res));
           /* (the file's own bytes ride on the document: Line edit rewrites its G-code and packs it again) */
-          if (opened && opened.then) return opened.then(function (dd) { if (dd) dd.nsoBytes = bytes; return dd; });
-          if (opened) opened.nsoBytes = bytes;
+          if (opened && opened.then) return opened.then(function (dd) { if (dd) { dd.nsoBytes = bytes; syncExportRow(); } return dd; });
+          if (opened) { opened.nsoBytes = bytes; syncExportRow(); }
           return opened;
         })
         .catch(function (err) {
@@ -6767,6 +6767,8 @@ var NSO_MICROSCOPE = (function () {
     // a slice made on the plate and opened here (the document carries its record, nsoPlateSlice): the slice itself, whole and for the selection
     var rec = doc && doc.nsoPlateSlice;
     show('ms-plate-export-row', !!rec);
+    // a sliced file opened here (IMPORT): the file itself (the owner, 2026-12-22: "there is no way to export gcode file from g-scope, unless it's an nso slice")
+    show('ms-file-export-row', !!(doc && doc.kind === 'toolpath' && doc.nsoBytes && !rec));
     show('ms-sel-export-row', !!(rec && acts && selectedObjectIds().length));
     var selTitle = $('ms-export-sel-title');
     if (selTitle) selTitle.textContent = isPieces(doc) ? 'Selected piece' : 'Selection';
@@ -8367,7 +8369,7 @@ var NSO_MICROSCOPE = (function () {
   // [button, card, the rows the engine shows for it - null: always available]
   var SHELL_CARDS = [
     ['ms-btn-import-more', 'ms-import-menu', null],
-    ['ms-nav-export', 'ms-card-export', ['ms-export-row', 'ms-export-solid-row', 'ms-slice-export-row', 'ms-take-export-row', 'ms-plate-export-row', 'ms-sel-export-row']]
+    ['ms-nav-export', 'ms-card-export', ['ms-export-row', 'ms-export-solid-row', 'ms-slice-export-row', 'ms-take-export-row', 'ms-plate-export-row', 'ms-file-export-row', 'ms-sel-export-row']]
   ];
   var shellOpen = null;      // the card id that is open, or null
 
@@ -8610,6 +8612,7 @@ var NSO_MICROSCOPE = (function () {
     wireZRange();
     bind('ms-btn-export-plate', 'click', exportToPlate);
     bind('ms-btn-export-stl', 'click', exportAsSTL);
+    bind('ms-btn-file-gcode3mf', 'click', xeDownload);
     bind('ms-btn-export-solid-plate', 'click', exportSolidToPlate);
     bind('ms-btn-export-solid-stl', 'click', exportSolidAsSTL);
     bind('ms-render-toolpath', 'click', function () { setRenderMode('toolpath'); });

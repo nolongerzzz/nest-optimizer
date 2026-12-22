@@ -591,6 +591,17 @@ withApp(async (page, logs) => {
                                              note: document.getElementById('ms-slice-settings-note').textContent }));
     check('an imported .gcode.3mf (plate 2) is the Slice side: data-side, cardSide() and viewMode() say slice',
       st.side === 'slice' && st.cardSide === 'slice' && st.viewMode === 'slice', J([st.side, st.cardSide, st.viewMode]));
+    /* EXPORT .gcode.3mf FOR AN IMPORTED FILE (the owner, 2026-12-22: "no way to export gcode file from g-scope, unless it's an nso slice") */
+    const fx = await page.evaluate(async () => {
+      const row = document.getElementById('ms-file-export-row'), on = row.style.display !== 'none', plateRow = document.getElementById('ms-plate-export-row').style.display !== 'none';
+      let name = null, size = 0; const oc = HTMLAnchorElement.prototype.click, ou = URL.createObjectURL;
+      URL.createObjectURL = function (b) { size = b.size; return ou.call(URL, b); };
+      HTMLAnchorElement.prototype.click = function () { name = this.download; };
+      try { document.getElementById('ms-btn-file-gcode3mf').click(); } finally { HTMLAnchorElement.prototype.click = oc; URL.createObjectURL = ou; }
+      return { on, plateRow, name, size };
+    });
+    check('...Export has the file itself: Export .gcode.3mf downloads it whole under its own name (the made-here slice row stays away)',
+      fx.on && !fx.plateRow && fx.name === 'toolpath-ground-truth.gcode.3mf' && fx.size === fs.statSync(SLICED).size, J(fx));
     check('...6 rows: REGION, TAKE BAND, Toolpath | Solid, Line edit, the Slice note, Measure', J(st.rows) === J(SLICE_ROWS), J(st.rows));
     check('...the switch: Slice active, Normal DISABLED (a sliced file has no mesh), Slice enabled',
       st.slice.active && st.slice.pressed === 'true' && !st.slice.disabled && !st.normal.active && st.normal.disabled, J([st.normal, st.slice]));
@@ -917,7 +928,7 @@ withApp(async (page, logs) => {
     // EXPORT on a slice with a selection: all six, as it was
     await clickFace(page, '#ms-nav-export');
     let o = await opens(page);
-    const ex = (await exportGroups(page)).filter(g => !/^This slice/.test(g.t));      // (the two groups of a slice made on the plate show only for one: app-print.js exportSlice)
+    const ex = (await exportGroups(page)).filter(g => !/^This (slice|file)/.test(g.t));      // (the two groups of a slice made on the plate show only for one: app-print.js exportSlice; "This file" is an imported file's own, checked where it is imported)
     check('Export (a real click on the corner\'s EXPORT) opens its card alone, under the corner row; a slice with a selection: "Selection" four, "Sliced piece" two, no "Whole plate"',
       o.exp.open && o.exp.vis && o.exp.on && o.exp.aria === 'true' && !o.menu.open && ex.length === 3 && ex[0].btns.length === 4 && ex[1].btns.length === 2 && ex[0].shown && ex[1].shown && !ex[2].shown, J([o.exp, ex]));
     const rx = await reach(page, EXPORT_IDS);

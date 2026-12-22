@@ -5340,6 +5340,14 @@
                     title="Download the plate's pieces and supports as a Bambu Studio .3mf project, to slice there">Export .3mf</button>
           </div>
         </div>
+        <!-- A sliced file opened here (IMPORT): the file itself, as it came - with any Layer / Line edits written into it. -->
+        <div class="ms-xgroup">
+          <div class="ms-section-title">This file</div>
+          <div class="ms-btn-row" id="ms-file-export-row" data-flex="1" style="display:none;">
+            <button id="ms-btn-file-gcode3mf" type="button"
+                    title="Download the sliced file that is open on this plate, under its own name, ready to print">Export .gcode.3mf</button>
+          </div>
+        </div>
         <div class="ms-xgroup">
           <div class="ms-section-title">This slice - selected</div>
           <div class="ms-btn-row" id="ms-sel-export-row" data-flex="1" style="display:none;">
@@ -5737,7 +5745,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=49e872f9"></script>
+  <script src="app-microscope.js?v=0af187d9"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js
