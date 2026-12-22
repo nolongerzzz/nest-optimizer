@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildRim: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildRim: false, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1544,6 +1544,23 @@ async function main() {
               const r1 = await one(true), r0 = await one(false);
               check('...one built floor, its walls whole and last: in the wave layer ' + r1.fill + ' pieces of its fill and ' + r1.strokes + ' wall strokes, its outer wall in its own layer in ' + r1.own + ' piece(s); without the option ' + r0.strokes + ' wall strokes in the wave layer',
                 r1.ok && r0.ok && r1.strokes === 0 && r1.fill > 5 && r1.own >= 1 && r1.own <= 2 && r0.strokes > 10, JSON.stringify([r1, r0]));
+            }
+            /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
+               sweep, the next a Hilbert curve in its own layer, the one after neither */
+            {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: true, waveSpeed: 4, waveFloorLayers: 0, waveFloorPatterns: 'wave, hilbert' }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+              let lay = 0, zc = 0, ft = '', tied1 = 0, tied2 = 0, f2 = 0, f3 = 0;
+              gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1];
+                if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1];
+                if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
+                if (/^G1 X[-\d.]+ Y[-\d.]+ E[\d.]/.test(l)) {
+                  if (Math.abs(lay - 5.2) < 1e-6 && ft === 'Overhang wall') { if (Math.abs(zc - 5.4) < 1e-6) tied1++; if (zc > 5.5) tied2++; }
+                  if (ft === 'Internal solid infill') { if (Math.abs(lay - 5.6) < 1e-6) f2++; if (Math.abs(lay - 5.8) < 1e-6) f3++; }
+                } });
+              check('...a pattern for each floor, "wave, hilbert": ' + tied1 + ' tied lines on the first floor and ' + tied2 + ' higher, ' + f2 + ' strokes of Hilbert curve on the second, ' + f3 + ' of fill on the layer after',
+                r.ok && tied1 > 20 && tied2 === 0 && f2 > 1000 && f3 < f2 / 4, JSON.stringify([r.ok, tied1, tied2, f2, f3]));
             }
             /* ...A SMALL POST BUILT WHOLE (the owner, 2026-12-20: "this little back ledge that gets left behind ... I don't understand the logic
                of building half the ramp while the toolhead is already there"): the test piece's 6 mm post, 3.6 mm over the band - every layer

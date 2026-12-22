@@ -233,6 +233,8 @@
     /* the floor layers' own pattern over waves (untied floors; 'profile': the solid infill's) */
     { key: 'waveFloorPattern', id: 'slice-set-wave-floor-pattern', cfg: 'wave_overhang_floor_pattern', kind: 'enum', opts: ['profile', 'zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron'], def: 'profile' },
     /* ...and how big its motif is drawn (nso_slicer.js motifFill: wave scales, herringbone, chevron) */
+    /* a pattern for each floor, first floor first: "wave, wave, hilbert" (the owner, 2026-12-22) */
+    { key: 'waveFloorPatterns', id: 'slice-set-wave-floor-patterns', cfg: 'wave_overhang_floor_patterns', kind: 'text', def: '' },
     { key: 'waveFloorPatternSize', id: 'slice-set-wave-floor-pattern-size', cfg: 'wave_overhang_floor_pattern_size', kind: 'num', lo: 1, hi: 30, def: 4 },
     /* THE STEP SWEEP on solid ground (nso_slicer.js stepSweepPaths): no row on the card - Calibrate's Step-back limit sets them on each slab (printOver) */
     { key: 'stepLevels', id: 'slice-set-step-levels', cfg: 'nso_step_sweep_levels', kind: 'int', lo: 0, hi: 30, def: 0 },
@@ -330,11 +332,13 @@
     { key: 'smoothCoef', id: 'slice-set-smooth-coef', cfg: 'smooth_coefficient', kind: 'int', lo: 0, hi: 1000, def: 80 }
   ];
   EXTRA_ROWS.forEach(function (R) { SETTINGS_DEFAULT[R.key] = R.def; });
+  function textOf(v) { return String(v == null ? '' : v).toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').filter(Boolean).slice(0, 30).join(', '); }
   function extraFromConfig(config, R) {
     var v = cfgRaw(config, R.cfg);
     if (R.kind === 'surface') return SURFACE_FROM_CONFIG[v] || R.def;
     if (R.kind === 'bool') return v === '' ? R.def : v === '1' || v === 'true';
     if (R.kind === 'enum') return R.opts.indexOf(v) >= 0 ? v : R.def;
+    if (R.kind === 'text') return textOf(v);
     if (R.kind === 'pct') return pctOf(v, R.def);
     return numOf(v, R.def);
   }
@@ -342,6 +346,7 @@
     if (R.kind === 'surface') return v === 'rectilinear' ? 'zigzag' : SURFACE_TO_CONFIG[v] ? v : d;
     if (R.kind === 'bool') return v == null || v === '' ? d : v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
     if (R.kind === 'enum') return R.opts.indexOf(v) >= 0 ? v : d;
+    if (R.kind === 'text') return v == null ? d : textOf(v);
     var x = parseFloat(v);
     if (!isFinite(x)) return d;
     if (R.kind === 'mm') return Math.round(Math.max(0, Math.min(2, x)) * 1000) / 1000;
@@ -979,7 +984,7 @@
       project: projectOf(s.project)
     }, EXTRA_ROWS.reduce(function (m, R) {
       /* (a setting saved before the three surface rows had one, surface, for all three) */
-      var v = s[R.key] != null && s[R.key] !== '' ? s[R.key] : R.kind === 'surface' && s.surface ? s.surface : null;
+      var v = s[R.key] != null && (s[R.key] !== '' || R.kind === 'text') ? s[R.key] : R.kind === 'surface' && s.surface ? s.surface : null;
       m[R.key] = extraClean(R, v, D[R.key]);
       return m;
     }, {}));
@@ -1422,7 +1427,7 @@
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveBuildLayers', 'waveBuildRim', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast',
-                   'waveFloorLayers', 'waveFloorPattern', 'waveFloorPatternSize', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
+                   'waveFloorLayers', 'waveFloorPattern', 'waveFloorPatterns', 'waveFloorPatternSize', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {

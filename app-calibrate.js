@@ -885,6 +885,11 @@
     walls: function (ctx) { return num(ctx.rows && ctx.rows.walls, num(ctx.wallLoops, NaN)); }
   };
   /* the floor's own pattern (the owner, 2026-12-20: "I need to test Hilbert-curve floors and other patterns"); 'profile': the solid infill's */
+  /* (the names a floor list takes - the slicer's FLOOR_LIST_NAMES) */
+  var FLOOR_LIST = { wave: 'wave', waves: 'wave', tie: 'wave', tied: 'wave', profile: 'profile', zigzag: 'zigzag', rectilinear: 'zigzag', rect: 'zigzag', lines: 'zigzag',
+    monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', chords: 'archimedeanchords',
+    hilbertcurve: 'hilbertcurve', hilbert: 'hilbertcurve', octagramspiral: 'octagramspiral', octagram: 'octagramspiral',
+    wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };
   var FLOOR_PATTERNS = { profile: 'the profile\'s pattern', zigzag: 'rectilinear', monotonic: 'monotonic', monotonicline: 'monotonic line', concentric: 'concentric',
                          archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral',
                          /* NSO's own motifs (nso_slicer.js motifFill; the owner, 2026-12-22), drawn Pattern size big */
@@ -955,7 +960,7 @@
                     perim: 'waveOutline',
                     /* the cap only so far back from the ledge, and faster on the post (the owner, 2026-12-19: "speed up on the pillar portion ...
                        but still keep it from breaking at that ledge") - 0: the whole post, at the wave's speed */
-                    capDepth: 'waveCapDepth', capSpeed: 'waveCapSpeed', ease: 'waveEase', easeSpeed: 'waveEaseSpeed', easeTo: 'waveEaseTo', floorPattern: 'waveFloorPattern', patternSize: 'waveFloorPatternSize',
+                    capDepth: 'waveCapDepth', capSpeed: 'waveCapSpeed', ease: 'waveEase', easeSpeed: 'waveEaseSpeed', easeTo: 'waveEaseTo', floorPattern: 'waveFloorPattern', floorList: 'waveFloorPatterns', patternSize: 'waveFloorPatternSize',
                     /* build above as it goes (the owner, 2026-12-20: "print this entire built up wave in a stepped ... as-it-goes way from wave to
                        top surface, infill and all"): the layers over the band laid with it - a strip of each every buildStep mm, each layer
                        buildBack mm behind the one below; buildLayers: how many up (0: all) */
@@ -965,7 +970,10 @@
   function waveValues(p) {
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
     var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
-    return { speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
+    /* A PATTERN FOR EACH FLOOR (floorList; the owner, 2026-12-22: "wave-wave hilbert"): the list is the floors - their count, and the tie */
+    var fl = String(p.floorList == null ? '' : p.floorList).toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' ').filter(function (t) { return FLOOR_LIST[t]; }).map(function (t) { return FLOOR_LIST[t]; }).slice(0, 30);
+    if (fl.length) p = Object.assign({}, p, { floors: fl.length, tie: fl[0] === 'wave' ? 1 : 0 });
+    return { floorList: fl.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
@@ -989,7 +997,8 @@
       if (v.floorSpeed > 0) f.push(v.floorSpeed + ' mm/s');
       if (v.floorWallSpeed > 0) f.push('walls ' + v.floorWallSpeed + ' mm/s');
       if (v.floorWalls >= 0) f.push(v.floorWalls + (v.floorWalls === 1 ? ' wall' : ' walls'));
-      if (v.floorPattern && v.floorPattern !== 'profile') f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie ? ' (untied only)' : ''));
+      if (v.floorList) f.push('floors ' + v.floorList.replace(/, /g, ' > '));
+      else if (v.floorPattern && v.floorPattern !== 'profile') f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie ? ' (untied only)' : ''));
       if (v.fillFirst) f.push('fill first');
       if (v.along) f.push('along');
       if (v.dash > 0 && v.gap > 0) f.push('dash ' + v.dash + '/' + v.gap);
@@ -1906,7 +1915,7 @@
       fixes: 'The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.',
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
                { k: 'temp', unit: '°C', own: 0, prof: OWN.temp }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'coast', unit: 'mm' }, { k: 'reach', unit: 'mm' }, { k: 'width', unit: 'mm' },
-               { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
+               { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'floorList', text: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
                { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
                { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }, { k: 'ease', unit: 'layers' }, { k: 'easeSpeed', unit: 'mm/s' }, { k: 'easeTo', unit: 'mm/s' },
                { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'buildLayers', unit: 'layers' },
@@ -1919,8 +1928,8 @@
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
         var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
-                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0 };
-        Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
+                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0 };
+        Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
         /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
         d.tie = 1; d.perim = 1; d.fillFirst = 0; d.along = 0;
         return d;
@@ -1957,7 +1966,7 @@
             waveSpeed: v.speed, waveAccel: v.accel, waveFan: v.fan, waveSpacing: v.spacing, waveFlow: v.flow, waveTemp: v.temp, waveTurnLen: v.turnLen, waveTurnSpeed: v.turnSpeed, waveCoast: v.coast,
             waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
-            waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatternSize: v.patternSize,
+            waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
             waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildRim: !!(v.build && v.perim && v.buildLayers === 1) }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
@@ -2884,6 +2893,7 @@
         var el = $('cal-' + test.id + '-' + f.k);
         if (el && f.bool) { out[f.k] = el.checked ? 1 : 0; return; }
         if (el && f.str) { if (el.value) out[f.k] = el.value; return; }
+        if (el && f.text) { out[f.k] = el.value; return; }
         var v = el ? parseFloat(el.value) : NaN; if (isFinite(v)) out[f.k] = v; else if (el && f.prof && el.value.trim() === '') out[f.k] = f.own;
       });
       var shf = $('cal-' + test.id + '-shape');
@@ -3447,7 +3457,7 @@
           if (!el) return;
           if (f.prof) { var pv = f.prof(ctx, df); el.placeholder = pv == null || pv === '' || (typeof pv === 'number' && !isFinite(pv)) ? '' : String(pv); }
           if (el.dataset.touched === '1') return;
-          if (f.bool) el.checked = !!+df[f.k]; else el.value = f.prof && +df[f.k] === f.own ? '' : String(df[f.k]);
+          if (f.text) el.value = String(df[f.k] == null ? '' : df[f.k]); else if (f.bool) el.checked = !!+df[f.k]; else el.value = f.prof && +df[f.k] === f.own ? '' : String(df[f.k]);
         });
       } else if (t.group !== 'quick' || t.ranged) {
         var d = t.params(ctx);

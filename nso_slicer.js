@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildRim: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildRim: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3365,8 +3365,25 @@
     return per;
   }
 
+  /* A PATTERN FOR EACH FLOOR (o.waveFloorPatterns, NSO's wave_overhang_floor_patterns; the owner, 2026-12-22: "gonna need that other
+     pattern-per layer list, as I'd like to try wave-wave hilbert etc"): the floors over a wave named one by one, first floor first -
+     "wave, wave, hilbert". "wave": the floor tied to the wave in its sweep, strands along the fronts - while every floor under it is one
+     too; after another pattern, straight lines along the fronts, untied. The rest: the floor's fill in that pattern. The list is the count
+     of floors, and its leading waves the count tied; an empty list leaves Floor layers, Tie above and Floor pattern as they are */
+  var FLOOR_LIST_NAMES = { wave: 'wave', waves: 'wave', tie: 'wave', tied: 'wave', profile: 'profile', zigzag: 'zigzag', rectilinear: 'zigzag', rect: 'zigzag', lines: 'zigzag',
+    monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', chords: 'archimedeanchords',
+    hilbertcurve: 'hilbertcurve', hilbert: 'hilbertcurve', octagramspiral: 'octagramspiral', octagram: 'octagramspiral',
+    wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };
+  function floorPatternList(v) {
+    var out = [];
+    (Array.isArray(v) ? v : String(v || '').toLowerCase().split(/[^a-z]+/)).forEach(function (t) { var nme = FLOOR_LIST_NAMES[String(t).toLowerCase()]; if (nme && out.length < 30) out.push(nme); });
+    return out;
+  }
+
   function sliceObjects(objects, opts, wasm) {
     var o = defaultsFor(opts && opts.nozzleMm, opts);
+    var fpl = floorPatternList(o.waveFloorPatterns);
+    if (fpl.length) { var fpT = 0; while (fpT < fpl.length && fpl[fpT] === 'wave') fpT++; o = Object.assign({}, o, { _floorPats: fpl, _tieCount: fpT, waveFloorLayers: fpl.length, waveTie: fpT > 0 }); }
     /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
        profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
     if (o.spiralMode) o = Object.assign({}, o, { wallLoops: 1, sparseDensity: 0, topShellLayers: 0, topShellThicknessMm: 0 });
@@ -3870,7 +3887,9 @@
           /* FLOOR FILL ALONG THE WAVES (o.waveFloorAlongWaves): the floor layers' solid lines laid parallel to the wave fronts - across the shelf,
              like a second wave. A line along the shelf shrinks along it and draws the free end up (the owner's 30 mm PETG lip, 2026-12-04: every
              floor at 45 deg - half along it - and every wall loop added to the bow); a line across it shrinks across, and stiffens without pulling. */
-          if (o.waveFloorAlongWaves && waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.angle != null) solidAngle = waveFloor.angle;
+          /* (this floor's own entry in the list of patterns, if there is a list) */
+          var fpHere = o._floorPats && waveFloor && waveFloor.left > 0 && !waveZone ? o._floorPats[waveFloor.layerNo || 0] : null;
+          if ((o.waveFloorAlongWaves || fpHere === 'wave') && waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.angle != null) solidAngle = waveFloor.angle;
           if (lEditA != null) solidAngle = lEditA;                 /* a layer edit's angle: this layer's lines that way, solid and sparse */
           var hull = g.polys(g.offset(inner, wInf / 2 + 1e-4));
           var solidJoin = o.solidPattern === 'lines' ? 0 : 3 * sInf;
@@ -4152,7 +4171,9 @@
           solidAngle = sa0;
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
-          var builtPat = o.waveBuildUp && P._builtOver && !waveZone && o.waveFloorPattern && P.role === 'part' ? o.waveFloorPattern : null;
+          var fpBuilt = o._floorPats && P._builtOver ? o._floorPats[i - P._builtOver.i - 1] : null;      /* (a list of patterns: each built layer its own, the layers past the list the Floor pattern's) */
+          fpBuilt = fpBuilt == null || fpBuilt === 'wave' ? o.waveFloorPattern : fpBuilt === 'profile' ? null : fpBuilt;
+          var builtPat = o.waveBuildUp && P._builtOver && !waveZone && fpBuilt && P.role === 'part' ? fpBuilt : null;
           /* (ONE built layer - Build layers 1 - is a floor, to be looked at and stacked on: where it is the part's top too it keeps the floor's
              pattern; the owner, 2026-12-22, a band one layer thick: "this doesn't look like it's drawing hilbert on the floor") */
           builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && Math.round(o.waveBuildLayers || 0) !== 1 ? P._builtOver : null;
@@ -4163,7 +4184,7 @@
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
              their own pattern; null: the solid infill's */
-          var floorPat = waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorPattern ? o.waveFloorPattern : null;
+          var floorPat = fpHere ? (fpHere === 'wave' ? 'zigzag' : fpHere === 'profile' ? null : fpHere) : waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorPattern && !o._floorPats ? o.waveFloorPattern : null;
           motifFrame = floorPat || builtPat ? overWave : null;
           solidFill(internal, 'Internal solid infill', floorPat || builtPat || o.solidPattern);
           motifFrame = null;
@@ -4291,7 +4312,7 @@
           if (waveZone) {
             /* (tied above: one level a floor layer, each kept inside the layer it is laid on) */
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
-            if (o.waveTie) for (var ta = 1; ta <= Math.max(1, flT) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
+            if (o.waveTie) for (var ta = 1; ta <= (o._floorPats ? o._tieCount : Math.max(1, flT)) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
             var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
             var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, o, { waveTie: false }), waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
