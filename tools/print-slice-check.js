@@ -1553,15 +1553,23 @@ async function main() {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
                   { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeed: 4, waveFloorPatterns: 'wave, hilbert', waveBuildUp: true, waveBuildLayers: after }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
-                let lay = 0, zc = 0, top = 0, f2 = 0;
+                let lay = 0, zc = 0, top = 0, f2 = 0, ft = '';
+                const bb = () => [Infinity, Infinity, -Infinity, -Infinity], tie = bb(), fl = bb(), grow = (B, x, y) => { B[0] = Math.min(B[0], x); B[1] = Math.min(B[1], y); B[2] = Math.max(B[2], x); B[3] = Math.max(B[3], y); };
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1];
+                  if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1].trim();
                   if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
-                  if (Math.abs(lay - 5.2) < 1e-6 && /^G1 X[-\d.]+ Y[-\d.]+ E[\d.]/.test(l)) { if (zc > top) top = zc; if (Math.abs(zc - 5.6) < 1e-6) f2++; } });
-                return { ok: r.ok, top: +top.toFixed(2), f2 };
+                  if (Math.abs(lay - 5.2) < 1e-6 && (m = /^G1 X([-\d.]+) Y([-\d.]+) E[\d.]/.exec(l))) { if (zc > top) top = zc;
+                    if (Math.abs(zc - 5.4) < 1e-6 && ft === 'Overhang wall') grow(tie, +m[1], +m[2]);
+                    if (Math.abs(zc - 5.6) < 1e-6) { f2++; if (!/wall/i.test(ft)) grow(fl, +m[1], +m[2]); } } });
+                /* (how far the tied floor reaches past the second floor's fill, the worst side: the cap's strip at the post was left sparse) */
+                const short = Math.max(fl[0] - tie[0], fl[1] - tie[1], tie[2] - fl[2], tie[3] - fl[3]);
+                return { ok: r.ok, top: +top.toFixed(2), f2, short: +short.toFixed(2) };
               };
               const c0 = await one(0), c2 = await one(2);
               check('...Cascade Layers count from the floors: at 0 the wave\'s block goes up to ' + c0.top + ' (the second floor, ' + c0.f2 + ' strokes of it), at 2 to ' + c2.top,
                 c0.ok && c2.ok && c0.top === 5.6 && c0.f2 > 100 && c2.top === 6, JSON.stringify([c0, c2]));
+              /* ...THE FLOORS COVER THE WAVE CAP (the owner, 2026-12-22: "the floors skipped a whole section of the wave, never came back") */
+              check('...the second floor\'s fill reaches as far as the tied floor on every side, the cap\'s strip at the post included (short by ' + c0.short + ' mm at most)', c0.short < 0.8, JSON.stringify(c0));
             }
             /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
                sweep, the next a Hilbert curve in its own layer, the one after neither */

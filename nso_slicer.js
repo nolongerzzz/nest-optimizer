@@ -3814,7 +3814,9 @@
           /* A FLOOR OVER WAVES IS SOLID: the floor layers are the sheet's thickness while it is thin, and one past the bottom shell was sparse
              (the owner's 3-floor 30 mm lip, 2026-12-04: its third floor a 15 % grid over a one-strand sheet) */
           if (waveFloor && waveFloor.left > 0 && !waveZone && waveFloor.zoneCs && !g.isEmpty(sparse)) {
-            var flz = g.inter(sparse, waveFloor.zoneCs);
+            /* ...and over the WAVE CAP too (the owner's four floors, 2026-12-22: "the floors skipped a whole section of the wave, never came
+               back" - the cap's 2.5 mm at the post's edge is wave like the rest, and the floors over it were the profile's sparse infill) */
+            var flz = g.inter(sparse, waveFloor.solidCs || waveFloor.zoneCs);
             if (g.area(flz) > 1e-6) { solid = g.union(solid, flz); sparse = g.diff(sparse, flz); }
           }
           /* ENSURE VERTICAL SHELL THICKNESS (Studio's ensure_vertical_shell_thickness, on in every Bambu process). A wall that starts on this
@@ -4358,7 +4360,7 @@
             }   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
             var wAng = wv.angle;
-            waveFloor = fl > 0 || (o.waveBuildUp && o.waveEaseLayers > 0) ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
+            waveFloor = fl > 0 || (o.waveBuildUp && o.waveEaseLayers > 0) ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), solidCs: g.offset(waveCap ? g.union(waveZone, waveCap) : waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
           }
           /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
              over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the
