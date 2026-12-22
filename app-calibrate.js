@@ -974,7 +974,7 @@
   function waveFloorBoxes(changed) {
     var box = $('cal-waves-floorSel'), hid = $('cal-waves-floorList'), fe = $('cal-waves-floors'), tpl = $('cal-waves-floorOpts'), tie = $('cal-waves-tie');
     if (!box || !hid || !fe || !tpl) return;
-    var n = Math.max(0, Math.min(12, Math.round(parseFloat(fe.value) || 0)));
+    var n = Math.max(0, Math.min(30, Math.round(parseFloat(fe.value) || 0)));
     var have = [].map.call(box.querySelectorAll('select'), function (se) { return se.value; });
     var from = changed ? have : String(hid.value || '').split(',').map(function (t) { return t.trim().split(' ')[0]; }).filter(Boolean);
     var vals = [];
@@ -993,6 +993,30 @@
     }
     var list = [].map.call(box.querySelectorAll('select'), function (se) { return se.value; }).join(', ');
     if (hid.value !== list) { hid.value = list; if (changed) { hid.dataset.touched = '1'; hid.dispatchEvent(new Event('change', { bubbles: true })); } }
+    waveCardNote();
+  }
+  /* WHAT THE PRINT CARD ADDS TO THE PIECE, SAID ON THE WAVES CARD (the owner, 2026-12-22: "the amount of print card settings that are hidden
+     in a wave test are insane" - a bridge layer in the middle of the stack, from Top layers and the sparse infill): the layers of Build
+     above counted out - sparse, the bridge layer over it, solid, the top - and the card's rows they come from */
+  function waveCardNote() {
+    var out = $('cal-waves-card-note');
+    if (!out) return;
+    var num0 = function (id, d) { var el = $(id), v = el ? parseFloat(el.value !== '' ? el.value : el.placeholder) : NaN; return isFinite(v) ? v : d; };
+    var txt = function (id) { var el = $(id); return el && el.selectedIndex >= 0 ? el.options[el.selectedIndex].textContent.trim() : el ? String(el.value) : ''; };
+    var h = num0('slice-set-layer', 0.2), above = Math.round(num0('cal-waves-above', 0) / h), walls = num0('slice-set-walls', 2), dens = num0('slice-set-density', 15);
+    var top = Math.max(Math.round(num0('slice-set-top-layers', 5)), Math.ceil(num0('slice-set-top-thick', 0) / h - 1e-6));
+    var floors = Math.max(0, Math.round(num0('cal-waves-floors', 0))), build = $('cal-waves-build') && $('cal-waves-build').checked;
+    var lines = [];
+    if (above > 0) {
+      var sparse = dens > 0 && dens < 100 ? Math.max(0, above - top) : 0, shell = above - sparse;
+      var parts = [];
+      if (sparse > 0) { parts.push(sparse + ' of ' + dens + ' % ' + txt('slice-set-pattern').toLowerCase() + ' infill'); parts.push('1 bridge layer over it (straight lines, whatever the pattern)'); shell--; }
+      if (shell > 1) parts.push((shell - 1) + ' solid (' + (build ? txt('cal-waves-floorPattern') + ', Pattern above the floors' : txt('slice-set-solid-pattern') + ', the Print card\'s Internal solid infill') + ')');
+      if (shell > 0) parts.push('the top (' + (build ? ($('cal-waves-topLines') && $('cal-waves-topLines').checked ? 'straight lines' : txt('cal-waves-floorPattern')) : txt('slice-set-top-pattern')) + ')');
+      lines.push('Build above is ' + above + ' layer' + (above === 1 ? '' : 's') + ' over the ' + (floors ? floors + ' floor' + (floors === 1 ? '' : 's') : 'wave') + ': ' + parts.join(', then ') + '.');
+    } else lines.push('Nothing is built above the ' + (floors ? 'floors: the last floor is the top' : 'wave') + '.');
+    lines.push('From the Print card: ' + h + ' mm layers, ' + walls + ' wall' + (walls === 1 ? '' : 's') + ', ' + top + ' top layers, ' + dens + ' % ' + txt('slice-set-pattern').toLowerCase() + ' infill.');
+    out.textContent = lines.join(' ');
   }
   function waveValues(p) {
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
@@ -3598,6 +3622,7 @@
       /* (the Waves test's shape is one more lever: the other fields stay as typed - t.shapeKeeps) */
       if (shp) shp.addEventListener('change', function () { if (!t.shapeKeeps) t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
       /* (the Waves test's floor boxes follow Floor layers - before the fields' own listener reads them) */
+      if (t.id === 'waves') document.addEventListener('change', function (ev) { var id = ev.target && ev.target.id || ''; if (/^(cal-waves-|slice-set-)/.test(id)) waveCardNote(); });
       if (t.id === 'waves' && $('cal-waves-floors')) ['input', 'change'].forEach(function (ev) { $('cal-waves-floors').addEventListener(ev, function () { waveFloorBoxes(true); }); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);

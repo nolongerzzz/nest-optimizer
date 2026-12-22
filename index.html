@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=ebf33ab0" />
+  <link rel="stylesheet" href="styles.css?v=c2553679" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -915,6 +915,7 @@
                           <input type="number" id="cal-waves-easeSpeed" step="1" inputmode="decimal" autocomplete="off" title="The eased layers' fill over the band no faster than this. 0: its own speed, only laid from the post out."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-easeTo">Eased up to
                           <input type="number" id="cal-waves-easeTo" step="5" inputmode="decimal" autocomplete="off" title="A speed ramp over the eased layers: the first at Eased speed, each after it faster by the same step, the last at this - then the part's own speeds. 0: no ramp, every eased layer at Eased speed."><span>mm/s</span></label>
+                        <p id="cal-waves-card-note" class="hint cal-card-note" title="What the Print card's own rows add to this piece: the layers of Build above, counted out."></p>
                         <details class="cal-adv" id="cal-waves-adv">
                           <summary class="cal-adv-head" title="The levers that are rarely touched: the wave line itself (acceleration, spacing, flow, turns, coast), the build's strip width and slope, the floor walls' dashes.">Advanced wave controls</summary>
                         <label class="vp-bend-field" for="cal-waves-accel">Acceleration
@@ -5770,7 +5771,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=022dd2f6"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=c7a55e8c"></script>
+  <script src="app-calibrate.js?v=6e3fa1a7"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

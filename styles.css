@@ -5994,3 +5994,4 @@ select.ms-colour-by[hidden] { display: none; }
 .sup-card.print-card .cal-test .cal-floor-sel > .vp-bend-field, .sup-card.print-card .cal-test .cal-adv > .vp-bend-field { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 36px; }
 .cal-test .cal-adv { margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); }
 .cal-test .cal-adv > .cal-adv-head { cursor: pointer; font-size: 11.5px; font-weight: 600; padding: 6px 2px; opacity: 0.85; }
+.cal-test .cal-card-note { margin: 6px 0 2px; padding: 6px 8px; border-left: 2px solid rgba(96, 165, 250, 0.6); background: rgba(96, 165, 250, 0.07); }
