@@ -1277,7 +1277,7 @@ async function main() {
             const buildRun = async (extra) => {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 95 }], a1.bed), { config: tpl, printer: a1 },
                 { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeed: 4, waveFloorLayers: 2,
-                  waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }, extra) });
+                  waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }, extra) });
               if (!r.ok) return { ok: false, reason: r.reason };
               const gl = L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n'), C = 0.25, H = new Map(), key = (x, y) => Math.round(x / C) + ',' + Math.round(y / C);
               let layer = 0, zc = 0, px = 0, py = 0, ft = '', lastZ = null, Fb = 0, climbed = false, firstDone = false; const o = { ok: true, v: {}, blocks: [], air: 0, tall: 0, n: 0, climbs: 0, top: 0, feats: {}, endZ: 0, back: {} };
@@ -1323,7 +1323,7 @@ async function main() {
                the curve square to the waves, a strip whole blocks of it; a climb's pieces nearest-first; piece to piece at one height a bare step */
             {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 95 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let zc = 0, ft = '', px = 0, py = 0, cur = null, retr = 0; const hil = [];
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zc = +m[1]; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1]; if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
@@ -1430,7 +1430,7 @@ async function main() {
                fan, the wave's */
             {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 97 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let lay = 0, fan = -1, on = false, under = 0, built = 0, fans = [], zc = 0;
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
@@ -1444,7 +1444,7 @@ async function main() {
                strip): the floors at theirs, the rest at the wave's, never by way of the layer's fan */
             {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 98 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveFloorFan: 50, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveFloorFan: 50, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let lay = 0, on = false; const seen = {};
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
@@ -1471,7 +1471,7 @@ async function main() {
             {
               const lead = async (mm) => {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
                 let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, bareP = false, was = false, sl = null, lastEx = false, plunge = 0; const sls = [];
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
@@ -1505,7 +1505,7 @@ async function main() {
                start longer than the reach - nothing built before the last front, and after it strip by strip from the post out, each climbed */
             {
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 99, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 99, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let lay = 0, zc = 0, ft = '', px = 0, fronts = 0, builtN = 0, early = 0, hi = 0, climbs = 0, back = 0, lowX = -1e9, runX = -1e9;
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
@@ -1527,7 +1527,7 @@ async function main() {
             {
               const one = async (phase) => {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 3, waveBuildPhase: phase, waveFloorPattern: 'hilbertcurve' }) });
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 3, waveBuildPhase: phase, waveFloorPattern: 'hilbertcurve' }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
                 let lay = 0, zc = 0, ft = '', was = false, walls = {}, order = [], waveWall = 0;
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { lay = +m[1]; was = false; }
@@ -1545,6 +1545,23 @@ async function main() {
               const r1 = await one(1), r0 = await one(0);
               check('...the build in phases of one layer, 3 layers: outer wall pieces a layer ' + JSON.stringify(r1.walls) + ' (without phases ' + JSON.stringify(r0.walls) + '), and the order ends "' + r1.order.slice(-17) + '"',
                 r1.ok && r0.ok && [1, 2, 3].every(k => r1.walls[k] >= 1 && r1.walls[k] <= 3 && r0.walls[k] > 10) && /1w 2f 2w 3f 3w$/.test(r1.order), JSON.stringify([r1, r0]));
+            }
+            /* ...CASCADE LAYERS COUNT FROM THE FLOORS (the owner, 2026-12-22: "How many layers in the cascade should follow the floors? ... 0 means
+               floors only"): two floors, the first tied - at 0 the second floor goes down with the wave and nothing higher; at 2, two more */
+            {
+              const one = async (after) => {
+                const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeed: 4, waveFloorPatterns: 'wave, hilbert', waveBuildUp: true, waveBuildLayers: after }) });
+                const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+                let lay = 0, zc = 0, top = 0, f2 = 0;
+                gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1];
+                  if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
+                  if (Math.abs(lay - 5.2) < 1e-6 && /^G1 X[-\d.]+ Y[-\d.]+ E[\d.]/.test(l)) { if (zc > top) top = zc; if (Math.abs(zc - 5.6) < 1e-6) f2++; } });
+                return { ok: r.ok, top: +top.toFixed(2), f2 };
+              };
+              const c0 = await one(0), c2 = await one(2);
+              check('...Cascade Layers count from the floors: at 0 the wave\'s block goes up to ' + c0.top + ' (the second floor, ' + c0.f2 + ' strokes of it), at 2 to ' + c2.top,
+                c0.ok && c2.ok && c0.top === 5.6 && c0.f2 > 100 && c2.top === 6, JSON.stringify([c0, c2]));
             }
             /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
                sweep, the next a Hilbert curve in its own layer, the one after neither */
@@ -1571,7 +1588,7 @@ async function main() {
                 [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
               bxs(-18, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'small', soup: new Float32Array(tri), sourceId: 94 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               const zs = gl.map(l => /^; Z_HEIGHT: ([\d.]+)$/.exec(l)).filter(Boolean).map(m => +m[1]);
               check('...a small post built whole with its lip: the last layer block Z ' + zs[zs.length - 1] + ' (the wave layer), nothing left to lay after it', r.ok && Math.abs(zs[zs.length - 1] - 5.2) < 1e-6, JSON.stringify(zs.slice(-4)));
@@ -1585,7 +1602,7 @@ async function main() {
                 [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
               bxs(-15, -15, 0, -5, -5, 7.6); bxs(-15, -15, 5, 15, 15, 7.6);
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'corner', soup: new Float32Array(tri), sourceId: 97 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               /* (how far out a point is, as the fronts go: past the post's corner at 85, 85 on either side) */
               const sOf = (x, y) => Math.max(x - 85, y - 85);
@@ -1610,7 +1627,7 @@ async function main() {
                 [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
               bxs(-42, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);   /* (a post 30 mm deep: more than is built whole with the waves) */
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'tall', soup: new Float32Array(tri), sourceId: 96 }], a1.bed), { config: tpl, printer: a1 },
-                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               let lay = 0, zc = 0, top = 0, after = 0, low = 0, lowest = 99;
               gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { lay = +m[1]; return; }

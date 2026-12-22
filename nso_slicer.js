@@ -3405,8 +3405,16 @@
   function sliceObjects(objects, opts, wasm) {
     var o = defaultsFor(opts && opts.nozzleMm, opts);
     var fpl = floorPatternList(o.waveFloorPatterns);
+    var cascadeAfter = o.waveCascadeLayers;
     /* (the tie is Tie above's to give: unticked, a "wave" floor is lines along the fronts in its own layer - the owner, 2026-12-22: "no mystery settings") */
     if (fpl.length) { var fpT = 0; while (o.waveTie && fpT < fpl.length && fpl[fpT] === 'wave') fpT++; o = Object.assign({}, o, { _floorPats: fpl, _tieSpeeds: fpl.speeds, _tieCount: fpT, waveFloorLayers: fpl.length, waveTie: fpT > 0 }); }
+    /* CASCADE LAYERS COUNT FROM THE FLOORS (o.waveCascadeLayers, NSO's wave_overhang_build_layers; the owner, 2026-12-22: "How many layers
+       in the cascade should follow the floors? ... 0 means floors only"): with the cascade on, the floors always go down with the wave,
+       and this many layers after them. No floors and none after: nothing to cascade. (null: waveBuildLayers as given - from the wave, 0 all) */
+    if (o.waveBuildUp && cascadeAfter != null) {
+      var cascN = (o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2) + Math.max(0, Math.round(cascadeAfter));
+      o = Object.assign({}, o, { waveBuildLayers: cascN, waveBuildUp: cascN > 0 });
+    }
     /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
        profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
     if (o.spiralMode) o = Object.assign({}, o, { wallLoops: 1, sparseDensity: 0, topShellLayers: 0, topShellThicknessMm: 0 });

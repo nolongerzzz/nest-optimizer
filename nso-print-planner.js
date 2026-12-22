@@ -465,7 +465,7 @@
       waveBuildStepMm: Math.max(0.2, num(config, 'wave_overhang_build_step', 2) || 2),
       waveBuildBackMm: Math.max(0.1, num(config, 'wave_overhang_build_back', 0.6) || 0.6),
       waveBuildLeadMm: Math.max(0, num(config, 'wave_overhang_build_lead', 0) || 0),
-      waveBuildLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),
+      waveCascadeLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),   /* (layers after the floors; the slicer's waveCascadeLayers) */
       waveBuildTopLines: num(config, 'wave_overhang_build_top_lines', 1) === 1,
       waveBuildPhase: Math.max(0, Math.round(num(config, 'wave_overhang_build_phase', 0))),
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),
