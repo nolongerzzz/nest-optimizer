@@ -1759,6 +1759,7 @@
             if (k % 2) { runs.reverse(); runs.forEach(function (rn) { rn.reverse(); }); }
             runs.forEach(function (rn) { if (rn.length > 1) lines.push(rn); });
           }
+          lines.reverse();                                                        /* from the scale's middle out to its rim */
           if (lines.length) row.push(lines);
         }
         if (mod(j, 2)) row.reverse();
@@ -1803,6 +1804,9 @@
         });
       });
     });
+    /* WAVE SCALES ARE LAID SCALE BY SCALE, ROW BY ROW along the frame's +Y - over a wave, out from what holds it - each from its middle out to
+       its rim (the owner, 2026-12-22: nearest-first "jumping out to them and coming back to fill the gaps between" - "wave by wave") */
+    if (kind === 'wavescales') return paths;
     /* ...and laid nearest first from where the nozzle is, a stroke from whichever end is nearer */
     var out = [], cur = startAt || (paths.length ? paths[0].pts[0] : null), used = new Uint8Array(paths.length);
     for (var left = paths.length; left > 0; left--) {

@@ -1096,7 +1096,12 @@ function frustum(n, r0, r1, z0, z1) {
       const cv = floors('chevron'), cols = cv.map(m => { const s = new Set(); m.forEach(pa => { for (let i = 1; i + 1 < pa.pts.length; i++) { const A = pa.pts[i - 1], B = pa.pts[i], C2 = pa.pts[i + 1];
         if (Math.abs((B[0] - A[0]) * (C2[1] - B[1]) - (B[1] - A[1]) * (C2[0] - B[0])) > 0.5 && B[0] > -8 && B[0] < 14 && Math.abs(B[1]) < 16) s.add(((((B[1] % 4) + 4.005) % 4)).toFixed(1)); } }); return [...s]; });
       const ws = floors('wavescales'); let fwd = 0, arcs = 0;
-      (ws[0] || []).forEach(pa => { const P = pa.pts; if (P.length < 8) return; arcs++; const mid = P[P.length >> 1]; if (mid[0] > (P[0][0] + P[P.length - 1][0]) / 2) fwd++; });
+      (ws[0] || []).forEach(pa => { const P = pa.pts; if (P.length < 8) return; arcs++; const xs = P.map(q => q[0]), e0 = Math.min(P[0][0], P[P.length - 1][0]), e1 = Math.max(P[0][0], P[P.length - 1][0]); if (Math.max(...xs) - e1 > e0 - Math.min(...xs)) fwd++; });
+      /* ...and laid wave by wave (the owner, 2026-12-22: not "jumping out to them and coming back to fill the gaps between"): the strokes' middles
+         go out along the growth - none starts more than a scale and a half behind the furthest yet laid */
+      let far = -Infinity, back = 0;
+      (ws[0] || []).forEach(pa => { const x = pa.pts.reduce((m, q) => Math.min(m, q[0]), Infinity); back = Math.max(back, far - x); far = Math.max(far, pa.pts.reduce((m, q) => Math.max(m, q[0]), -Infinity)); });
+      check('...the wave scales laid row by row out along the growth: no stroke reaches back more than a scale and a half behind the furthest laid', ws.length > 0 && back < 6.5, back.toFixed(2) + ' mm');
       check('over a wave that grows along +X: two chevron floors, each line\'s corners on rows along the growth a leg apart, and wave scales\' rings bowed the way the waves go',
         cv.length === 2 && cols.every(c => c.length === 1) && arcs > 50 && fwd / arcs > 0.75, JSON.stringify(cols) + ', ' + fwd + ' of ' + arcs + ' rings'); }
     check('the lists\' name for the scales', SL.patternLabel('wavescales') === 'wave scales' && SL.patternLabel('herringbone') === 'herringbone');
