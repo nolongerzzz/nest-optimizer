@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4195,14 +4195,9 @@
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */
           var fpBuilt = o._floorPats && P._builtOver ? o._floorPats[i - P._builtOver.i - 1] : null;      /* (a list of patterns: each built layer its own, the layers past the list the Floor pattern's) */
-          /* (a layer NAMED in the list keeps its pattern where it is the built top too - the owner's slice, 2026-12-22, "wave, chevron" on a lip
-             of two layers: "Where's my chevron?") */
-          var fpNamed = fpBuilt != null && fpBuilt !== 'wave' && fpBuilt !== 'profile';
           fpBuilt = fpBuilt == null || fpBuilt === 'wave' ? o.waveFloorPattern : fpBuilt === 'profile' ? null : fpBuilt;
           var builtPat = o.waveBuildUp && P._builtOver && !waveZone && fpBuilt && P.role === 'part' ? fpBuilt : null;
-          /* (ONE built layer - Build layers 1 - is a floor, to be looked at and stacked on: where it is the part's top too it keeps the floor's
-             pattern; the owner, 2026-12-22, a band one layer thick: "this doesn't look like it's drawing hilbert on the floor") */
-          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && Math.round(o.waveBuildLayers || 0) !== 1 && !fpNamed ? P._builtOver : null;
+          builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && o.waveBuildTopLines !== false ? P._builtOver : null;   /* (o.waveBuildTopLines, the one switch for it: the owner, 2026-12-22, "can we just add a top surface check box to eliminate the confusion") */
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           var overWave = P._waveFrame && P._waveFrame.a != null && P.role === 'part' ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
           motifFrame = builtPat ? overWave : null;

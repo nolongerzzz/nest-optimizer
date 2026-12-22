@@ -904,6 +904,8 @@
                           <input type="number" id="cal-waves-buildLayers" step="1" inputmode="numeric" autocomplete="off" title="With Build above as it goes: how many layers over the band are built with it. 0: all of them, to the top. The layers past this print in their own turn, on the finished lip."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-buildPhase">Build phase
                           <input type="number" id="cal-waves-buildPhase" step="1" inputmode="numeric" autocomplete="off" title="With Build above as it goes: the layers over the waves are built this many at a time. A phase's fill goes down in strips from the post out - the first phase's with the wave, each later one once the phase under it has reached the tip - and then that phase's walls are laid whole, round what was built: one continuous wall per layer, not a stroke at every stop. 1: thinnest, nothing stands beside a wall as it is laid. 0: off - every layer at every stop, walls in strokes."><span>layers</span></label>
+                        <label class="vp-check" for="cal-waves-topLines" title="With Build above as it goes: the top layer of what is built with the waves is laid as straight lines along the wave fronts, whatever the pattern - a patterned top cut into strips shows the strips. Unticked: the top keeps the pattern asked for (Floor pattern, or its entry in Floor by floor). Nothing else decides this.">
+                          <input type="checkbox" id="cal-waves-topLines" checked autocomplete="off"> Straight-line top</label>
                         <label class="vp-bend-field" for="cal-waves-capDepth">Cap depth
                           <input type="number" id="cal-waves-capDepth" step="0.5" inputmode="decimal" autocomplete="off" title="How far back from the ledge the sweep starts on the post, mm: the post behind it prints as an ordinary layer (its walls and fill at the profile's speed, first), the cap's strands start against it. 0: the whole post (6 mm), from its back edge. Step it toward the ledge a print at a time while it holds."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-capSpeed">Cap speed
@@ -1401,6 +1403,8 @@
                              title="With Build above as it goes: how many layers over the waves are built with them. 0: all of them." autocomplete="off"><span>layers</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-build-phase">Build phase
                       <input type="number" id="slice-set-wave-build-phase" value="0" min="0" max="50" step="1" inputmode="numeric" title="With Build above as it goes: the layers over the waves are built this many at a time. A phase's fill goes down in strips from the post out - the first phase's with the wave, each later one once the phase under it has reached the tip - and then that phase's walls are laid whole, round what was built: one continuous wall per layer, not a stroke at every stop. 1: thinnest, nothing stands beside a wall as it is laid. 0: off - every layer at every stop, walls in strokes." autocomplete="off"><span>layers</span></label>
+                    <label class="vp-check" for="slice-set-wave-build-top-lines" title="With Build above as it goes: the top layer of what is built with the waves is laid as straight lines along the wave fronts, whatever the pattern - a patterned top cut into strips shows the strips. Unticked: the top keeps the pattern asked for (Floor pattern, or its entry in Floor by floor). Nothing else decides this.">
+                      <input type="checkbox" id="slice-set-wave-build-top-lines" checked autocomplete="off"> Straight-line top</label>
                     <label class="vp-check" for="slice-set-wave-one-side" hidden title="The waves grow from the biggest part holding them only - a band started on one column and carried across the gap onto the next, instead of grown from both sides and joined in the middle. The other column's top is laid after the waves reach it, carried straight on across it.">
                       <input type="checkbox" id="slice-set-wave-one-side" checked autocomplete="off"> Waves from one side</label>
                     <label class="vp-check" for="slice-set-wave-tie" title="Experimental. After each wave, the nozzle climbs a staircase and comes back down for the next wave: the first floor layer as a bead over the joint two waves back (a brick laid on two, not a strand hung beside one), each next floor layer two waves further back. Every floor layer over the waves (Floor layers) grows with the shelf, never laid on a finished one. The layers above leave what the ties laid.">
@@ -5488,7 +5492,7 @@
   <script src="nso-gcode-lines.js?v=95b8cc98"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=a0774fa3"></script>
+  <script src="nso_slicer.js?v=2c98ebae"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -5742,15 +5746,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=eb362877"></script>
+  <script src="nso-print-planner.js?v=e32fcd29"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=d85875ae"></script>
+  <script src="app-print.js?v=022dd2f6"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=8215781d"></script>
+  <script src="app-calibrate.js?v=1b097f6a"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js
