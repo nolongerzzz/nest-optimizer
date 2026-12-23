@@ -605,6 +605,9 @@ async function main() {
   const wG = await gcodeOf();
   check('...and sliced: the band\'s strands under M204 S300 and fan 35 % (M106 S89)', [/M204 S300/.test(wG), /M106 S89\b/.test(wG), /; FEATURE: Overhang wall/.test(wG)], [true, true, true]);
   await set('cal-waves-fan', 45); await put('waves');
+  /* (the Waves card no longer shows "Printed so far", its ticks or Lock - the owner, 2026-12-23; the checks below still lock a winner, so they show it) */
+  check('the Waves card shows no "Printed so far" list, ticks or Lock', await page.evaluate(() => ['cal-waves-round', 'cal-waves-pick', 'cal-waves-lock'].map((i) => getComputedStyle(document.getElementById(i)).display === 'none' || getComputedStyle(document.getElementById(i).parentElement).display === 'none')), [true, true, true]);
+  await page.addStyleTag({ content: '.cal-history-off .cal-round, .cal-history-off .cal-pick, .cal-history-off .cal-put-row, .cal-history-off .cal-done-row { display: revert !important; }' });
   check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']);
   await tick('waves', [0]); await page.click('#cal-waves-lock');
   check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']);
@@ -631,7 +634,8 @@ async function main() {
     [['Step-back 2 levels', 2], ['Step-back 4 levels', 4], ['Step-back 6 levels', 6], ['Step-back 8 levels', 8], ['Step-back 10 levels', 10]]);
   await set('cal-wavestep-shape', 'stairs');
   check('the Waves Floor pattern: a dropdown, Rectilinear to begin with - no "the profile\'s" (the owner, 2026-12-22: "call it what it is"), Hilbert curve among them', await page.evaluate(() => { const e = document.getElementById('cal-waves-floorPattern'); return [e.value, [...e.options].some((o) => o.value === 'hilbertcurve')]; }), ['zigzag', true]);
-  check('the Waves card says what the Print card adds: Build above 2 mm over 2 floors counted out - sparse, the bridge layer, solid, the top - and nothing built above without it', await page.evaluate(() => { const ab = document.getElementById('cal-waves-above'), was = ab.value, rd = () => document.getElementById('cal-waves-card-note').textContent; ab.value = '2'; ab.dispatchEvent(new Event('change', { bubbles: true })); const a = rd(); ab.value = '0'; ab.dispatchEvent(new Event('change', { bubbles: true })); const b = rd(); ab.value = was; ab.dispatchEvent(new Event('change', { bubbles: true })); return [/Build above is 10 layers over the 2 floors: 5 of 15 % grid infill, then 1 bridge layer/.test(a) && /then 3 solid/.test(a) && /then the top/.test(a), /Nothing is built above the floors: the last floor is the top/.test(b), /From the Print card: 0\.2 mm layers, 2 walls, 5 top layers/.test(b)]; }), [true, true, true]);
+  check('the Waves card says what the Print card adds: Build above 2 mm over 2 floors counted out - sparse, the bridge layer, solid, the top - and nothing built above without it', await page.evaluate(() => { const ab = document.getElementById('cal-waves-above'), was = ab.value, rd = () => document.getElementById('cal-waves-card-note').textContent; ab.value = '2'; ab.dispatchEvent(new Event('change', { bubbles: true })); const a = rd(); ab.value = '0'; ab.dispatchEvent(new Event('change', { bubbles: true })); const b = rd(); ab.value = was; ab.dispatchEvent(new Event('change', { bubbles: true })); return [/Build above is 10 layers over the 2 floors: 5 of 15 % grid infill, then 1 bridge layer/.test(a) && /then 3 solid/.test(a) && /then the top/.test(a), /Nothing is built above the floors: the last floor is the top/.test(b), /Above the wave: 2 floors \+ 0 layers = 2 layers\./.test(b) && /straight to the slicer/.test(b)]; }), [true, true, true]);
+  check('the Waves card has its own print settings - layer height, walls, top and bottom layers, infill and its pattern - at 0.2 / 2 / 5 / 3 / 15 / grid', [await val('cal-waves-layer'), await val('cal-waves-walls'), await val('cal-waves-topLayers'), await val('cal-waves-botLayers'), await val('cal-waves-density'), await val('cal-waves-infill')], ['0.2', '2', '5', '3', '15', 'grid']);
   check('a pattern box for each floor: two floors, two boxes, Wave lines with the tie on; three floors, a third like the second; the Advanced levers folded away', await page.evaluate(() => { const f = document.getElementById('cal-waves-floors'), was = f.value, rd = () => [...document.querySelectorAll('#cal-waves-floorSel select')].map((s) => s.value).join(' '); const a = rd(); f.value = '3'; f.dispatchEvent(new Event('change', { bubbles: true })); const b = rd(); f.value = was; f.dispatchEvent(new Event('change', { bubbles: true })); return [a, b, rd(), document.getElementById('cal-waves-floorList').value, document.getElementById('cal-waves-adv').open, !!document.querySelector('#cal-waves-adv #cal-waves-spacing'), !document.querySelector('#cal-waves-floorPattern option[value=profile]')]; }), ['wave wave', 'wave wave wave', 'wave wave', 'wave, wave', false, true, true]);
   /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20: "hilbert curve floors with build above as it goes ticked. keep everything else adjustable") */
   check('Cascade: off to begin with, every 2 mm, 0.6 mm back, the floors only (0 layers after them)', [await val('cal-waves-build'), await val('cal-waves-buildStep'), await val('cal-waves-buildBack'), await val('cal-waves-buildLayers')], [false, '2', '0.6', '0']);
@@ -674,6 +678,24 @@ async function main() {
     const got = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name));
     const rd = await sliceNow(), g = await gcodeOf();
     check('the ' + shape + ' stair: ' + nm + ' on the plate, sliced, its overhangs laid as waves', [got, /layers/i.test(rd), /; FEATURE: Overhang wall/.test(g)], [[nm], true, true]);
+  }
+
+  console.log('-- the Waves test slices from its own card, not the Print card\'s rows (the owner, 2026-12-23)');
+  {
+    const wallsRow = await val('slice-set-walls');
+    await page.evaluate(() => { const b = document.getElementById('cal-waves-build'); if (!b.checked) b.click(); });
+    for (const [k, v] of [['buildLead', 60], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid']]) await set('cal-waves-' + k, v);
+    await put('waves');
+    const ov = await page.evaluate(() => window.NSO_Print.card.testOverride());
+    check('Head start 60, Phased Layers 60, Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 60, 30, 0.24, 3, 2, 40, 'gyroid']);
+    await sliceNow();
+    const cfg = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
+    check('...and the sliced file has them: head start 60, phases of 60, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',
+      [cfg.wave_overhang_build_lead, cfg.wave_overhang_build_phase, cfg.wave_overhang_ease_layers, cfg.layer_height, cfg.wall_loops, cfg.top_shell_layers, cfg.sparse_infill_density, cfg.sparse_infill_pattern],
+      ['60', '60', '30', '0.24', '3', '2', '40%', 'gyroid']);
+    check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
+    await page.evaluate(() => { clearPlaced && clearPlaced(); });
+    check('...and with the piece off the plate the card slices by its own rows again', await page.evaluate(() => window.NSO_Print.card.testOverride()), null);
   }
 
   console.log('-- the torture test (NSO\'s own, the owner, 2026-12-08), and What\'s wrong? picking its module');

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=c2553679" />
+  <link rel="stylesheet" href="styles.css?v=c359e94f" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -915,7 +915,33 @@
                           <input type="number" id="cal-waves-easeSpeed" step="1" inputmode="decimal" autocomplete="off" title="The eased layers' fill over the band no faster than this. 0: its own speed, only laid from the post out."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-easeTo">Eased up to
                           <input type="number" id="cal-waves-easeTo" step="5" inputmode="decimal" autocomplete="off" title="A speed ramp over the eased layers: the first at Eased speed, each after it faster by the same step, the last at this - then the part's own speeds. 0: no ramp, every eased layer at Eased speed."><span>mm/s</span></label>
-                        <p id="cal-waves-card-note" class="hint cal-card-note" title="What the Print card's own rows add to this piece: the layers of Build above, counted out."></p>
+                        <p class="hint cal-sub">The print above the floors</p>
+                        <label class="vp-bend-field" for="cal-waves-layer">Layer height
+                          <input type="number" id="cal-waves-layer" step="0.04" inputmode="decimal" autocomplete="off" title="This test's layer height, mm: the wave, the floors and everything above. The test's own - the Print card's is not used."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-waves-walls">Walls
+                          <input type="number" id="cal-waves-walls" step="1" inputmode="decimal" autocomplete="off" title="Wall loops on the layers above the floors. The test's own - the Print card's is not used."></label>
+                        <label class="vp-bend-field" for="cal-waves-topLayers">Top layers
+                          <input type="number" id="cal-waves-topLayers" step="1" inputmode="decimal" autocomplete="off" title="How many solid layers close the top of Build above, the top surface included. Exactly this many: no minimum thickness is added. Under them the first is laid as a bridge layer over the infill."><span>layers</span></label>
+                        <label class="vp-bend-field" for="cal-waves-botLayers">Bottom layers
+                          <input type="number" id="cal-waves-botLayers" step="1" inputmode="decimal" autocomplete="off" title="How many solid layers the post starts with on the plate."><span>layers</span></label>
+                        <label class="vp-bend-field" for="cal-waves-density">Infill
+                          <input type="number" id="cal-waves-density" step="5" inputmode="decimal" autocomplete="off" title="The infill of Build above under its top layers, %. 100: solid all through. 0: none."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-waves-infill">Infill pattern
+                          <select id="cal-waves-infill" class="vp-select" autocomplete="off" title="The infill's pattern in Build above. With Cascade the infill over the wave is laid as straight lines along the wave fronts, whatever is chosen here.">
+                            <option value="grid" selected>Grid</option>
+                            <option value="zigzag">Rectilinear</option>
+                            <option value="alignedrectilinear">Aligned rectilinear</option>
+                            <option value="lines">Lines</option>
+                            <option value="concentric">Concentric</option>
+                            <option value="archimedeanchords">Archimedean chords</option>
+                            <option value="3dhoneycomb">3D honeycomb</option>
+                            <option value="gyroid">Gyroid</option>
+                            <option value="honeycomb">Honeycomb</option>
+                            <option value="cubic">Cubic</option>
+                            <option value="adaptivecubic">Adaptive cubic</option>
+                            <option value="lightning">Lightning</option>
+                          </select></label>
+                        <p id="cal-waves-card-note" class="hint cal-card-note" title="How many layers this piece has above the wave, and what Build above becomes."></p>
                         <details class="cal-adv" id="cal-waves-adv">
                           <summary class="cal-adv-head" title="The levers that are rarely touched: the wave line itself (acceleration, spacing, flow, turns, coast), the build's strip width and slope, the floor walls' dashes.">Advanced wave controls</summary>
                         <label class="vp-bend-field" for="cal-waves-accel">Acceleration
@@ -1399,7 +1425,7 @@
                     <label class="vp-check" for="slice-set-wave-cap" title="The layer the waves start on is laid as waves over the part that holds the shelf too: one sheet of strands over the post's top and straight on out over the air - its joint to the post the whole top, not one strand along the post's edge. That part's walls and fill on that one layer are left out.">
                       <input type="checkbox" id="slice-set-wave-cap" autocomplete="off"> Wave cap over the post</label>
                     <label class="vp-bend-field" for="slice-set-wave-cap-depth">Cap depth
-                      <input type="number" id="slice-set-wave-cap-depth" value="0" min="0" max="50" step="0.5" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-cap-depth" value="0" min="0" max="200" step="0.5" inputmode="decimal"
                              title="With the wave cap: the cap only this far back from the ledge. The post behind it is an ordinary layer - its walls and fill at the profile's speed, laid first - and the cap's strands start against it. 0: the whole post's top." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-cap-speed">Cap speed
                       <input type="number" id="slice-set-wave-cap-speed" value="0" min="0" max="300" step="1" inputmode="decimal"
@@ -1407,19 +1433,19 @@
                     <label class="vp-check" for="slice-set-wave-build-up" title="Build as it goes? - Create a cascade of layered strips following close behind the wave/floors; for added support on cantilevers from above.">
                       <input type="checkbox" id="slice-set-wave-build-up" autocomplete="off"> Cascade</label>
                     <label class="vp-bend-field" for="slice-set-wave-build-step">Build step
-                      <input type="number" id="slice-set-wave-build-step" value="2" min="0.2" max="20" step="0.5" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-build-step" value="2" min="0.2" max="100" step="0.5" inputmode="decimal"
                              title="With Cascade: how far the waves grow between climbs." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-build-back">Step back
-                      <input type="number" id="slice-set-wave-build-back" value="0.6" min="0.1" max="10" step="0.1" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-build-back" value="0.6" min="0" max="20" step="0.1" inputmode="decimal"
                              title="With Cascade: how far each layer's strip stands back from the one below - the slope the nozzle comes down beside." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-build-lead">Head start
                       <input type="number" id="slice-set-wave-build-lead" value="0" min="0" max="500" step="1" inputmode="decimal"
                              title="With Cascade: how far the waves run ahead before anything is built on them." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-build-layers">Cascade Layers
-                      <input type="number" id="slice-set-wave-build-layers" value="0" min="0" max="200" step="1" inputmode="numeric"
+                      <input type="number" id="slice-set-wave-build-layers" value="0" min="0" max="1000" step="1" inputmode="numeric"
                              title="How many layers in the cascade should follow the floors? With Cascade ticked the floors always go down with the wave; this many layers after them do too. 0: the floors only. The layers past it print in their own turn." autocomplete="off"><span>layers</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-build-phase">Phased Layers
-                      <input type="number" id="slice-set-wave-build-phase" value="0" min="0" max="50" step="1" inputmode="numeric" title="How many layers per phase? The cascade's layers, counted from the first one over the wave (the floors included), are built this many at a time: a phase's fill in strips from the post out, then that phase's walls whole - one continuous wall a layer. 0: no phases - every layer at every stop, walls in strokes." autocomplete="off"><span>layers</span></label>
+                      <input type="number" id="slice-set-wave-build-phase" value="0" min="0" max="1000" step="1" inputmode="numeric" title="How many layers per phase? The cascade's layers, counted from the first one over the wave (the floors included), are built this many at a time: a phase's fill in strips from the post out, then that phase's walls whole - one continuous wall a layer. 0: no phases - every layer at every stop, walls in strokes." autocomplete="off"><span>layers</span></label>
                     <label class="vp-check" for="slice-set-wave-build-top-lines" title="With Cascade: the top layer of what is built with the waves is laid as straight lines along the wave fronts, whatever the pattern - a patterned top cut into strips shows the strips. Unticked: the top keeps the pattern asked for (Floor pattern, or its entry in Floor by floor). Nothing else decides this.">
                       <input type="checkbox" id="slice-set-wave-build-top-lines" checked autocomplete="off"> Straight-line top</label>
                     <label class="vp-check" for="slice-set-wave-one-side" hidden title="The waves grow from the biggest part holding them only - a band started on one column and carried across the gap onto the next, instead of grown from both sides and joined in the middle. The other column's top is laid after the waves reach it, carried straight on across it.">
@@ -1433,7 +1459,7 @@
                       <input type="number" id="slice-set-wave-speed-every" value="5" min="1" max="50" step="1" inputmode="decimal"
                              title="The wave speed test's band, mm out from the post: the speed steps up after each." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-turn-len">Slow at the turns
-                      <input type="number" id="slice-set-wave-turn-len" value="0" min="0" max="20" step="0.5" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-turn-len" value="0" min="0" max="100" step="0.5" inputmode="decimal"
                              title="Each wave strand's first and last this many mm laid at the next row's speed, its middle at the wave speed - the band's edges, where the head turns back for the next strand, given time to set. Lets the middle go fast. 0: off." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-turn-speed">at
                       <input type="number" id="slice-set-wave-turn-speed" value="2" min="0.5" max="50" step="0.5" inputmode="decimal"
@@ -1495,10 +1521,10 @@
                     <label class="vp-bend-field" for="slice-set-wave-floor-patterns">Floor by floor
                       <input type="text" id="slice-set-wave-floor-patterns" value="" placeholder="wave, wave, hilbert" spellcheck="false" autocomplete="off" title="A pattern for each floor over the wave, first floor first, e.g. wave, wave, hilbert. wave: tied to the wave as it grows, strands along the fronts (while every floor under it is wave too; after another pattern, straight lines along the fronts, untied). Others: hilbert, rectilinear, monotonic, monotonicline, concentric, chords, octagram, scales, herringbone, chevron, profile. A number after wave is that tied floor's own speed in mm/s: wave, wave 8, wave 12 (none: the waves' speed). The list sets how many floors there are and how many are tied; Floor layers, Tie above and Floor pattern are then ignored. Empty: off."></label>
                     <label class="vp-bend-field" for="slice-set-wave-floor-pattern-size">Pattern size
-                      <input type="number" id="slice-set-wave-floor-pattern-size" value="4" min="1" max="30" step="0.5" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-floor-pattern-size" value="4" min="1" max="100" step="0.5" inputmode="decimal"
                              title="How big the Floor pattern's motif is drawn (Wave scales, Herringbone and Chevron only). Wave scales: a scale's radius. Herringbone: twice a plank's width - a plank is three widths long. Chevron: one leg across." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-ease">Eased layers
-                      <input type="number" id="slice-set-wave-ease" value="3" min="0" max="20" step="1" inputmode="numeric"
+                      <input type="number" id="slice-set-wave-ease" value="3" min="0" max="500" step="1" inputmode="numeric"
                              title="The layers over the floors, as the part goes on up: over the waves their fill - sparse infill and all - starts at the post and goes out, slowly (Eased speed), so a line started at the tip and pulled fast does not drag the lip up. 0: none." autocomplete="off"><span>layers</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-ease-speed">Eased speed
                       <input type="number" id="slice-set-wave-ease-speed" value="30" min="0" max="300" step="1" inputmode="decimal"
@@ -1509,10 +1535,10 @@
                     <label class="vp-check" for="slice-set-wave-floor-along" title="The floor layers' fill laid parallel to the waves - across the shelf, like a second layer of waves - not at the usual angle. A line along the shelf shrinks along it as it cools and pulls the free end up; a line across it only ties the waves together and stiffens the shelf.">
                       <input type="checkbox" id="slice-set-wave-floor-along" autocomplete="off"> Floor fill along the waves</label>
                     <label class="vp-bend-field" for="slice-set-wave-floor-dash">Floor wall dash
-                      <input type="number" id="slice-set-wave-floor-dash" value="0" min="0" max="50" step="0.5" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-floor-dash" value="0" min="0" max="200" step="0.5" inputmode="decimal"
                              title="The floor layers' walls over the waves laid as dashes this long, mm, with the gap below between them - a short strand pulls the shelf up far less than a long one. Each floor layer's dashes sit over the last one's gaps, like brickwork, so the edge closes up. Over the part that holds the shelf the wall stays whole. 0: whole walls." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-floor-gap">Floor wall gap
-                      <input type="number" id="slice-set-wave-floor-gap" value="0" min="0" max="20" step="0.5" inputmode="decimal"
+                      <input type="number" id="slice-set-wave-floor-gap" value="0" min="0" max="100" step="0.5" inputmode="decimal"
                              title="The gap between the floor walls' dashes, mm. 0: whole walls." autocomplete="off"><span>mm</span></label>
                     <label class="vp-bend-field" for="slice-set-wave-floor-grid">Floor grid spacing
                       <input type="number" id="slice-set-wave-floor-grid" value="0" min="0" max="10" step="0.5" inputmode="decimal"
@@ -5777,9 +5803,9 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=5d3cf3fa"></script>
+  <script src="app-print.js?v=a455265f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=ce882b32"></script>
+  <script src="app-calibrate.js?v=2c10d798"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

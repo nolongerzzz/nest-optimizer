@@ -235,13 +235,13 @@
     /* ...and how big its motif is drawn (nso_slicer.js motifFill: wave scales, herringbone, chevron) */
     /* a pattern for each floor, first floor first: "wave, wave, hilbert" (the owner, 2026-12-22) */
     { key: 'waveFloorPatterns', id: 'slice-set-wave-floor-patterns', cfg: 'wave_overhang_floor_patterns', kind: 'text', def: '' },
-    { key: 'waveFloorPatternSize', id: 'slice-set-wave-floor-pattern-size', cfg: 'wave_overhang_floor_pattern_size', kind: 'num', lo: 1, hi: 30, def: 4 },
+    { key: 'waveFloorPatternSize', id: 'slice-set-wave-floor-pattern-size', cfg: 'wave_overhang_floor_pattern_size', kind: 'num', lo: 1, hi: 100, def: 4 },
     /* THE STEP SWEEP on solid ground (nso_slicer.js stepSweepPaths): no row on the card - Calibrate's Step-back limit sets them on each slab (printOver) */
     { key: 'stepLevels', id: 'slice-set-step-levels', cfg: 'nso_step_sweep_levels', kind: 'int', lo: 0, hi: 30, def: 0 },
     { key: 'stepAt', id: 'slice-set-step-at', cfg: 'nso_step_sweep_at', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'stepSpeed', id: 'slice-set-step-speed', cfg: 'nso_step_sweep_speed', kind: 'num', lo: 1, hi: 300, def: 20 },
     { key: 'stepProbe', id: 'slice-set-step-probe', cfg: 'nso_step_sweep_probe', kind: 'int', lo: 0, hi: 1, def: 0 },   /* 1: the stair and dip (stepProbePaths) */
-    { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 20, def: 3 },
+    { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 500, def: 3 },
     { key: 'waveEaseSpeed', id: 'slice-set-wave-ease-speed', cfg: 'wave_overhang_ease_speed', kind: 'num', lo: 0, hi: 300, def: 30 },
     /* the eased layers' speed ramp (the owner, 2026-12-22: "now would be a good time to add the speed ramp option"): 0 - none, a switch */
     { key: 'waveEaseTo', id: 'slice-set-wave-ease-to', cfg: 'wave_overhang_ease_to', kind: 'num', lo: 0, hi: 300, def: 0 },
@@ -250,7 +250,7 @@
     { key: 'waveOneSide', id: 'slice-set-wave-one-side', cfg: 'wave_overhang_one_side', kind: 'bool', def: true },   /* (always, since 2026-12-07: the row hidden) */
     { key: 'waveSpeedStep', id: 'slice-set-wave-speed-step', cfg: 'wave_overhang_speed_step', kind: 'num', lo: 0, hi: 100, def: 0 },
     { key: 'waveSpeedEvery', id: 'slice-set-wave-speed-every', cfg: 'wave_overhang_speed_every', kind: 'num', lo: 1, hi: 50, def: 5 },
-    { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 20, def: 0 },
+    { key: 'waveTurnLen', id: 'slice-set-wave-turn-len', cfg: 'wave_overhang_turn_length', kind: 'num', lo: 0, hi: 100, def: 0 },
     { key: 'waveTurnSpeed', id: 'slice-set-wave-turn-speed', cfg: 'wave_overhang_turn_speed', kind: 'num', lo: 0.5, hi: 50, def: 2 },
     { key: 'waveCoast', id: 'slice-set-wave-coast', cfg: 'wave_overhang_coast', kind: 'num', lo: 0, hi: 5, def: 0 },
     { key: 'waveAccel', id: 'slice-set-wave-accel', cfg: 'wave_overhang_acceleration', kind: 'num', lo: 0, hi: 20000, def: 300 },
@@ -275,24 +275,24 @@
     { key: 'waveCap', id: 'slice-set-wave-cap', cfg: 'wave_overhang_cap', kind: 'bool', def: false },
     /* ...only so far back from the ledge, and its strands on the post faster (the owner, 2026-12-19: "speed up on the pillar portion ... but
        still keep it from breaking at that ledge"); 0: the whole post, the wave's speed */
-    { key: 'waveCapDepth', id: 'slice-set-wave-cap-depth', cfg: 'wave_overhang_cap_depth', kind: 'num', lo: 0, hi: 50, def: 0 },
+    { key: 'waveCapDepth', id: 'slice-set-wave-cap-depth', cfg: 'wave_overhang_cap_depth', kind: 'num', lo: 0, hi: 200, def: 0 },
     { key: 'waveCapSpeed', id: 'slice-set-wave-cap-speed', cfg: 'wave_overhang_cap_speed', kind: 'num', lo: 0, hi: 300, def: 0 },
     /* BUILD ABOVE AS IT GOES (the owner, 2026-12-20): the layers over a wave laid with it - a strip of each every Step mm the wave grows,
        each layer Step back mm behind the one below; Layers: how many up (0: all of them) */
     { key: 'waveBuildUp', id: 'slice-set-wave-build-up', cfg: 'wave_overhang_build_up', kind: 'bool', def: false },
-    { key: 'waveBuildStep', id: 'slice-set-wave-build-step', cfg: 'wave_overhang_build_step', kind: 'num', lo: 0.2, hi: 20, def: 2 },
-    { key: 'waveBuildBack', id: 'slice-set-wave-build-back', cfg: 'wave_overhang_build_back', kind: 'num', lo: 0.1, hi: 10, def: 0.6 },
+    { key: 'waveBuildStep', id: 'slice-set-wave-build-step', cfg: 'wave_overhang_build_step', kind: 'num', lo: 0.2, hi: 100, def: 2 },
+    { key: 'waveBuildBack', id: 'slice-set-wave-build-back', cfg: 'wave_overhang_build_back', kind: 'num', lo: 0, hi: 20, def: 0.6 },
     { key: 'waveBuildLead', id: 'slice-set-wave-build-lead', cfg: 'wave_overhang_build_lead', kind: 'num', lo: 0, hi: 500, def: 0 },
-    { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 200, def: 0 },
+    { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 1000, def: 0 },
     /* the build in phases of so many layers, each phase's walls whole (the owner, 2026-12-22: "thin the build out into vertical phases ... a clean outer wall ... in a continuous swoop") */
     /* the built top as straight lines along the fronts - the one switch for it (the owner, 2026-12-22) */
     { key: 'waveBuildTopLines', id: 'slice-set-wave-build-top-lines', cfg: 'wave_overhang_build_top_lines', kind: 'bool', def: true },
-    { key: 'waveBuildPhase', id: 'slice-set-wave-build-phase', cfg: 'wave_overhang_build_phase', kind: 'int', lo: 0, hi: 50, def: 0 },
+    { key: 'waveBuildPhase', id: 'slice-set-wave-build-phase', cfg: 'wave_overhang_build_phase', kind: 'int', lo: 0, hi: 1000, def: 0 },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },
     { key: 'waveFloorRibs', id: 'slice-set-wave-floor-ribs', cfg: 'wave_overhang_floor_rib_reach', kind: 'int', lo: 10, hi: 100, def: 100 },
     { key: 'waveFloorOuter', id: 'slice-set-wave-floor-outer', cfg: 'wave_overhang_floor_outer_angle', kind: 'int', lo: 0, hi: 90, def: 45 },
-    { key: 'waveFloorDash', id: 'slice-set-wave-floor-dash', cfg: 'wave_overhang_floor_wall_dash', kind: 'num', lo: 0, hi: 50, def: 0 },
-    { key: 'waveFloorGap', id: 'slice-set-wave-floor-gap', cfg: 'wave_overhang_floor_wall_gap', kind: 'num', lo: 0, hi: 20, def: 0 },
+    { key: 'waveFloorDash', id: 'slice-set-wave-floor-dash', cfg: 'wave_overhang_floor_wall_dash', kind: 'num', lo: 0, hi: 200, def: 0 },
+    { key: 'waveFloorGap', id: 'slice-set-wave-floor-gap', cfg: 'wave_overhang_floor_wall_gap', kind: 'num', lo: 0, hi: 100, def: 0 },
     /* NONPLANAR LAYERS (Quality > Nonplanar layers; the owner, 2026-12-04): the Unlayered Slicer's rows and defaults (nso_slicer.js nonplanarPrep),
        and NSO's own speed for the curved lines */
     { key: 'npOn', id: 'slice-set-np', cfg: 'nonplanar_layers', kind: 'bool', def: false },
@@ -2293,10 +2293,23 @@
     return typeof root.nsoSupportInterfaceRule === 'function' && root.nsoSupportInterfaceRule() === 'column' ? 'column' : null;
   }
 
+  /** A test's own settings ({ ids: the piece's model ids, settings }), or null: only while one of its pieces is on the plate. */
+  function testOverrideNow() {
+    var o = S.testOverride;
+    if (!o || !o.settings) return null;
+    var placed = (typeof state !== 'undefined' && state && state.placed) || [];
+    return placed.some(function (e) { return e && o.ids.indexOf(e.sourceId) >= 0; }) ? o.settings : null;
+  }
   /** The plate's settings: the rows as they stand, or - while the card shows a part's own (the Object scope) - the plate's as they stood. */
   function readSettings() {
     var st = S.scope === 'object' && S.plateSt ? cleanSettings(JSON.parse(JSON.stringify(S.plateSt))) : readRows();
     st.layerEdits = layerEditsNow();                          /* the plate's layer edits (G-scope), whichever scope the card shows */
+    /* A TEST'S OWN SETTINGS (the owner, 2026-12-23: "I really want to disconnect the wave settings from the print card settings ... why on
+       earth is the print card involved in a wave test limit?" - a 60 mm head start sliced as 50, the row's limit; a floor list dropped for
+       want of a row): while the test's piece is on the plate its settings go to the slicer as the test's card has them - not through the
+       rows, their limits or what they happen to hold. The filament and the printer stay the card's. */
+    var ov = testOverrideNow();
+    if (ov) Object.assign(st, ov);
     return st;
   }
   /** The card's filaments after the first: [{ filament, colour }], as the rows hold them. */
@@ -3645,7 +3658,7 @@
     refresh();
     return c;
   }
-  api.card = { layerEdits: layerEditsNow, setLayerEdits: setLayerEdits, setEdited: setEdited, repackGcode: repackGcode, raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
+  api.card = { setTestOverride: function (o) { S.testOverride = o && o.settings ? { ids: (o.ids || []).slice(), settings: Object.assign({}, o.settings) } : null; }, testOverride: testOverrideNow, layerEdits: layerEditsNow, setLayerEdits: setLayerEdits, setEdited: setEdited, repackGcode: repackGcode, raftView: function () { return RAFT_VIEW.group ? { layers: RAFT_VIEW.group.children.length, lowered: RAFT_VIEW.lowered.length } : null; }, slice: slice, sliceAndPreview: sliceAndPreview, cancel: cancel, adopt: adopt, fresh: function () { return isFresh(); }, report: function () { return isFresh() ? S.result.report || null : null; }, canSlice: function () { return !!profileFor(plateId()); }, readPieces: function () { return readPieces(); }, exportFile: exportFile, fileBytes: function () { var f = freshFile(); return f ? f.bytes : null; }, sendToPrinter: sendToPrinter, previewInGscope: previewInGscope, refresh: refresh,
                exportSlice: exportSlice, exportFromCard: exportFromCard, indicesFor: indicesFor,
                config: function () { return knownConfig(); }, settings: function () { return readSettings(); },
                state: function () { return { busy: S.busy, result: S.result, fresh: isFresh(), seeding: S.seeding != null, template: !!knownConfig() }; } };

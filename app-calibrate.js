@@ -1003,21 +1003,23 @@
     if (!out) return;
     var num0 = function (id, d) { var el = $(id), v = el ? parseFloat(el.value !== '' ? el.value : el.placeholder) : NaN; return isFinite(v) ? v : d; };
     var txt = function (id) { var el = $(id); return el && el.selectedIndex >= 0 ? el.options[el.selectedIndex].textContent.trim() : el ? String(el.value) : ''; };
-    var h = num0('slice-set-layer', 0.2), above = Math.round(num0('cal-waves-above', 0) / h), walls = num0('slice-set-walls', 2), dens = num0('slice-set-density', 15);
-    var top = Math.max(Math.round(num0('slice-set-top-layers', 5)), Math.ceil(num0('slice-set-top-thick', 0) / h - 1e-6));
+    var h = num0('cal-waves-layer', 0.2), above = Math.round(num0('cal-waves-above', 0) / h), walls = num0('cal-waves-walls', 2), dens = num0('cal-waves-density', 15);
+    var top = Math.round(num0('cal-waves-topLayers', 5));
     var floors = Math.max(0, Math.round(num0('cal-waves-floors', 0))), build = $('cal-waves-build') && $('cal-waves-build').checked;
     var lines = [];
     if (above > 0) {
       var sparse = dens > 0 && dens < 100 ? Math.max(0, above - top) : 0, shell = above - sparse;
       var parts = [];
-      if (sparse > 0) { parts.push(sparse + ' of ' + dens + ' % ' + txt('slice-set-pattern').toLowerCase() + ' infill'); parts.push('1 bridge layer over it (straight lines, whatever the pattern)'); shell--; }
+      if (sparse > 0) { parts.push(sparse + ' of ' + dens + ' % ' + txt('cal-waves-infill').toLowerCase() + ' infill'); parts.push('1 bridge layer over it (straight lines, whatever the pattern)'); shell--; }
       if (shell > 1) parts.push((shell - 1) + ' solid (' + (build ? txt('cal-waves-floorPattern') + ', Pattern above the floors' : txt('slice-set-solid-pattern') + ', the Print card\'s Internal solid infill') + ')');
       if (shell > 0) parts.push('the top (' + (build ? ($('cal-waves-topLines') && $('cal-waves-topLines').checked ? 'straight lines' : txt('cal-waves-floorPattern')) : txt('slice-set-top-pattern')) + ')');
       lines.push('Build above is ' + above + ' layer' + (above === 1 ? '' : 's') + ' over the ' + (floors ? floors + ' floor' + (floors === 1 ? '' : 's') : 'wave') + ': ' + parts.join(', then ') + '.');
     } else lines.push('Nothing is built above the ' + (floors ? 'floors: the last floor is the top' : 'wave') + '.');
-    lines.push('From the Print card: ' + h + ' mm layers, ' + walls + ' wall' + (walls === 1 ? '' : 's') + ', ' + top + ' top layers, ' + dens + ' % ' + txt('slice-set-pattern').toLowerCase() + ' infill.');
+    lines.unshift('Above the wave: ' + (floors ? floors + ' floor' + (floors === 1 ? '' : 's') + ' + ' : '') + above + ' layer' + (above === 1 ? '' : 's') + ' = ' + (floors + above) + ' layers.');
+    lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
+  var WAVE_INFILLS = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, honeycomb: 1, cubic: 1, adaptivecubic: 1, lightning: 1 };
   function waveValues(p) {
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
     var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
@@ -1029,10 +1031,12 @@
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
-             reach: r(p.reach, 30, 5, 160, 0), width: r(p.width, 40, 10, 160, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 20, 1),
-             capDepth: r(p.capDepth, 0, 0, 50, 1), capSpeed: r(p.capSpeed, 0, 0, 300, 0), ease: r(p.ease, 3, 0, 20, 0), easeSpeed: r(p.easeSpeed, 30, 0, 300, 0), easeTo: r(p.easeTo, 0, 0, 300, 0),
+             reach: r(p.reach, 30, 5, 160, 0), width: r(p.width, 40, 10, 160, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 100, 1),
+             capDepth: r(p.capDepth, 0, 0, 200, 1), capSpeed: r(p.capSpeed, 0, 0, 300, 0), ease: r(p.ease, 3, 0, 500, 0), easeSpeed: r(p.easeSpeed, 30, 0, 300, 0), easeTo: r(p.easeTo, 0, 0, 300, 0),
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile', patternSize: r(p.patternSize, 4, 1, 30, 1),
-             build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 20, 1), buildBack: r(p.buildBack, 0.6, 0.1, 10, 2), buildLead: r(p.buildLead, 0, 0, 50, 1), buildLayers: r(p.buildLayers, 0, 0, 200, 0), buildPhase: r(p.buildPhase, 0, 0, 50, 0), topLines: p.topLines == null ? 1 : b(p.topLines) };
+             build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 100, 1), buildBack: r(p.buildBack, 0.6, 0, 20, 2), buildLead: r(p.buildLead, 0, 0, 500, 1), buildLayers: r(p.buildLayers, 0, 0, 1000, 0), buildPhase: r(p.buildPhase, 0, 0, 1000, 0),
+             /* THE PRINT ABOVE THE FLOORS, THE TEST'S OWN (the owner, 2026-12-23: "all fields on wave card for manual adjustment"): not the Print card's */
+             layer: r(p.layer, 0.2, 0.05, 0.4, 2), walls: r(p.walls, 2, 0, 10, 0), topLayers: r(p.topLayers, 5, 0, 100, 0), botLayers: r(p.botLayers, 3, 0, 100, 0), density: r(p.density, 15, 0, 100, 0), infill: WAVE_INFILLS[p.infill] ? p.infill : 'grid', topLines: p.topLines == null ? 1 : b(p.topLines) };
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
@@ -1965,13 +1969,13 @@
      * Lock: its values are this filament's wave settings, put in the rows whenever it is picked.
      */
     {
-      id: 'waves', title: 'Waves', history: true, shapeKeeps: true,
+      id: 'waves', title: 'Waves', history: true, shapeKeeps: true, historyOff: true,   /* (historyOff: the "Printed so far" list, its ticks and Lock not shown - the owner, 2026-12-23: "unreadable and unmanageable at the length it's compiled in") */
       fixes: 'The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.',
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
                { k: 'temp', unit: '°C', own: 0, prof: OWN.temp }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'coast', unit: 'mm' }, { k: 'reach', unit: 'mm' }, { k: 'width', unit: 'mm' },
                { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'floorList', text: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
                { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
-               { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }, { k: 'ease', unit: 'layers' }, { k: 'easeSpeed', unit: 'mm/s' }, { k: 'easeTo', unit: 'mm/s' },
+               { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }, { k: 'layer', unit: 'mm' }, { k: 'walls', unit: '' }, { k: 'topLayers', unit: 'layers' }, { k: 'botLayers', unit: 'layers' }, { k: 'density', unit: '%' }, { k: 'infill', str: true }, { k: 'ease', unit: 'layers' }, { k: 'easeSpeed', unit: 'mm/s' }, { k: 'easeTo', unit: 'mm/s' },
                { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'buildLayers', unit: 'layers' }, { k: 'buildPhase', unit: 'layers' }, { k: 'topLines', bool: true },
                { k: 'capDepth', unit: 'mm' }, { k: 'capSpeed', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }],
       params: function (ctx) {
@@ -1982,7 +1986,7 @@
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
         var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
-                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0, topLines: 1 };
+                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0, topLines: 1, layer: 0.2, walls: 2, topLayers: 5, botLayers: 3, density: 15, infill: 'grid' };
         Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
         /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
         d.tie = 1; d.perim = 1; d.fillFirst = 0; d.along = 0;
@@ -1992,7 +1996,7 @@
         /* BUILT ABOVE (v.above; the owner, 2026-12-19: "I think we can test the infill/walls on top of this now to check adherence"): the piece
            that much taller over its floors - the post and the band alike - printed as any part is, walls, infill and a top, from the layer over
            the floors up: what a real part does on a wave once its floors are tied in */
-        var v = waveValues(p), h = ctx.layerMm || 0.2, T = h * (1 + v.floors) + v.above, L = v.reach, W = v.width, x0 = -(6 + L) / 2, y0 = -W / 2;
+        var v = waveValues(p), h = v.layer, T = h * (1 + v.floors) + v.above, L = v.reach, W = v.width, x0 = -(6 + L) / 2, y0 = -W / 2;
         /* THE OTHER SHAPES (the owner, 2026-12-21: "setup the waves test section with the other shapes we've tested (round, inside corner,
            outside corner) in a drop down so we can try our new method on different style waves" - models/wave-reach band_round,
            band_corner_out, band_corner_in, here as far out as Reach): round - a 12 mm round post, the band a disc Reach out all round, the
@@ -2022,6 +2026,13 @@
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
             waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }),
+          /* (the same, and the print above the floors, straight to the slicer: app-print.js readSettings - no row, no row's limit) */
+          direct: Object.assign({ waveOverhangs: true, waveCap: true, waveOutline: !!(v.tie && v.perim), waveTie: !!v.tie, timelapse: false, waveSpeedStep: 0,
+            waveSpeed: v.speed, waveAccel: v.accel, waveFan: v.fan, waveSpacing: v.spacing, waveFlow: v.flow, waveTemp: v.temp, waveTurnLen: v.turnLen, waveTurnSpeed: v.turnSpeed, waveCoast: v.coast,
+            waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
+            waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
+            waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
+            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls, topLayers: v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
@@ -3059,6 +3070,8 @@
       setRow(id, plan.rows[k]);
     });
     setRow('sup-on', false);
+    /* (a test with settings of its own - the Waves test: straight to the slicer while its piece is on the plate; any other test: none) */
+    if (root.NSO_Print && root.NSO_Print.card && root.NSO_Print.card.setTestOverride) root.NSO_Print.card.setTestOverride(plan.direct ? { ids: ids, settings: plan.direct } : null);
     /* THE BRIM (the owner, 2026-12-07: the max flow track popped off the P1S plate twice): Calibrate's Brim - On puts one round every test
        piece, Off none, Auto the test's own (the max flow track's thin wall always, every other the Print card's brim as it is) */
     /* ...and the max flow track's both sides: one line has nothing else to hold it (the owner's A1 mini, 2026-12-08: "it's one-sided") */
@@ -3080,7 +3093,7 @@
     render();
     var said = (r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
-        (test.noPick ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
+        (test.noPick || test.historyOff ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
           : ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.');
     say(said, false);
     return { ok: true, ids: ids, plan: plan, round: r, said: said };
@@ -3530,6 +3543,7 @@
         if (fx) { nw = document.createElement('p'); nw.id = 'cal-' + t.id + '-now'; nw.className = 'bend-readout cal-range cal-now'; nw.hidden = true; fx.insertAdjacentElement('afterend', nw); }
       }
       if (nw) { var nwT = nowWords(t, ctx); nw.textContent = nwT ? 'Profile now: ' + nwT + '.' : ''; nw.hidden = !nwT; }
+      sec.classList.toggle('cal-history-off', !!t.historyOff);
       fillPick(t, ctx);
       var rd = $('cal-' + t.id + '-round');
       if (rd) {
