@@ -282,7 +282,7 @@
     { key: 'waveBuildUp', id: 'slice-set-wave-build-up', cfg: 'wave_overhang_build_up', kind: 'bool', def: false },
     { key: 'waveBuildStep', id: 'slice-set-wave-build-step', cfg: 'wave_overhang_build_step', kind: 'num', lo: 0.2, hi: 20, def: 2 },
     { key: 'waveBuildBack', id: 'slice-set-wave-build-back', cfg: 'wave_overhang_build_back', kind: 'num', lo: 0.1, hi: 10, def: 0.6 },
-    { key: 'waveBuildLead', id: 'slice-set-wave-build-lead', cfg: 'wave_overhang_build_lead', kind: 'num', lo: 0, hi: 50, def: 0 },
+    { key: 'waveBuildLead', id: 'slice-set-wave-build-lead', cfg: 'wave_overhang_build_lead', kind: 'num', lo: 0, hi: 500, def: 0 },
     { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 200, def: 0 },
     /* the build in phases of so many layers, each phase's walls whole (the owner, 2026-12-22: "thin the build out into vertical phases ... a clean outer wall ... in a continuous swoop") */
     /* the built top as straight lines along the fronts - the one switch for it (the owner, 2026-12-22) */
