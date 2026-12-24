@@ -5997,4 +5997,4 @@ select.ms-colour-by[hidden] { display: none; }
 .cal-test .cal-card-note { margin: 6px 0 2px; padding: 6px 8px; border-left: 2px solid rgba(96, 165, 250, 0.6); background: rgba(96, 165, 250, 0.07); }
 
 /* A test whose "Printed so far" list is not shown (the Waves test): the list, its ticks, Lock and the locked line */
-.cal-history-off .cal-round, .cal-history-off .cal-pick, .cal-history-off .cal-put-row, .cal-history-off .cal-done-row { display: none !important; }
+.cal-history-off .cal-round, .cal-history-off .cal-pick, .cal-history-off .cal-lock, .cal-history-off .cal-done-row { display: none !important; }
