@@ -224,6 +224,7 @@
     var filD = 0;
     var layerHeightTag = 0;   // most recent ; LAYER_HEIGHT:
     var zHeightTag = 0;       // most recent ; Z_HEIGHT:
+    var atTagSeen = false;    // since that tag the nozzle has been at the tag's height or over it (so a line under it came DOWN to where it is)
     var events = [], pendingCustom = false;
     var prevLayerZ = 0;
     var haveLayerZ = false;
@@ -401,6 +402,7 @@
         var zt = parseFloat(m[1]);
         if (haveLayerZ && layers.length) prevLayerZ = layers[layers.length - 1].z;
         zHeightTag = zt;
+        atTagSeen = false;
         continue;
       }
       if (RE_CHANGE_LAYER.test(raw) || RE_LAYER_NUM.test(raw)) {
@@ -460,6 +462,7 @@
       }
 
       var movedXY = nx !== x || ny !== y, movedZ = nz !== z;
+      if (zHeightTag > 0 && nz >= zHeightTag - 0.05) atTagSeen = true;
       var extruding = havePos && dE > 0 && (g === 1 || g === 2 || g === 3);
       if (!extruding) {
         if (dE < 0) breakRun('retract');
@@ -487,7 +490,13 @@
         /* ...or many layers over it - the layers built above a wave as it goes (o.waveBuildUp: a strip of each, every climb, all in the wave
            layer's block; the owner, 2026-12-20: "Slices with no top as well" - the top was in the file, drawn flat on the wave) */
         var lifted = zHeightTag > 0 && nz > zHeightTag + 0.05 && nz < zHeightTag + 45;
-        var atZ = zHeightTag > 0 && !lay0.ownZ && !lifted ? zHeightTag : nz;
+        /* ...or well under its tag - a curved layer's line that runs level for its first stretch (the owner's nonplanar domes, 2026-12-24: "got a
+           few floating walls" - a rim wall's first 16 mm, laid at the rim before any move of the layer had carried a Z, drawn at the layer's
+           tag: the dome's crown, 2 mm over the rim). A flat layer's lines are at their tag; nothing is laid under it but a curved one */
+        /* (only once the nozzle has been seen at the tag's height or over it in this layer and came down: a file whose Z is not where its tags
+           are - no Z moves at all, or tags a step ahead - keeps its tags) */
+        var under = zHeightTag > 0 && atTagSeen && nz < zHeightTag - 0.05;
+        var atZ = zHeightTag > 0 && !lay0.ownZ && !lifted && !under ? zHeightTag : nz;
         /* ...but it stays in its layer: G-scope's levels, its slider and Play go by zLevel, so a wave's ties play in the file's order between the
            fronts - each front, then the climb over it - not pulled out into a level of their own after the whole wave (the owner, 2026-12-18:
            "there's no stepping going on whatsoever") */

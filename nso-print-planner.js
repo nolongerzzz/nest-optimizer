@@ -3591,6 +3591,9 @@
             put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + (lifted && !changed ? '' : ' F' + fmt(liftF, 0)));
           }
           put('G1 Z' + fx(z));
+          /* (a curved line first on its layer or its part: down to its own start before the filament is pushed back - the owner's nonplanar domes,
+             2026-12-24, primed at the layer's top, 3.4 mm over the lowest dome's rim) */
+          if (it.np && it.dz) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
           deretract();
         } else if (k === 0) {
           var changed0 = MC && it.slot !== st.slot ? changeFilament(it.slot, z, first) : false;
@@ -3617,6 +3620,9 @@
               put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(z) + ' F' + fmt(S.speed.travel * 60, 0));
             }
           }
+          /* (a curved line first on its layer or its part: down to its own start before the filament is pushed back - the owner's nonplanar domes,
+             2026-12-24, primed at the layer's top, 3.4 mm over the lowest dome's rim) */
+          if (it.np && it.dz) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
           deretract();
         } else if (MC && it.slot !== st.slot && TW && pj <= TW.last) {
           /* a change between two paths of a layer, at the tower: from the path just printed to the tower and back to the next path */
@@ -3627,6 +3633,9 @@
           put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           put('G1 Z' + fx(z));
           st.wipeLifted = false; st.zLift = 0;
+          /* (a curved line first on its layer or its part: down to its own start before the filament is pushed back - the owner's nonplanar domes,
+             2026-12-24, primed at the layer's top, 3.4 mm over the lowest dome's rim) */
+          if (it.np && it.dz) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
           deretract();
         } else if (MC && it.slot !== st.slot) {
           /* a change between two paths of a layer (two objects of different filaments): closed out, changed, and back down to the layer */
@@ -3638,6 +3647,9 @@
           put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(travelV(first) * 60, 0));
           put('G1 Z' + fx(z));
           st.wipeLifted = false; st.zLift = 0;
+          /* (a curved line first on its layer or its part: down to its own start before the filament is pushed back - the owner's nonplanar domes,
+             2026-12-24, primed at the layer's top, 3.4 mm over the lowest dome's rim) */
+          if (it.np && it.dz) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
           deretract();
         } else {
           flushRetract();

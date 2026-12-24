@@ -204,6 +204,19 @@ section('2. Parser state machine');
   ok(grouped.layers.length === 2, 'two layers');
   ok(grouped.moves[2].layer === 1, 'layer 2 moves carry layer index 1');
   near(grouped.moves[2].z, 0.4, 1e-12, 'layer 2 prints at its Z_HEIGHT');
+  // A curved layer's line that runs level before any move of it carries a Z (the owner's nonplanar domes, 2026-12-24: "got a few floating
+  // walls" - a rim wall's first stretch drawn at the layer's tag, the dome's crown): the nozzle came down to it, so it is drawn where it is.
+  const curved = G.parseGcode([
+    'G90', 'M83', 'G92 E0',
+    '; CHANGE_LAYER', '; Z_HEIGHT: 5', '; LAYER_HEIGHT: 0.2',
+    '; FEATURE: Outer wall',
+    'G1 Z5.4 F12000', 'G1 X0 Y0 F12000', 'G1 Z5', 'G1 Z3',
+    'G1 X10 Y0 E' + eFor(0.42, 0.2, 10),
+    'G1 X20 Y0 Z3.5 E' + eFor(0.42, 0.2, 10),
+    '; filament_diameter = 1.75'
+  ].join('\n'));
+  near(curved.moves[0].z, 3, 1e-12, 'a level line the nozzle came down to, under its layer tag, is drawn where it is laid');
+  near(curved.moves[1].z, 3.5, 1e-12, '...and the climbing line after it at its own height');
   near(grouped.moves[1].width, 0.40, 1e-9, 'Support interface width recovered');
 
   // Height from the measured Z step when the file names no LAYER_HEIGHT.
