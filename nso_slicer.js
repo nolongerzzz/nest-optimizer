@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveInfillAll: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4209,7 +4209,16 @@
           if (i > 0) for (var fp = freeFrom; fp < L.paths.length; fp++) if (L.paths[fp].feature === 'Bridge') L.paths[fp].free = true;
           fitBridge = false;                                   /* the bridges over sparse infill (next) and the rest keep the global grid */
           if (o.bridgeAngleDeg) solidAngle = bridgeAt;
-          solidFill(bridgeInner, 'Bridge');
+          /* THE BRIDGE LAYER OVER SPARSE INFILL IN A PATTERN PICKED (o.waveBridgePattern, NSO's wave_overhang_bridge_pattern; the owner, 2026-12-24:
+             "still trying to figure out where this rectilinear pattern keeps coming from" ... "add the bridge layer choice"): over a wave, a
+             part's first solid layer on its infill in this pattern; null: straight lines, as every other bridge */
+          var brPat = o.waveBridgePattern && P._waveFrame && P.role === 'part' && !waveZone ? o.waveBridgePattern : null;
+          if (brPat) {
+            motifFrame = P._waveFrame.a != null ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
+            builtFrame = brPat === 'hilbertcurve' && o.waveBuildUp && P._builtOver && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
+          }
+          solidFill(bridgeInner, 'Bridge', brPat);
+          motifFrame = null; builtFrame = null;
           solidAngle = sa0;
           /* ...with BUILD ABOVE AS IT GOES (o.waveBuildUp) the floor's pattern is every built layer's over the waves - its solid infill and its top
              (the owner, 2026-12-20: "hilbert curve floors with build above as it goes") - not the floor layers' alone */

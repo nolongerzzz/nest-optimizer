@@ -554,6 +554,8 @@ async function main() {
           check('...what the bed has no room for is left off and said', wide.bands.length < 24 && /No room for/.test(wide.words), wide.words);
           const wv = CAL.test('waves'), at = pr => wv.plan(Object.assign({}, cm, { printer: pr }), Object.assign(wv.params(cm), { build: 1, buildPhase: 30 })).direct.waveBuildPhase;
           check('the cascade\'s climb on the Waves card: 18 on the A1 mini, 10 on the P1S', at('a1mini') === 18 && at('p1s') === 10, JSON.stringify([at('a1mini'), at('p1s')]));
+          const wd = over => wv.plan(cm, Object.assign(wv.params(cm), over)).direct;
+          check('Waves: the bridge layer straight unless picked; Infill 100 is solid all through - every layer above a top layer, no bridge', wd({}).waveBridgePattern === 'straight' && wd({ bridgePat: 'chevron' }).waveBridgePattern === 'chevron' && wd({ density: 100 }).topLayers === 100 && wd({ density: 40 }).topLayers === 5);
           check('the step-back limit\'s lock sets no wave floors', JSON.stringify(CAL.test('wavestep').result(cm, 18)) === '{"stepLevels":18}'); }
         /* PRINT LOCKED (the owner, 2026-12-24: "a final check on just the locked value"): the smallest print a test makes with its locked value on it */
         { const lp = (id, v) => { const t = CAL.test(id), g = CAL.lockedParams(t, ctx, v, t.params(ctx)); return g ? [g.n, t.plan(ctx, g.params).bands.map(b => b.value)] : null; };
