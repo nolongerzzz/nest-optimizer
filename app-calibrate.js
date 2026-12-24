@@ -889,11 +889,11 @@
   var FLOOR_LIST = { wave: 'wave', waves: 'wave', tie: 'wave', tied: 'wave', profile: 'profile', zigzag: 'zigzag', rectilinear: 'zigzag', rect: 'zigzag', lines: 'zigzag',
     monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', chords: 'archimedeanchords',
     hilbertcurve: 'hilbertcurve', hilbert: 'hilbertcurve', octagramspiral: 'octagramspiral', octagram: 'octagramspiral',
-    wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };
+    wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron', fishbone: 'fishbone' };
   var FLOOR_PATTERNS = { profile: 'the profile\'s pattern', zigzag: 'rectilinear', monotonic: 'monotonic', monotonicline: 'monotonic line', concentric: 'concentric',
                          archimedeanchords: 'archimedean chords', hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral',
                          /* NSO's own motifs (nso_slicer.js motifFill; the owner, 2026-12-22), drawn Pattern size big */
-                         wavescales: 'wave scales', herringbone: 'herringbone', chevron: 'chevron' };
+                         wavescales: 'wave scales', herringbone: 'herringbone', chevron: 'chevron', fishbone: 'fishbone' };
   var MOTIF_FLOORS = { wavescales: 1, herringbone: 1, chevron: 1 };
   var WAVE_TIE_LAG_CAL = 2;   /* the slicer's WAVE_TIE_LAG: a level is laid this many fronts behind the one under it (nso_slicer.js) */
 
@@ -1069,7 +1069,7 @@
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile', patternSize: r(p.patternSize, 4, 1, 30, 1),
              build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 100, 1), buildBack: r(p.buildBack, 0.6, 0, 20, 2), buildLead: r(p.buildLead, 0, 0, 500, 1), buildLayers: r(p.buildLayers, 0, 0, 1000, 0), buildPhase: r(p.buildPhase, 0, 0, 1000, 0),
              /* THE PRINT ABOVE THE FLOORS, THE TEST'S OWN (the owner, 2026-12-23: "all fields on wave card for manual adjustment"): not the Print card's */
-             returnRetract: r(p.returnRetract, 0, -2, 5, 2), bridgePat: p.bridgePat !== 'zigzag' && SURF_NAMES[p.bridgePat] ? p.bridgePat : 'straight', layer: r(p.layer, 0.2, 0.05, 0.4, 2), walls: r(p.walls, 2, 0, 10, 0), topLayers: r(p.topLayers, 5, 0, 100, 0), botLayers: r(p.botLayers, 3, 0, 100, 0), density: r(p.density, 15, 0, 100, 0), infill: WAVE_INFILLS[p.infill] ? p.infill : 'grid', topLines: p.topLines == null ? 1 : b(p.topLines) };
+             returnRetract: r(p.returnRetract, 0, -2, 5, 2), bridgePat: p.bridgePat !== 'zigzag' && (SURF_NAMES[p.bridgePat] || p.bridgePat === 'fishbone') ? p.bridgePat : 'straight', layer: r(p.layer, 0.2, 0.05, 0.4, 2), walls: r(p.walls, 2, 0, 10, 0), topLayers: r(p.topLayers, 5, 0, 100, 0), botLayers: r(p.botLayers, 3, 0, 100, 0), density: r(p.density, 15, 0, 100, 0), infill: WAVE_INFILLS[p.infill] ? p.infill : 'grid', topLines: p.topLines == null ? 1 : b(p.topLines) };
     /* (the cascade's cap, said on the card's note: a phase no more than 10 layers; with no phases the floors and the layers after them) */
     wv.buildPhase = Math.min(wv.buildPhase, CASCADE_MAX_CLIMB);
     if (wv.build && !(wv.buildPhase > 0)) wv.buildLayers = Math.min(wv.buildLayers, Math.max(0, CASCADE_MAX_CLIMB - wv.floors));

@@ -231,7 +231,7 @@
     { key: 'waveOutline', id: 'slice-set-wave-outline', cfg: 'wave_overhang_outline', kind: 'bool', def: true },
     /* the eased layers over the floors (nso_slicer.js THE EASED LAYERS; the owner, 2026-12-20: the infill above "too fast, and starts at the lip") */
     /* the floor layers' own pattern over waves (untied floors; 'profile': the solid infill's) */
-    { key: 'waveFloorPattern', id: 'slice-set-wave-floor-pattern', cfg: 'wave_overhang_floor_pattern', kind: 'enum', opts: ['profile', 'zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron'], def: 'profile' },
+    { key: 'waveFloorPattern', id: 'slice-set-wave-floor-pattern', cfg: 'wave_overhang_floor_pattern', kind: 'enum', opts: ['profile', 'zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron', 'fishbone'], def: 'profile' },
     /* ...and how big its motif is drawn (nso_slicer.js motifFill: wave scales, herringbone, chevron) */
     /* a pattern for each floor, first floor first: "wave, wave, hilbert" (the owner, 2026-12-22) */
     { key: 'waveFloorPatterns', id: 'slice-set-wave-floor-patterns', cfg: 'wave_overhang_floor_patterns', kind: 'text', def: '' },
@@ -291,7 +291,7 @@
     { key: 'waveReturnRetract', id: 'slice-set-wave-return-retract', cfg: 'wave_overhang_return_retract', kind: 'num', lo: -2, hi: 5, def: 0 },
     /* (no row on the card either: the Waves test's Bridge layer pattern) */
     { key: 'waveBridgePattern', id: 'slice-set-wave-bridge-pattern', cfg: 'wave_overhang_bridge_pattern', kind: 'enum',
-      opts: ['straight', 'monotonicline', 'monotonic', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron'], def: 'straight' },
+      opts: ['straight', 'monotonicline', 'monotonic', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron', 'fishbone'], def: 'straight' },
     { key: 'waveInfillAll', id: 'slice-set-wave-infill-all', cfg: 'wave_overhang_infill_along_all', kind: 'bool', def: false },
     { key: 'waveBuildPhase', id: 'slice-set-wave-build-phase', cfg: 'wave_overhang_build_phase', kind: 'int', lo: 0, hi: 1000, def: 0 },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },

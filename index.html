@@ -884,6 +884,7 @@
                             <option value="wavescales" title="Wave scales: rows of round scales, each a nest of half rings, the row in front lying over the one behind">Wave scales</option>
                             <option value="herringbone" title="Herringbone: short planks of straight lines, each at a right angle to the next">Herringbone</option>
                             <option value="chevron" title="Chevron: lines that turn a right angle every few millimetres, each nested in the last">Chevron</option>
+                            <option value="fishbone" title="Fishbone: a spine of three lines from the post to the tip, and ribs off both sides swept back at 45 degrees - so at the tip they run across the corners. One drawing the whole width: Pattern size does not change it.">Fishbone</option>
                         </template>
                         <label class="vp-bend-field" for="cal-waves-patternSize">Pattern size
                           <input type="number" id="cal-waves-patternSize" step="0.5" inputmode="decimal" autocomplete="off" title="How big the Floor pattern's motif is drawn (Wave scales, Herringbone and Chevron only). Wave scales: a scale's radius. Herringbone: twice a plank's width - a plank is three widths long. Chevron: one leg across."><span>mm</span></label>
@@ -914,6 +915,7 @@
                             <option value="wavescales" title="Wave scales: rows of round scales, each a nest of half rings, the row in front lying over the one behind">Wave scales</option>
                             <option value="herringbone" title="Herringbone: short planks of straight lines, each at a right angle to the next">Herringbone</option>
                             <option value="chevron" title="Chevron: lines that turn a right angle every few millimetres, each nested in the last">Chevron</option>
+                            <option value="fishbone" title="Fishbone: a spine of three lines from the post to the tip, and ribs off both sides swept back at 45 degrees - so at the tip they run across the corners. One drawing the whole width: Pattern size does not change it.">Fishbone</option>
                           </select></label>
                         <label class="vp-check" for="cal-waves-topLines" title="With Cascade: the top layer of what is built with the waves is laid as straight lines along the wave fronts, whatever the pattern - a patterned top cut into strips shows the strips. Unticked: the top keeps the pattern asked for (Floor pattern, or its entry in Floor by floor). Nothing else decides this.">
                           <input type="checkbox" id="cal-waves-topLines" checked autocomplete="off"> Straight-line top</label>
@@ -976,6 +978,7 @@
                             <option value="wavescales">Wave scales</option>
                             <option value="herringbone">Herringbone</option>
                             <option value="chevron">Chevron</option>
+                            <option value="fishbone" title="Fishbone: a spine of three lines from the post to the tip, and ribs off both sides swept back at 45 degrees - so at the tip they run across the corners. One drawing the whole width: Pattern size does not change it.">Fishbone</option>
                           </select></label>
                         <p id="cal-waves-card-note" class="hint cal-card-note" title="How many layers this piece has above the wave, and what Build above becomes."></p>
                         <details class="cal-adv" id="cal-waves-adv">
@@ -1756,6 +1759,7 @@
                             <option value="wavescales" title="Wave scales: rows of round scales, each a nest of half rings, the row in front lying over the one behind">Wave scales</option>
                             <option value="herringbone" title="Herringbone: short planks of straight lines, each at a right angle to the next">Herringbone</option>
                             <option value="chevron" title="Chevron: lines that turn a right angle every few millimetres, each nested in the last">Chevron</option>
+                            <option value="fishbone" title="Fishbone: a spine of three lines from the post to the tip, and ribs off both sides swept back at 45 degrees - so at the tip they run across the corners. One drawing the whole width: Pattern size does not change it.">Fishbone</option>
                           </select></label>
                     <label class="vp-bend-field" for="slice-set-wave-floor-patterns">Floor by floor
                       <input type="text" id="slice-set-wave-floor-patterns" value="" placeholder="wave, wave, hilbert" spellcheck="false" autocomplete="off" title="A pattern for each floor over the wave, first floor first, e.g. wave, wave, hilbert. wave: tied to the wave as it grows, strands along the fronts (while every floor under it is wave too; after another pattern, straight lines along the fronts, untied). Others: hilbert, rectilinear, monotonic, monotonicline, concentric, chords, octagram, scales, herringbone, chevron, profile. A number after wave is that tied floor's own speed in mm/s: wave, wave 8, wave 12 (none: the waves' speed). The list sets how many floors there are and how many are tied; Floor layers, Tie above and Floor pattern are then ignored. Empty: off."></label>
@@ -5782,7 +5786,7 @@
   <script src="nso-gcode-lines.js?v=3efb0d28"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=c9bf8616"></script>
+  <script src="nso_slicer.js?v=29124359"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -6036,15 +6040,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=98360ca8"></script>
+  <script src="nso-print-planner.js?v=e0f601f6"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=6a95550a"></script>
+  <script src="app-print.js?v=85f79342"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=97bda593"></script>
+  <script src="app-calibrate.js?v=3de0a0f1"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

@@ -686,7 +686,7 @@ async function main() {
   {
     const wallsRow = await val('slice-set-walls');
     await page.evaluate(() => { const b = document.getElementById('cal-waves-build'); if (!b.checked) b.click(); });
-    for (const [k, v] of [['buildLead', 60], ['returnRetract', 0.4], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid'], ['bridgePat', 'chevron']]) await set('cal-waves-' + k, v);
+    for (const [k, v] of [['buildLead', 60], ['returnRetract', 0.4], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid'], ['bridgePat', 'fishbone']]) await set('cal-waves-' + k, v);
     await put('waves');
     const ov = await page.evaluate(() => window.NSO_Print.card.testOverride());
     check('Head start 60 and Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed; Phased Layers 60 is cut to the A1 mini\'s 18 a climb', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 18, 30, 0.24, 3, 2, 40, 'gyroid']);
@@ -697,7 +697,7 @@ async function main() {
       [cfg.wave_overhang_build_lead, cfg.wave_overhang_build_phase, cfg.wave_overhang_ease_layers, cfg.layer_height, cfg.wall_loops, cfg.top_shell_layers, cfg.sparse_infill_density, cfg.sparse_infill_pattern],
       ['60', '18', '30', '0.24', '3', '2', '40%', 'gyroid']);
     check('...Return retract 0.4 is in the file', cfg.wave_overhang_return_retract, '0.4');
-    check('...Bridge layer pattern: chevron in the file, and named in the card\'s note', [cfg.wave_overhang_bridge_pattern, /1 bridge layer over it \(chevron, Bridge layer pattern\)/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent))], ['chevron', true]);
+    check('...Bridge layer pattern: fishbone in the file, and named in the card\'s note', [cfg.wave_overhang_bridge_pattern, /1 bridge layer over it \(fishbone, Bridge layer pattern\)/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent))], ['fishbone', true]);
     check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
     await set('cal-waves-infill', 'wavelines'); await put('waves');

@@ -614,6 +614,7 @@ every line lies one bead spacing from the next, so each is a solid layer.
 | wave scales | rows of round scales, each row half a radius up and a radius along; a scale is the half rings about its centre, cut where the scales in front lie over it, laid ring to ring there and back from its middle out to its rim, a scale at a time and a row at a time - over a wave, out from what holds it (2026-12-22: not nearest first, which jumped out to the tips and came back for the gaps) | a scale's radius (whole spacings) |
 | herringbone | planks three widths long, each at a right angle to the next up a staircase; a plank is the lines along it, one stroke | twice a plank's width |
 | chevron | lines that turn a right angle every leg, each nested in the last | one leg across |
+| fishbone | a spine of three lines from what holds the wave to its tip, ribs off both sides swept back at 45°: at the tip's corners they run across the corner (the owner's sketch against curling, 2026-12-24) | not used: one drawing, its spine mid the wave |
 
 The frame follows the layer's infill angle (on a 45 degree layer the scales
 stand upright, the chevron's lines run along X, the planks along the

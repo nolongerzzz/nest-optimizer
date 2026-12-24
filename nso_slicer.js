@@ -1700,7 +1700,11 @@
        - chevron      lines that turn a right angle every `size` mm, each nested in the last.
      sizeMm: the scale's radius / twice a plank's width / one leg of the chevron across. The motif sits on the plate's own grid (origin), so
      every layer's - and every strip's of a layer built above a wave - is the one drawing, cut to the region. */
-  var MOTIF_PATTERNS = { wavescales: 1, herringbone: 1, chevron: 1 };
+  /*   - fishbone     a spine of FISH_SPINE lines up the middle, from what holds the wave to its tip, and ribs off both its sides at 45 degrees, swept
+                      back: arrowheads pointing at the tip, so at the tip's corners the ribs run ACROSS the corner, not into it (the owner's
+                      sketch, 2026-12-24, against the corners curling up). Not a repeated motif: one drawing a piece, mid its middle. */
+  var MOTIF_PATTERNS = { wavescales: 1, herringbone: 1, chevron: 1, fishbone: 1 };
+  var FISH_SPINE = 3;                 // lines side by side in a fishbone's spine
   var MOTIF_SAG_MM = 0.01;            // a ring as a polyline: no further than this from the true arc
   var MOTIF_LAP = 0.3;                // a scale's rings run this much of a spacing short of touching the scale in front (bead edge to bead edge: 0.5)
   var HERRINGBONE_ASPECT = 3;         // a plank's length in widths
@@ -1718,7 +1722,8 @@
    *           never nearest first - chevron line by line, herringbone plank by plank in bands a plank's width deep, each plank begun at its
    *           end nearer what holds the wave (the owner, 2026-12-22: "super important for the waves to grow, as the bottom band is highly
    *           fragile to just the wrong touch"). null: nearest first from startAt */
-  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt, half, grow) {
+  /*   mid     fishbone: where its spine runs, across the frame (waveBuildFrame's mid); null: the middle of the region */
+  function motifFill(polys, kind, s, sizeMm, angle, origin, linkMm, startAt, half, grow, mid) {
     if (!polys.length || !(s > 0) || !MOTIF_PATTERNS[kind]) return [];
     var c = Math.cos(angle), sn = Math.sin(angle), og = origin || [0, 0], ox = og[0] * c + og[1] * sn, oy = -og[0] * sn + og[1] * c;
     var size = sizeMm > 0 ? sizeMm : 4, groups = [], mod = function (a, n) { return ((a % n) + n) % n; };
@@ -1795,6 +1800,18 @@
         });
         groups.sort(function (p1, p2) { return p1.band - p2.band || (((p1.band % 2) + 2) % 2 ? p2.side - p1.side : p1.side - p2.side); });
       }
+    } else if (kind === 'fishbone') {
+      var xm = mid != null ? mid - ox : (x0 + x1) / 2, pf = s * Math.SQRT2, hw = FISH_SPINE * s / 2, reach = Math.max(x1 - xm, xm - x0) + s, y0f = half ? pf / 2 : 0;
+      if ((y1 - y0 + reach) / pf > MOTIF_MAX_CELLS) return [];
+      /* the spine, each line the other way to the last; then the ribs a pair at a time from what holds the wave out: in along one, over the
+         spine, out along the other - and the next pair back */
+      for (var fs = 0; fs < FISH_SPINE; fs++) { var fx = xm - hw + (fs + 0.5) * s, sp = [[fx, y0 - s], [fx, y1 + s]]; if (fs % 2) sp.reverse(); groups.push([sp]); }
+      for (var fn = Math.ceil((y0 - y0f) / pf); fn * pf + y0f - reach <= y1; fn++) {
+        var fy = fn * pf + y0f, rL = [[xm - reach, fy - reach], [xm - hw, fy - hw]], rR = [[xm + hw, fy - hw], [xm + reach, fy - reach]];
+        var pair = mod(fn, 2) ? [rR.reverse(), rL.reverse()] : [rL, rR];
+        pair[1].brk = true;                                        /* (over the spine by a step, laying nothing on it) */
+        groups.push([pair[0]], [pair[1]]);
+      }
     } else {
       var A = Math.max(2 * s, size), p = s * Math.SQRT2, i0 = Math.floor(x0 / A), i1 = Math.ceil(x1 / A);
       if ((y1 - y0 + A) / p * (i1 - i0 + 1) > MOTIF_MAX_CELLS) return [];
@@ -1807,15 +1824,23 @@
     }
     /* to the plate, cut to the region, and each stroke joined to the last where that is a short step inside it */
     var link2 = linkMm > 0 ? linkMm * linkMm : 0, paths = [], path = null;
+    /* two of a fishbone's ribs that end side by side on the region's edge: the turn between them runs along it, neither in nor out - a retraction
+       and a blob at every rib's end without it. In when a point a hair to one side of its middle is, and that side only */
+    var alongEdge = function (e, b, d2) {
+      if (d2 > 9 * s * s) return false;
+      var l = Math.sqrt(d2), nx = -(b[1] - e[1]) / l * 0.02, ny = (b[0] - e[0]) / l * 0.02, mx = (e[0] + b[0]) / 2, my = (e[1] + b[1]) / 2;
+      return inside(polys, mx + nx, my + ny) !== inside(polys, mx - nx, my - ny);
+    };
     groups.forEach(function (gp) {
       gp.forEach(function (ln) {
         var world = ln.map(function (q) { var X = q[0] + ox, Y = q[1] + oy; return [X * c - Y * sn, X * sn + Y * c]; });
         clipLine(world, polys).forEach(function (pc) {
           if (pathLength(pc.pts, false) < s / 4) return;                        /* a nick at the region's edge */
+          var hop = ln.brk; if (hop) { path = null; ln.brk = false; }
           var e = path ? path.pts[path.pts.length - 1] : null, b = pc.pts[0];
           if (e) { var dx = b[0] - e[0], dy = b[1] - e[1], d2 = dx * dx + dy * dy; }
-          if (e && d2 <= link2 && (d2 < 1e-12 || (inside(polys, (e[0] + b[0]) / 2, (e[1] + b[1]) / 2) && !crossesOutline(polys, e, b)))) path.pts = path.pts.concat(d2 < 1e-12 ? pc.pts.slice(1) : pc.pts);
-          else { path = { closed: false, pts: pc.pts }; paths.push(path); }
+          if (e && d2 <= link2 && (d2 < 1e-12 || (kind === 'fishbone' && alongEdge(e, b, d2)) || (inside(polys, (e[0] + b[0]) / 2, (e[1] + b[1]) / 2) && !crossesOutline(polys, e, b)))) path.pts = path.pts.concat(d2 < 1e-12 ? pc.pts.slice(1) : pc.pts);
+          else { path = { closed: false, pts: pc.pts }; if (hop) path.glide = true; paths.push(path); }   /* (glide: over the spine with no retraction) */
         });
       });
     });
@@ -3392,7 +3417,7 @@
   var FLOOR_LIST_NAMES = { wave: 'wave', waves: 'wave', tie: 'wave', tied: 'wave', profile: 'profile', zigzag: 'zigzag', rectilinear: 'zigzag', rect: 'zigzag', lines: 'zigzag',
     monotonic: 'monotonic', monotonicline: 'monotonicline', concentric: 'concentric', archimedeanchords: 'archimedeanchords', chords: 'archimedeanchords',
     hilbertcurve: 'hilbertcurve', hilbert: 'hilbertcurve', octagramspiral: 'octagramspiral', octagram: 'octagramspiral',
-    wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron' };
+    wavescales: 'wavescales', scales: 'wavescales', herringbone: 'herringbone', chevron: 'chevron', fishbone: 'fishbone' };
   /* (a number after "wave" is that tied floor's own speed, mm/s - "wave, wave 8, wave 12": the owner, 2026-12-22, "tie as many in as
      needed, and if possible speed a few up if the print allows"; none: the waves' speed) */
   function floorPatternList(v) {
@@ -4088,8 +4113,8 @@
               var lastM = L.paths.length ? L.paths[L.paths.length - 1] : null, mf = pattern !== 'herringbone' ? motifFrame : null;
               /* ...and all three are laid out along the growth, never nearest first (motifFill's grow) */
               motifFill(g.polys(cs), pattern, sInf / dens, o.patternSizeMm, mf ? mf.a : pattern === 'herringbone' ? solidAngle : solidAngle - Math.PI / 4, o.gridOriginMm, 3 * sInf / dens,
-                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null, mf ? mf.k % 2 === 0 : false, motifFrame ? motifFrame.a : null).forEach(function (pth) {
-                L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts, motif: true });
+                        lastM ? (lastM.closed ? lastM.pts[0] : lastM.pts[lastM.pts.length - 1]) : null, mf ? mf.k % 2 === 0 : false, motifFrame ? motifFrame.a : null, mf ? mf.mid : null).forEach(function (pth) {
+                var mp = { feature: feat, width: wInf, closed: false, pts: pth.pts, motif: true }; if (pth.glide) mp.glide = true; L.paths.push(mp);
               });
               return;
             }
@@ -4214,7 +4239,7 @@
              part's first solid layer on its infill in this pattern; null: straight lines, as every other bridge */
           var brPat = o.waveBridgePattern && P._waveFrame && P.role === 'part' && !waveZone ? o.waveBridgePattern : null;
           if (brPat) {
-            motifFrame = P._waveFrame.a != null ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
+            motifFrame = P._waveFrame.a != null ? { a: P._waveFrame.a, k: i - P._waveFrame.i, mid: P._waveFrame.mid } : null;
             builtFrame = brPat === 'hilbertcurve' && o.waveBuildUp && P._builtOver && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
           }
           solidFill(bridgeInner, 'Bridge', brPat);
@@ -4227,11 +4252,12 @@
           var builtPat = o.waveBuildUp && P._builtOver && !waveZone && fpBuilt && P.role === 'part' ? fpBuilt : null;
           builtAlong = o.waveBuildUp && P._builtOver && P._builtOver.a != null && !waveZone && P.role === 'part' && o.waveBuildTopLines !== false ? P._builtOver : null;   /* (o.waveBuildTopLines, the one switch for it: the owner, 2026-12-22, "can we just add a top surface check box to eliminate the confusion") */
           builtFrame = builtPat === 'hilbertcurve' && P._builtOver.a != null ? { ref: P._builtOver, k: i - P._builtOver.i } : null;
-          var overWave = P._waveFrame && P._waveFrame.a != null && P.role === 'part' ? { a: P._waveFrame.a, k: i - P._waveFrame.i } : null;
-          motifFrame = builtPat ? overWave : null;
+          var overWave = P._waveFrame && P._waveFrame.a != null && P.role === 'part' ? { a: P._waveFrame.a, k: i - P._waveFrame.i, mid: P._waveFrame.mid } : null;
           /* (a floor named in the list keeps its pattern where it is the part's top too - the owner's slice, 2026-12-22: "wave, chevron,
              herringbone" on a band three floors thick, its third floor the top's monotonic lines) */
           var fpTop = fpHere && fpHere !== 'profile' ? (fpHere === 'wave' ? 'zigzag' : fpHere) : null;
+          /* (a floor that is the part's top points the way the waves grow too: its chevron, scales and fishbone lay a quarter turn off, 2026-12-24) */
+          motifFrame = fpTop || builtPat ? overWave : null;
           solidFill(topOnly, 'Top surface', fpTop || builtPat || o.topPattern || o.solidPattern);
           /* THE FLOOR'S OWN PATTERN (o.waveFloorPattern, NSO's wave_overhang_floor_pattern; the owner, 2026-12-20: "I need to test Hilbert-curve
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
@@ -5261,6 +5287,12 @@
         best = len; F.a = a; F.ledgeY = -mx * Math.sin(a) + my * Math.cos(a);
       }
     });
+    /* the middle of the waves across the way they grow (the fishbone's spine) */
+    if (F.a != null) {
+      var lo = Infinity, hi = -Infinity, ca = Math.cos(F.a), sa = Math.sin(F.a);
+      zone.forEach(function (pl) { pl.forEach(function (q) { var u = q[0] * ca + q[1] * sa; if (u < lo) lo = u; if (u > hi) hi = u; }); });
+      F.mid = (lo + hi) / 2;
+    }
     return F;
   }
   function waveBuildUp(layers, o) {
@@ -5387,7 +5419,7 @@
           for (var rj = runs.length - 1; rj > 0; rj--) if (runs[rj].band === runs[rj - 1].band) { runs[rj - 1].pts = runs[rj - 1].pts.concat(runs[rj].pts.slice(1)); runs.splice(rj, 1); }
           if (runs.length === 1) {                                            /* whole, in one strip: as it is (a loop stays a loop) */
             if (runs[0].band < 0) { kept.push(pa); return; }
-            (groups[runs[0].band] = groups[runs[0].band] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true }) });
+            (groups[runs[0].band] = groups[runs[0].band] || []).push({ k: k, q: qi, pa: Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true, glide: false }) });   /* (the strips lay it in another order: no gliding to it) */
             movedAny = true; pieces++;
             return;
           }

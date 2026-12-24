@@ -1064,7 +1064,7 @@ function frustum(n, r0, r1, z0, z1) {
     check('the lists\' name for the star', SL.patternLabel('octagramspiral') === 'octagram spiral' && SL.patternLabel('gyroid') === 'gyroid');
     /* THE MOTIF FILLS (motifFill: wave scales, herringbone, chevron - NSO's own; the owner, 2026-12-22): each a solid layer. A 40 x 30 region
        with a hole, the beads drawn 0.42 wide on a 0.1 mm raster: what they cover, the length laid against area / spacing, nothing outside */
-    ['wavescales', 'herringbone', 'chevron'].forEach(kind => {
+    ['wavescales', 'herringbone', 'chevron', 'fishbone'].forEach(kind => {
       const reg = [[[0, 0], [40, 0], [40, 30], [0, 30]], [[12, 10], [12, 20], [20, 20], [20, 10]]], s = 0.42, C = 0.1, NX = 400, NY = 300;
       const run = (size) => SL.motifFill(reg, kind, s, size, kind === 'herringbone' ? Math.PI / 4 : 0, [0, 0], 3 * s, [0, 0]);
       const mp = run(4), hit = new Uint8Array(NX * NY);
@@ -1082,9 +1082,18 @@ function frustum(n, r0, r1, z0, z1) {
       for (let iy = 0; iy < NY; iy++) for (let ix = 0; ix < NX; ix++) { const cx = (ix + 0.5) * C, cy = (iy + 0.5) * C; if (!inReg(cx, cy)) continue; cells++; if (hit[iy * NX + ix]) got++; }
       const cover = got / cells, ratio = len / (1120 / s), big = run(8);
       check(kind + ': a solid layer - the beads cover the region, the length laid is the area over the spacing within 6 %, nothing laid outside, and Pattern size 8 draws it bigger (fewer points along the strokes)',
-        mp.length > 0 && cover > 0.95 && Math.abs(ratio - 1) < 0.06 && outside === 0 && big.length > 0 && big.reduce((n, pa) => n + pa.pts.length, 0) < mp.reduce((n, pa) => n + pa.pts.length, 0),
+        mp.length > 0 && cover > 0.95 && Math.abs(ratio - 1) < 0.06 && outside === 0 && big.length > 0 && (kind === 'fishbone' ? big.length === mp.length : big.reduce((n, pa) => n + pa.pts.length, 0) < mp.reduce((n, pa) => n + pa.pts.length, 0)),
         (cover * 100).toFixed(1) + ' % covered, length x' + ratio.toFixed(3) + ', ' + mp.length + ' strokes (' + big.length + ' at 8 mm)');
     });
+    /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
+       degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
+    { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);
+      const sg = []; A.forEach(pa => { for (let i = 1; i < pa.pts.length; i++) { const p = pa.pts[i - 1], q = pa.pts[i]; if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 1) sg.push([p, q]); } });
+      const spine = sg.filter(([p, q]) => Math.abs(p[0] - q[0]) < 1e-6), ribs = sg.filter(([p, q]) => Math.abs(p[0] - q[0]) > 1e-6), mx = ([p, q]) => (p[0] + q[0]) / 2, up = ([p, q]) => (q[1] - p[1]) / (q[0] - p[0]);
+      const corner = ribs.filter(r => (r[0][1] + r[1][1]) / 2 > 24 && (mx(r) < 6 || mx(r) > 18)), over = ribs.some(([p, q]) => (p[0] - 12) * (q[0] - 12) < 0), first = (F) => Math.min(...F.flatMap(pa => pa.pts.filter(q => Math.abs(q[0]) < 1e-6).map(q => q[1])));
+      check('fishbone: a spine of 3 lines up the middle, every rib back at 45 degrees from it - across the tip\'s corners - none laid over the spine, the next layer half a line along',
+        spine.length === 3 && spine.every(l => Math.abs(mx(l) - 12) < 0.5) && ribs.every(l => Math.abs(up(l) - (mx(l) < 12 ? 1 : -1)) < 1e-6) && corner.length > 10 && !over && Math.abs(Math.abs(first(A) - first(B)) - s * Math.SQRT2 / 2) < 0.01,
+        JSON.stringify([spine.length, ribs.length, corner.length, over, first(A), first(B)])); }
     /* ...OVER A WAVE they point the way it grows (the owner, 2026-12-22: "turned 90 degrees so they point where they're going on these waves"):
        a band out along +X from a post, two floors of chevron - every corner of every line on a row along the growth (y a whole leg apart), its point
        forward or back along it; and of wave scales - each ring's ends behind its middle */
@@ -1095,6 +1104,12 @@ function frustum(n, r0, r1, z0, z1) {
         .objects[0].layers.map(L => L.paths.filter(pa => pa.motif)).filter(m => m.length);
       const cv = floors('chevron'), cols = cv.map(m => { const s = new Set(); m.forEach(pa => { for (let i = 1; i + 1 < pa.pts.length; i++) { const A = pa.pts[i - 1], B = pa.pts[i], C2 = pa.pts[i + 1];
         if (Math.abs((B[0] - A[0]) * (C2[1] - B[1]) - (B[1] - A[1]) * (C2[0] - B[0])) > 0.5 && B[0] > -8 && B[0] < 14 && Math.abs(B[1]) < 16) s.add(((((B[1] % 4) + 4.005) % 4)).toFixed(1)); } }); return [...s]; });
+      /* (a listed floor that is the part's top points that way too: fishbone's spine lay across the lip on it, 2026-12-24) */
+      { const st = []; bx(-18, -20, 0, -12, 20, 5.6, st); bx(-12, -20, 5, 18, 20, 5.6, st);
+        const Ls = SL.sliceObjects([{ name: 'band', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveFloorPatterns: 'fishbone, fishbone' }), wasm).objects[0].layers;
+        const sp = Ls.map(L => { let ax = 0, ay = 0, hops = 0; L.paths.filter(pa => pa.motif).forEach(pa => { if (pa.glide) hops++; for (let i = 1; i < pa.pts.length; i++) { const dx = Math.abs(pa.pts[i][0] - pa.pts[i - 1][0]), dy = Math.abs(pa.pts[i][1] - pa.pts[i - 1][1]); if (dy < 1e-6 && dx > 15) ax++; if (dx < 1e-6 && dy > 15) ay++; } }); return [ax, ay, hops, L.paths.filter(pa => pa.motif).length]; }).filter(q => q[3]);
+        check('over a wave: two fishbone floors, the second the top - each with its spine out along the growth, its ribs joined end to end or stepped over the spine without retracting',
+          sp.length === 2 && sp.every(q => q[0] === 3 && q[1] === 0 && q[2] > 0.8 * q[3]), JSON.stringify(sp)); }
       const ws = floors('wavescales'); let fwd = 0, arcs = 0;
       (ws[0] || []).forEach(pa => { const P = pa.pts; if (P.length < 8) return; arcs++; const xs = P.map(q => q[0]), e0 = Math.min(P[0][0], P[P.length - 1][0]), e1 = Math.max(P[0][0], P[P.length - 1][0]); if (Math.max(...xs) - e1 > e0 - Math.min(...xs)) fwd++; });
       /* ...and laid wave by wave (the owner, 2026-12-22: not "jumping out to them and coming back to fill the gaps between"): the strokes' middles
