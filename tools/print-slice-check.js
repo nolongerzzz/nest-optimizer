@@ -1177,6 +1177,16 @@ async function main() {
               const gp = rp.ok ? L.text(await L.R.openZip(rp.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
               const i0 = gp.indexOf('; MACHINE_START_GCODE_END'), i1 = gp.indexOf('; MACHINE_END_GCODE_START');
               let x = 0, y = 0, z = 0, seq = 0; const dips = [], lines = [], zs = {}; let low = Infinity;
+              /* THE DIP IS DRY ALL THE WAY (the owner's P1S, 2026-12-24: "the lines at the base are floating above the plate"): no push back
+                 before a dip - the nozzle primed, it dribbled a thread out past both ends of every stair */
+              { let px = 0, py = 0, lastBare = 0, nDip = 0, primed = 0;
+                gp.slice(i0, i1).forEach(l => { let m;
+                  if ((m = /^G1 E(-?[\d.]+) F/.exec(l))) { lastBare = +m[1]; return; }
+                  if (!(m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) return;
+                  const nx = +m[1], ny = +m[2], e = / E([\d.]+)/.exec(m[3]), len = Math.hypot(nx - px, ny - py);
+                  if (e && +e[1] < 0.001 && len > 40) { nDip++; if (lastBare > 0) primed++; }
+                  px = nx; py = ny; });
+                check('...the dips are dry all the way: ' + nDip + ' of them, none with the nozzle pushed back before it (' + primed + ')', rp.ok && nDip >= 80 && primed === 0, JSON.stringify([nDip, primed])); }
               const built = new Map(), cell = (px, py) => Math.round(px * 4) + ':' + Math.round(py * 4);
               const along = (x0, y0, x1, y1, fn) => { const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.125)); for (let q = 0; q <= n; q++) fn(x0 + (x1 - x0) * q / n, y0 + (y1 - y0) * q / n, q / n); };
               gp.slice(i0, i1).forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) zs[m[1]] = 1;

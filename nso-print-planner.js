@@ -1094,7 +1094,7 @@
           if (sl > 1e-9) segs.push({ l: sl, ux: sx / sl, uy: sy / sl, v: 0, a: 0 });
         }
         var item = {
-          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, wipeBack: !!p.wipeBack, coast: !!p.waveCoast, pts: pts,
+          obj: oi, slot: p.slot != null ? p.slot : (L.slot || 0), feature: p.feature, glide: !!p.glide, thin: !!p.thinWall, keep: p.feature === 'Bridge' || spans || !!p.wave, strand: !!p.wave || !!p.noWipe, dry: !!p.stepDip, wipeBack: !!p.wipeBack, coast: !!p.waveCoast, pts: pts,
           wave: !!p.wave || p.floorFan >= 0, waveFan: p.wave && p.waveFan >= 0 ? p.waveFan : p.floorFan >= 0 ? p.floorFan : null, closed: !!p.closed, loop: loop, segs: segs,
           /* Studio's role_base_wipe_speed: the wipe at the line's own speed; off, at wipe_speed */
           bead: bead, vFeature: fs.v, vWipe: S.retract.wipeRoleBased === false ? S.retract.wipeSpeed : v, v: v, a: fs.a, len: pathLength(pts), rings: rings, section: L.sectionPolys
@@ -2921,6 +2921,7 @@
       var pd = st.pending;
       if (!pd) return;
       st.pending = null;
+      if (pd.it.dry && st.retracted) return;                       /* (a dry dip: still retracted) */
       if (!pd.it.retractAfter || R.length <= 0) return;
       /* off a wave strand, no wipe: the role-based wipe ran back along it at the wave's 2 mm/s, retracting as it dragged over a strand
          just laid in the air (the owner's thin model, 2026-12-04) - it retracts where it ends instead */
@@ -2967,7 +2968,7 @@
       st.retractLen = R.length;
     }
     function deretract() {
-      if (!st.retracted) return;
+      if (!st.retracted || st.dry) return;
       /* after a filament change the filament is out by the change's own length (retract_length_toolchange), and goes back by that */
       put('G1 E' + fe((st.retractLen != null ? st.retractLen : R.length) + R.restartExtra + (st.returnPrime || 0)) + ' F' + fmt(R.deretractSpeed * 60, 0));
       st.returnPrime = 0;
@@ -3549,6 +3550,10 @@
       items.forEach(function (it, k) {
         var t = it.travel, glided = false, npDown = false;
         var pt = it.pts[0];
+        /* THE STEP-BACK STAIRS' DIP IS DRY ALL THE WAY (the owner's P1S, 2026-12-24: "the lines at the base are floating above the plate, so
+           they never stick to anything" - the nozzle was primed before each dip and dribbled a thread 15 mm out past both ends of every
+           stair, the tangle on the print): no push back before it, and none to pull after - it runs as retracted as it arrived */
+        st.dry = !!it.dry;
         var tFirst = first;
         var prev = k ? items[k - 1] : null;
         // ----- the boundary and the travel to this path
