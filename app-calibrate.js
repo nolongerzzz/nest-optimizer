@@ -2173,9 +2173,11 @@
         var m = vals.length;
         return {
           pieces: vals.map(function (v, k) {
-            var T = base + h * (1 + v), x0 = (k - (m - 1) / 2) * (X + G) - X / 2, out = [];
-            box(x0, -Y / 2, 0, x0 + X, Y / 2, T, out);
-            return { name: 'Step-back ' + v + (v === 1 ? ' level' : ' levels'), soup: out, at: [0, 0], printOver: { stepLevels: v, stepAt: base, stepSpeed: v0 } };
+            /* (each slab about its own centre, AT its place in the row: a piece is put on the plate by `at` - with the place in the soup and
+               `at` [0, 0] all the slabs landed on the one spot, 7 laid through each other - the owner's P1S, 2026-12-24) */
+            var T = base + h * (1 + v), out = [];
+            box(-X / 2, -Y / 2, 0, X / 2, Y / 2, T, out);
+            return { name: 'Step-back ' + v + (v === 1 ? ' level' : ' levels'), soup: out, at: [(k - (m - 1) / 2) * (X + G), 0], printOver: { stepLevels: v, stepAt: base, stepSpeed: v0 } };
           }),
           rows: Object.assign({}, TEST_ROWS, { timelapse: false }),
           bands: vals.map(function (v) { return { label: v + (v === 1 ? ' level' : ' levels'), value: v }; }),

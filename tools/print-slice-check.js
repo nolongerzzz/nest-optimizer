@@ -1171,7 +1171,7 @@ async function main() {
             {
               const CALs = require(path.join(ROOT, 'app-calibrate.js')), ts = CALs.test('wavestep'), cx = { layerMm: 0.2, firstLayerMm: 0.2, bedMm: 180, wallMm: 0.42 };
               const plS = ts.plan(cx, ts.params(cx)), plB = ts.plan(cx, Object.assign(ts.params(cx), { shape: 'slabs' }));
-              const slice = async pl => PRINT.build(PRINT.pieceObjects(pl.pieces.map((pc, k) => ({ name: pc.name, soup: new Float32Array(pc.soup), sourceId: 120 + k, printOver: pc.printOver })), a1.bed), { config: tpl, printer: a1 },
+              const slice = async pl => PRINT.build(PRINT.pieceObjects(pl.pieces.map((pc, k) => ({ name: pc.name, soup: new Float32Array(pc.soup).map((c, q) => c + (q % 3 === 0 ? pc.at[0] : q % 3 === 1 ? pc.at[1] : 0)) /* (where Calibrate puts it: `at`) */, sourceId: 120 + k, printOver: pc.printOver })), a1.bed), { config: tpl, printer: a1 },
                 { settings: Object.assign({}, base, pl.rows) });
               const rp = await slice(plS), rb = await slice(plB);
               const gp = rp.ok ? L.text(await L.R.openZip(rp.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];

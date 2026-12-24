@@ -526,7 +526,9 @@ async function main() {
       const sl = st.plan(ctx, Object.assign(st.params(ctx), { shape: 'slabs' })), tops = sl.pieces.map(q => +bbox(q.soup)[5].toFixed(2));
       check('...Slabs, the sweep itself (2026-12-20: "not a wave test"): as many as fit - 2, 4, 6, 8, 10 levels, a 1 mm slab each, one layer plus its levels over it, swept at 20 mm/s, no waves',
             JSON.stringify(sl.pieces.map(q => [q.printOver.stepLevels, q.printOver.stepAt, q.printOver.stepSpeed, q.printOver.stepProbe])) === '[[2,1,20,null],[4,1,20,null],[6,1,20,null],[8,1,20,null],[10,1,20,null]]' && JSON.stringify(tops) === '[1.6,2,2.4,2.8,3.2]' &&
-            !sl.rows.waveOverhangs && !sl.rows.waveTie, JSON.stringify([sl.pieces.map(q => [q.name, q.printOver]), tops, sl.rows])); }
+            !sl.rows.waveOverhangs && !sl.rows.waveTie, JSON.stringify([sl.pieces.map(q => [q.name, q.printOver]), tops, sl.rows]));
+      /* (the owner's P1S, 2026-12-24: all the slabs on the one spot, laid through each other - a piece goes where `at` says) */
+      check('...each slab at its own place in the row: 32 mm apart, a 24 mm slab about its own centre', JSON.stringify(sl.pieces.map(q => q.at)) === '[[-64,0],[-32,0],[0,0],[32,0],[64,0]]' && sl.pieces.every(q => { const b = bbox(q.soup); return b[0] === -12 && b[3] === 12; }), JSON.stringify(sl.pieces.map(q => [q.at, bbox(q.soup)]))); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));
       check('the Waves test starts at 0.35 / 0.15 on PLA and PETG alike (the owner, 2026-12-19: "they work best on both"), tied, with the floor\'s perimeter',
             [wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim].join() === '0.35,0.15,0.35,0.15,1,1' && CAL.test('waves').plan(ctxFor('profile'), wpl).rows.waveOutline === true,
