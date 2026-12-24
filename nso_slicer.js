@@ -4478,6 +4478,7 @@
           L.paths = L.paths.filter(function (p) { return p.feature === 'Bridge' && p.free; }).concat(L.paths.filter(function (p) { return !(p.feature === 'Bridge' && p.free); }));
         });
         if (P.role === 'part' && o.islandOrder) { var endAt = null; P.layers.forEach(function (L, li) { endAt = islandOrder(g, L, S[li], endAt); }); }
+        if (P.role === 'part' && (o.waveTie || o._floorPats)) tiedWallsFirst(P.layers);
         if (P.role === 'part' && o.waveBuildUp) waveBuildUp(P.layers, o);
       };
       var colRule = function (P) { if (P.role === 'support' && o.supportInterfaceRule === 'column') columnRule(g, P, perObject, planes, o); };
@@ -5495,6 +5496,91 @@
       }
     }
     return nearestStrokes(strokes);
+  }
+  /**
+   * A TIED FLOOR'S WALL BEFORE THE NEXT FLOOR'S RING BESIDE IT (the owner, 2026-12-24, a round with two floors tied, the replay's touches and
+   * his print: "brush at rim and pillar confirmed ... fix the wall order"). A floor laid with the wave leaves its own outer wall - round the rim
+   * and round the post - to be laid when its layer comes; by then the floor over it had its ring a bead away and a layer up, and the
+   * nozzle's flat tip ran along it. Each such loop goes down whole just before the first higher ring within TIED_WALL_NEAR_MM of it.
+   * Only where all that it lies on, and its own floor beside it, is down by then: along a straight lip, where every floor's lines
+   * end at the side walls while the wave is still growing, the wall would have to be cut at every line - it stays as it was.
+   */
+  var TIED_WALL_NEAR_MM = 0.85;      /* half the nozzle's flat tip (about 1 mm across) and half a bead, and a little */
+  function tiedWallsFirst(layers) {
+    var sample = function (pa, f) {
+      var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts;
+      for (var q = 1; q < pts.length; q++) for (var n = Math.max(1, Math.ceil(Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]) / 0.3)), m = 0; m <= n; m++) if (f(pts[q - 1][0] + (pts[q][0] - pts[q - 1][0]) * m / n, pts[q - 1][1] + (pts[q][1] - pts[q - 1][1]) * m / n)) return true;
+      return false;
+    };
+    var nearTo = function (pa, all, r) {          /* -> is a path within TIED_WALL_NEAR_MM of this one (all: is the whole of it, within r) */
+      var R = r || TIED_WALL_NEAR_MM, cells = {};
+      sample(pa, function (x, y) { var k = Math.floor(x / R) + ',' + Math.floor(y / R); (cells[k] = cells[k] || []).push([x, y]); });
+      return function (pb) {
+        var hit = function (x, y) {
+          var cx = Math.floor(x / R), cy = Math.floor(y / R);
+          for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) { var c = cells[(cx + i) + ',' + (cy + j)]; if (c) for (var e = 0; e < c.length; e++) if (Math.hypot(c[e][0] - x, c[e][1] - y) < R) return true; }
+          return false;
+        };
+        return all ? !sample(pb, function (x, y) { return !hit(x, y); }) : sample(pb, hit);
+      };
+    };
+    var within = function (loop, pa) { var inn = insideIndex([loop.pts]); return pa.pts.every(function (q) { return inn(q[0], q[1]); }); };
+    layers.forEach(function (L, i) {
+      if (!L.wave || !L.paths.some(function (pa) { return pa.wave && pa.waveLift > 0; })) return;
+      var top = 0, stay = [];                      /* (stay: the last floor's walls that were not moved) */
+      L.paths.forEach(function (pa) { if (pa.wave && pa.waveLift > top) top = pa.waveLift; });
+      for (var k = 1; i + k < layers.length; k++) {
+        var U = layers[i + k], lift = +(U.printZ - L.printZ).toFixed(5), stayed = [], posts = [];
+        if (U.wave || lift > top + 1e-6) break;
+        var moved = function (pa) { return Object.assign({}, pa, { waveLift: lift, waveBuild: true, noWipe: true, glide: false }); };
+        /* the outer walls that are loops: one path, or pieces end to end (a wall that partly hangs is cut where its speed changes) */
+        var loops = [], run = null;
+        U.paths.forEach(function (pa) {
+          var isWall = !pa.wave && !pa.zs && pa.pts && pa.pts.length > 1 && (pa.feature === 'Outer wall' || pa.feature === 'Overhang wall');
+          if (!isWall) { run = null; return; }
+          if (pa.closed) { run = null; if (pa.feature === 'Outer wall') loops.push({ parts: [pa], pts: pa.pts, closed: true }); return; }
+          var a = pa.pts[0], b = pa.pts[pa.pts.length - 1], e = run && run.pts[run.pts.length - 1];
+          if (run && Math.hypot(e[0] - a[0], e[1] - a[1]) < 0.02) { run.parts.push(pa); run.pts = run.pts.concat(pa.pts.slice(1)); }
+          else run = { parts: [pa], pts: pa.pts.slice(), closed: true };
+          if (Math.hypot(run.pts[0][0] - b[0], run.pts[0][1] - b[1]) < 0.02 && run.parts.some(function (q) { return q.feature === 'Outer wall'; })) { loops.push(run); run = null; }
+        });
+        /* THE SAME WALL ONCE (found on a 26 mm test disc, the same day; not on the owner's 30 and 60 mm rounds): what the ties leave at the rim is
+           a ring one wall wide, and by a hair of rounding its outer edge and its inner edge each gave a wall, both down its middle */
+        loops = loops.filter(function (lp, li) {
+          for (var lo = 0; lo < loops.length; lo++) {
+            var lq = loops[lo];
+            if (lo === li || lq.gone || lq.parts.length > lp.parts.length || (lq.parts.length === lp.parts.length && lo > li) || !nearTo(lq, true, 0.35)(lp) || !nearTo(lp, true, 0.35)(lq)) continue;
+            lp.gone = true;
+            U.paths = U.paths.filter(function (pb) { return lp.parts.indexOf(pb) < 0; });
+            return false;
+          }
+          return true;
+        });
+        if (lift > top - 1e-6) break;              /* (the highest tied floor has no ring over it) */
+        loops.forEach(function (lp) {
+          var near = nearTo(lp), at = -1;
+          for (var q = 0; q < L.paths.length; q++) {
+            var pb = L.paths[q];
+            if (!pb.pts || !pb.pts.length) continue;
+            var lb = pb.waveLift || 0;
+            if (at < 0 ? pb.wave && lb > lift + 1e-6 && near(pb) : lb < lift + 1e-6 && near(pb)) { if (at < 0) at = q; else { at = -1; break; } }
+          }
+          if (at < 0 || stay.some(near)) { stayed.push(lp); return; }
+          L.paths.splice.apply(L.paths, [at, 0].concat(lp.parts.map(moved)));
+          U.paths = U.paths.filter(function (pb) { return lp.parts.indexOf(pb) < 0; });
+          if (lift < top - U.h - 1e-6 && !L.paths.some(function (pb) { return pb.wave && Math.abs((pb.waveLift || 0) - lift) < 1e-6 && within(lp, pb); })) posts.push(lp);
+        });
+        /* (round the post, with another floor's loop to come over it: what this floor has inside its loop first, then the loop) */
+        posts.forEach(function (lp) {
+          var inside = U.paths.filter(function (pb) { return pb.pts && !pb.zs && within(lp, pb); });
+          if (!inside.length) return;
+          var at2 = L.paths.findIndex(function (pb) { return pb.pts === lp.parts[0].pts; });
+          U.paths = U.paths.filter(function (pb) { return inside.indexOf(pb) < 0; });
+          L.paths.splice.apply(L.paths, [at2, 0].concat(inside.map(moved)));
+        });
+        stay = stayed;
+      }
+    });
   }
   function waveBuildUp(layers, o) {
     var backMm = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, back = backMm;
