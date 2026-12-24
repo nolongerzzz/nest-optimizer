@@ -903,6 +903,8 @@
                           <input type="number" id="cal-waves-buildLayers" step="1" inputmode="numeric" autocomplete="off" title="How many layers in the cascade should follow the floors? With Cascade ticked the floors always go down with the wave; this many layers after them do too. 0: the floors only. The layers past it print in their own turn."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-buildPhase">Phased Layers
                           <input type="number" id="cal-waves-buildPhase" step="1" inputmode="numeric" autocomplete="off" title="How many layers per phase? The cascade's layers, counted from the first one over the wave (the floors included), are built this many at a time: a phase's fill in strips from the post out, then that phase's walls whole - one continuous wall a layer. 0: no phases - every layer at every stop, walls in strokes."><span>layers</span></label>
+                        <label class="vp-bend-field" for="cal-waves-returnRetract">Return retract
+                          <input type="number" id="cal-waves-returnRetract" step="0.1" inputmode="decimal" autocomplete="off" title="With Cascade: extra filament pulled back, mm, after the last line of each climb, before the nozzle comes back down to the wave - and not pushed back on arrival, so the wave line does not start on what the fast lines above left in the nozzle. 0: off. Too much: the wave line starts thin."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-capDepth">Cap depth
                           <input type="number" id="cal-waves-capDepth" step="0.5" inputmode="decimal" autocomplete="off" title="How far back from the ledge the sweep starts on the post, mm: the post behind it prints as an ordinary layer (its walls and fill at the profile's speed, first), the cap's strands start against it. 0: the whole post (6 mm), from its back edge. Step it toward the ledge a print at a time while it holds."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-capSpeed">Cap speed
@@ -5798,15 +5800,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=64e21293"></script>
+  <script src="nso-print-planner.js?v=c2dc151f"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=a60c6a13"></script>
+  <script src="app-print.js?v=edd5554a"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=f965907d"></script>
+  <script src="app-calibrate.js?v=a38d4c1e"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

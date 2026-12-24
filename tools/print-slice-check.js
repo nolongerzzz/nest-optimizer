@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildTopLines: true, waveInfillAll: false, waveBuildPhase: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildTopLines: true, waveReturnRetract: 0, waveInfillAll: false, waveBuildPhase: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1578,7 +1578,7 @@ async function main() {
               const one = async (all) => {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
                   { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveSpeed: 4, waveFloorPatterns: 'wave, hilbert', waveBuildUp: true, waveBuildLayers: 1,
-                    topLayers: 1, topThick: 0, density: 30, pattern: 'grid', waveInfillAll: all }) });
+                    topLayers: 1, topThick: 0, density: 30, pattern: 'grid', waveInfillAll: all, waveReturnRetract: all ? 0.4 : 0 }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
                 let zc = 0, ft = '', x = 0, y = 0; const len = {};
                 gl.forEach(l => { let m; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1].trim();
@@ -1588,11 +1588,14 @@ async function main() {
                       o2.all += d; if (Math.abs(nx - x) < 0.02 * d) o2.along += d; }
                     x = nx; y = ny; } });
                 const share = (k) => len[k] && len[k].all > 5 ? +(len[k].along / len[k].all).toFixed(2) : null;
-                return { ok: r.ok, cascade: share('5.8'), over: share('6.2') };
+                /* (Return retract: after a climb's last line 0.4 mm more pulled, then down to the wave and only the retraction pushed back) */
+                const back = (gl.join('\n').match(/G1 E-\.4 F1800\n(?:M204 S\d+\n)?G1 Z[\d.]+\nG1 X[-\d.]+ Y[-\d.]+ F\d+\nG1 Z5\.2\nG1 E\.8 F/g) || []).length;
+                return { ok: r.ok, cascade: share('5.8'), over: share('6.2'), back };
               };
               const off = await one(false), on = await one(true);
               check('...the infill\'s lines along the wave: on the cascade\'s layer ' + off.cascade + ' of its length, on a layer over the cascade ' + off.over + ' (the grid); with Lines along the wave chosen ' + on.over,
                 off.ok && on.ok && off.cascade > 0.95 && off.over !== null && off.over < 0.2 && on.over > 0.95, JSON.stringify([off, on]));
+              check('...Return retract 0.4 mm (the owner, 2026-12-24: "it comes shooting out fast on that return"): ' + on.back + ' returns to the wave each pull 0.4 mm more and push back the retraction alone; none without it (' + off.back + ')', on.back > 3 && off.back === 0, JSON.stringify([off.back, on.back]));
             }
             /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
                sweep, the next a Hilbert curve in its own layer, the one after neither */

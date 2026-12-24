@@ -685,7 +685,7 @@ async function main() {
   {
     const wallsRow = await val('slice-set-walls');
     await page.evaluate(() => { const b = document.getElementById('cal-waves-build'); if (!b.checked) b.click(); });
-    for (const [k, v] of [['buildLead', 60], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid']]) await set('cal-waves-' + k, v);
+    for (const [k, v] of [['buildLead', 60], ['returnRetract', 0.4], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid']]) await set('cal-waves-' + k, v);
     await put('waves');
     const ov = await page.evaluate(() => window.NSO_Print.card.testOverride());
     check('Head start 60, Phased Layers 60, Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 60, 30, 0.24, 3, 2, 40, 'gyroid']);
@@ -694,6 +694,7 @@ async function main() {
     check('...and the sliced file has them: head start 60, phases of 60, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',
       [cfg.wave_overhang_build_lead, cfg.wave_overhang_build_phase, cfg.wave_overhang_ease_layers, cfg.layer_height, cfg.wall_loops, cfg.top_shell_layers, cfg.sparse_infill_density, cfg.sparse_infill_pattern],
       ['60', '60', '30', '0.24', '3', '2', '40%', 'gyroid']);
+    check('...Return retract 0.4 is in the file', cfg.wave_overhang_return_retract, '0.4');
     check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
     await set('cal-waves-infill', 'wavelines'); await put('waves');

@@ -2915,6 +2915,7 @@
     }
     /** The wipe and retraction that end the path pending in `st` (Studio writes
      *  them after the next marker, so a layer's last wipe follows CHANGE_LAYER). */
+    var RETURN_EXTRA = Math.max(0, Math.min(5, parseFloat(raw(opts.config, 'wave_overhang_return_retract')) || 0));
     var WIPE_LIFT_MM = 0.2;   /* how far a wipe rises over its length (flushRetract) - a layer at 0.2 mm, under the z hop that follows */
     function flushRetract() {
       var pd = st.pending;
@@ -2954,6 +2955,11 @@
       } else {
         put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0));
       }
+      /* BACK DOWN TO THE WAVE WITH LESS IN THE NOZZLE (wave_overhang_return_retract, mm; the owner, 2026-12-24: "when the tool returns to
+         the wave after filling in the very top, it needs a retract boost, as the lines above are going down much faster ... it comes
+         shooting out fast on that return"): the cascade's last line before the nozzle goes back down to the wave is followed by this much
+         more retraction, and it is NOT pushed back on arrival - the wave's strand starts on what the fast lines left in the nozzle */
+      if (pd.it.wipeBack && RETURN_EXTRA > 0) put('G1 E-' + fe(RETURN_EXTRA) + ' F' + fmt(R.speed * 60, 0));
       st.retracted = true;
       st.retractLen = R.length;
     }
