@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4308,7 +4308,7 @@
               : connect(scanFill(g.polys(sparse), P._builtOver.a, sInf / dens, P._builtOver.ledgeY + 0.123), 0, hull);
           /* SPOKES over a wave (o.waveInfillSpokes), in the layers laid whole */
           else if (o.waveInfillSpokes && P._waveFrame && P._waveFrame.a != null && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
-            lineFill = waveSpokeFill(g.polys(sparse), P._waveFrame, sInf / dens, wInf);
+            lineFill = waveSpokeFill(g.polys(sparse), P._waveFrame, sInf / dens, wInf, !!o.waveInfillTeeth);
           if (lineFill) {
             lineFill.forEach(function (pth) { L.paths.push({ feature: 'Sparse infill', width: wInf, closed: false, pts: pth.pts }); });
           } else if (!g.isEmpty(sparse) && oS.sparseDensity > 0 && o.sparsePattern === 'gyroid') {
@@ -5348,14 +5348,20 @@
    * pulls the rim in), and forks in two each time the way round has doubled, so the gaps stay between two thirds and four thirds of the
    * spacing out to the rim; inward over the post the forks run the other way. The count is the one that lays the density asked for.
    * Straight out from an edge there is nothing to spread: the same lines side by side, in a slow S.
+   * teeth (o.waveInfillTeeth; the owner, the same day: "a sawtooth line might be useful, since it would also shrink differently in our favor ...
+   * for both round and straight waves"): straight out, each line folded into teeth SPOKE_TOOTH mm a leg at 45 degrees - it can fold at the
+   * corners as it shrinks. Every line's teeth turn at the same distance out, so lines side by side nest and never meet, and every layer's lie
+   * on the last's.
    */
+  var SPOKE_TOOTH = 3;                /* a tooth's leg, measured along the way out (and as far across) */
+  function toothAt(d) { var t = d / SPOKE_TOOTH, k = Math.floor(t), f = t - k; return SPOKE_TOOTH * (((k % 2) + 2) % 2 ? 0.5 - f : f - 0.5); }
   var SPOKE_LEAN = 25 * Math.PI / 180, SPOKE_S = { amp: 2, wave: 24 };
-  function waveSpokeFill(polys, F, sp, w) {
+  function waveSpokeFill(polys, F, sp, w, teeth) {
     var strokes = [], add = function (pts) { clipLine(pts, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) strokes.push({ pts: pc.pts }); }); };
     if (F.round) {
-      var cx = F.round.x, cy = F.round.y, r0 = Math.max(1, F.round.r), far = 0, lean = Math.tan(SPOKE_LEAN);
+      var cx = F.round.x, cy = F.round.y, r0 = Math.max(1, F.round.r), far = 0, lean = teeth ? 0 : Math.tan(SPOKE_LEAN), longer = Math.cos(teeth ? Math.PI / 4 : SPOKE_LEAN);
       polys.forEach(function (pl) { pl.forEach(function (q) { far = Math.max(far, Math.hypot(q[0] - cx, q[1] - cy)); }); });
-      var lvIn = 0, n0 = 4 * Math.max(1, Math.round(3 * Math.PI * r0 * Math.cos(SPOKE_LEAN) / sp / 4));
+      var lvIn = 0, n0 = 4 * Math.max(1, Math.round(3 * Math.PI * r0 * longer / sp / 4));
       while (n0 / Math.pow(2, lvIn + 1) >= 4 && n0 / Math.pow(2, lvIn + 1) % 1 === 0 && r0 / Math.pow(2, lvIn + 1) > w) lvIn++;
       var n = n0 / Math.pow(2, lvIn), r = r0 / Math.pow(2, lvIn);
       /* a spoke from where it forks off to the rim: at each later fork it goes on as one of the two, to one side and the other by turns */
@@ -5367,8 +5373,10 @@
           var top = r * Math.pow(2, mm + 1);
           if (rr >= top - 1e-9) { mm++; bend = ang; r1 = top; ang += side * Math.PI / (nHere * 2); side = -side; nHere *= 2; continue; }
           var t = bend == null ? 1 : Math.min(1, (rr - r1) / (0.35 * r1)), e = t * t * (3 - 2 * t), a = bend == null ? ang : bend + (ang - bend) * e;
-          if (!(from != null && mm === m && Math.abs(a - from) * rr * 2 < 1.1 * w)) { var A = a + lean * Math.log(rr / r0); pts.push([cx + rr * Math.cos(A), cy + rr * Math.sin(A)]); }
-          rr = Math.min(rr + 0.5, rr < top - 1e-9 ? Math.max(top, rr + 1e-6) : rr + 0.5);
+          if (!(from != null && mm === m && Math.abs(a - from) * rr * 2 < 1.1 * w)) { var A = a + lean * Math.log(rr / r0) + (teeth ? toothAt(rr - r0) * Math.min(1, rr / (2 * SPOKE_TOOTH)) / rr : 0); pts.push([cx + rr * Math.cos(A), cy + rr * Math.sin(A)]); }
+          var nx2 = Math.min(rr + 0.5, top);
+          if (teeth) { var cor = r0 + SPOKE_TOOTH * (Math.floor((rr - r0) / SPOKE_TOOTH + 1e-6) + 1); if (cor < nx2) nx2 = cor; }   /* (a point on every tooth's corner) */
+          rr = nx2 > rr + 1e-6 ? nx2 : rr + 1e-3;
         }
         if (pts.length > 1) add(pts);
       };
@@ -5388,8 +5396,13 @@
       var ca = Math.cos(F.a), sa = Math.sin(F.a), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, S = SPOKE_S;
       polys.forEach(function (pl) { pl.forEach(function (p) { var X = p[0] * ca + p[1] * sa, Y = -p[0] * sa + p[1] * ca; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }); });
       var k0 = 2 * Math.PI / S.wave, sx = sp * (1 + Math.pow(S.amp * k0, 2) / 4), nx = Math.ceil((x1 - x0 + 2 * S.amp) / 2 / sx), mid = F.mid != null ? F.mid : (x0 + x1) / 2;
+      if (teeth) { sx = sp * Math.SQRT2; nx = Math.ceil((x1 - x0 + SPOKE_TOOTH) / 2 / sx) + 1; }
       for (var c = -nx; c <= nx; c++) {
         var ln = [];
+        if (teeth) {
+          for (var kt = Math.floor((y0 - F.ledgeY) / SPOKE_TOOTH); (kt - 1) * SPOKE_TOOTH + F.ledgeY <= y1; kt++) { var yt = F.ledgeY + kt * SPOKE_TOOTH, xt = mid + c * sx + (((kt % 2) + 2) % 2 ? 0.5 : -0.5) * SPOKE_TOOTH; ln.push([xt * ca - yt * sa, xt * sa + yt * ca]); }
+          add(ln); continue;
+        }
         for (var yy = y0; yy <= y1 + 0.5; yy += 0.5) { var xx = mid + c * sx + S.amp * Math.sin(k0 * (yy - F.ledgeY)); ln.push([xx * ca - yy * sa, xx * sa + yy * ca]); }
         add(ln);
       }

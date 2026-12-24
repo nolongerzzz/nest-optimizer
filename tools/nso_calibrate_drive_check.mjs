@@ -702,6 +702,8 @@ async function main() {
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
     await set('cal-waves-infill', 'wavelines'); await put('waves');
     check('Infill pattern "Lines along the wave": the lines on every layer over the wave (waveInfillAll), the profile\'s pattern left at grid', await page.evaluate(() => { const o = window.NSO_Print.card.testOverride(); return o && [o.waveInfillAll, o.pattern]; }), [true, 'grid']);
+    await set('cal-waves-infill', 'sawspokes'); await put('waves');
+    check('Infill pattern "Spokes: sawtooth": both switches, the profile\'s pattern left at grid', await page.evaluate(() => { const o = window.NSO_Print.card.testOverride(); return o && [o.waveInfillSpokes, o.waveInfillTeeth, o.pattern]; }), [true, true, 'grid']);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
     check('...and with the piece off the plate the card slices by its own rows again', await page.evaluate(() => window.NSO_Print.card.testOverride()), null);
   }
