@@ -288,7 +288,7 @@
     /* the built top as straight lines along the fronts - the one switch for it (the owner, 2026-12-22) */
     { key: 'waveBuildTopLines', id: 'slice-set-wave-build-top-lines', cfg: 'wave_overhang_build_top_lines', kind: 'bool', def: true },
     /* (no row on the card: the Waves test's Infill pattern "Lines along the wave" sets it) */
-    { key: 'waveReturnRetract', id: 'slice-set-wave-return-retract', cfg: 'wave_overhang_return_retract', kind: 'num', lo: 0, hi: 5, def: 0 },
+    { key: 'waveReturnRetract', id: 'slice-set-wave-return-retract', cfg: 'wave_overhang_return_retract', kind: 'num', lo: -2, hi: 5, def: 0 },
     { key: 'waveInfillAll', id: 'slice-set-wave-infill-all', cfg: 'wave_overhang_infill_along_all', kind: 'bool', def: false },
     { key: 'waveBuildPhase', id: 'slice-set-wave-build-phase', cfg: 'wave_overhang_build_phase', kind: 'int', lo: 0, hi: 1000, def: 0 },
     { key: 'waveFloorGrid', id: 'slice-set-wave-floor-grid', cfg: 'wave_overhang_floor_grid_spacing', kind: 'num', lo: 0, hi: 10, def: 0 },

@@ -1036,7 +1036,7 @@
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile', patternSize: r(p.patternSize, 4, 1, 30, 1),
              build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 100, 1), buildBack: r(p.buildBack, 0.6, 0, 20, 2), buildLead: r(p.buildLead, 0, 0, 500, 1), buildLayers: r(p.buildLayers, 0, 0, 1000, 0), buildPhase: r(p.buildPhase, 0, 0, 1000, 0),
              /* THE PRINT ABOVE THE FLOORS, THE TEST'S OWN (the owner, 2026-12-23: "all fields on wave card for manual adjustment"): not the Print card's */
-             returnRetract: r(p.returnRetract, 0, 0, 5, 2), layer: r(p.layer, 0.2, 0.05, 0.4, 2), walls: r(p.walls, 2, 0, 10, 0), topLayers: r(p.topLayers, 5, 0, 100, 0), botLayers: r(p.botLayers, 3, 0, 100, 0), density: r(p.density, 15, 0, 100, 0), infill: WAVE_INFILLS[p.infill] ? p.infill : 'grid', topLines: p.topLines == null ? 1 : b(p.topLines) };
+             returnRetract: r(p.returnRetract, 0, -2, 5, 2), layer: r(p.layer, 0.2, 0.05, 0.4, 2), walls: r(p.walls, 2, 0, 10, 0), topLayers: r(p.topLayers, 5, 0, 100, 0), botLayers: r(p.botLayers, 3, 0, 100, 0), density: r(p.density, 15, 0, 100, 0), infill: WAVE_INFILLS[p.infill] ? p.infill : 'grid', topLines: p.topLines == null ? 1 : b(p.topLines) };
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
@@ -1044,7 +1044,7 @@
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
       (v.capDepth > 0 ? ', cap ' + v.capDepth + ' mm' : '') + (v.capSpeed > 0 ? ', cap ' + v.capSpeed + ' mm/s at the back' : '') +
-      (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.returnRetract > 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in phases of ' + v.buildPhase + ', walls whole' : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
+      (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.returnRetract !== 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in phases of ' + v.buildPhase + ', walls whole' : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
     if (v.reach != null && v.reach !== 30) w += ', ' + v.reach + ' mm out';
     if (v.width != null && v.width !== 40) w += ', ' + v.width + ' mm wide';
     if (v.floors > 0) {

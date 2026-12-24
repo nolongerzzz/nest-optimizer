@@ -2915,7 +2915,7 @@
     }
     /** The wipe and retraction that end the path pending in `st` (Studio writes
      *  them after the next marker, so a layer's last wipe follows CHANGE_LAYER). */
-    var RETURN_EXTRA = Math.max(0, Math.min(5, parseFloat(raw(opts.config, 'wave_overhang_return_retract')) || 0));
+    var RETURN_EXTRA = Math.max(-2, Math.min(5, parseFloat(raw(opts.config, 'wave_overhang_return_retract')) || 0));
     var WIPE_LIFT_MM = 0.2;   /* how far a wipe rises over its length (flushRetract) - a layer at 0.2 mm, under the z hop that follows */
     function flushRetract() {
       var pd = st.pending;
@@ -2960,13 +2960,17 @@
          shooting out fast on that return"): the cascade's last line before the nozzle goes back down to the wave is followed by this much
          more retraction, and it is NOT pushed back on arrival - the wave's strand starts on what the fast lines left in the nozzle */
       if (pd.it.wipeBack && RETURN_EXTRA > 0) put('G1 E-' + fe(RETURN_EXTRA) + ' F' + fmt(R.speed * 60, 0));
+      /* (below 0, the other way - the owner's P1S, 2026-12-24: each wave line after a return split from the one before for its first
+         third, laid thin: that much MORE pushed back on arrival than was pulled) */
+      st.returnPrime = pd.it.wipeBack && RETURN_EXTRA < 0 ? -RETURN_EXTRA : 0;
       st.retracted = true;
       st.retractLen = R.length;
     }
     function deretract() {
       if (!st.retracted) return;
       /* after a filament change the filament is out by the change's own length (retract_length_toolchange), and goes back by that */
-      put('G1 E' + fe((st.retractLen != null ? st.retractLen : R.length) + R.restartExtra) + ' F' + fmt(R.deretractSpeed * 60, 0));
+      put('G1 E' + fe((st.retractLen != null ? st.retractLen : R.length) + R.restartExtra + (st.returnPrime || 0)) + ' F' + fmt(R.deretractSpeed * 60, 0));
+      st.returnPrime = 0;
       st.retracted = false;
       st.retractLen = null;
     }
