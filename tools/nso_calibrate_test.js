@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -517,9 +517,9 @@ async function main() {
             sp.pieces.length === 1 && pc.name === 'Step-back stairs' && JSON.stringify(pc.printOver) === '{"stepLevels":20,"stepAt":0.4,"stepSpeed":20,"stepProbe":1}' &&
             r.merged && r.parts === 4 && d.verdict === 'PASS' && Math.abs(bb[3] - bb[0] - 132.2) < 0.1 && Math.abs(bb[4] - bb[1] - 132.2) < 0.1 && Math.abs(bb[5] - 4.6) < 1e-6 &&
             !sp.rows.waveOverhangs && !sp.rows.waveTie && sp.rows.timelapse === false, JSON.stringify([pc.name, pc.printOver, bb, r.merged, r.parts, d.verdict]));
-      check('...each stair ten strips, 2 to 20 levels tall by 2 (' + strips.join(', ') + ' mm over the bed), a slot after the fifth; the bands the same, and a result is the Floor layers',
+      check('...each stair ten strips, 2 to 20 levels tall by 2 (' + strips.join(', ') + ' mm over the bed), a slot after the fifth; the bands the same, and a result is the number alone, no row set',
             JSON.stringify(strips) === JSON.stringify([2, 4, 6, 8, 10, 12, 14, 16, 18, 20].map(v => +(0.6 + v * h).toFixed(2))) && topAt(-11.1 + 0.6 + 10.5, yBody) === 0.6 &&
-            sp.bands.map(b => b.value).join() === '2,4,6,8,10,12,14,16,18,20' && JSON.stringify(st.result(ctx, 12)) === '{"waveFloorLayers":12}', JSON.stringify([strips, sp.bands.map(b => b.value)]));
+            sp.bands.map(b => b.value).join() === '2,4,6,8,10,12,14,16,18,20' && JSON.stringify(st.result(ctx, 12)) === '{"stepLevels":12}', JSON.stringify([strips, sp.bands.map(b => b.value)]));
       const nr = st.plan(ctx, Object.assign(st.params(ctx), { values: [11, 12, 13, 14] }));
       check('...a narrowed round: its own values, a strip each (11, 12, 13, 14), the stairs 14 levels tall', nr.pieces[0].printOver.stepLevels === 14 && nr.bands.map(b => b.value).join() === '11,12,13,14' && Math.abs(bbox(nr.pieces[0].soup)[5] - 3.4) < 1e-6,
             JSON.stringify([nr.pieces[0].printOver, nr.bands]));
@@ -534,7 +534,7 @@ async function main() {
         const rim = pl.pieces.map(q => { const so = q.soup; let top = 0, edge = 0; for (let i = 0; i < so.length; i += 3) { const r = Math.hypot(so[i], so[i + 1]); if (so[i + 2] > top) top = so[i + 2]; if (r > 19.99 && so[i + 2] > edge) edge = so[i + 2]; } return [+top.toFixed(2), +edge.toFixed(2)]; });
         check('Nonplanar domes: 8, 12, 16 and 20 degrees in a row 46 mm apart, each 40 mm across on a 3 mm disc, its curve rising 1.4, 2.1, 2.81 and 3.53 mm; nonplanar layers on, up to 21 degrees and 3.93 mm',
           JSON.stringify(pl.bands.map(b => b.value)) === '[8,12,16,20]' && JSON.stringify(pl.pieces.map(q => q.at)) === '[[-69,0],[-23,0],[23,0],[69,0]]' && JSON.stringify(rim) === '[[4.4,3],[5.1,3],[5.81,3],[6.53,3]]' &&
-          JSON.stringify(pl.direct) === '{"npOn":true,"npAngle":21,"npHeight":3.93,"npCount":0,"npSpeed":60,"timelapse":false}', JSON.stringify([pl.bands, pl.pieces.map(q => q.at), rim, pl.direct]));
+          JSON.stringify(pl.direct) === '{"npOn":true,"npAngle":21,"npHeight":3.93,"npCount":0,"npSpeed":60,"topSurf":"monotonicline","solidSurf":"zigzag","timelapse":false}', JSON.stringify([pl.bands, pl.pieces.map(q => q.at), rim, pl.direct]));
         const o1 = nd.plan(ctx, Object.assign(nd.params(ctx), { start: 14, shape: 'one' }));
         check('...One dome: Start\'s alone, at the middle of the plate, nonplanar up to a degree over it', JSON.stringify([o1.pieces.map(q => [q.name, q.at]), o1.direct.npAngle]) === '[[["Nonplanar dome 14\u00b0 (2.46 mm rise)",[0,0]]],15]', JSON.stringify([o1.pieces.map(q => [q.name, q.at]), o1.direct]));
         /* (the owner's domes, 2026-12-24: Print locked left the row on the plate beside the locked dome - the domes were not in the list of
@@ -542,6 +542,19 @@ async function main() {
         { const cxp = Object.assign({}, ctx, { printer: 'p1s', bedMm: 256, innerWallMm: 0.45, maxXY: 500, outerAccel: 5000, innerAccel: 5000 }), miss = [];
           CAL.ALL.forEach(tt => { let pl; try { pl = tt.plan(cxp, tt.params(cxp)); } catch (e) { return; } (pl.pieces || []).forEach(q => { if (!CAL.isTestPiece(q.name)) miss.push(tt.id + ': ' + q.name); }); });
           check('every test\'s pieces go by a name the next test takes off the plate', miss.length === 0, JSON.stringify(miss)); }
+        /* IRONING (the owner, 2026-12-24: "one card - lots of different variables. One for flat, and one for curved / domes") */
+        { const cm = Object.assign({}, ctx, { printer: 'a1mini', bedMm: 180, layerMm: 0.2, firstLayerMm: 0.2 }), fl = CAL.test('ironflat'), cu = CAL.test('ironcurve'), pf = fl.plan(cm, fl.params(cm)), pc2 = cu.plan(cm, cu.params(cm));
+          const b0 = pf.pieces[1], bb2 = bbox(pf.pieces[0].soup), t0 = pf.bands[5];
+          check('Ironing, flat: 24 tiles on one card - flow 5 to 20 % across, spacing 0.1 to 0.2 mm down, at 20 and 40 mm/s - each tile its own settings, standing over the card and its names',
+            pf.pieces.length === 25 && pf.bands.length === 24 && JSON.stringify(b0.printOver) === '{"ironType":"topmost","ironPattern":"zig-zag","ironFlow":5,"ironSpacing":0.1,"ironSpeed":20,"ironInset":0.21,"ironAngle":-1,"ironAngleFixed":false}' &&
+            pf.pieces[24].printOver.ironSpeed === 40 && pf.direct.ironType === 'no ironing' && bbox(b0.soup)[5] > bb2[5] + 0.1, JSON.stringify([pf.pieces.length, b0.printOver, bb2, bbox(b0.soup)]));
+          check('...curved: 16 domes at 12 degrees in round windows, nonplanar layers on for them', pc2.pieces.length === 17 && pc2.direct.npOn && pc2.direct.npAngle === 13 && pc2.direct.npCount === 5 && /12° at the rim/.test(pc2.words), JSON.stringify([pc2.pieces.length, pc2.direct]));
+          check('...the winner is the five Ironing rows; Print locked is that tile alone', JSON.stringify(fl.result(cm, t0.value)) === '{"ironFlow":10,"ironSpacing":0.15,"ironSpeed":20,"ironPattern":"zig-zag","ironInset":0.21}' && CAL.lockedParams(fl, cm, t0.value, fl.params(cm)).n === 1, JSON.stringify([t0, fl.result(cm, t0.value)]));
+          const wide = fl.plan(cm, Object.assign(fl.params(cm), { size: 40 }));
+          check('...what the bed has no room for is left off and said', wide.bands.length < 24 && /No room for/.test(wide.words), wide.words);
+          const wv = CAL.test('waves'), at = pr => wv.plan(Object.assign({}, cm, { printer: pr }), Object.assign(wv.params(cm), { build: 1, buildPhase: 30 })).direct.waveBuildPhase;
+          check('the cascade\'s climb on the Waves card: 18 on the A1 mini, 10 on the P1S', at('a1mini') === 18 && at('p1s') === 10, JSON.stringify([at('a1mini'), at('p1s')]));
+          check('the step-back limit\'s lock sets no wave floors', JSON.stringify(CAL.test('wavestep').result(cm, 18)) === '{"stepLevels":18}'); }
         /* PRINT LOCKED (the owner, 2026-12-24: "a final check on just the locked value"): the smallest print a test makes with its locked value on it */
         { const lp = (id, v) => { const t = CAL.test(id), g = CAL.lockedParams(t, ctx, v, t.params(ctx)); return g ? [g.n, t.plan(ctx, g.params).bands.map(b => b.value)] : null; };
           check('Print locked: the one value alone where the test can - a 16 degree dome, 12 step-back levels, flow ratio 1 - and the smallest plate with it on where it cannot (a temperature tower: 215 and the next)',
@@ -1380,9 +1393,9 @@ async function main() {
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
     /* (a test of one value a print has no rounds - no Narrow or Widen; one with nothing to pick, no picks; one with its own boxes, those) */
-    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock']).concat(t.history || t.noPick ? [] : ['narrow', 'widen-down', 'widen-up'])
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock']).concat(t.history || t.noPick || t.noRounds ? [] : ['narrow', 'widen-down', 'widen-up'])
       .forEach(k => ids.push('cal-' + t.id + '-' + k)));
-    CAL.TESTS.forEach(t => (t.fields ? t.fields.map(f => f.k) : ['start', 'step', 'stop']).forEach(k => ids.push('cal-' + t.id + '-' + k)));
+    CAL.TESTS.forEach(t => (t.fields ? t.fields.map(f => f.k) : ['start', 'step', 'stop'].concat(t.sel || [])).forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
     const missing = ids.filter(id => (html.match(new RegExp('id="' + id + '"', 'g')) || []).length !== 1);
     check('every id the section reads is on the page, once', !missing.length, missing.join(', '));

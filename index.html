@@ -920,9 +920,9 @@
                         <label class="vp-bend-field" for="cal-waves-buildLead">Head start
                           <input type="number" id="cal-waves-buildLead" step="1" inputmode="decimal" autocomplete="off" title="With Cascade: how far the waves run ahead before anything is built on them, mm. 0: a strip is built as soon as the waves have passed it. More: the floors stay that much further behind the wave's leading edge."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-buildLayers">Cascade Layers
-                          <input type="number" id="cal-waves-buildLayers" step="1" inputmode="numeric" autocomplete="off" title="How many layers in the cascade should follow the floors? With Cascade ticked the floors always go down with the wave; this many layers after them do too. 0: the floors only. The layers past it print in their own turn. The floors and these together are no more than 10 a climb - the toolhead's clearance, from the Step-back limit test; for more, use Phased Layers."><span>layers</span></label>
+                          <input type="number" id="cal-waves-buildLayers" step="1" inputmode="numeric" autocomplete="off" title="How many layers in the cascade should follow the floors? With Cascade ticked the floors always go down with the wave; this many layers after them do too. 0: the floors only. The layers past it print in their own turn. The floors and these together are no more than 10 a climb on the P1S, 18 on the A1 mini - the toolhead's clearance, from the Step-back limit test; for more, use Phased Layers."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-buildPhase">Phased Layers
-                          <input type="number" id="cal-waves-buildPhase" step="1" inputmode="numeric" autocomplete="off" title="How many layers per phase? The cascade's layers, counted from the first one over the wave (the floors included), are built this many at a time: a phase's fill in strips from the post out, then that phase's walls whole - one continuous wall a layer. 0: no phases - every layer at every stop, walls in strokes. No more than 10: the toolhead's clearance, from the Step-back limit test."><span>layers</span></label>
+                          <input type="number" id="cal-waves-buildPhase" step="1" inputmode="numeric" autocomplete="off" title="How many layers per phase? The cascade's layers, counted from the first one over the wave (the floors included), are built this many at a time: a phase's fill in strips from the post out, then that phase's walls whole - one continuous wall a layer. 0: no phases - every layer at every stop, walls in strokes. No more than 10 on the P1S, 18 on the A1 mini: the toolhead's clearance, from the Step-back limit test."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-returnRetract">Return retract
                           <input type="number" id="cal-waves-returnRetract" step="0.1" inputmode="decimal" autocomplete="off" title="With Cascade, at each return from the top of a climb down to the wave. Above 0: that much extra filament is pulled back before the nozzle comes down and NOT pushed back on arrival - against a blob at the start of the wave line. Below 0: that much MORE is pushed back on arrival than was pulled - against a wave line that starts thin and splits from the one before. 0: off."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-capDepth">Cap depth
@@ -1066,7 +1066,7 @@
                       </div>
                       <div class="cal-test" id="cal-test-npdome">
                         <p class="cal-test-head"><span class="cal-n">24</span> Nonplanar domes</p>
-                        <p class="hint cal-fixes">How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start's slope alone, so the print never leaves it - for a last look at one slope, the locked one say. Everything the test uses is on this card; the filament and the printer are the Print card's.</p>
+                        <p class="hint cal-fixes">How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start's slope alone, so the print never leaves it - for a last look at one slope, the locked one say. The slopes, patterns, curved layers and speed are this card's; layer height, walls and infill are the Print card's.</p>
                         <label class="vp-bend-field" for="cal-npdome-shape">Print
                           <select id="cal-npdome-shape" class="vp-select" autocomplete="off" title="Row of domes: one for each slope from Start to Stop - the printer goes from dome to dome at every layer. One dome: Start's slope alone, printed without leaving it - to check one slope, the locked one say.">
                             <option value="row" selected>Row of domes</option>
@@ -1084,6 +1084,32 @@
                           <input type="number" id="cal-npdome-count" step="1" min="0" max="20" inputmode="decimal" autocomplete="off" title="How many of the top layers follow the curve. 0: as many as the Print card's top layers."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-npdome-speed">Speed
                           <input type="number" id="cal-npdome-speed" step="5" min="5" max="300" inputmode="decimal" autocomplete="off" title="How fast the curved lines are laid, mm/s."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-npdome-top">Top surface pattern
+                          <select id="cal-npdome-top" class="vp-select" autocomplete="off" title="The pattern of the top surface.">
+                            <option value="monotonicline" selected>Monotonic line</option>
+                            <option value="monotonic">Monotonic</option>
+                            <option value="zigzag">Rectilinear</option>
+                            <option value="concentric">Concentric</option>
+                            <option value="archimedeanchords">Archimedean chords</option>
+                            <option value="hilbertcurve">Hilbert curve</option>
+                            <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales">Wave scales</option>
+                            <option value="herringbone">Herringbone</option>
+                            <option value="chevron">Chevron</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-npdome-under">Pattern under the top
+                          <select id="cal-npdome-under" class="vp-select" autocomplete="off" title="The pattern of the curved layers under the top one (and the part's other solid layers). Concentric rings stay nearly level round a dome; straight lines climb over it.">
+                            <option value="monotonicline">Monotonic line</option>
+                            <option value="monotonic">Monotonic</option>
+                            <option value="zigzag" selected>Rectilinear</option>
+                            <option value="concentric">Concentric</option>
+                            <option value="archimedeanchords">Archimedean chords</option>
+                            <option value="hilbertcurve">Hilbert curve</option>
+                            <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales">Wave scales</option>
+                            <option value="herringbone">Herringbone</option>
+                            <option value="chevron">Chevron</option>
+                          </select></label>
                         <div class="cal-put-row">
                           <button id="cal-npdome-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
                           <button id="cal-npdome-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
@@ -1103,8 +1129,143 @@
                           <button id="cal-npdome-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-npdome-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test" id="cal-test-ironflat">
+                        <p class="cal-test-head"><span class="cal-n">25</span> Ironing: flat</p>
+                        <p class="hint cal-fixes">Ironing on a flat top: a card of tiles, each ironed with its own settings. A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.</p>
+                        <label class="vp-bend-field" for="cal-ironflat-start">Flow from
+                          <input type="number" id="cal-ironflat-start" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The left column's ironing flow, % of a full line's plastic."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-step">Flow step
+                          <input type="number" id="cal-ironflat-step" step="1" inputmode="decimal" autocomplete="off" title="How much more each column has than the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-stop">Flow to
+                          <input type="number" id="cal-ironflat-stop" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The right column's ironing flow: a column every step."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-sfrom">Spacing from
+                          <input type="number" id="cal-ironflat-sfrom" step="0.01" min="0.03" max="1" inputmode="decimal" autocomplete="off" title="The first row's ironing line spacing: how far apart the passes are."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-sstep">Spacing step
+                          <input type="number" id="cal-ironflat-sstep" step="0.01" inputmode="decimal" autocomplete="off" title="How much wider each row's spacing is than the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-scount">Spacings
+                          <input type="number" id="cal-ironflat-scount" step="1" min="1" max="8" inputmode="decimal" autocomplete="off" title="How many spacings: a row each."><span>rows</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-vfrom">Speed from
+                          <input type="number" id="cal-ironflat-vfrom" step="5" min="1" max="300" inputmode="decimal" autocomplete="off" title="The first speed the nozzle irons at. Every spacing is printed again for each speed."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-vstep">Speed step
+                          <input type="number" id="cal-ironflat-vstep" step="5" inputmode="decimal" autocomplete="off" title="How much faster each speed is than the one before."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-vcount">Speeds
+                          <input type="number" id="cal-ironflat-vcount" step="1" min="1" max="8" inputmode="decimal" autocomplete="off" title="How many speeds: every spacing's row again for each. 1: one speed."></label>
+                        <label class="vp-bend-field" for="cal-ironflat-pattern">Ironing pattern
+                          <select id="cal-ironflat-pattern" class="vp-select" autocomplete="off" title="Back and forth: straight passes at 45 degrees to the top's own lines. Concentric: rings in from the edge.">
+                            <option value="zig-zag" selected>Back and forth</option>
+                            <option value="concentric">Concentric</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-ironflat-inset">Inset
+                          <input type="number" id="cal-ironflat-inset" step="0.05" min="0" max="5" inputmode="decimal" autocomplete="off" title="How far in from the edge the ironing stays."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-ironflat-top">Top surface pattern
+                          <select id="cal-ironflat-top" class="vp-select" autocomplete="off" title="The top surface that is ironed.">
+                            <option value="monotonicline" selected>Monotonic line</option>
+                            <option value="monotonic">Monotonic</option>
+                            <option value="zigzag">Rectilinear</option>
+                            <option value="concentric">Concentric</option>
+                            <option value="archimedeanchords">Archimedean chords</option>
+                            <option value="hilbertcurve">Hilbert curve</option>
+                            <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales">Wave scales</option>
+                            <option value="herringbone">Herringbone</option>
+                            <option value="chevron">Chevron</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-ironflat-size">Tile size
+                          <input type="number" id="cal-ironflat-size" step="1" min="8" max="60" inputmode="decimal" autocomplete="off" title="How far across each one is. Bigger: easier to judge, fewer fit."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-ironflat-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-ironflat-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-ironflat-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light, look for the tile that is smooth and even all over: the lines under it gone, no gaps between them left open. Dull or lined with the top's own lines still showing is too little flow or too wide a spacing; ridges, blobs or a rolled-up edge is too much flow; a rough, torn or melted patch is too hot, too close or too slow. Tick it and Lock it: its flow, spacing, speed, pattern and inset go in the Print card's Ironing rows. Ironing itself stays as the card has it - turn it on there for a part you want ironed. The flat and the curved test fill the same rows: the last one locked is what they hold.</p>
+                        <p id="cal-ironflat-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-ironflat-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-ironflat-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-ironflat-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-ironflat-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-ironflat-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-ironflat-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-ironcurve">
+                        <p class="cal-test-head"><span class="cal-n">26</span> Ironing: curved</p>
+                        <p class="hint cal-fixes">Ironing on a curved top: a card of small domes, printed with nonplanar layers and ironed along the curve, each with its own settings. A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.</p>
+                        <label class="vp-bend-field" for="cal-ironcurve-start">Flow from
+                          <input type="number" id="cal-ironcurve-start" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The left column's ironing flow, % of a full line's plastic."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-step">Flow step
+                          <input type="number" id="cal-ironcurve-step" step="1" inputmode="decimal" autocomplete="off" title="How much more each column has than the one before."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-stop">Flow to
+                          <input type="number" id="cal-ironcurve-stop" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The right column's ironing flow: a column every step."><span>%</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-sfrom">Spacing from
+                          <input type="number" id="cal-ironcurve-sfrom" step="0.01" min="0.03" max="1" inputmode="decimal" autocomplete="off" title="The first row's ironing line spacing: how far apart the passes are."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-sstep">Spacing step
+                          <input type="number" id="cal-ironcurve-sstep" step="0.01" inputmode="decimal" autocomplete="off" title="How much wider each row's spacing is than the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-scount">Spacings
+                          <input type="number" id="cal-ironcurve-scount" step="1" min="1" max="8" inputmode="decimal" autocomplete="off" title="How many spacings: a row each."><span>rows</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-vfrom">Speed from
+                          <input type="number" id="cal-ironcurve-vfrom" step="5" min="1" max="300" inputmode="decimal" autocomplete="off" title="The first speed the nozzle irons at. Every spacing is printed again for each speed."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-vstep">Speed step
+                          <input type="number" id="cal-ironcurve-vstep" step="5" inputmode="decimal" autocomplete="off" title="How much faster each speed is than the one before."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-vcount">Speeds
+                          <input type="number" id="cal-ironcurve-vcount" step="1" min="1" max="8" inputmode="decimal" autocomplete="off" title="How many speeds: every spacing's row again for each. 1: one speed."></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-pattern">Ironing pattern
+                          <select id="cal-ironcurve-pattern" class="vp-select" autocomplete="off" title="Back and forth: straight passes at 45 degrees to the top's own lines. Concentric: rings in from the edge.">
+                            <option value="zig-zag" selected>Back and forth</option>
+                            <option value="concentric">Concentric</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-inset">Inset
+                          <input type="number" id="cal-ironcurve-inset" step="0.05" min="0" max="5" inputmode="decimal" autocomplete="off" title="How far in from the edge the ironing stays."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-top">Top surface pattern
+                          <select id="cal-ironcurve-top" class="vp-select" autocomplete="off" title="The top surface that is ironed.">
+                            <option value="monotonicline" selected>Monotonic line</option>
+                            <option value="monotonic">Monotonic</option>
+                            <option value="zigzag">Rectilinear</option>
+                            <option value="concentric">Concentric</option>
+                            <option value="archimedeanchords">Archimedean chords</option>
+                            <option value="hilbertcurve">Hilbert curve</option>
+                            <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales">Wave scales</option>
+                            <option value="herringbone">Herringbone</option>
+                            <option value="chevron">Chevron</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-under">Pattern under the top
+                          <select id="cal-ironcurve-under" class="vp-select" autocomplete="off" title="The pattern of the curved layers under the top one (and the part's other solid layers). Concentric rings stay nearly level round a dome; straight lines climb over it.">
+                            <option value="monotonicline">Monotonic line</option>
+                            <option value="monotonic">Monotonic</option>
+                            <option value="zigzag" selected>Rectilinear</option>
+                            <option value="concentric">Concentric</option>
+                            <option value="archimedeanchords">Archimedean chords</option>
+                            <option value="hilbertcurve">Hilbert curve</option>
+                            <option value="octagramspiral">Octagram spiral</option>
+                            <option value="wavescales">Wave scales</option>
+                            <option value="herringbone">Herringbone</option>
+                            <option value="chevron">Chevron</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-slope">Slope
+                          <input type="number" id="cal-ironcurve-slope" step="1" min="2" max="30" inputmode="decimal" autocomplete="off" title="Every dome's slope at its rim, where it is steepest."><span>&deg;</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-count">Curved layers
+                          <input type="number" id="cal-ironcurve-count" step="1" min="0" max="20" inputmode="decimal" autocomplete="off" title="How many of the top layers follow the curve. 0: as many as the Print card's top layers."><span>layers</span></label>
+                        <label class="vp-bend-field" for="cal-ironcurve-size">Dome size
+                          <input type="number" id="cal-ironcurve-size" step="1" min="8" max="60" inputmode="decimal" autocomplete="off" title="How far across each one is. Bigger: easier to judge, fewer fit."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-ironcurve-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-ironcurve-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-ironcurve-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">In raking light, look for the dome that is smooth and even all over: the lines under it gone, no gaps between them left open. Dull or lined with the top's own lines still showing is too little flow or too wide a spacing; ridges, blobs or a rolled-up edge is too much flow; a rough, torn or melted patch is too hot, too close or too slow. On a dome look at the rim too: the nozzle's flat tip digs in more the steeper it gets. Tick it and Lock it: its flow, spacing, speed, pattern and inset go in the Print card's Ironing rows. Ironing itself stays as the card has it - turn it on there for a part you want ironed. The flat and the curved test fill the same rows: the last one locked is what they hold.</p>
+                        <p id="cal-ironcurve-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-ironcurve-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-ironcurve-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-ironcurve-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-ironcurve-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-ironcurve-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-ironcurve-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                       <div class="cal-test" id="cal-test-torture">
-                        <p class="cal-test-head"><span class="cal-n">25</span> Torture test</p>
+                        <p class="cal-test-head"><span class="cal-n">27</span> Torture test</p>
                         <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
                         <label class="vp-bend-field" for="cal-torture-shape">Print
                           <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
@@ -1126,7 +1287,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
-                        <p class="cal-test-head"><span class="cal-n">26</span> Clarity: glass</p>
+                        <p class="cal-test-head"><span class="cal-n">28</span> Clarity: glass</p>
                         <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -5608,7 +5769,7 @@
   <script src="nso-gcode-lines.js?v=3efb0d28"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=b8dd4a96"></script>
+  <script src="nso_slicer.js?v=ffaa471d"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -5862,15 +6023,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=48b98488"></script>
+  <script src="nso-print-planner.js?v=8b9a140a"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=d6f5b928"></script>
+  <script src="app-print.js?v=032cb1db"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=e7b5d391"></script>
+  <script src="app-calibrate.js?v=4d15aa61"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

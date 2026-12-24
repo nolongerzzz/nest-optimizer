@@ -906,11 +906,13 @@
    */
   /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
      this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Ironing (card|tile|dome))\b/;
   var STEP_MAX_LEVELS = 20;
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
-  var CASCADE_MAX_CLIMB = 10;
+  /* ...on the P1S; 18 on the A1 mini, its own stairs clean to there on all four sides (the owner, the same day) */
+  var CASCADE_CLIMB = { p1s: 10, a1mini: 18 };
+  function cascadeMaxClimb(printer) { return CASCADE_CLIMB[printer || (typeof state !== 'undefined' && state ? state.plate : '')] || CASCADE_CLIMB.p1s; }   // eslint-disable-line no-undef
   /* a nonplanar dome's curve rises no more than this, mm (the Nonplanar domes test): under where the toolhead's body arrives */
   var DOME_MAX_RISE = 4;
   /** A dome, Z-up about its own centre: a disc `base` mm thick, D mm across, and on it a cap of a sphere whose slope at the rim is aDeg. */
@@ -1042,7 +1044,7 @@
     } else lines.push('Nothing is built above the ' + (floors ? 'floors: the last floor is the top' : 'wave') + '.');
     lines.unshift('Above the wave: ' + (floors ? floors + ' floor' + (floors === 1 ? '' : 's') + ' + ' : '') + above + ' layer' + (above === 1 ? '' : 's') + ' = ' + (floors + above) + ' layers.');
     if (build) {
-      var cl = Math.round(num0('cal-waves-buildLayers', 0)), ph = Math.round(num0('cal-waves-buildPhase', 0));
+      var CASCADE_MAX_CLIMB = cascadeMaxClimb(), cl = Math.round(num0('cal-waves-buildLayers', 0)), ph = Math.round(num0('cal-waves-buildPhase', 0));
       if (ph > CASCADE_MAX_CLIMB) lines.push('Phased Layers ' + ph + ' is cut to ' + CASCADE_MAX_CLIMB + ': the cascade climbs no more than ' + CASCADE_MAX_CLIMB + ' layers at a time (the toolhead\'s clearance, from the Step-back limit test).');
       else if (!(ph > 0) && floors + cl > CASCADE_MAX_CLIMB) lines.push('Cascade Layers ' + cl + ' is cut to ' + Math.max(0, CASCADE_MAX_CLIMB - floors) + ': the floors and the layers after them are no more than ' + CASCADE_MAX_CLIMB + ' a climb (the toolhead\'s clearance, from the Step-back limit test). For more, use Phased Layers.');
     }
@@ -1050,7 +1052,8 @@
     out.textContent = lines.join(' ');
   }
   var WAVE_INFILLS = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, honeycomb: 1, cubic: 1, adaptivecubic: 1, lightning: 1, wavelines: 1 };
-  function waveValues(p) {
+  function waveValues(p, printer) {
+    var CASCADE_MAX_CLIMB = cascadeMaxClimb(printer);
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
     var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
     /* A PATTERN FOR EACH FLOOR (floorList; the owner, 2026-12-22: "wave-wave hilbert"): the list is the floors - their count, and the tie */
@@ -1444,6 +1447,109 @@
       unit: '%', step: 5,
       result: function (ctx, v) { return { smallPerimSpeed: Math.round(clamp(v, 5, 100)), smallPerimR: SMALLP.r }; },
       resultWords: function (r) { return 'small perimeters ' + r.smallPerimSpeed + ' % (loops under ' + 2 * r.smallPerimR + ' mm across)'; }
+    };
+  }
+  /* the surface patterns a test's own drop-down offers (app-print.js SURFACE_TO_CONFIG) */
+  var SURF_NAMES = { monotonicline: 'monotonic line', monotonic: 'monotonic', zigzag: 'rectilinear', concentric: 'concentric', archimedeanchords: 'Archimedean chords', hilbertcurve: 'Hilbert curve',
+                     octagramspiral: 'octagram spiral', wavescales: 'wave scales', herringbone: 'herringbone', chevron: 'chevron' };
+  function surfPattern(v, d) { return SURF_NAMES[v] ? v : d; }
+  /**
+   * IRONING (the owner, 2026-12-24: "add an ironing test in. Similar build style as the fuzzy-skin test. One card - lots of different variables.
+   * One for flat, and one for curved / domes"). A card of tiles, each a part of its own through a window in the card (printOver, as the fuzzy
+   * wall's): a column each ironing flow, a row each line spacing, the rows repeated for each ironing speed - so three settings are read off
+   * one print. The card carries the names: F and the flow over the columns, S and the spacing with V and the speed left of the rows. The
+   * curved one's tiles are domes (the Nonplanar domes' shape), ironed along their curve. A tile stands over the card
+   * and its names, so the nozzle ironing it passes over nothing else.
+   */
+  var IRON_PATTERNS = { 'zig-zag': 'back and forth', concentric: 'concentric' };
+  var IRONT = { gap: 3, left: 21, head: 8, edge: 2, slack: 0.1, px: 0.75, max: 8 };
+  /* a tile's settings as one number for the pick and the lock: pattern, flow (tenths of a %), spacing (thousandths), speed, inset (hundredths) */
+  var ironCode = function (t) { return (t.pat === 'concentric' ? 1e14 : 0) + Math.round(t.f * 10) * 1e10 + Math.round(t.s * 1000) * 1e6 + Math.round(t.v) * 1e3 + Math.round(t.inset * 100); };
+  var ironOf = function (c) {
+    c = Math.round(c);
+    var con = c >= 1e14; if (con) c -= 1e14;
+    var f = Math.floor(c / 1e10); c -= f * 1e10; var s = Math.floor(c / 1e6); c -= s * 1e6; var v = Math.floor(c / 1e3); c -= v * 1e3;
+    return { pat: con ? 'concentric' : 'zig-zag', f: f / 10, s: s / 1000, v: v, inset: c / 100 };
+  };
+  function ironSteps(from, step, count, lo, hi, dp) {
+    var out = [], n = clamp(Math.round(num(count, 1)), 1, IRONT.max);
+    for (var k = 0; k < n; k++) { var v = round(clamp(num(from, lo) + k * num(step, 0), lo, hi), dp); if (out.indexOf(v) < 0) out.push(v); }
+    return out;
+  }
+  function ironTest(curved) {
+    var Nm = curved ? 'Ironing dome' : 'Ironing tile';
+    return {
+      id: curved ? 'ironcurve' : 'ironflat', title: curved ? 'Ironing: curved' : 'Ironing: flat', brim: 'none', noRounds: true,
+      fixes: (curved ? 'Ironing on a curved top: a card of small domes, printed with nonplanar layers and ironed along the curve, each with its own settings.'
+                     : 'Ironing on a flat top: a card of tiles, each ironed with its own settings.') +
+        ' A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.',
+      extra: ['sfrom', 'sstep', 'scount', 'vfrom', 'vstep', 'vcount', 'inset'].concat(curved ? ['slope', 'size', 'count'] : ['size']),
+      sel: ['pattern', 'top'].concat(curved ? ['under'] : []),
+      params: function () {
+        return Object.assign({ start: 5, step: 5, bands: 4, sfrom: 0.1, sstep: 0.05, vfrom: 20, vstep: 20, inset: 0.21, pattern: 'zig-zag', top: 'monotonicline' },
+          curved ? { scount: 2, vcount: 2, slope: 12, size: 24, count: 5, under: 'zigzag' } : { scount: 3, vcount: 2, size: 16 });
+      },
+      plan: function (ctx, p) {
+        var I = IRONT, S = clamp(num(p.size, curved ? 24 : 16), 8, 60), pat = p.pattern === 'concentric' ? 'concentric' : 'zig-zag', inset = round(clamp(num(p.inset, 0.21), 0, 5), 2);
+        var flows = ironSteps(p.start, p.step, p.bands, 1, 100, 1), sps = ironSteps(p.sfrom, p.sstep, p.scount, 0.03, 1, 3), vs = ironSteps(p.vfrom, p.vstep, p.vcount, 1, 300, 0), only = null;
+        if (p.values && p.values.length) {                       /* (Print locked: these alone, as the lock has them) */
+          only = p.values.map(ironOf); pat = only[0].pat; inset = only[0].inset;
+          var uniq = function (k) { return only.map(function (t) { return t[k]; }).filter(function (v, i, a) { return a.indexOf(v) === i; }); };
+          flows = uniq('f'); sps = uniq('s'); vs = uniq('v');
+        }
+        var rowsAll = []; vs.forEach(function (v) { sps.forEach(function (s) { rowsAll.push({ s: s, v: v }); }); });
+        /* what the bed holds: columns and rows past it are left off, and said */
+        var bed = (ctx.bedMm || 180) - 14, fitC = Math.max(1, Math.floor((bed - I.left - I.edge + I.gap) / (S + I.gap))), fitR = Math.max(1, Math.floor((bed - I.head - I.edge + I.gap) / (S + I.gap)));
+        var cutC = flows.slice(fitC), cutR = rowsAll.slice(fitR), rs = rowsAll.slice(0, fitR);
+        flows = flows.slice(0, fitC);
+        var h = num(ctx.layerMm, 0.2), h1 = num(ctx.firstLayerMm, 0.2), zCard = round(h1 + 4 * h, 4), zName = round(zCard + 2 * h, 4), zTile = round(h1 + 7 * h, 4);
+        var nc = flows.length, nr = rs.length, W = I.left + nc * S + (nc - 1) * I.gap + I.edge, H = I.head + nr * S + (nr - 1) * I.gap + I.edge, x0 = -W / 2, y1 = H / 2, e = I.slack;
+        var colX = function (c) { return x0 + I.left + c * (S + I.gap); }, rowY = function (r) { return y1 - I.head - (r + 1) * S - r * I.gap; };   /* a tile's left and its front */
+        var card = [];
+        /* the card: a strip over each row the whole width, and between the windows of a row the pieces left */
+        /* (the domes' windows are round, as they are: a square foot under a dome is a flat face touching the curve, and the slicer then takes the
+           two for one stretch, too tall to curve - the first card came out in flat layers) */
+        if (curved) box(x0, -y1, 0, x0 + W, y1, zCard, card);
+        else { for (var r = 0; r <= nr; r++) box(x0, r === nr ? -y1 : rowY(r) + S + e, 0, x0 + W, r === 0 ? y1 : rowY(r - 1) - e, zCard, card);
+        for (r = 0; r < nr; r++) for (var c = 0; c <= nc; c++)
+          box(c === 0 ? x0 : colX(c - 1) + S + e, rowY(r) - e, 0, c === nc ? x0 + W : colX(c) - e, rowY(r) + S + e, zCard, card); }
+        flows.forEach(function (f, c2) { strokeFlat('F' + f, colX(c2) + S / 2, y1 - I.head / 2, zCard, zName, I.px, S + I.gap - 2, card); });
+        rs.forEach(function (rw, r2) {
+          var cy = rowY(r2) + S / 2, dy = Math.min(3.4, S / 4);
+          strokeFlat('S' + rw.s, x0 + I.left / 2, cy + dy, zCard, zName, I.px, I.left - 3, card);
+          strokeFlat('V' + rw.v, x0 + I.left / 2, cy - dy, zCard, zName, I.px, I.left - 3, card);
+        });
+        var pieces = [{ name: 'Ironing card', soup: card, at: [0, 0] }], bands = [], tops = surfPattern(p.top, 'monotonicline'), unders = surfPattern(p.under, 'zigzag');
+        var slope = clamp(num(p.slope, 12), 2, 30), D = S, rise = D / 2 * Math.tan(slope * Math.PI / 360);
+        while (curved && rise > DOME_MAX_RISE) { slope = round(slope - 0.5, 1); rise = D / 2 * Math.tan(slope * Math.PI / 360); }
+        rs.forEach(function (rw, r3) {
+          flows.forEach(function (f, c3) {
+            var t = { pat: pat, f: f, s: rw.s, v: rw.v, inset: inset };
+            if (only && !only.some(function (q) { return q.f === f && q.s === rw.s && q.v === rw.v; })) return;
+            var soup = [];
+            if (curved) { domeSoup(D, 3, slope, soup); hole(colX(c3) + S / 2, rowY(r3) + S / 2, S / 2 + e, -1, zCard + 1, card); } else box(-S / 2, -S / 2, 0, S / 2, S / 2, zTile, soup);
+            pieces.push({ name: Nm + ' F' + f + ' S' + rw.s + ' V' + rw.v, soup: soup, at: [round(colX(c3) + S / 2, 4), round(rowY(r3) + S / 2, 4)],
+                          printOver: { ironType: 'topmost', ironPattern: pat, ironFlow: f, ironSpacing: rw.s, ironSpeed: rw.v, ironInset: inset, ironAngle: -1, ironAngleFixed: false } });
+            bands.push({ label: 'F' + f + ' S' + rw.s + ' V' + rw.v, value: ironCode(t) });
+          });
+        });
+        var direct = { ironType: 'no ironing', topSurf: tops, timelapse: false };
+        if (curved) Object.assign(direct, { solidSurf: unders, npOn: true, npAngle: round(slope + 1, 1), npHeight: round(rise + 0.4, 2), npCount: clamp(Math.round(num(p.count, 5)), 0, 20), npSpeed: 60 });
+        return {
+          pieces: pieces, rows: Object.assign({}, TEST_ROWS), direct: direct, bands: bands,
+          words: bands.length + (curved ? ' domes, ' + round(D, 1) + ' mm across and ' + slope + '\u00b0 at the rim (the curve rises ' + round(rise, 2) + ' mm), ' : ' tiles, ' + S + ' mm square, ') + 'on a card ' + round(W, 1) + ' x ' + round(H, 1) +
+            ' mm: ironing flow ' + flows.join(', ') + ' % across, from the left; spacing ' + sps.join(', ') + ' mm down, from the back' + (vs.length > 1 ? ', and again for each speed: ' : ', at ') + vs.join(', ') + ' mm/s. ' +
+            (pat === 'concentric' ? 'Concentric' : 'Back and forth at 45\u00b0 to the lines under it') + ', ' + inset + ' mm in from the edge, over a ' + SURF_NAMES[tops] + ' top' + (curved ? ', ' + SURF_NAMES[unders] + ' under it' : '') + '.' +
+            (curved && slope < clamp(num(p.slope, 12), 2, 30) ? ' The slope is held at ' + slope + '\u00b0: steeper, a dome this wide would rise more than ' + DOME_MAX_RISE + ' mm.' : '') +
+            (cutC.length ? ' No room for flow ' + cutC.join(', ') + ' %.' : '') + (cutR.length ? ' No room for ' + cutR.map(function (q) { return 'S' + q.s + ' V' + q.v; }).join(', ') + '.' : '') +
+            ' Layer height, walls' + (curved && num(p.count, 5) > 0 ? ' and infill' : ', infill and the count of top layers') + ' are the Print card\'s.'
+        };
+      },
+      read: 'In raking light, look for the ' + (curved ? 'dome' : 'tile') + ' that is smooth and even all over: the lines under it gone, no gaps between them left open. Dull or lined with the top\'s own lines still showing is too little flow or too wide a spacing; ridges, blobs or a rolled-up edge is too much flow; a rough, torn or melted patch is too hot, too close or too slow.' +
+        (curved ? ' On a dome look at the rim too: the nozzle\'s flat tip digs in more the steeper it gets.' : '') + ' Tick it and Lock it: its flow, spacing, speed, pattern and inset go in the Print card\'s Ironing rows. Ironing itself stays as the card has it - turn it on there for a part you want ironed. The flat and the curved test fill the same rows: the last one locked is what they hold.',
+      unit: '', step: 1,
+      result: function (ctx, v) { var t = ironOf(v); return { ironFlow: t.f, ironSpacing: t.s, ironSpeed: t.v, ironPattern: t.pat, ironInset: t.inset }; },
+      resultWords: function (r) { return 'ironing flow ' + r.ironFlow + ' %, spacing ' + r.ironSpacing + ' mm, ' + r.ironSpeed + ' mm/s, ' + (IRON_PATTERNS[r.ironPattern] || r.ironPattern) + ', inset ' + r.ironInset + ' mm'; }
     };
   }
   function fuzzyTest() {
@@ -2030,7 +2136,7 @@
         /* BUILT ABOVE (v.above; the owner, 2026-12-19: "I think we can test the infill/walls on top of this now to check adherence"): the piece
            that much taller over its floors - the post and the band alike - printed as any part is, walls, infill and a top, from the layer over
            the floors up: what a real part does on a wave once its floors are tied in */
-        var v = waveValues(p), h = v.layer, T = h * (1 + v.floors) + v.above, L = v.reach, W = v.width, x0 = -(6 + L) / 2, y0 = -W / 2;
+        var v = waveValues(p, ctx.printer), h = v.layer, T = h * (1 + v.floors) + v.above, L = v.reach, W = v.width, x0 = -(6 + L) / 2, y0 = -W / 2;
         /* THE OTHER SHAPES (the owner, 2026-12-21: "setup the waves test section with the other shapes we've tested (round, inside corner,
            outside corner) in a drop down so we can try our new method on different style waves" - models/wave-reach band_round,
            band_corner_out, band_corner_in, here as far out as Reach): round - a 12 mm round post, the band a disc Reach out all round, the
@@ -2222,8 +2328,10 @@
       },
       read: 'Stairs: each stair is strips side by side, the lowest at one end, each a step taller than the last, in two groups with a slot between. Find the lowest strip with a mark on it - a scuff, a smear, a groove melted in, a rail behind it bent or broken - on any of the four stairs: the limit is the strip before it. Tick that one and Lock it; or tick it and the marked one and Narrow down, for the levels between. Nothing marked: Wider up. A knock or a scrape heard as the nozzle comes down is the same reading - the print can be stopped there. Slabs: look across the top of each slab in raking light; the first with marks from the nozzle is past the limit.',
       unit: 'levels', step: 1,
-      result: function (ctx, v) { return { waveFloorLayers: Math.round(clamp(v, 1, STEP_MAX_LEVELS)) }; },
-      resultWords: function (r) { return 'waves tied ' + r.waveFloorLayers + (r.waveFloorLayers === 1 ? ' level' : ' levels') + ' up'; }
+      /* (the number kept, no row set: it went in the Print card's wave Floor layers, from when the test was the tied floors' - a limit of 18 locked
+         gave the next wave part 18 floors) */
+      result: function (ctx, v) { return { stepLevels: Math.round(clamp(v, 1, STEP_MAX_LEVELS)) }; },
+      resultWords: function (r) { return 'the toolhead clears ' + r.stepLevels + (r.stepLevels === 1 ? ' level' : ' levels'); }
     },
     /*
      * NONPLANAR DOMES (the owner, 2026-12-24, his own 40 mm dome - 11.2 degrees at the rim, a 2 mm rise, "printed on the P1S plenty of times":
@@ -2235,9 +2343,9 @@
      */
     {
       id: 'npdome', title: 'Nonplanar domes', brim: 'none',
-      fixes: 'How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start\'s slope alone, so the print never leaves it - for a last look at one slope, the locked one say. Everything the test uses is on this card; the filament and the printer are the Print card\'s.',
-      params: function () { return { start: 8, step: 4, bands: 4, width: 40, count: 0, speed: 60 }; },
-      extra: ['width', 'count', 'speed'],
+      fixes: 'How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start\'s slope alone, so the print never leaves it - for a last look at one slope, the locked one say. The slopes, patterns, curved layers and speed are this card\'s; layer height, walls and infill are the Print card\'s.',
+      params: function () { return { start: 8, step: 4, bands: 4, width: 40, count: 0, speed: 60, top: 'monotonicline', under: 'zigzag' }; },
+      extra: ['width', 'count', 'speed'], sel: ['top', 'under'],
       plan: function (ctx, p) {
         var D = clamp(num(p.width, 40), 10, 120), base = 3, G = 6, rad = Math.PI / 180;
         var rise = function (a) { var R = D / 2 / Math.sin(a * rad); return R * (1 - Math.cos(a * rad)); };
@@ -2265,10 +2373,12 @@
           /* (straight to the slicer, as the Waves test's: nonplanar layers on, their angle limit the steepest dome's and a little, their
              height limit the tallest rise's and a little - so every dome on the plate is curved to its rim) */
           direct: { npOn: true, npAngle: Math.min(45, round(steep + 1, 1)), npHeight: round(Math.min(DOME_MAX_RISE, vals.length ? rise(steep) : 2) + 0.4, 2),
-                    npCount: clamp(Math.round(num(p.count, 0)), 0, 20), npSpeed: clamp(num(p.speed, 60), 5, 300), timelapse: false },
+                    npCount: clamp(Math.round(num(p.count, 0)), 0, 20), npSpeed: clamp(num(p.speed, 60), 5, 300),
+                    /* the patterns, the test's own (the owner, 2026-12-24: "add top surface pattern, and curves layers selections") */
+                    topSurf: surfPattern(p.top, 'monotonicline'), solidSurf: surfPattern(p.under, 'zigzag'), timelapse: false },
           bands: vals.map(function (v) { return { label: v + '\u00b0', value: v }; }),
           words: vals.length + (vals.length === 1 ? ' dome' : ' domes') + ', ' + D + ' mm across on a ' + base + ' mm disc' + (rows > 1 ? ', ' + cols + ' to a row' : ' in a row') + ', the gentlest at the ' + (rows > 1 ? 'back left' : 'left') + ' and each steeper than the last: ' +
-            vals.map(function (v) { return v + '\u00b0 (the curve rises ' + round(rise(v), 2) + ' mm)'; }).join(', ') + '. Nonplanar layers on, ' + (num(p.count, 0) > 0 ? Math.round(p.count) + ' curved layers' : 'the top shell\'s layers curved') + ', at ' + clamp(num(p.speed, 60), 5, 300) + ' mm/s.' +
+            vals.map(function (v) { return v + '\u00b0 (the curve rises ' + round(rise(v), 2) + ' mm)'; }).join(', ') + '. Nonplanar layers on, ' + (num(p.count, 0) > 0 ? Math.round(p.count) + ' curved layers' : 'the top shell\'s layers curved') + ' - ' + SURF_NAMES[surfPattern(p.top, 'monotonicline')] + ' on top, ' + SURF_NAMES[surfPattern(p.under, 'zigzag')] + ' under it - at ' + clamp(num(p.speed, 60), 5, 300) + ' mm/s.' +
             (cut.length ? ' Not on the plate: ' + cut.map(function (v) { return v + '\u00b0'; }).join(', ') + ' - at ' + D + ' mm across the curve would rise more than ' + DOME_MAX_RISE + ' mm, past where the toolhead\'s own body arrives (the Step-back limit test). A narrower Width fits a steeper dome.' : '') +
             (left.length ? ' No room on the bed for ' + left.map(function (v) { return v + '\u00b0'; }).join(', ') + '.' : '')
         };
@@ -2278,6 +2388,8 @@
       result: function (ctx, v) { return { npAngle: round(clamp(v, 1, 45), 1) }; },
       resultWords: function (r) { return 'nonplanar layers up to ' + r.npAngle + '\u00b0'; }
     },
+    ironTest(false),
+    ironTest(true),
     /*
      * CLARITY (the owner, 2026-12-10: "ready for Clarity test to be added to special test section.. I have JAYO Clear in P1S with cool plate
      * ... Ready to dial in "glass" print quality"): solid blocks, one flow ratio each over the locked one - on clear filament flow shows as
@@ -2608,7 +2720,9 @@
                       /* the wall speed towers' winners (the Print card's Speed rows) */
                       outerSpeed: 'slice-set-outer-speed', innerSpeed: 'slice-set-inner-speed',
                       /* the fuzzy skin wall's winner (the Print card's Fuzzy skin rows; fuzzyDist the flat card's, in records locked before the wall) */
-                      fuzzyThick: 'slice-set-fuzzy-thick', fuzzyDist: 'slice-set-fuzzy-dist', fuzzyNoise: 'slice-set-fuzzy-noise', fuzzyScale: 'slice-set-fuzzy-scale' };
+                      fuzzyThick: 'slice-set-fuzzy-thick', fuzzyDist: 'slice-set-fuzzy-dist', fuzzyNoise: 'slice-set-fuzzy-noise', fuzzyScale: 'slice-set-fuzzy-scale',
+                      /* the ironing cards' winner */
+                      ironFlow: 'slice-set-iron-flow', ironSpacing: 'slice-set-iron-spacing', ironSpeed: 'slice-set-iron-speed', ironPattern: 'slice-set-iron-pattern', ironInset: 'slice-set-iron-inset' };
 
   /** The key a record is kept under: printer, nozzle size and material, filament, spool (any case, any spaces). */
   function recordKey(ctx) {
@@ -2815,7 +2929,7 @@
     /* numbers, and the one word a record holds: the fuzzy skin's noise type (a select's value) */
     Object.keys(RECORD_ROWS).forEach(function (f) {
       if (rec[f] == null) return;
-      if (f === 'fuzzyNoise') { if (/^(classic|perlin|billow|ridgedmulti|voronoi)$/.test(rec[f])) out[RECORD_ROWS[f]] = rec[f]; } else if (isFinite(+rec[f])) out[RECORD_ROWS[f]] = +rec[f];
+      if (f === 'ironPattern') { if (IRON_PATTERNS[rec[f]]) out[RECORD_ROWS[f]] = rec[f]; } else if (f === 'fuzzyNoise') { if (/^(classic|perlin|billow|ridgedmulti|voronoi)$/.test(rec[f])) out[RECORD_ROWS[f]] = rec[f]; } else if (isFinite(+rec[f])) out[RECORD_ROWS[f]] = +rec[f];
     });
     if (rec.bedByPlate) {
       var pl = plate !== undefined ? plate : curPlate(), b = pl ? rec.bedByPlate[pl] : null;
@@ -3056,6 +3170,7 @@
     var g = function (k, dv) { var el = $('cal-' + test.id + '-' + k); var v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : dv; };
     var sh = $('cal-' + test.id + '-shape');
     var ex = {};
+    (test.sel || []).forEach(function (k) { var el = $('cal-' + test.id + '-' + k); ex[k] = el && el.value ? el.value : d[k]; });      /* ...and its own drop-downs */
     (test.extra || []).forEach(function (k) { var v = g(k, d[k]); if (v != null && isFinite(v)) ex[k] = v; });      /* a test's own fields beside Start / Stop (the clarity blocks' Walls and Speed) */
     return Object.assign({}, d, rangeOf(g('start', d.start), g('step', d.step), g('stop', stopOf(d))), ex, sh && sh.value ? { shape: sh.value } : {});
   }
@@ -3647,8 +3762,8 @@
       } else if (t.group !== 'quick' || t.ranged) {
         var d = t.params(ctx);
         var shown = { start: d.start, step: Math.abs(d.step), stop: stopOf(d) };
-        (t.extra || []).forEach(function (k) { shown[k] = d[k]; });
-        ['start', 'step', 'stop'].concat(t.extra || []).forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
+        (t.extra || []).concat(t.sel || []).forEach(function (k) { shown[k] = d[k]; });
+        ['start', 'step', 'stop'].concat(t.extra || [], t.sel || []).forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el && el.dataset.touched !== '1') el.value = String(shown[k]); });
       }
       /* the filament's stated range over a temperature test's Start and Stop (the owner, 2026-12-10: "so I'm not shooting in the dark") */
       var rg = $('cal-' + t.id + '-range');
@@ -3758,7 +3873,7 @@
       /* (the Waves test's floor boxes follow Floor layers - before the fields' own listener reads them) */
       if (t.id === 'waves') document.addEventListener('change', function (ev) { var id = ev.target && ev.target.id || ''; if (/^(cal-waves-|slice-set-)/.test(id)) waveCardNote(); });
       if (t.id === 'waves' && $('cal-waves-floors')) ['input', 'change'].forEach(function (ev) { $('cal-waves-floors').addEventListener(ev, function () { waveFloorBoxes(true); }); });
-      ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || []).forEach(function (k) {
+      ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || [], t.sel || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () {
           el.dataset.touched = '1';

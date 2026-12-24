@@ -867,6 +867,18 @@ async function main() {
       check('ironing: off, no Ironing; Top surfaces, the tops ironed at 10 % of a 0.15-wide line (' + (iT.med || 0).toFixed(5) + ' mm of filament a mm, ' + want.toFixed(5) + ' wanted), after the top surface; the row writes ironing_type',
         i0.n === 0 && iT.n > 50 && Math.abs(iT.med / want - 1) < 0.15 && iT.lastFeat.indexOf('Ironing') > iT.lastFeat.indexOf('Top surface') && rT.changed.indexOf('ironing_type') >= 0, rT.reason);
       const iC = await ironOf(await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { ironType: 'top', npOn: true }) }));
+      /* (each part ironed at its own flow and speed: Calibrate's ironing cards, 2026-12-24) */
+      { const bk = (x0) => { const v = [[x0, 0, 0], [x0 + 12, 0, 0], [x0 + 12, 12, 0], [x0, 12, 0], [x0, 0, 1], [x0 + 12, 0, 1], [x0 + 12, 12, 1], [x0, 12, 1]], t = []; [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return new Float32Array(t); };
+        const rI = await PRINT.build(PRINT.pieceObjects([[-20, 5, 20], [8, 20, 45]].map((q, i) => ({ name: 'iron' + i, soup: bk(q[0]), sourceId: 700 + i, printOver: { ironType: 'topmost', ironFlow: q[1], ironSpeed: q[2], ironSpacing: 0.15 } })), a1.bed), { config: tpl, printer: a1 }, { settings: Object.assign({}, base) });
+        const got = {}; let ob = '', ft = '', x = 0, y = 0, f = 0;
+        (rI.ok ? L.text(await L.R.openZip(rI.bytes).read('Metadata/plate_1.gcode')).split('\n') : []).forEach(l => { let m; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) ob = m[1]; if ((m = /^; FEATURE: (.*)/.exec(l))) ft = m[1].trim(); if (!/^G1 /.test(l)) return; if ((m = / F([\d.]+)/.exec(l))) f = +m[1];
+          if (!(m = /^G1 X([-\d.]+) Y([-\d.]+)(?: E([\d.]+))?/.exec(l))) return; const d = Math.hypot(+m[1] - x, +m[2] - y); if (ft === 'Ironing' && +m[3] > 0 && d > 5) { const q = got[ob] || (got[ob] = { e: 0, d: 0, v: {} }); q.e += +m[3]; q.d += d; q.v[Math.round(f / 60)] = 1; } x = +m[1]; y = +m[2]; });
+        const q = Object.keys(got).sort().map(k => got[k]);
+        check('...two parts each ironed at its own flow and speed: 5 % at 20 mm/s and 20 % at 45', q.length === 2 && Math.abs(q[1].e / q[1].d / (q[0].e / q[0].d) - 4) < 0.05 && Object.keys(q[0].v).join() === '20' && Object.keys(q[1].v).join() === '45', JSON.stringify([rI.reason, q])); }
+      /* (a curved layer in a pattern with no one direction is laid whole, not cut to its longest line's strokes) */
+      { const fillOf = async (pt) => { const r2 = await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { npOn: true, topSurf: pt, solidSurf: pt }) }); let ft = '', e = 0; (r2.ok ? L.text(await L.R.openZip(r2.bytes).read('Metadata/plate_1.gcode')).split('\n') : []).forEach(l => { let m; if ((m = /^; FEATURE: (.*)/.exec(l))) ft = m[1].trim(); else if (ft === 'Top surface' && (m = /^G1 X\S+ Y\S+.* E([\d.]+)/.exec(l))) e += +m[1]; }); return e; };
+        const st = await fillOf('monotonicline'), hb = await fillOf('hilbertcurve'), ch = await fillOf('chevron');
+        check('...a curved top in Hilbert curve or chevron is as full as in straight lines (' + (hb / st).toFixed(2) + ', ' + (ch / st).toFixed(2) + ' of their plastic)', st > 0 && Math.abs(hb / st - 1) < 0.1 && Math.abs(ch / st - 1) < 0.1, JSON.stringify([st, hb, ch])); }
       check('...with nonplanar layers the curved top is ironed along its curve: the ironing lines change height as they go (' + iC.zs.size + ' heights), last on the top layer (' + iC.lastFeat.join(' > ') + ')',
         iC.n > 50 && iC.zs.size > 100 && iC.lastFeat[iC.lastFeat.length - 1 - (iC.lastFeat[iC.lastFeat.length - 1] === 'Custom' ? 1 : 0)] === 'Ironing', '');
       const iK = await ironOf(await PRINT.build(dome, { config: tpl, printer: a1 }, { settings: Object.assign({}, base, { ironType: 'topmost', ironPattern: 'concentric' }) }));
@@ -1684,7 +1696,14 @@ async function main() {
                 /* (after the lip: a lift or a travel - a move in X and Y - under its top; coming down onto the post's back is a bare G1 Z) */
                 else if (lay > 5.3 && lay < top - 0.05 && /^G3 |^G1 X/.test(l) && !/ E/.test(l)) {   /* (not a wipe: that one is on the line just laid) */ after++; if (zc < top) low++; lowest = Math.min(lowest, zc); } });
               check('...and away from it over its top: a taller piece, the post\'s back still to lay (built to Z ' + top + '): ' + after + ' lifts and travels on the layers after, the lowest at Z ' + lowest + ', ' + low + ' under the top',
-                r.ok && top > 7 && top < 8 /* (the cascade's 10 layers, of the piece's 17: to 7.2 and its hop, not the top at 8.6) */ && after > 5 && low === 0, JSON.stringify([top, after, low, lowest]));
+                r.ok && top > 8 /* (all 17 of its layers: the A1 mini climbs 18, 2026-12-24) */ && after > 5 && low === 0, JSON.stringify([top, after, low, lowest]));
+              /* ...THE CASCADE'S CLIMB IS THE PRINTER'S (the owner, 2026-12-24: "push the limit up to 18 for the mini", the P1S at 10): the same
+                 piece as the P1S's stops 10 layers up, at 7.2 */
+              const rP = await PRINT.build(PRINT.pieceObjects([{ name: 'tall', soup: new Float32Array(tri), sourceId: 96 }], a1.bed), { config: Object.assign({}, tpl, { printer_model: 'Bambu Lab P1S' }), printer: a1 },
+                { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6 }) });
+              const topIn = (r2) => { let ly = 0, zz = 0, tp = 0; (r2.g || []).forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) ly = +m[1]; if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zz = +m[1]; if (Math.abs(ly - 5.2) < 1e-6 && /^G1 X.* E[\d.]/.test(l) && zz > tp) tp = zz; }); return +tp.toFixed(2); };
+              const tA = topIn({ g: gl }), tP = topIn({ g: rP.ok ? L.text(await L.R.openZip(rP.bytes).read('Metadata/plate_1.gcode')).split('\n') : [] });
+              check('the cascade climbs as high as the printer clears: on the A1 mini all 17 layers (to Z ' + tA + '), on the P1S 10 (to Z ' + tP + ')', tA === 8.6 && tP === 7.2, JSON.stringify([tA, tP, rP.reason]));
             }
             const bk = Object.keys(b1.back).map(Number).sort((p, q) => p - q).map(z => b1.back[z.toFixed(1)]);
             check('...the first climb is a slope: each layer\'s first strip stops further back than the one below (' + bk.join(', ') + ')', bk.length >= 5 && bk.every((v, k) => !k || v <= bk[k - 1] + 0.05) && bk[0] - bk[bk.length - 1] > 2, JSON.stringify(b1.back));

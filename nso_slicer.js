@@ -347,7 +347,7 @@
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
       stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveInfillAll: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
-      ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null,   // Studio's / Orca's ironing (IRONING)
+      ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
       seamAwayFromOverhang: false,         // Studio's seam_placement_away_from_overhangs: a loop's seam kept off a stretch the layer below does not hold
@@ -3419,8 +3419,9 @@
        toolhead marks what stands 10 levels over the nozzle, the left 12 - "cap the cascade at 10"): a phase that many layers at most; with
        no phases, that many layers over the wave built with it - the rest in their own turn */
     if (o.waveBuildUp) {
-      if (o.waveBuildPhase > WAVE_BUILD_MAX_CLIMB) o = Object.assign({}, o, { waveBuildPhase: WAVE_BUILD_MAX_CLIMB });
-      else if (!(o.waveBuildPhase > 0) && !(o.waveBuildLayers > 0 && o.waveBuildLayers <= WAVE_BUILD_MAX_CLIMB)) o = Object.assign({}, o, { waveBuildLayers: WAVE_BUILD_MAX_CLIMB });
+      var climb = o.waveMaxClimb > 0 ? Math.round(o.waveMaxClimb) : WAVE_BUILD_MAX_CLIMB;   /* (the printer's own: nso-print-planner.js waveMaxClimbOf) */
+      if (o.waveBuildPhase > climb) o = Object.assign({}, o, { waveBuildPhase: climb });
+      else if (!(o.waveBuildPhase > 0) && !(o.waveBuildLayers > 0 && o.waveBuildLayers <= climb)) o = Object.assign({}, o, { waveBuildLayers: climb });
     }
     /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
        profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
@@ -4393,7 +4394,8 @@
                 var ironHull = g.polys(g.offset(ironArea, ironSp + 1e-4));
                 connect(scanFill(g.polys(ironArea), ironAng, ironSp, 0), 3 * ironSp, ironHull).forEach(function (pa) { ironPaths.push({ pts: pa.pts, closed: false }); });
               }
-              ironPaths.forEach(function (pa) { if (pa.pts.length > 1) L.paths.push({ feature: 'Ironing', width: ironSp, closed: pa.closed, pts: pa.pts, iron: true }); });
+              ironPaths.forEach(function (pa) { if (pa.pts.length > 1) L.paths.push({ feature: 'Ironing', width: ironSp, closed: pa.closed, pts: pa.pts, iron: true,
+                ironFlow: o.ironingFlow, ironSpeed: o.ironingSpeedMm }); });   /* (this part's own: Calibrate's ironing tiles, each its flow and speed) */
               L.ironing = ironPaths.length;
             }
           }
@@ -4499,6 +4501,12 @@
             var group = byFeat[ft], ang = null, longest = 0;
             group.forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], l = Math.hypot(dx, dy); if (l > longest) { longest = l; ang = Math.atan2(dy, dx); } } });
             var ca = Math.cos(ang), sa = Math.sin(ang), strokes = [];
+            /* ONLY STRAIGHT LINES ARE CUT INTO STROKES: a Hilbert curve, a spiral, a chevron has no one direction - cut so, every stretch off the
+               longest line's would be dropped as a turn and most of the layer left out (the domes' own pattern choice, 2026-12-24). Those are
+               laid whole, in the order the pattern has them. */
+            var alongL = 0, allL = 0;
+            group.forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var ex = pa.pts[q][0] - pa.pts[q - 1][0], ey = pa.pts[q][1] - pa.pts[q - 1][1], el = Math.hypot(ex, ey); allL += el; if (el > 1e-6 && Math.abs(ex * sa - ey * ca) / el <= NP_STROKE_SIN) alongL += el; } });
+            if (alongL < NP_STRAIGHT_SHARE * allL) { group.forEach(function (pa) { paths.push(curve(pa, pa.pts)); }); return; }
             group.forEach(function (pa) {
               for (var q = 1; q < pa.pts.length; q++) {
                 var A = pa.pts[q - 1], B = pa.pts[q], dx = B[0] - A[0], dy = B[1] - A[1], l = Math.hypot(dx, dy);
@@ -5062,6 +5070,7 @@
   var IRON_MAX_RINGS = 400;                    /* concentric ironing: at most this many rings */
   var NP_SEG_MM = 0.8;                         /* a curved line's points no further apart than this: its height follows the surface between them */
   var NP_MIN_SLOPE_DEG = 0.5;
+  var NP_STRAIGHT_SHARE = 0.75;               /* a curved layer's fill is straight lines when this much of its length runs one way */
   var NP_STROKE_SIN = 0.09;                   /* a fill segment within about 5 deg of the fill's direction is one of its strokes; others are its turns */
   var NP_EF_MIN = 0.4, NP_EF_MAX = 2;           /* the first curved layer's plastic follows its gap to the flat layers, within these (x one layer's) */                  /* a stretch flatter than this everywhere is a flat top: printed flat */
   function nonplanarPrep(g, P, planes, o, K, shiftZ) {

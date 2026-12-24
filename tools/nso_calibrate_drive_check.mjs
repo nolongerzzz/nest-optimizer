@@ -689,13 +689,13 @@ async function main() {
     for (const [k, v] of [['buildLead', 60], ['returnRetract', 0.4], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid']]) await set('cal-waves-' + k, v);
     await put('waves');
     const ov = await page.evaluate(() => window.NSO_Print.card.testOverride());
-    check('Head start 60 and Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed; Phased Layers 60 is cut to the cascade\'s 10 a climb', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 10, 30, 0.24, 3, 2, 40, 'gyroid']);
-    check('...and the card says so', /Phased Layers 60 is cut to 10/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent)), true);
+    check('Head start 60 and Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed; Phased Layers 60 is cut to the A1 mini\'s 18 a climb', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 18, 30, 0.24, 3, 2, 40, 'gyroid']);
+    check('...and the card says so', /Phased Layers 60 is cut to 18/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent)), true);
     await sliceNow();
     const cfg = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
-    check('...and the sliced file has them: head start 60, phases of 10, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',
+    check('...and the sliced file has them: head start 60, phases of 18, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',
       [cfg.wave_overhang_build_lead, cfg.wave_overhang_build_phase, cfg.wave_overhang_ease_layers, cfg.layer_height, cfg.wall_loops, cfg.top_shell_layers, cfg.sparse_infill_density, cfg.sparse_infill_pattern],
-      ['60', '10', '30', '0.24', '3', '2', '40%', 'gyroid']);
+      ['60', '18', '30', '0.24', '3', '2', '40%', 'gyroid']);
     check('...Return retract 0.4 is in the file', cfg.wave_overhang_return_retract, '0.4');
     check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
@@ -709,12 +709,12 @@ async function main() {
   {
     const npRow = await page.evaluate(() => document.getElementById('slice-set-np').checked);
     check('the Nonplanar domes card: 8 to 20 degrees in steps of 4, 40 mm across, the top shell\'s layers curved, 60 mm/s', [await val('cal-npdome-start'), await val('cal-npdome-step'), await val('cal-npdome-stop'), await val('cal-npdome-width'), await val('cal-npdome-count'), await val('cal-npdome-speed')], ['8', '4', '20', '40', '0', '60']);
-    await set('cal-npdome-stop', 12); await put('npdome');
+    await set('cal-npdome-stop', 12); await set('cal-npdome-top', 'concentric'); await set('cal-npdome-under', 'concentric'); await put('npdome');
     const nd = await page.evaluate(() => [window.NSO_Print.card.readPieces().map((p) => p.name), window.NSO_Print.card.testOverride()]);
-    check('...Stop 12: two domes on the plate, nonplanar layers on for them up to 13 degrees - straight to the slicer', nd, [['Nonplanar dome 8\u00b0 (1.4 mm rise)', 'Nonplanar dome 12\u00b0 (2.1 mm rise)'], { npOn: true, npAngle: 13, npHeight: 2.5, npCount: 0, npSpeed: 60, timelapse: false }]);
+    check('...Stop 12: two domes on the plate, nonplanar layers on for them up to 13 degrees - straight to the slicer', nd, [['Nonplanar dome 8\u00b0 (1.4 mm rise)', 'Nonplanar dome 12\u00b0 (2.1 mm rise)'], { npOn: true, npAngle: 13, npHeight: 2.5, npCount: 0, npSpeed: 60, topSurf: 'concentric', solidSurf: 'concentric', timelapse: false }]);
     const rdN = await sliceNow();
     const cfgN = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
-    check('...sliced with curved layers on the top; the file says nonplanar on, 13 degrees; the Print card\'s own Nonplanar row as it was', [/curved layer/.test(rdN), cfgN.nonplanar_layers, cfgN.nonplanar_max_angle, await page.evaluate(() => document.getElementById('slice-set-np').checked)], [true, '1', '13', npRow]);
+    check('...sliced with curved layers on the top; the file says nonplanar on, 13 degrees, both patterns concentric as picked; the Print card\'s own Nonplanar row as it was', [/curved layer/.test(rdN), cfgN.top_surface_pattern, cfgN.internal_solid_infill_pattern, cfgN.nonplanar_layers, cfgN.nonplanar_max_angle, await page.evaluate(() => document.getElementById('slice-set-np').checked)], [true, 'concentric', 'concentric', '1', '13', npRow]);
     /* PRINT LOCKED (the owner, 2026-12-24: "a way to reprint a locked setting ... a final check on just the locked value") */
     await put('npdome');
     check('Print locked: not shown before a winner is locked', await page.evaluate(() => document.getElementById('cal-npdome-relock').hidden), true);
@@ -730,6 +730,19 @@ async function main() {
     await set('cal-npdome-stop', 20);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
   }
+
+  console.log('-- the ironing cards (the owner, 2026-12-24)');
+  for (const [id, n, nm] of [['ironflat', 4, 'tile'], ['ironcurve', 4, 'dome']]) {
+    await set('cal-' + id + '-stop', 10); await set('cal-' + id + '-scount', 2); await set('cal-' + id + '-vcount', 1); await set('cal-' + id + '-pattern', 'concentric'); await put(id);
+    const on = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver && p.printOver.ironFlow, p.printOver && p.printOver.ironSpeed, p.printOver && p.printOver.ironPattern]));
+    check(id + ': the card and ' + n + ' ' + nm + 's on the plate, each with its own flow, speed and the pattern picked', [on.length, on[0][0], on.slice(1).map((q) => q[1]).join(), on.slice(1).every((q) => q[2] === 20 && q[3] === 'concentric')], [n + 1, 'Ironing card', '5,10,5,10', true]);
+    const rdI = await sliceNow(), gI = await gcodeOf();
+    check('...and slices with ironing' + (nm === 'dome' ? ' on curved layers' : ''), [/; FEATURE: Ironing/.test(gI), nm !== 'dome' || /curved layer/.test(rdI)], [true, true]);
+    await page.click('#cal-' + id + '-pick input'); await page.click('#cal-' + id + '-lock'); await settle();
+    check('...locked: the Print card\'s Ironing rows hold it', [await val('slice-set-iron-flow'), await val('slice-set-iron-spacing'), await val('slice-set-iron-speed'), await val('slice-set-iron-pattern')], ['5', '0.1', '20', 'concentric']);
+    await page.click('#cal-' + id + '-unlock'); await settle();
+  }
+  await page.evaluate(() => { clearPlaced && clearPlaced(); });
 
   console.log('-- the torture test (NSO\'s own, the owner, 2026-12-08), and What\'s wrong? picking its module');
   await set('cal-torture-shape', 'all'); await put('torture');

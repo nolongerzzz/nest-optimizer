@@ -491,6 +491,8 @@
       ironingPattern: String(raw(config, 'ironing_pattern') || 'zig-zag'),
       ironingSpacingMm: num(config, 'ironing_spacing', 0.15),
       ironingInsetMm: num(config, 'ironing_inset', 0),
+      ironingFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100, ironingSpeedMm: num(config, 'ironing_speed', 30),   /* (on the path, so a part can have its own) */
+      waveMaxClimb: waveMaxClimbOf(raw(config, 'printer_model')),
       ironingAngleDeg: num(config, 'ironing_angle', -1),
       ironingAngleFixed: num(config, 'ironing_angle_fixed', 0) === 1,
       ironingDirectionDeg: raw(config, 'ironing_direction') != null && raw(config, 'ironing_direction') !== '' ? num(config, 'ironing_direction', 0) : null,
@@ -557,6 +559,13 @@
       circles: num(config, 'apply_scarf_seam_on_circles', 1) !== 0
     };
   }
+
+  /**
+   * How many layers the cascade climbs over the wave at a time on this printer (the slicer's waveMaxClimb), from the owner's Step-back stairs,
+   * 2026-12-24: the P1S marks from 10 levels at its back ("cap the cascade at 10"); the A1 mini clean to 18 on every side, its 20 blurred
+   * ("push the limit up to 18 for the mini").
+   */
+  function waveMaxClimbOf(model) { return /A1 mini/i.test(String(model || '')) ? 18 : 10; }
 
   function featureSpeed(S, feature, first) {
     var sp = S.speed, ac = S.accel, v, a;
@@ -1066,6 +1075,11 @@
         }
         var bead = beadOf(S, p.feature, p.width, L.h || plane.h, !!p.free);
         var fs = featureSpeed(S, p.feature, first);
+        /* IRONING at its part's own flow and speed (the slicer's path.ironFlow, path.ironSpeed: Calibrate's ironing tiles) */
+        if (p.feature === 'Ironing') {
+          if (p.ironFlow >= 0 && p.ironFlow !== null) bead = { w: bead.w, h: bead.h, area: p.ironFlow * bead.h * bead.w };
+          if (p.ironSpeed > 0) fs = { v: p.ironSpeed, a: fs.a };
+        }
         /* A WAVE (the slicer's path.wave): its own strand - so many mm^3 a mm, its width the round strand that is - and its own speed */
         if (p.wave) {
           if (p.waveArea > 0) bead = { w: Math.max(bead.w, 2 * Math.sqrt(p.waveArea / Math.PI)), h: bead.h, area: p.waveArea };
