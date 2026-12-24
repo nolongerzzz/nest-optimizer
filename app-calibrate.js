@@ -1051,7 +1051,7 @@
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
-  var WAVE_INFILLS = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, honeycomb: 1, cubic: 1, adaptivecubic: 1, lightning: 1, wavelines: 1, spokes: 1, sawspokes: 1 };
+  var WAVE_INFILLS = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, honeycomb: 1, cubic: 1, adaptivecubic: 1, lightning: 1, wavelines: 1, spokes: 1, sawspokes: 1, lilypad: 1 };
   function waveValues(p, printer) {
     var CASCADE_MAX_CLIMB = cascadeMaxClimb(printer);
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
@@ -2175,7 +2175,7 @@
             waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls,
             /* (Infill 100 is solid all through, as its box says: every layer above the floors a top layer - at 100 % the slicer still laid them as
                sparse infill with a bridge layer over it, 2026-12-24) */
-            topLayers: v.density >= 100 ? 100 : v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill === 'wavelines' || v.infill === 'spokes' || v.infill === 'sawspokes' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines', waveInfillSpokes: v.infill === 'spokes' || v.infill === 'sawspokes', waveInfillTeeth: v.infill === 'sawspokes', waveReturnRetract: v.returnRetract, waveBridgePattern: v.bridgePat }),
+            topLayers: v.density >= 100 ? 100 : v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill === 'wavelines' || v.infill === 'spokes' || v.infill === 'sawspokes' || v.infill === 'lilypad' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines', waveInfillSpokes: v.infill === 'spokes' || v.infill === 'sawspokes', waveInfillTeeth: v.infill === 'sawspokes', waveInfillLeaf: v.infill === 'lilypad', waveReturnRetract: v.returnRetract, waveBridgePattern: v.bridgePat }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +

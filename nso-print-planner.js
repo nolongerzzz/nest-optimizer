@@ -468,7 +468,7 @@
       waveCascadeLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),   /* (layers after the floors; the slicer's waveCascadeLayers) */
       waveBuildTopLines: num(config, 'wave_overhang_build_top_lines', 1) === 1,
       waveInfillAll: num(config, 'wave_overhang_infill_along_all', 0) === 1,
-      waveInfillSpokes: num(config, 'wave_overhang_infill_spokes', 0) === 1, waveInfillTeeth: num(config, 'wave_overhang_infill_teeth', 0) === 1,
+      waveInfillSpokes: num(config, 'wave_overhang_infill_spokes', 0) === 1, waveInfillTeeth: num(config, 'wave_overhang_infill_teeth', 0) === 1, waveInfillLeaf: num(config, 'wave_overhang_infill_leaf', 0) === 1,
       waveBridgePattern: (function (v) { return v && v !== 'straight' ? v : null; })(String(raw(config, 'wave_overhang_bridge_pattern') || '')),
       waveBuildPhase: Math.max(0, Math.round(num(config, 'wave_overhang_build_phase', 0))),
       waveFloorWallGapMm: num(config, 'wave_overhang_floor_wall_gap', 0),

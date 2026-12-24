@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4301,7 +4301,14 @@
              only layers ... make it a choice in the infill patterns in case I decide to use it all the way up"): the layers past the
              cascade's are laid whole, in their own turn - the pattern chosen. o.waveInfillAll: the lines on every layer over the wave. */
           var inCascade = !!P._builtOver && (o.waveInfillAll || !(o.waveBuildLayers > 0) || i - P._builtOver.i <= o.waveBuildLayers);
-          if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
+          /* LILY PAD (o.waveInfillLeaf): the cascade's layers all veins, one on another - ribs standing on the floors; in the layers after it,
+             laid whole, veins on one and what ties them - rings, or lines along the fronts - on the next */
+          var leafOn = o.waveInfillLeaf && P._waveFrame && P._waveFrame.leaf && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0;
+          if (leafOn) {
+            var lf = P._waveFrame, lk = i - lf.i, inB = !!o.waveBuildUp && inCascade;
+            lineFill = inB || lk % 2 ? waveLeafFill(g.polys(sparse), lf, inB ? lk : 0, o)
+              : lf.round ? waveRingFill(g, g.polys(sparse), lf, sInf / dens, lk, o) : connect(scanFill(g.polys(sparse), lf.a, sInf / dens, lf.ledgeY + 0.123), 0, hull);
+          } else if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
             /* ...on a ROUND wave, rings that follow it (the owner, 2026-12-24, a 40 mm disc: "as opposed to the lines all going horizontal across
                one plane ... add the rings inside the cascade"): straight lines crossed every ring-shaped strip and were cut to stubs */
             lineFill = P._builtOver.round ? waveRingFill(g, g.polys(sparse), P._builtOver, sInf / dens, i - P._builtOver.i, o)
@@ -4406,9 +4413,11 @@
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
-            P._waveFrame = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);   /* which way these waves grow: the motifs over them point there */
+            P._waveFrame = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
+            if (o.waveInfillLeaf) P._waveFrame.leaf = leafOf(P._waveFrame, g.polys(waveZone), o, h);   /* which way these waves grow: the motifs over them point there */
             if (o.waveBuildUp) {
               P._builtOver = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
+              P._builtOver.leaf = P._waveFrame.leaf;
               L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below), ref: P._builtOver };
             }   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
@@ -5356,6 +5365,84 @@
   var SPOKE_TOOTH = 3;                /* a tooth's leg, measured along the way out (and as far across) */
   function toothAt(d) { var t = d / SPOKE_TOOTH, k = Math.floor(t), f = t - k; return SPOKE_TOOTH * (((k % 2) + 2) % 2 ? 0.5 - f : f - 0.5); }
   var SPOKE_LEAN = 25 * Math.PI / 180, SPOKE_S = { amp: 2, wave: 24 };
+  /**
+   * LILY PAD (o.waveInfillLeaf; the owner, 2026-12-24, a Victoria leaf's underside and two sketches: "trees work for support, why wouldn't leaf
+   * structure work for waves ... how it can still grow as it builds on the straight wave so it doesn't climb out to the tip too fast and yank
+   * anything up"). A stem out from what holds the wave - one up the middle of a straight lip, LEAF.stems round a round one, thickest for the first LEAF.core of the way - and veins off both
+   * its sides that leave it LEAF.peel from the stem's square and flatten toward the lip's side (or halfway to the next stem).
+   * THE CASCADE GROWS IN THE VEINS' SHAPE: D(x, y) is how far out the wave must be before a point is built - its own distance at the sides, more
+   * toward the stem, by the curve - and a vein is a line of one D. waveBuildUp's strips are cut by it, every layer's, so a vein lies whole in
+   * its strip and no layer is laid under one that stands. (Veins held back alone, the layers over them cut straight, drove the nozzle down
+   * 1.6 mm beside what stood at the stem.) The curve grows from nothing at the ledge to its full sweep `grow` mm out.
+   * F.leaf: { D, vein(d) -> the stem's and the side's points at t, steep: the most D changes a mm, pitch }.
+   */
+  var LEAF = { peel: 50 * Math.PI / 180, flat: 0.12, core: 0.55, stems: 8, lag: 15 };
+  function leafOf(F, zone, o, h) {
+    if (F.a == null || !(o.sparseDensity > 0)) return null;
+    var w = o.infillWidthMm, sp = spacingOf(w, h) / Math.min(1, o.sparseDensity), ca = Math.cos(F.a), sa = Math.sin(F.a), R = F.round, x0 = Infinity, x1 = -Infinity, far = 0;
+    zone.forEach(function (pl) { pl.forEach(function (p) { var X = p[0] * ca + p[1] * sa; x0 = Math.min(x0, X); x1 = Math.max(x1, X); far = Math.max(far, R ? Math.hypot(p[0] - R.x, p[1] - R.y) - R.r : -p[0] * sa + p[1] * ca - F.ledgeY); }); });
+    var W = (x1 - x0) / 2, half = Math.PI / LEAF.stems, tan = Math.tan(LEAF.peel), grow, p = sp;
+    if (!(W > 0)) return null;
+    /* half the way to the next stem (or the side), mm, y out */
+    var side = function (y) { return R ? Math.max(0.5, (R.r + y) * half) : W; };
+    var shape = function (t) { var u = 1 - Math.min(1, t); return tan * u * u * u / 3 + LEAF.flat * u; };
+    var ramp = function (y) { return y <= 0 ? 0 : Math.min(1, y / grow); };
+    var Dyt = function (y, t) { return y + side(y) * shape(t) * ramp(y); };
+    /* the pitch for the density asked for, and a curve no steeper than leaves a bead and a quarter between two veins at the stem */
+    var mean = 1, steep = 1;
+    for (var it = 0; it < 8; it++) {
+      if (side(R ? far : 0) * shape(0) > LEAF.lag) tan *= LEAF.lag / (side(R ? far : 0) * shape(0));
+      grow = Math.max(8, 2 * side(R ? 10 : 0) * shape(0));
+      var sum = 0, n = 0; steep = 1;
+      for (var y = 0.5; y < Math.max(1, far); y += Math.max(0.5, far / 24)) for (var t = 0.02; t < 1; t += 0.07) {
+        var e = 0.01, gy = (Dyt(y + e, t) - Dyt(y, t)) / e, gx = (Dyt(y, t + e) - Dyt(y, t)) / e / side(y), gr = Math.hypot(gx, gy);
+        sum += gr * side(y); n += side(y); if (gr > steep) steep = gr;
+      }
+      mean = sum / n; p = sp * mean;
+      if (p / steep >= 1.25 * w || tan < 0.05) break;
+      tan *= 0.8;
+    }
+    var at = function (y, t, sd, k) {            /* y out, t of the way to the side sd, of stem k -> [x, y] on the plate */
+      if (R) { var A = F.a + Math.PI / 2 + (2 * k + sd * t) * half; return [R.x + (R.r + y) * Math.cos(A), R.y + (R.r + y) * Math.sin(A)]; }
+      var X = (x0 + x1) / 2 + sd * W * t, Y = F.ledgeY + y; return [X * ca - Y * sa, X * sa + Y * ca];
+    };
+    var yOf = function (d, t) { if (d <= 0) return d; var lo = 0, hi = d; for (var b = 0; b < 40; b++) { var m = (lo + hi) / 2; if (Dyt(m, t) < d) lo = m; else hi = m; } return (lo + hi) / 2; };
+    return { far: far, pitch: p, steep: steep, w: w, stems: R ? LEAF.stems : 1, at: at, yOf: yOf, side: side, back: R ? -R.r : null,
+      D: function (x, y) {
+        if (R) { var r = Math.hypot(x - R.x, y - R.y), q = (Math.atan2(y - R.y, x - R.x) - F.a - Math.PI / 2) / half; q = Math.abs(((q + 1) % 2 + 2) % 2 - 1); return Dyt(r - R.r, q); }
+        return Dyt(-x * sa + y * ca - F.ledgeY, Math.abs(x * ca + y * sa - (x0 + x1) / 2) / W);
+      } };
+  }
+  /** The veins and stems of F.leaf within polys, k layers over the wave in a cascade (0: laid whole) -> [{ pts }]. */
+  function waveLeafFill(polys, F, k, o) {
+    var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0, kRel = ph ? (k - 1) % ph + 1 : k;
+    polys.forEach(function (pl) { pl.forEach(function (q) { var d = V.D(q[0], q[1]); if (d < back) back = d; if (d > reach) reach = d; }); });
+    reach += LEAF.lag;
+    if (V.back != null) back = V.back;
+    var core = LEAF.core * V.far, lane = function () { return w; };
+    var put = function (pts) { clipLine(pts, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); }); };
+    for (var j = Math.floor(back / V.pitch); j * V.pitch <= reach; j++) {
+      var d = (j + 0.5) * V.pitch, u = (d + kRel * F.back * V.steep) / step, off = (u - Math.round(u)) * step;
+      if (k > 0 && Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;            /* (off a strip's border, as the rings) */
+      if (V.back != null && d < V.back + 1) continue;
+      var y0 = V.yOf(d, 0), low = k > 0 ? (Math.ceil((d + kRel * F.back * V.steep) / step) - 1) * step - kRel * F.back * V.steep + 0.1 : -Infinity, yp = Math.max(V.yOf(d - V.pitch, 0) + 0.6 * w, low > 0 ? V.yOf(low, 0) : 0), n = Math.max(12, Math.ceil(1.5 * V.side(y0))), t0 = y0 > 0 ? lane(y0) / V.side(y0) : 0;
+      if (t0 >= 1) continue;
+      var vein = function (st, sd) {
+        var pts = [], q;
+        if (y0 > 0 && y0 < core && yp < y0 - 0.2) for (q = 0; q < 4; q++) { var yq = yp + (y0 - yp) * q / 4; pts.push(V.at(yq, lane(yq) / V.side(yq), sd, st)); }     /* beside the stem from where the last vein left it - in a cascade no further back than its own strip: cut there it was a stub */
+        for (q = 0; q <= n; q++) { var t = t0 + (1 - t0) * q / n; pts.push(V.at(V.yOf(d, t), t, sd, st)); }
+        return pts;
+      };
+      /* (round: a vein meets the next stem's halfway and is one stroke with it, stem to stem) */
+      for (var st = 0; st < V.stems; st++) {
+        if (V.back != null) put(vein(st, 1).concat(vein(st + 1, -1).reverse().slice(1)));
+        else { put(vein(st, -1)); put(vein(st, 1)); }
+      }
+    }
+    /* the stem: a line out to the tip, the veins' own starts beside it for the first LEAF.core of the way - three thick there */
+    for (var s2 = 0; s2 < V.stems; s2++) { var mid = []; for (var y2 = 0; y2 <= V.far + 1; y2 += 1) mid.push(V.at(y2, 0, 1, s2)); if (mid.length > 1) put(mid); }
+    return k > 0 ? out : nearestStrokes(out);
+  }
   function waveSpokeFill(polys, F, sp, w, teeth) {
     var strokes = [], add = function (pts) { clipLine(pts, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) strokes.push({ pts: pc.pts }); }); };
     if (F.round) {
@@ -5410,7 +5497,7 @@
     return nearestStrokes(strokes);
   }
   function waveBuildUp(layers, o) {
-    var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;
+    var backMm = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, back = backMm;
     var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
     var lead = o.waveBuildLeadMm > 0 ? o.waveBuildLeadMm : 0;
     /* THE BUILD IN PHASES, EACH WITH ITS WALLS WHOLE (o.waveBuildPhase, NSO's wave_overhang_build_phase; the owner, 2026-12-22: "there's got
@@ -5431,6 +5518,10 @@
       var step = B.ref && B.ref.stepEff > 0 ? B.ref.stepEff : o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2;
       var inZone = insideIndex(B.zone);
       var dOf = function (x, y) { return inZone(x, y) ? distTo(B.below, x, y) : -distTo(B.zone, x, y); };
+      /* (a lily pad: the strips in its veins' shape - leafOf - and each layer as much further behind as that shape is steep) */
+      var leaf = B.ref && B.ref.leaf ? B.ref.leaf : null;
+      if (leaf) dOf = leaf.D;
+      back = backMm * (leaf ? leaf.steep : 1);
       var groups = {}, K = 0, pieces = 0, phases = [], rims = [];   /* (phases[p]: that phase's groups; rims[p]: its whole walls, with k) */
       /* WHAT STANDS BEHIND THE WAVES, IF IT IS LITTLE, IS BUILT WHOLE: a post a few mm deep - nothing of it left behind as a sloped ledge a
          millimetre wide, to be laid later a layer at a time (the owner, 2026-12-20: "I don't understand the logic of building half the ramp
@@ -5686,6 +5777,8 @@
          strips laid with the wave: its last strips stay a layer at a time - the P1S's pits, above) */
       var delayed = lead > 0 && next === 0 && grown > -Infinity;
       if (delayed) emit(Math.floor((grown + 1e-6) / step), true);
+      /* (a lily pad's last strips - the V past the last front, deep at the stem - one at a time from the post out, not a layer at a time) */
+      if (leaf && bands.length) emit(bands[bands.length - 1], true);
       emit(Infinity);
       /* (the phases: the first one's walls, then each later phase - its strips from the post out, each climbed, and its walls) */
       var layRims = function (p) {

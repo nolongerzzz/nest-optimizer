@@ -556,6 +556,7 @@ async function main() {
           check('the cascade\'s climb on the Waves card: 18 on the A1 mini, 10 on the P1S', at('a1mini') === 18 && at('p1s') === 10, JSON.stringify([at('a1mini'), at('p1s')]));
           const wd = over => wv.plan(cm, Object.assign(wv.params(cm), over)).direct;
           check('...Spokes: sawtooth, both switches', JSON.stringify([wd({ infill: 'sawspokes' }).waveInfillSpokes, wd({ infill: 'sawspokes' }).waveInfillTeeth, wd({ infill: 'spokes' }).waveInfillTeeth, wd({ infill: 'sawspokes' }).pattern]) === '[true,true,false,"grid"]');
+          check('...Lily pad, its own switch', JSON.stringify([wd({ infill: 'lilypad' }).waveInfillLeaf, wd({ infill: 'lilypad' }).pattern, wd({ infill: 'lilypad' }).waveInfillSpokes]) === '[true,"grid",false]');
           check('Waves: Infill pattern Spokes goes to the slicer as its own switch, the profile\'s pattern left at grid', JSON.stringify([wd({ infill: 'spokes' }).waveInfillSpokes, wd({ infill: 'spokes' }).pattern, wd({}).waveInfillSpokes]) === '[true,"grid",false]');
           check('Waves: the bridge layer straight unless picked; Infill 100 is solid all through - every layer above a top layer, no bridge', wd({}).waveBridgePattern === 'straight' && wd({ bridgePat: 'chevron' }).waveBridgePattern === 'chevron' && wd({ density: 100 }).topLayers === 100 && wd({ density: 40 }).topLayers === 5);
           check('the step-back limit\'s lock sets no wave floors', JSON.stringify(CAL.test('wavestep').result(cm, 18)) === '{"stepLevels":18}'); }
