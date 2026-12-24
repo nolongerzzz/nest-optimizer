@@ -1019,7 +1019,7 @@
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
-  var WAVE_INFILLS = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, honeycomb: 1, cubic: 1, adaptivecubic: 1, lightning: 1 };
+  var WAVE_INFILLS = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, honeycomb: 1, cubic: 1, adaptivecubic: 1, lightning: 1, wavelines: 1 };
   function waveValues(p) {
     var r = function (v, d, lo, hi, dp) { v = num(v, d); return round(clamp(v, lo, hi), dp); };
     var b = function (v) { return v === true || +v === 1 ? 1 : 0; };
@@ -2032,7 +2032,7 @@
             waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
-            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls, topLayers: v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill }),
+            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls, topLayers: v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill === 'wavelines' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines' }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +

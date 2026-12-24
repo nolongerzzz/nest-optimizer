@@ -246,7 +246,7 @@ async function main() {
         lwDefault: 0.42, lwFirst: 0.5, lwFirstInfill: 0.5, lwOuter: 0.42, lwInner: 0.45, lwTop: 0.42, lwSparse: 0.45, lwSolid: 0.42, lwSupport: 0.42,
         /* the Seam rows (2026-12-02): aligned, 15 % gap, no scarf (smart, 155°, 10 steps, inner walls, the filament's), wipe 80 % role-based;
            the speed smoothing on at 80 */
-        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildTopLines: true, waveBuildPhase: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
+        seamPos: 'aligned', seamAway: false, waveOverhangs: false, waveBridges: false, waveSpeed: 4, waveSpacing: 0.35, waveFlow: 0.15, waveFan: 100, waveTemp: 0, waveFloorLayers: 2, waveFloorSpeed: 0, waveFloorWallSpeed: 0, waveFloorFan: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorPattern: 'profile', waveFloorPatterns: '', waveFloorPatternSize: 4, stepLevels: 0, stepAt: 0, stepSpeed: 20, stepProbe: 0, waveEase: 3, waveEaseSpeed: 30, waveEaseTo: 0, waveFloorWalls: -1, waveFloorAlong: false, waveOneSide: true, waveSpeedStep: 0, waveSpeedEvery: 5, waveTurnLen: 0, waveTurnSpeed: 2, waveCoast: 0, waveAccel: 300, waveTie: false, timelapse: false, partFan: -1, efComp: 0, fuzzy: 'none', fuzzyThick: 0.3, fuzzyDist: 0.8, fuzzyFirst: false, fuzzyNoise: 'classic', fuzzyScale: 1, fuzzyOctaves: 4, fuzzyPersist: 0.5, waveCap: false, waveCapDepth: 0, waveCapSpeed: 0, waveBuildUp: false, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: 0, waveBuildLayers: 0, waveBuildTopLines: true, waveInfillAll: false, waveBuildPhase: 0, waveFloorGrid: 0, waveFloorRibs: 100, waveFloorOuter: 45, waveFloorDash: 0, waveFloorGap: 0, npOn: false, npAngle: 12, npHeight: 5, npCount: 0, npSpeed: 60, ironType: 'no ironing', ironPattern: 'zig-zag', smallPerimSpeed: 50, smallPerimR: 0, ironFlow: 10, ironSpacing: 0.15, ironInset: 0.21, ironSpeed: 30, ironAngle: -1, ironAngleFixed: false, seamHeadroom: 10, seamGap: 15, scarfSmart: true, scarfAngle: 155, scarfEntire: false, scarfSteps: 10, scarfInner: true,
         scarfOverride: false, scarfType: 'none', scarfStart: 10, scarfGap: 0, scarfLength: 10, wipeSpeed: 80, wipeRole: true, outerSpeed: 200, innerSpeed: 300, smoothOn: true, smoothCoef: 80 }), JSON.stringify(base));
     /* the seam rows write Studio's own keys, and only the ones moved */
     const sov = PRINT.configOverlay(tpl, Object.assign({}, base, { scarfOverride: true, scarfType: 'external', scarfLength: 12.5, seamPos: 'back', smoothOn: false }));
@@ -1570,6 +1570,29 @@ async function main() {
                 c0.ok && c2.ok && c0.top === 5.6 && c0.f2 > 100 && c2.top === 6, JSON.stringify([c0, c2]));
               /* ...THE FLOORS COVER THE WAVE CAP (the owner, 2026-12-22: "the floors skipped a whole section of the wave, never came back") */
               check('...the second floor\'s fill reaches as far as the tied floor on every side, the cap\'s strip at the post included (short by ' + c0.short + ' mm at most)', c0.short < 0.8, JSON.stringify(c0));
+            }
+            /* ...THE INFILL'S LINES ALONG THE WAVE ARE THE CASCADE'S LAYERS' ONLY (the owner, 2026-12-24: "limit it to the cascade only layers ...
+               make it a choice in the infill patterns in case I decide to use it all the way up"): two floors and one layer after them
+               cascaded - that layer's infill lines along the fronts; the layers over it the grid; waveInfillAll: the lines there too */
+            {
+              const one = async (all) => {
+                const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: true, waveSpeed: 4, waveFloorPatterns: 'wave, hilbert', waveBuildUp: true, waveBuildLayers: 1,
+                    topLayers: 1, topThick: 0, density: 30, pattern: 'grid', waveInfillAll: all }) });
+                const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
+                let zc = 0, ft = '', x = 0, y = 0; const len = {};
+                gl.forEach(l => { let m; if ((m = /^; FEATURE: (.*)$/.exec(l))) ft = m[1].trim();
+                  if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
+                  if ((m = /^G[01] X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const nx = +m[1], ny = +m[2];
+                    if (/ E[\d.]/.test(m[3]) && ft === 'Sparse infill') { const k = zc.toFixed(1), d = Math.hypot(nx - x, ny - y), o2 = len[k] || (len[k] = { along: 0, all: 0 });
+                      o2.all += d; if (Math.abs(nx - x) < 0.02 * d) o2.along += d; }
+                    x = nx; y = ny; } });
+                const share = (k) => len[k] && len[k].all > 5 ? +(len[k].along / len[k].all).toFixed(2) : null;
+                return { ok: r.ok, cascade: share('5.8'), over: share('6.2') };
+              };
+              const off = await one(false), on = await one(true);
+              check('...the infill\'s lines along the wave: on the cascade\'s layer ' + off.cascade + ' of its length, on a layer over the cascade ' + off.over + ' (the grid); with Lines along the wave chosen ' + on.over,
+                off.ok && on.ok && off.cascade > 0.95 && off.over !== null && off.over < 0.2 && on.over > 0.95, JSON.stringify([off, on]));
             }
             /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
                sweep, the next a Hilbert curve in its own layer, the one after neither */

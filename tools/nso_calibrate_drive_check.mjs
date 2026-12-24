@@ -696,6 +696,9 @@ async function main() {
       ['60', '60', '30', '0.24', '3', '2', '40%', 'gyroid']);
     check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
+    await set('cal-waves-infill', 'wavelines'); await put('waves');
+    check('Infill pattern "Lines along the wave": the lines on every layer over the wave (waveInfillAll), the profile\'s pattern left at grid', await page.evaluate(() => { const o = window.NSO_Print.card.testOverride(); return o && [o.waveInfillAll, o.pattern]; }), [true, 'grid']);
+    await page.evaluate(() => { clearPlaced && clearPlaced(); });
     check('...and with the piece off the plate the card slices by its own rows again', await page.evaluate(() => window.NSO_Print.card.testOverride()), null);
   }
 
