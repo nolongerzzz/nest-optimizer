@@ -1042,8 +1042,41 @@
                         <p class="cal-done-row"><span id="cal-wavestep-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-wavestep-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
+                      <div class="cal-test" id="cal-test-npdome">
+                        <p class="cal-test-head"><span class="cal-n">24</span> Nonplanar domes</p>
+                        <p class="hint cal-fixes">How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. A row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. Everything the test uses is on this card; the filament and the printer are the Print card's.</p>
+                        <label class="vp-bend-field" for="cal-npdome-start">Start
+                          <input type="number" id="cal-npdome-start" step="1" min="1" max="45" inputmode="decimal" autocomplete="off" title="The gentlest dome's slope at its rim, degrees."><span>&deg;</span></label>
+                        <label class="vp-bend-field" for="cal-npdome-step">Step
+                          <input type="number" id="cal-npdome-step" step="1" inputmode="decimal" autocomplete="off" title="How much steeper each dome is than the one before, degrees."><span>&deg;</span></label>
+                        <label class="vp-bend-field" for="cal-npdome-stop">Stop
+                          <input type="number" id="cal-npdome-stop" step="1" min="1" max="45" inputmode="decimal" autocomplete="off" title="The steepest dome's slope at its rim: the test runs from Start to Stop, a dome every Step. A dome whose curve would rise more than 4 mm is left off - past that the toolhead's own body arrives; a narrower Width fits a steeper dome."><span>&deg;</span></label>
+                        <label class="vp-bend-field" for="cal-npdome-width">Width
+                          <input type="number" id="cal-npdome-width" step="5" min="10" max="120" inputmode="decimal" autocomplete="off" title="How far across each dome is, mm. Wider: the same slope rises higher, and the toolhead reaches further over it."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-npdome-count">Curved layers
+                          <input type="number" id="cal-npdome-count" step="1" min="0" max="20" inputmode="decimal" autocomplete="off" title="How many of the top layers follow the curve. 0: as many as the Print card's top layers."><span>layers</span></label>
+                        <label class="vp-bend-field" for="cal-npdome-speed">Speed
+                          <input type="number" id="cal-npdome-speed" step="5" min="5" max="300" inputmode="decimal" autocomplete="off" title="How fast the curved lines are laid, mm/s."><span>mm/s</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-npdome-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-npdome-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-npdome-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at each dome in raking light, from the rim up. A clean dome is smooth lines following the curve all the way round. Past the limit the toolhead marks it: a scuffed or shiny band partway up one side, lines dragged out of place, a flat worn into the curve, or the rim torn where the nozzle came down beside it - and usually on one side only, the side of the toolhead that touched. Tick the steepest dome that is clean all the way round and Lock it; or tick it and the first marked one and Narrow down, for the slopes between. All clean: Wider up.</p>
+                        <p id="cal-npdome-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-npdome-pick" class="cal-pick" role="group" aria-label="The finalists: tick every one that looked good"></div>
+                        <p id="cal-npdome-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-npdome-narrow" class="btn btn-secondary cal-narrow" type="button" disabled title="A finer round between the finalists ticked (past one at an end of the plate), put on the plate at once.">Narrow down</button>
+                          <button id="cal-npdome-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                          <button id="cal-npdome-widen-down" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes down from the plate's lowest, as many bands at the same step, to find where it gets worse.">Widen: down</button>
+                          <button id="cal-npdome-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-npdome-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-npdome-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                       <div class="cal-test" id="cal-test-torture">
-                        <p class="cal-test-head"><span class="cal-n">24</span> Torture test</p>
+                        <p class="cal-test-head"><span class="cal-n">25</span> Torture test</p>
                         <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
                         <label class="vp-bend-field" for="cal-torture-shape">Print
                           <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
@@ -1065,7 +1098,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
-                        <p class="cal-test-head"><span class="cal-n">25</span> Clarity: glass</p>
+                        <p class="cal-test-head"><span class="cal-n">26</span> Clarity: glass</p>
                         <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -5808,7 +5841,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=d6f5b928"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=2afab817"></script>
+  <script src="app-calibrate.js?v=2cf0b84d"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

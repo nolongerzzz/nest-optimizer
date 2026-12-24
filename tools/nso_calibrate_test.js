@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -529,6 +529,14 @@ async function main() {
             !sl.rows.waveOverhangs && !sl.rows.waveTie, JSON.stringify([sl.pieces.map(q => [q.name, q.printOver]), tops, sl.rows]));
       /* (the owner's P1S, 2026-12-24: all the slabs on the one spot, laid through each other - a piece goes where `at` says) */
       check('...each slab at its own place in the row: 32 mm apart, a 24 mm slab about its own centre', JSON.stringify(sl.pieces.map(q => q.at)) === '[[-64,0],[-32,0],[0,0],[32,0],[64,0]]' && sl.pieces.every(q => { const b = bbox(q.soup); return b[0] === -12 && b[3] === 12; }), JSON.stringify(sl.pieces.map(q => [q.at, bbox(q.soup)]))); }
+      /* NONPLANAR DOMES (the owner, 2026-12-24: his 40 mm dome "into a nonplanar test with adjustable slope ... row of domes") */
+      { const nd = CAL.test('npdome'), pl = nd.plan(Object.assign({}, ctx, { bedMm: 256 }), nd.params(ctx));
+        const rim = pl.pieces.map(q => { const so = q.soup; let top = 0, edge = 0; for (let i = 0; i < so.length; i += 3) { const r = Math.hypot(so[i], so[i + 1]); if (so[i + 2] > top) top = so[i + 2]; if (r > 19.99 && so[i + 2] > edge) edge = so[i + 2]; } return [+top.toFixed(2), +edge.toFixed(2)]; });
+        check('Nonplanar domes: 8, 12, 16 and 20 degrees in a row 46 mm apart, each 40 mm across on a 3 mm disc, its curve rising 1.4, 2.1, 2.81 and 3.53 mm; nonplanar layers on, up to 21 degrees and 3.93 mm',
+          JSON.stringify(pl.bands.map(b => b.value)) === '[8,12,16,20]' && JSON.stringify(pl.pieces.map(q => q.at)) === '[[-69,0],[-23,0],[23,0],[69,0]]' && JSON.stringify(rim) === '[[4.4,3],[5.1,3],[5.81,3],[6.53,3]]' &&
+          JSON.stringify(pl.direct) === '{"npOn":true,"npAngle":21,"npHeight":3.93,"npCount":0,"npSpeed":60,"timelapse":false}', JSON.stringify([pl.bands, pl.pieces.map(q => q.at), rim, pl.direct]));
+        const sm = nd.plan(Object.assign({}, ctx, { bedMm: 180 }), Object.assign(nd.params(ctx), { start: 10, step: 5, bands: 5 }));
+        check('...a dome whose curve would rise more than 4 mm is left off and said so (25 and 30 degrees at 40 mm across); the winner is the Print card\'s nonplanar angle', JSON.stringify(sm.bands.map(b => b.value)) === '[10,15,20]' && /Not on the plate: 25°, 30°/.test(sm.words) && JSON.stringify(nd.result(ctx, 16)) === '{"npAngle":16}', JSON.stringify([sm.bands, sm.words])); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));
       check('the Waves test starts at 0.35 / 0.15 on PLA and PETG alike (the owner, 2026-12-19: "they work best on both"), tied, with the floor\'s perimeter',
             [wpl.spacing, wpl.flow, wpg.spacing, wpg.flow, wpl.tie, wpl.perim].join() === '0.35,0.15,0.35,0.15,1,1' && CAL.test('waves').plan(ctxFor('profile'), wpl).rows.waveOutline === true,

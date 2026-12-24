@@ -910,6 +910,24 @@
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
   var CASCADE_MAX_CLIMB = 10;
+  /* a nonplanar dome's curve rises no more than this, mm (the Nonplanar domes test): under where the toolhead's body arrives */
+  var DOME_MAX_RISE = 4;
+  /** A dome, Z-up about its own centre: a disc `base` mm thick, D mm across, and on it a cap of a sphere whose slope at the rim is aDeg. */
+  function domeSoup(D, base, aDeg, out) {
+    out = out || [];
+    markShell(out, out.length);
+    var a = aDeg * Math.PI / 180, r0 = D / 2, R = r0 / Math.sin(a), zc = base - R * Math.cos(a), segs = 96, rings = 24;
+    var tri = function (p, q, r) { out.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]); };
+    var at = function (i, k) { var rr = r0 * i / rings, t = 2 * Math.PI * k / segs; return [rr * Math.cos(t), rr * Math.sin(t), zc + Math.sqrt(R * R - rr * rr)]; };
+    for (var k = 0; k < segs; k++) {
+      var t0 = 2 * Math.PI * k / segs, t1 = 2 * Math.PI * (k + 1) / segs, p0 = [r0 * Math.cos(t0), r0 * Math.sin(t0)], p1 = [r0 * Math.cos(t1), r0 * Math.sin(t1)];
+      tri([0, 0, 0], [p1[0], p1[1], 0], [p0[0], p0[1], 0]);                                                               /* the bottom */
+      tri([p0[0], p0[1], 0], [p1[0], p1[1], 0], [p1[0], p1[1], base]); tri([p0[0], p0[1], 0], [p1[0], p1[1], base], [p0[0], p0[1], base]);   /* the disc's side */
+      tri(at(0, 0), at(1, k), at(1, k + 1));                                                                               /* the cap: its crown, then ring by ring out to the rim */
+      for (var i = 1; i < rings; i++) { tri(at(i, k), at(i + 1, k), at(i + 1, k + 1)); tri(at(i, k), at(i + 1, k + 1), at(i, k + 1)); }
+    }
+    return out;
+  }
   var STEP_STAIR = { strip: 2, slot: 1, group: 5, edge: 0.6, foot: 2, bodyRows: 4, railPitch: 4, railEnd: 1, reach: 29, apart: 50, over: 15 };
   function stepStairGeom(ctx, vals) {
     var S = STEP_STAIR, h = ctx.layerMm || 0.2, w = num(ctx.wallMm, 0.42), sp = w - h * (1 - Math.PI / 4), N = vals[vals.length - 1];
@@ -2207,6 +2225,56 @@
       resultWords: function (r) { return 'waves tied ' + r.waveFloorLayers + (r.waveFloorLayers === 1 ? ' level' : ' levels') + ' up'; }
     },
     /*
+     * NONPLANAR DOMES (the owner, 2026-12-24, his own 40 mm dome - 11.2 degrees at the rim, a 2 mm rise, "printed on the P1S plenty of times":
+     * "would like to turn this into a nonplanar test with adjustable slope ... row of domes"): a dome for each slope from Start to Stop - a
+     * cap of a sphere on a 3 mm disc, the slope its steepest, at the rim - printed with nonplanar layers, their angle limit raised to the
+     * steepest dome on the plate. What the toolhead clears on a curve, where the Step-back limit's stairs are its reading on a staircase.
+     * The curved part rises no more than DOME_MAX_RISE: the Step-back stairs' reading of where the toolhead's own body arrives (4.4 mm on the
+     * P1S, its front cover off) - a slope whose dome would rise more is not put on the plate.
+     */
+    {
+      id: 'npdome', title: 'Nonplanar domes', brim: 'none',
+      fixes: 'How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. A row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. Everything the test uses is on this card; the filament and the printer are the Print card\'s.',
+      params: function () { return { start: 8, step: 4, bands: 4, width: 40, count: 0, speed: 60 }; },
+      extra: ['width', 'count', 'speed'],
+      plan: function (ctx, p) {
+        var D = clamp(num(p.width, 40), 10, 120), base = 3, G = 6, rad = Math.PI / 180;
+        var rise = function (a) { var R = D / 2 / Math.sin(a * rad); return R * (1 - Math.cos(a * rad)); };
+        var n = clamp(Math.round(p.bands), 1, 30), vals = [], cut = [];
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, 1, 45), 1); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, 1, 45), 1); }).filter(function (v, q, all) { return all.indexOf(v) === q; });
+        vals.sort(function (a, b) { return a - b; });
+        vals = vals.filter(function (v) { if (rise(v) <= DOME_MAX_RISE + 1e-9) return true; cut.push(v); return false; });
+        if (!vals.length) vals = [round(clamp(p.start, 1, 45), 1)].filter(function (v) { return rise(v) <= DOME_MAX_RISE; });
+        var bed = (ctx.bedMm || 180) - 20, cols = Math.max(1, Math.floor((bed + G) / (D + G))), rowsMax = Math.max(1, Math.floor((bed + G) / (D + G)));
+        var left = vals.slice(cols * rowsMax);
+        vals = vals.slice(0, cols * rowsMax);
+        cols = Math.min(cols, vals.length || 1);
+        var rows = Math.ceil(vals.length / cols) || 1, steep = vals.length ? vals[vals.length - 1] : 12;
+        return {
+          pieces: vals.map(function (v, k) {
+            var out = [], c = k % cols, r = Math.floor(k / cols);
+            domeSoup(D, base, v, out);
+            return { name: 'Nonplanar dome ' + v + '\u00b0 (' + round(rise(v), 2) + ' mm rise)', soup: out, at: [(c - (cols - 1) / 2) * (D + G), ((rows - 1) / 2 - r) * (D + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS, { timelapse: false }),
+          /* (straight to the slicer, as the Waves test's: nonplanar layers on, their angle limit the steepest dome's and a little, their
+             height limit the tallest rise's and a little - so every dome on the plate is curved to its rim) */
+          direct: { npOn: true, npAngle: Math.min(45, round(steep + 1, 1)), npHeight: round(Math.min(DOME_MAX_RISE, vals.length ? rise(steep) : 2) + 0.4, 2),
+                    npCount: clamp(Math.round(num(p.count, 0)), 0, 20), npSpeed: clamp(num(p.speed, 60), 5, 300), timelapse: false },
+          bands: vals.map(function (v) { return { label: v + '\u00b0', value: v }; }),
+          words: vals.length + (vals.length === 1 ? ' dome' : ' domes') + ', ' + D + ' mm across on a ' + base + ' mm disc' + (rows > 1 ? ', ' + cols + ' to a row' : ' in a row') + ', the gentlest at the ' + (rows > 1 ? 'back left' : 'left') + ' and each steeper than the last: ' +
+            vals.map(function (v) { return v + '\u00b0 (the curve rises ' + round(rise(v), 2) + ' mm)'; }).join(', ') + '. Nonplanar layers on, ' + (num(p.count, 0) > 0 ? Math.round(p.count) + ' curved layers' : 'the top shell\'s layers curved') + ', at ' + clamp(num(p.speed, 60), 5, 300) + ' mm/s.' +
+            (cut.length ? ' Not on the plate: ' + cut.map(function (v) { return v + '\u00b0'; }).join(', ') + ' - at ' + D + ' mm across the curve would rise more than ' + DOME_MAX_RISE + ' mm, past where the toolhead\'s own body arrives (the Step-back limit test). A narrower Width fits a steeper dome.' : '') +
+            (left.length ? ' No room on the bed for ' + left.map(function (v) { return v + '\u00b0'; }).join(', ') + '.' : '')
+        };
+      },
+      read: 'Look at each dome in raking light, from the rim up. A clean dome is smooth lines following the curve all the way round. Past the limit the toolhead marks it: a scuffed or shiny band partway up one side, lines dragged out of place, a flat worn into the curve, or the rim torn where the nozzle came down beside it - and usually on one side only, the side of the toolhead that touched. Tick the steepest dome that is clean all the way round and Lock it; or tick it and the first marked one and Narrow down, for the slopes between. All clean: Wider up.',
+      unit: '\u00b0', step: 0.5,
+      result: function (ctx, v) { return { npAngle: round(clamp(v, 1, 45), 1) }; },
+      resultWords: function (r) { return 'nonplanar layers up to ' + r.npAngle + '\u00b0'; }
+    },
+    /*
      * CLARITY (the owner, 2026-12-10: "ready for Clarity test to be added to special test section.. I have JAYO Clear in P1S with cool plate
      * ... Ready to dial in "glass" print quality"): solid blocks, one flow ratio each over the locked one - on clear filament flow shows as
      * how far you see through: too little leaves lines and voids, too much a haze of overpacked lines, between them the nearest to glass.
@@ -2529,7 +2597,7 @@
                       waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan', waveSpacing: 'slice-set-wave-spacing',
                       waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed', waveCoast: 'slice-set-wave-coast',
                       /* ...and its floor (waveReach has no row: the Wave stair's steps take it) */
-                      waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
+                      npAngle: 'slice-set-np-angle', waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
                       waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along', waveTie: 'slice-set-wave-tie', waveOutline: 'slice-set-wave-outline',
                       waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
                       waveCapDepth: 'slice-set-wave-cap-depth', waveCapSpeed: 'slice-set-wave-cap-speed', waveBuildUp: 'slice-set-wave-build-up', waveBuildStep: 'slice-set-wave-build-step', waveBuildBack: 'slice-set-wave-build-back', waveBuildLead: 'slice-set-wave-build-lead', waveBuildLayers: 'slice-set-wave-build-layers', waveBuildPhase: 'slice-set-wave-build-phase', waveBuildTopLines: 'slice-set-wave-build-top-lines', waveEase: 'slice-set-wave-ease', waveEaseSpeed: 'slice-set-wave-ease-speed', waveEaseTo: 'slice-set-wave-ease-to', waveFloorPattern: 'slice-set-wave-floor-pattern', waveFloorPatterns: 'slice-set-wave-floor-patterns', waveFloorPatternSize: 'slice-set-wave-floor-pattern-size',
@@ -2948,7 +3016,7 @@
                  waveOverhangs: 'slice-set-wave', waveBridges: 'slice-set-wave-bridges', waveCap: 'slice-set-wave-cap', waveOutline: 'slice-set-wave-outline', waveTie: 'slice-set-wave-tie', timelapse: 'slice-set-timelapse',
                  waveSpeedStep: 'slice-set-wave-speed-step', waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan',
                  waveSpacing: 'slice-set-wave-spacing', waveFlow: 'slice-set-wave-flow', waveTemp: 'slice-set-wave-temp', waveTurnLen: 'slice-set-wave-turn-len', waveTurnSpeed: 'slice-set-wave-turn-speed', waveCoast: 'slice-set-wave-coast',
-                 waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
+                 npAngle: 'slice-set-np-angle', waveFloorLayers: 'slice-set-wave-floor', waveFloorSpeed: 'slice-set-wave-floor-speed', waveFloorWallSpeed: 'slice-set-wave-floor-wall', waveFloorFan: 'slice-set-wave-floor-fan',
                  waveFloorFillFirst: 'slice-set-wave-floor-first', waveFloorWalls: 'slice-set-wave-floor-walls', waveFloorAlong: 'slice-set-wave-floor-along',
                  waveFloorDash: 'slice-set-wave-floor-dash', waveFloorGap: 'slice-set-wave-floor-gap',
                  waveCapDepth: 'slice-set-wave-cap-depth', waveCapSpeed: 'slice-set-wave-cap-speed', waveBuildUp: 'slice-set-wave-build-up', waveBuildStep: 'slice-set-wave-build-step', waveBuildBack: 'slice-set-wave-build-back', waveBuildLead: 'slice-set-wave-build-lead', waveBuildLayers: 'slice-set-wave-build-layers', waveBuildPhase: 'slice-set-wave-build-phase', waveBuildTopLines: 'slice-set-wave-build-top-lines', waveEase: 'slice-set-wave-ease', waveEaseSpeed: 'slice-set-wave-ease-speed', waveEaseTo: 'slice-set-wave-ease-to', waveFloorPattern: 'slice-set-wave-floor-pattern', waveFloorPatterns: 'slice-set-wave-floor-patterns', waveFloorPatternSize: 'slice-set-wave-floor-pattern-size' };

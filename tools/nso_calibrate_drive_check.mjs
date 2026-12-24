@@ -705,6 +705,20 @@ async function main() {
     check('...and with the piece off the plate the card slices by its own rows again', await page.evaluate(() => window.NSO_Print.card.testOverride()), null);
   }
 
+  console.log('-- the nonplanar domes (the owner, 2026-12-24: "a nonplanar test with adjustable slope ... row of domes")');
+  {
+    const npRow = await page.evaluate(() => document.getElementById('slice-set-np').checked);
+    check('the Nonplanar domes card: 8 to 20 degrees in steps of 4, 40 mm across, the top shell\'s layers curved, 60 mm/s', [await val('cal-npdome-start'), await val('cal-npdome-step'), await val('cal-npdome-stop'), await val('cal-npdome-width'), await val('cal-npdome-count'), await val('cal-npdome-speed')], ['8', '4', '20', '40', '0', '60']);
+    await set('cal-npdome-stop', 12); await put('npdome');
+    const nd = await page.evaluate(() => [window.NSO_Print.card.readPieces().map((p) => p.name), window.NSO_Print.card.testOverride()]);
+    check('...Stop 12: two domes on the plate, nonplanar layers on for them up to 13 degrees - straight to the slicer', nd, [['Nonplanar dome 8\u00b0 (1.4 mm rise)', 'Nonplanar dome 12\u00b0 (2.1 mm rise)'], { npOn: true, npAngle: 13, npHeight: 2.5, npCount: 0, npSpeed: 60, timelapse: false }]);
+    const rdN = await sliceNow();
+    const cfgN = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
+    check('...sliced with curved layers on the top; the file says nonplanar on, 13 degrees; the Print card\'s own Nonplanar row as it was', [/curved layer/.test(rdN), cfgN.nonplanar_layers, cfgN.nonplanar_max_angle, await page.evaluate(() => document.getElementById('slice-set-np').checked)], [true, '1', '13', npRow]);
+    await set('cal-npdome-stop', 20);
+    await page.evaluate(() => { clearPlaced && clearPlaced(); });
+  }
+
   console.log('-- the torture test (NSO\'s own, the owner, 2026-12-08), and What\'s wrong? picking its module');
   await set('cal-torture-shape', 'all'); await put('torture');
   const tt = await page.evaluate(() => { const p = window.NSO_Print.card.readPieces()[0]; const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
