@@ -715,6 +715,9 @@ async function main() {
     const rdN = await sliceNow();
     const cfgN = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
     check('...sliced with curved layers on the top; the file says nonplanar on, 13 degrees; the Print card\'s own Nonplanar row as it was', [/curved layer/.test(rdN), cfgN.nonplanar_layers, cfgN.nonplanar_max_angle, await page.evaluate(() => document.getElementById('slice-set-np').checked)], [true, '1', '13', npRow]);
+    await set('cal-npdome-shape', 'one'); await set('cal-npdome-start', 14); await put('npdome');
+    check('...Print: One dome - Start\'s alone on the plate (the owner: "a single dome test as well, since these jump from one piece to another")', await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name)), ['Nonplanar dome 14\u00b0 (2.46 mm rise)']);
+    await set('cal-npdome-shape', 'row'); await set('cal-npdome-start', 8);
     await set('cal-npdome-stop', 20);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
   }

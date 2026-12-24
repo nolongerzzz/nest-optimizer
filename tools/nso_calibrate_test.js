@@ -535,6 +535,8 @@ async function main() {
         check('Nonplanar domes: 8, 12, 16 and 20 degrees in a row 46 mm apart, each 40 mm across on a 3 mm disc, its curve rising 1.4, 2.1, 2.81 and 3.53 mm; nonplanar layers on, up to 21 degrees and 3.93 mm',
           JSON.stringify(pl.bands.map(b => b.value)) === '[8,12,16,20]' && JSON.stringify(pl.pieces.map(q => q.at)) === '[[-69,0],[-23,0],[23,0],[69,0]]' && JSON.stringify(rim) === '[[4.4,3],[5.1,3],[5.81,3],[6.53,3]]' &&
           JSON.stringify(pl.direct) === '{"npOn":true,"npAngle":21,"npHeight":3.93,"npCount":0,"npSpeed":60,"timelapse":false}', JSON.stringify([pl.bands, pl.pieces.map(q => q.at), rim, pl.direct]));
+        const o1 = nd.plan(ctx, Object.assign(nd.params(ctx), { start: 14, shape: 'one' }));
+        check('...One dome: Start\'s alone, at the middle of the plate, nonplanar up to a degree over it', JSON.stringify([o1.pieces.map(q => [q.name, q.at]), o1.direct.npAngle]) === '[[["Nonplanar dome 14\u00b0 (2.46 mm rise)",[0,0]]],15]', JSON.stringify([o1.pieces.map(q => [q.name, q.at]), o1.direct]));
         const sm = nd.plan(Object.assign({}, ctx, { bedMm: 180 }), Object.assign(nd.params(ctx), { start: 10, step: 5, bands: 5 }));
         check('...a dome whose curve would rise more than 4 mm is left off and said so (25 and 30 degrees at 40 mm across); the winner is the Print card\'s nonplanar angle', JSON.stringify(sm.bands.map(b => b.value)) === '[10,15,20]' && /Not on the plate: 25°, 30°/.test(sm.words) && JSON.stringify(nd.result(ctx, 16)) === '{"npAngle":16}', JSON.stringify([sm.bands, sm.words])); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));

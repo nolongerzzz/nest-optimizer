@@ -2234,7 +2234,7 @@
      */
     {
       id: 'npdome', title: 'Nonplanar domes', brim: 'none',
-      fixes: 'How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. A row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. Everything the test uses is on this card; the filament and the printer are the Print card\'s.',
+      fixes: 'How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start\'s slope alone, so the print never leaves it - for a last look at one slope, the locked one say. Everything the test uses is on this card; the filament and the printer are the Print card\'s.',
       params: function () { return { start: 8, step: 4, bands: 4, width: 40, count: 0, speed: 60 }; },
       extra: ['width', 'count', 'speed'],
       plan: function (ctx, p) {
@@ -2243,6 +2243,9 @@
         var n = clamp(Math.round(p.bands), 1, 30), vals = [], cut = [];
         for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, 1, 45), 1); if (vals.indexOf(v) < 0) vals.push(v); }
         if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, 1, 45), 1); }).filter(function (v, q, all) { return all.indexOf(v) === q; });
+        /* ONE DOME (the owner, 2026-12-24: "a single dome test as well, since these jump from one piece to another ... a way to reprint a locked
+           setting"): Start's alone - the nozzle stays on it from its first layer to its last curved line */
+        if (p.shape === 'one') vals = [round(clamp(p.start, 1, 45), 1)];
         vals.sort(function (a, b) { return a - b; });
         vals = vals.filter(function (v) { if (rise(v) <= DOME_MAX_RISE + 1e-9) return true; cut.push(v); return false; });
         if (!vals.length) vals = [round(clamp(p.start, 1, 45), 1)].filter(function (v) { return rise(v) <= DOME_MAX_RISE; });
