@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=771addb9" />
+  <link rel="stylesheet" href="styles.css?v=922ce94c" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -263,6 +263,7 @@
                           <button id="cal-qtemp-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-qtemp-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qtemp-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-qtemp-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-temp">
@@ -291,6 +292,7 @@
                           <button id="cal-temp-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-temp-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-temp-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-temp-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-bed">
@@ -312,6 +314,7 @@
                           <button id="cal-bed-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock every print ticked as good on this plate (added to any kept before): the middle one goes in the Bed row, and the buttons under the lock switch to another.">Lock the good ones</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-bed-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-bed-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-bed-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                         <div id="cal-bed-good" class="cal-pick" role="group" aria-label="The good bed temperatures on this plate: press one to print at it" hidden></div>
                       </div>
@@ -339,6 +342,7 @@
                           <button id="cal-qfan-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-qfan-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qfan-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-qfan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-fan">
@@ -371,6 +375,7 @@
                           <button id="cal-fan-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-fan-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-fan-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-fan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-firstfan">
@@ -398,6 +403,7 @@
                           <button id="cal-firstfan-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-firstfan-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-firstfan-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-firstfan-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
@@ -428,6 +434,7 @@
                           <button id="cal-qflow-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-qflow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qflow-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-qflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-flow">
@@ -455,6 +462,7 @@
                           <button id="cal-flow-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-flow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-flow-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-flow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-maxflow">
@@ -487,6 +495,7 @@
                           <button id="cal-maxflow-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-maxflow-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-maxflow-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-maxflow-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-first">
@@ -514,6 +523,7 @@
                           <button id="cal-first-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-first-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-first-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-first-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-efoot">
@@ -541,6 +551,7 @@
                           <button id="cal-efoot-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-efoot-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-efoot-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-efoot-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-qtop">
@@ -568,6 +579,7 @@
                           <button id="cal-qtop-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-qtop-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-qtop-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-qtop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
@@ -600,6 +612,7 @@
                           <button id="cal-pa-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-pa-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-pa-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-pa-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-paline">
@@ -627,6 +640,7 @@
                           <button id="cal-paline-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-paline-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-paline-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-paline-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
@@ -664,6 +678,7 @@
                           <button id="cal-wallout-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-wallout-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-wallout-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-wallout-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-wallin">
@@ -698,6 +713,7 @@
                           <button id="cal-wallin-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-wallin-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-wallin-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-wallin-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-smallperim">
@@ -725,6 +741,7 @@
                           <button id="cal-smallperim-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-smallperim-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-smallperim-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-smallperim-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
@@ -755,6 +772,7 @@
                           <button id="cal-retract-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-retract-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-retract-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-retcone">
@@ -788,6 +806,7 @@
                           <button id="cal-retcone-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-retcone-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-retcone-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-retcone-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
@@ -822,6 +841,7 @@
                           <button id="cal-fuzzy-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-fuzzy-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-fuzzy-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-fuzzy-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
@@ -981,6 +1001,7 @@
                           <button id="cal-waves-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-waves-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-waves-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-waves-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-stair">
@@ -1040,6 +1061,7 @@
                           <button id="cal-wavestep-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-wavestep-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-wavestep-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-wavestep-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-npdome">
@@ -1078,6 +1100,7 @@
                           <button id="cal-npdome-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-npdome-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-npdome-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-npdome-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-torture">
@@ -1131,6 +1154,7 @@
                           <button id="cal-clarity-widen-up" class="btn btn-secondary cal-widen" type="button" disabled title="Nothing stood out: the next round goes up from the plate's highest, as many bands at the same step, to find where it gets worse.">Widen: up</button>
                         </div>
                         <p class="cal-done-row"><span id="cal-clarity-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-clarity-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-clarity-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       </details>
@@ -5846,7 +5870,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=d6f5b928"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=662bab37"></script>
+  <script src="app-calibrate.js?v=e7b5d391"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

@@ -906,6 +906,7 @@
    */
   /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
      this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin)\b/;
   var STEP_MAX_LEVELS = 20;
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
@@ -2857,7 +2858,7 @@
   }
 
   var api = {
-    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, lockedParams: lockedParams, isTestPiece: function (name) { return TEST_PIECE.test(String(name || '')); }, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
     strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
@@ -2888,7 +2889,6 @@
   }
   var C = { symptom: '', mode: 'print' };
   /* a piece this section put on the plate: taken off when the next test goes on (one Undo each puts them back) */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Torture test|Outer wall speed|Inner wall speed|Fuzzy skin)\b/;
 
   function prefs(key) {
     var o;
@@ -3177,11 +3177,12 @@
       var was = progressOf(ctx, test), key = JSON.stringify(p);
       hist = ((was && was.history) || []).filter(function (h) { return JSON.stringify(h) !== key; }).concat([p]).slice(-12);
     }
-    keepProgress(ctx, test, hist ? { round: 1, params: p, history: hist, at: new Date().toISOString() } : { round: r, params: p, at: new Date().toISOString() });
+    /* (the locked value's own print: not a round - the test's rounds, its ticks and its plate stay as they were) */
+    if (!p.lockedOnly) keepProgress(ctx, test, hist ? { round: 1, params: p, history: hist, at: new Date().toISOString() } : { round: r, params: p, at: new Date().toISOString() });
     render();
-    var said = (r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
+    var said = (p.lockedOnly ? 'The locked value on the plate, for a last look: ' : r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
-        (test.noPick || test.historyOff ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
+        (test.noPick || test.historyOff || p.lockedOnly ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
           : ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.');
     say(said, false);
     return { ok: true, ids: ids, plan: plan, round: r, said: said };
@@ -3285,6 +3286,33 @@
   }
 
   /** The next round from the finalists ticked: put on the plate at once. */
+  /* PRINT THE LOCKED VALUE ALONE (the owner, 2026-12-24: "a way to reprint a locked setting. That's one aspect missing from all of the
+     tests. A final check on just the locked value"): the test's own piece at the one value its lock holds - or, for a test that cannot
+     print fewer than two, the smallest plate it prints with the locked value on it. The lock, the round and the card's boxes stay. */
+  function lockedParams(test, ctx, v, base0) {
+    var base = base0 || paramsOf(test, ctx), st0 = Math.abs(num(base.step, 1)) || 1, best = null;
+    var tries = [{ values: [v] }, { value: v }, { start: v, step: st0, bands: 1, values: null }, { start: v, step: st0, bands: 2, values: null }, { start: v - st0, step: st0, bands: 2, values: null },
+                 { start: v - st0, step: st0, bands: 3, values: null }];
+    tries.forEach(function (t) {
+      var p = Object.assign({}, base, t, { lockedOnly: true }), pl;
+      if (p.values == null) delete p.values;
+      try { pl = test.plan(ctx, p); } catch (e) { return; }
+      if (!pl || pl.refused || !pl.pieces || !pl.pieces.length) return;
+      var bands = (pl.bands || []).map(function (b) { return +b.value; });
+      /* (a test whose bands are not its values - the Waves test's one print: its plan as the lock's own print has it) */
+      var has = bands.some(function (b) { return Math.abs(b - v) < 1e-6; });
+      if (!has) return;
+      if (!best || bands.length < best.n) best = { params: p, n: bands.length };
+    });
+    return best;
+  }
+  function printLocked(test) {
+    var ctx = context(), rec = store.get(ctx) || {}, lk = (rec.locked || {})[catOf(test)];
+    if (!lk) { say('Nothing is locked for this test yet.', true); return Promise.resolve({ ok: false, reason: 'not locked' }); }
+    var got = lockedParams(test, ctx, +lk.value);
+    if (!got) { say('This test cannot print ' + lk.label + ' on its own: put the test on the plate with Start at it.', true); return Promise.resolve({ ok: false, reason: 'no single print' }); }
+    return putOnPlate(test, got.params, 1).then(function (r) { if (r && r.ok) r.lockedOnly = got.n; return r; });
+  }
   function narrowRound(test) {
     var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
     var r = narrow(test, ctx, plate, picks(test).map(Number), plateParams(test, ctx));
@@ -3656,6 +3684,8 @@
       var dn = $('cal-' + t.id + '-done'), ub = $('cal-' + t.id + '-unlock');
       if (dn) { dn.textContent = lk ? 'Locked: ' + lk.words + (lk.round > 1 ? ' (round ' + lk.round + ')' : '') : ''; dn.hidden = !lk; }
       if (ub) ub.hidden = !lk;
+      var rb = $('cal-' + t.id + '-relock');
+      if (rb) rb.hidden = !lk;
     });
     /* a symptom opens the groups holding its tests */
     /* (Dial in: its sections - Temp, Flow, Pressure advance, Retraction, Special - open where a symptom's tests are, and where the next one is) */
@@ -3718,6 +3748,8 @@
       if (lb) lb.addEventListener('click', function () { lockWinner(t); });
       ['down', 'up'].forEach(function (dir) { var wb = $('cal-' + t.id + '-widen-' + dir); if (wb) wb.addEventListener('click', function () { widenRound(t, dir); }); });
       if (ub) ub.addEventListener('click', function () { unlock(t); });
+      var rlb = $('cal-' + t.id + '-relock');
+      if (rlb) rlb.addEventListener('click', function () { printLocked(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
       var shp = t.fields ? $('cal-' + t.id + '-shape') : null;
@@ -3815,7 +3847,7 @@
     if (rec && recordWords(rec)) { applyRows(recordRows(rec)); say('Dialed in for ' + who(context()) + ': ' + recordWords(rec) + '. The rows hold it.', false); }
   }
 
-  api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); },
+  api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); }, printLocked: function (id) { return printLocked(TEST_BY_ID[id]); },
                narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id, dir) { return widenRound(TEST_BY_ID[id], dir); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
                unlock: function (id) { return unlock(TEST_BY_ID[id]); }, useGoodBed: function (t) { return useGoodBed(t); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
                busy: function () { return !!C.placing; } };

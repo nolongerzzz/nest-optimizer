@@ -537,6 +537,15 @@ async function main() {
           JSON.stringify(pl.direct) === '{"npOn":true,"npAngle":21,"npHeight":3.93,"npCount":0,"npSpeed":60,"timelapse":false}', JSON.stringify([pl.bands, pl.pieces.map(q => q.at), rim, pl.direct]));
         const o1 = nd.plan(ctx, Object.assign(nd.params(ctx), { start: 14, shape: 'one' }));
         check('...One dome: Start\'s alone, at the middle of the plate, nonplanar up to a degree over it', JSON.stringify([o1.pieces.map(q => [q.name, q.at]), o1.direct.npAngle]) === '[[["Nonplanar dome 14\u00b0 (2.46 mm rise)",[0,0]]],15]', JSON.stringify([o1.pieces.map(q => [q.name, q.at]), o1.direct]));
+        /* (the owner's domes, 2026-12-24: Print locked left the row on the plate beside the locked dome - the domes were not in the list of
+           names a test piece goes by, so nothing took them off. Every test's pieces are in it.) */
+        { const cxp = Object.assign({}, ctx, { printer: 'p1s', bedMm: 256, innerWallMm: 0.45, maxXY: 500, outerAccel: 5000, innerAccel: 5000 }), miss = [];
+          CAL.ALL.forEach(tt => { let pl; try { pl = tt.plan(cxp, tt.params(cxp)); } catch (e) { return; } (pl.pieces || []).forEach(q => { if (!CAL.isTestPiece(q.name)) miss.push(tt.id + ': ' + q.name); }); });
+          check('every test\'s pieces go by a name the next test takes off the plate', miss.length === 0, JSON.stringify(miss)); }
+        /* PRINT LOCKED (the owner, 2026-12-24: "a final check on just the locked value"): the smallest print a test makes with its locked value on it */
+        { const lp = (id, v) => { const t = CAL.test(id), g = CAL.lockedParams(t, ctx, v, t.params(ctx)); return g ? [g.n, t.plan(ctx, g.params).bands.map(b => b.value)] : null; };
+          check('Print locked: the one value alone where the test can - a 16 degree dome, 12 step-back levels, flow ratio 1 - and the smallest plate with it on where it cannot (a temperature tower: 215 and the next)',
+            JSON.stringify([lp('npdome', 16), lp('wavestep', 12), lp('flow', 1), lp('temp', 215)]) === '[[1,[16]],[1,[12]],[1,[1]],[2,[215,220]]]', JSON.stringify([lp('npdome', 16), lp('wavestep', 12), lp('flow', 1), lp('temp', 215)])); }
         const sm = nd.plan(Object.assign({}, ctx, { bedMm: 180 }), Object.assign(nd.params(ctx), { start: 10, step: 5, bands: 5 }));
         check('...a dome whose curve would rise more than 4 mm is left off and said so (25 and 30 degrees at 40 mm across); the winner is the Print card\'s nonplanar angle', JSON.stringify(sm.bands.map(b => b.value)) === '[10,15,20]' && /Not on the plate: 25°, 30°/.test(sm.words) && JSON.stringify(nd.result(ctx, 16)) === '{"npAngle":16}', JSON.stringify([sm.bands, sm.words])); }
     { const wpl = CAL.test('waves').params(ctxFor('profile')), wpg = CAL.test('waves').params(ctxFor('elegoo-petg'));

@@ -5998,3 +5998,6 @@ select.ms-colour-by[hidden] { display: none; }
 
 /* A test whose "Printed so far" list is not shown (the Waves test): the list, its ticks, Lock and the locked line */
 .cal-history-off .cal-round, .cal-history-off .cal-pick, .cal-history-off .cal-lock, .cal-history-off .cal-done-row { display: none !important; }
+
+/* Print locked, beside Unlock */
+.cal-done-row .cal-relock { margin-right: 6px; }
