@@ -5475,6 +5475,17 @@
          round an outside corner is 1.4 times as far out at the corner as along the sides - by its furthest point every strip was "grown
          past" with the sides 6 mm short, the strips laid on air and the last fronts driven through them): each front's least distance out,
          and after each the least of all that follow */
+      /* NOTHING OF THE WAVE'S OWN LAYER IS LEFT FOR AFTER THE CASCADE (the owner's round band, 2026-12-24, lightning infill: the pin's two
+         infill lines at the wave's height came last in the layer's list - lightning is worked out after everything else - so they were
+         laid once the cascade stood 1.4 mm over them, the nozzle driven down into it): what is not wave and comes after the first front
+         is laid before it, with the rest of the layer */
+      var firstFront = -1;
+      for (var pf = 0; pf < L.paths.length && firstFront < 0; pf++) if (L.paths[pf].wave && !(L.paths[pf].waveLift > 0) && L.paths[pf].pts) firstFront = pf;
+      if (firstFront >= 0) {
+        var lateOwn = [], restOwn = [];
+        L.paths.slice(firstFront).forEach(function (pa) { (pa.wave || pa.waveLift > 0 || pa.waveBuild ? restOwn : lateOwn).push(pa); });
+        if (lateOwn.length) L.paths = L.paths.slice(0, firstFront).concat(lateOwn, restOwn);
+      }
       var frontMin = [], sufMin = [], fi = 0;
       L.paths.forEach(function (pa) {
         if (!(pa.wave && !(pa.waveLift > 0)) || !pa.pts) return;
