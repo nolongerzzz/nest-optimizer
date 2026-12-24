@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4302,7 +4302,13 @@
              cascade's are laid whole, in their own turn - the pattern chosen. o.waveInfillAll: the lines on every layer over the wave. */
           var inCascade = !!P._builtOver && (o.waveInfillAll || !(o.waveBuildLayers > 0) || i - P._builtOver.i <= o.waveBuildLayers);
           if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
-            lineFill = connect(scanFill(g.polys(sparse), P._builtOver.a, sInf / dens, P._builtOver.ledgeY + 0.123), 0, hull);
+            /* ...on a ROUND wave, rings that follow it (the owner, 2026-12-24, a 40 mm disc: "as opposed to the lines all going horizontal across
+               one plane ... add the rings inside the cascade"): straight lines crossed every ring-shaped strip and were cut to stubs */
+            lineFill = P._builtOver.round ? waveRingFill(g, g.polys(sparse), P._builtOver, sInf / dens, i - P._builtOver.i, o)
+              : connect(scanFill(g.polys(sparse), P._builtOver.a, sInf / dens, P._builtOver.ledgeY + 0.123), 0, hull);
+          /* SPOKES over a wave (o.waveInfillSpokes), in the layers laid whole */
+          else if (o.waveInfillSpokes && P._waveFrame && P._waveFrame.a != null && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
+            lineFill = waveSpokeFill(g.polys(sparse), P._waveFrame, sInf / dens, wInf);
           if (lineFill) {
             lineFill.forEach(function (pth) { L.paths.push({ feature: 'Sparse infill', width: wInf, closed: false, pts: pth.pts }); });
           } else if (!g.isEmpty(sparse) && oS.sparseDensity > 0 && o.sparsePattern === 'gyroid') {
@@ -5277,16 +5283,25 @@
    *  the pattern where they fall). pitch and stepEff are filled in by the first Hilbert layer built on it. */
   function waveBuildFrame(zone, below, i, o) {
     var F = { i: i, want: o.waveBuildStepMm > 0 ? o.waveBuildStepMm : 2, back: o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, a: null, ledgeY: 0, pitch: 0, stepEff: 0 };
-    var best = 0, inZone = insideIndex(zone);
+    var best = 0, inZone = insideIndex(zone), held = [], heldL = 0;
     zone.forEach(function (pl) {
       for (var q = 0; q < pl.length; q++) {
         var A = pl[q], B = pl[(q + 1) % pl.length], len = Math.hypot(B[0] - A[0], B[1] - A[1]), mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2;
-        if (len <= best || polysDist(below, mx, my) > 0.15 || polysDist(below, A[0], A[1]) > 0.15 || polysDist(below, B[0], B[1]) > 0.15) continue;
+        if (polysDist(below, mx, my) > 0.15 || polysDist(below, A[0], A[1]) > 0.15 || polysDist(below, B[0], B[1]) > 0.15) continue;
+        held.push([mx, my, len]); heldL += len;
+        if (len <= best) continue;
         var a = Math.atan2(B[1] - A[1], B[0] - A[0]);
         if (!inZone(mx - Math.sin(a) * 0.3, my + Math.cos(a) * 0.3)) a += Math.PI;      /* +Y out over the air */
         best = len; F.a = a; F.ledgeY = -mx * Math.sin(a) + my * Math.cos(a);
       }
     });
+    /* A ROUND WAVE: what holds it is a curve, no one edge of it much of the whole (a square post's corner is two halves). Its middle and size */
+    if (F.a != null && best < 0.3 * heldL) {
+      var hx = 0, hy = 0, hr = 0;
+      held.forEach(function (q) { hx += q[0] * q[2] / heldL; hy += q[1] * q[2] / heldL; });
+      held.forEach(function (q) { hr += Math.hypot(q[0] - hx, q[1] - hy) * q[2] / heldL; });
+      F.round = { x: hx, y: hy, r: hr }; F.below = below;
+    }
     /* the middle of the waves across the way they grow (the fishbone's spine) */
     if (F.a != null) {
       var lo = Infinity, hi = -Infinity, ca = Math.cos(F.a), sa = Math.sin(F.a);
@@ -5294,6 +5309,92 @@
       F.mid = (lo + hi) / 2;
     }
     return F;
+  }
+  /* strokes in laying order: the nearest end to the nozzle next, each from that end */
+  function nearestStrokes(strokes) {
+    var out = [], left = strokes.slice(), at = left.length ? left[0].pts[0] : null;
+    while (left.length) {
+      var bi = 0, bd = Infinity, flip = false;
+      left.forEach(function (s, k) { var a = s.pts[0], b = s.pts[s.pts.length - 1], da = Math.hypot(a[0] - at[0], a[1] - at[1]), db = Math.hypot(b[0] - at[0], b[1] - at[1]); if (da < bd) { bd = da; bi = k; flip = false; } if (db < bd) { bd = db; bi = k; flip = true; } });
+      var s = left.splice(bi, 1)[0]; if (flip) s.pts.reverse();
+      out.push(s); at = s.pts[s.pts.length - 1];
+    }
+    return out;
+  }
+  /**
+   * The cascade's sparse infill over a round wave: rings a spacing apart, each everywhere as far from what holds the wave - as its strips are
+   * (waveBuildUp's bands) - so a ring lies whole in one strip. Over the post, rings inward the same way. A ring that would lie on two strips'
+   * border is moved off it by a hair; each ring begins a turn on from the last, so the starts make no line across the part.
+   */
+  function waveRingFill(g, polys, F, sp, k, o) {
+    var below = g.of(F.below), step = F.stepEff > 0 ? F.stepEff : F.want, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0, kRel = ph ? (k - 1) % ph + 1 : k, far = 0, out = [];
+    polys.forEach(function (pl) { pl.forEach(function (q) { far = Math.max(far, Math.hypot(q[0] - F.round.x, q[1] - F.round.y)); }); });
+    for (var j = -Math.ceil(F.round.r / sp); j * sp <= far; j++) {
+      var d = (j + 0.5) * sp, u = (d + kRel * F.back) / step, off = (u - Math.round(u)) * step;
+      if (Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;
+      var ring = g.offset(below, d, 'Round');
+      if (g.isEmpty(ring)) continue;
+      g.polys(ring).forEach(function (pl) {
+        if (pl.length < 3) return;
+        var s0 = Math.floor(pl.length * (((j * 0.382) % 1) + 1)) % pl.length, loop = pl.slice(s0).concat(pl.slice(0, s0 + 1));
+        clipLine(loop, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); });
+      });
+    }
+    return out;
+  }
+  /**
+   * SPOKES (o.waveInfillSpokes; the owner's sketch, 2026-12-24: "Spokes that branch and curve"): sparse infill out from what holds the wave.
+   * Round: each spoke leaves the post on a gentle spiral (SPOKE_LEAN from straight out - a curve gives as it shrinks where a straight line
+   * pulls the rim in), and forks in two each time the way round has doubled, so the gaps stay between two thirds and four thirds of the
+   * spacing out to the rim; inward over the post the forks run the other way. The count is the one that lays the density asked for.
+   * Straight out from an edge there is nothing to spread: the same lines side by side, in a slow S.
+   */
+  var SPOKE_LEAN = 25 * Math.PI / 180, SPOKE_S = { amp: 2, wave: 24 };
+  function waveSpokeFill(polys, F, sp, w) {
+    var strokes = [], add = function (pts) { clipLine(pts, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) strokes.push({ pts: pc.pts }); }); };
+    if (F.round) {
+      var cx = F.round.x, cy = F.round.y, r0 = Math.max(1, F.round.r), far = 0, lean = Math.tan(SPOKE_LEAN);
+      polys.forEach(function (pl) { pl.forEach(function (q) { far = Math.max(far, Math.hypot(q[0] - cx, q[1] - cy)); }); });
+      var lvIn = 0, n0 = 4 * Math.max(1, Math.round(3 * Math.PI * r0 * Math.cos(SPOKE_LEAN) / sp / 4));
+      while (n0 / Math.pow(2, lvIn + 1) >= 4 && n0 / Math.pow(2, lvIn + 1) % 1 === 0 && r0 / Math.pow(2, lvIn + 1) > w) lvIn++;
+      var n = n0 / Math.pow(2, lvIn), r = r0 / Math.pow(2, lvIn);
+      /* a spoke from where it forks off to the rim: at each later fork it goes on as one of the two, to one side and the other by turns */
+      var spoke = function (th, m, rs, from) {
+        var pts = [], ang = th, rr = rs, mm = m, side = 1;
+        /* leaving its parent `from` (an angle) over the first quarter of the fork's reach; begun a bead clear of it */
+        var bend = from, r1 = rs, nHere = n * Math.pow(2, mm);
+        while (rr <= far + 0.4) {
+          var top = r * Math.pow(2, mm + 1);
+          if (rr >= top - 1e-9) { mm++; bend = ang; r1 = top; ang += side * Math.PI / (nHere * 2); side = -side; nHere *= 2; continue; }
+          var t = bend == null ? 1 : Math.min(1, (rr - r1) / (0.35 * r1)), e = t * t * (3 - 2 * t), a = bend == null ? ang : bend + (ang - bend) * e;
+          if (!(from != null && mm === m && Math.abs(a - from) * rr * 2 < 1.1 * w)) { var A = a + lean * Math.log(rr / r0); pts.push([cx + rr * Math.cos(A), cy + rr * Math.sin(A)]); }
+          rr = Math.min(rr + 0.5, rr < top - 1e-9 ? Math.max(top, rr + 1e-6) : rr + 0.5);
+        }
+        if (pts.length > 1) add(pts);
+      };
+      /* the angles of every spoke at a level, followed as `spoke` follows them, for its forks' other halves */
+      var tips = [];
+      for (var q = 0; q < n; q++) { var th0 = 2 * Math.PI * q / n; spoke(th0, 0, r, null); tips.push({ a: th0, side: 1 }); }
+      for (var m = 1; r * Math.pow(2, m) < far; m++) {
+        var next = [], half = Math.PI / (n * Math.pow(2, m - 1) * 2);
+        tips.forEach(function (tp) {
+          var other = tp.a - tp.side * half;
+          spoke(other, m, r * Math.pow(2, m), tp.a);
+          next.push({ a: tp.a + tp.side * half, side: -tp.side }, { a: other, side: 1 });
+        });
+        tips = next;
+      }
+    } else {
+      var ca = Math.cos(F.a), sa = Math.sin(F.a), x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, S = SPOKE_S;
+      polys.forEach(function (pl) { pl.forEach(function (p) { var X = p[0] * ca + p[1] * sa, Y = -p[0] * sa + p[1] * ca; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }); });
+      var k0 = 2 * Math.PI / S.wave, sx = sp * (1 + Math.pow(S.amp * k0, 2) / 4), nx = Math.ceil((x1 - x0 + 2 * S.amp) / 2 / sx), mid = F.mid != null ? F.mid : (x0 + x1) / 2;
+      for (var c = -nx; c <= nx; c++) {
+        var ln = [];
+        for (var yy = y0; yy <= y1 + 0.5; yy += 0.5) { var xx = mid + c * sx + S.amp * Math.sin(k0 * (yy - F.ledgeY)); ln.push([xx * ca - yy * sa, xx * sa + yy * ca]); }
+        add(ln);
+      }
+    }
+    return nearestStrokes(strokes);
   }
   function waveBuildUp(layers, o) {
     var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6;

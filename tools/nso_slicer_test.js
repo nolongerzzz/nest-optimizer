@@ -1085,6 +1085,17 @@ function frustum(n, r0, r1, z0, z1) {
         mp.length > 0 && cover > 0.95 && Math.abs(ratio - 1) < 0.06 && outside === 0 && big.length > 0 && (kind === 'fishbone' ? big.length === mp.length : big.reduce((n, pa) => n + pa.pts.length, 0) < mp.reduce((n, pa) => n + pa.pts.length, 0)),
         (cover * 100).toFixed(1) + ' % covered, length x' + ratio.toFixed(3) + ', ' + mp.length + ' strokes (' + big.length + ' at 8 mm)');
     });
+    /* ROUND WAVES (the owner, 2026-12-24): the cascade's infill as rings that follow the wave, whole; Spokes in the layers after it, forking and
+       curving out to the rim; both as dense as straight lines. A 12 mm post, a disc 20 mm out, 25 % infill */
+    { const disc = (r, z0, z1, out) => { const n = 64, p = k => [r * Math.cos(2 * Math.PI * k / n), r * Math.sin(2 * Math.PI * k / n)]; for (let k = 0; k < n; k++) { const A = p(k), B = p(k + 1); out.push(0, 0, z1, A[0], A[1], z1, B[0], B[1], z1, 0, 0, z0, B[0], B[1], z0, A[0], A[1], z0, A[0], A[1], z0, B[0], B[1], z0, B[0], B[1], z1, A[0], A[1], z0, B[0], B[1], z1, A[0], A[1], z1); } };
+      const so = []; disc(6, 0, 5, so); disc(26, 5, 7.2, so);
+      const res = SL.sliceObjects([{ name: 'disc', soup: new Float32Array(so) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveFloorLayers: 1, waveBuildUp: true, waveCascadeLayers: 3, waveBuildStepMm: 2, waveBuildBackMm: 1, topShellLayers: 1, topShellThicknessMm: 0, sparseDensity: 0.25, waveInfillSpokes: true }), wasm).objects[0].layers;
+      const len = pa => { let l = 0; for (let i = 1; i < pa.pts.length; i++) l += Math.hypot(pa.pts[i][0] - pa.pts[i - 1][0], pa.pts[i][1] - pa.pts[i - 1][1]); return l; }, rad = q => Math.hypot(q[0], q[1]);
+      const rings = res.flatMap(L => L.paths.filter(pa => pa.feature === 'Sparse infill' && pa.waveLift > 0)), spk = res.filter(L => L.printZ > 6.05).map(L => L.paths.filter(pa => pa.feature === 'Sparse infill')).filter(m => m.length)[0] || [];
+      const out = rings.filter(pa => rad(pa.pts[0]) > 8), whole = out.filter(pa => { const rs = pa.pts.map(rad), r = rs.reduce((a, b) => a + b, 0) / rs.length; return Math.max(...rs) - Math.min(...rs) < 0.12 && len(pa) > 0.97 * 2 * Math.PI * r; });
+      const area = Math.PI * 25.4 * 25.4, spL = spk.reduce((a, pa) => a + len(pa), 0) * (0.45 - 0.2 * (1 - Math.PI / 4)) / 0.25 / area, reach = spk.filter(pa => Math.max(rad(pa.pts[0]), rad(pa.pts[pa.pts.length - 1])) > 24).length, inner = spk.filter(pa => Math.min(...pa.pts.map(rad)) < 7).length;
+      check('a round cascade\'s infill is rings round the post, every one whole (' + whole.length + ' of ' + out.length + '); the layer after it, spokes: ' + reach + ' reach the rim from ' + inner + ' at the post, ' + spL.toFixed(2) + ' of the density asked for',
+        out.length > 20 && whole.length === out.length && reach >= 2 * inner && inner > 4 && Math.abs(spL - 1) < 0.15, JSON.stringify([out.length, whole.length, reach, inner, spL])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);
