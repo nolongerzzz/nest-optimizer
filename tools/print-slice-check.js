@@ -1578,6 +1578,9 @@ async function main() {
               const c0 = await one(0), c2 = await one(2);
               check('...Cascade Layers count from the floors: at 0 the wave\'s block goes up to ' + c0.top + ' (the second floor, ' + c0.f2 + ' strokes of it), at 2 to ' + c2.top,
                 c0.ok && c2.ok && c0.top === 5.6 && c0.f2 > 100 && c2.top === 6, JSON.stringify([c0, c2]));
+              /* ...AND NO MORE THAN 10 LAYERS A CLIMB (the owner's P1S, the Step-back stairs, 2026-12-24: "cap the cascade at 10") */
+              { const c9 = await one(30);
+                check('...the cascade climbs no more than 10 layers at a time: 30 layers asked after the 2 floors, the wave\'s block up to ' + c9.top + ' on a piece 7 layers over the band', c9.ok && c9.top <= 7.2 + 1e-6 && c9.top >= 6.4, JSON.stringify(c9)); }
               /* ...THE FLOORS COVER THE WAVE CAP (the owner, 2026-12-22: "the floors skipped a whole section of the wave, never came back") */
               check('...the second floor\'s fill reaches as far as the tied floor on every side, the cap\'s strip at the post included (short by ' + c0.short + ' mm at most)', c0.short < 0.8, JSON.stringify(c0));
             }
@@ -1630,7 +1633,7 @@ async function main() {
             {
               const tri = []; const bxs = (x0, y0, z0, x1, y1, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
                 [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => tri.push(...v[i]))); };
-              bxs(-18, -20, 0, -12, 20, 8.6); bxs(-12, -20, 5, 18, 20, 8.6);
+              bxs(-18, -20, 0, -12, 20, 7.2); bxs(-12, -20, 5, 18, 20, 7.2);   /* (10 layers over the band: the most the cascade climbs at a time, 2026-12-24) */
               const r = await PRINT.build(PRINT.pieceObjects([{ name: 'small', soup: new Float32Array(tri), sourceId: 94 }], a1.bed), { config: tpl, printer: a1 },
                 { settings: Object.assign({}, base, { timelapse: false, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveFloorPattern: 'hilbertcurve' }) });
               const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
@@ -1681,7 +1684,7 @@ async function main() {
                 /* (after the lip: a lift or a travel - a move in X and Y - under its top; coming down onto the post's back is a bare G1 Z) */
                 else if (lay > 5.3 && lay < top - 0.05 && /^G3 |^G1 X/.test(l) && !/ E/.test(l)) {   /* (not a wipe: that one is on the line just laid) */ after++; if (zc < top) low++; lowest = Math.min(lowest, zc); } });
               check('...and away from it over its top: a taller piece, the post\'s back still to lay (built to Z ' + top + '): ' + after + ' lifts and travels on the layers after, the lowest at Z ' + lowest + ', ' + low + ' under the top',
-                r.ok && top > 8 && after > 5 && low === 0, JSON.stringify([top, after, low, lowest]));
+                r.ok && top > 7 && top < 8 /* (the cascade's 10 layers, of the piece's 17: to 7.2 and its hop, not the top at 8.6) */ && after > 5 && low === 0, JSON.stringify([top, after, low, lowest]));
             }
             const bk = Object.keys(b1.back).map(Number).sort((p, q) => p - q).map(z => b1.back[z.toFixed(1)]);
             check('...the first climb is a slope: each layer\'s first strip stops further back than the one below (' + bk.join(', ') + ')', bk.length >= 5 && bk.every((v, k) => !k || v <= bk[k - 1] + 0.05) && bk[0] - bk[bk.length - 1] > 2, JSON.stringify(b1.back));

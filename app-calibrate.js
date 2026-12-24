@@ -904,6 +904,12 @@
    * more; the stair's body ends 4 rows behind the top level's front; behind it rails, one line every 4 mm, out to some 29 mm - the ground
    * the sweep has covered. Along x, a strip for each value, lowest first, in groups of five with a slot between, to count by.
    */
+  /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
+     this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
+  var STEP_MAX_LEVELS = 20;
+  /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
+     the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
+  var CASCADE_MAX_CLIMB = 10;
   var STEP_STAIR = { strip: 2, slot: 1, group: 5, edge: 0.6, foot: 2, bodyRows: 4, railPitch: 4, railEnd: 1, reach: 29, apart: 50, over: 15 };
   function stepStairGeom(ctx, vals) {
     var S = STEP_STAIR, h = ctx.layerMm || 0.2, w = num(ctx.wallMm, 0.42), sp = w - h * (1 - Math.PI / 4), N = vals[vals.length - 1];
@@ -1016,6 +1022,11 @@
       lines.push('Build above is ' + above + ' layer' + (above === 1 ? '' : 's') + ' over the ' + (floors ? floors + ' floor' + (floors === 1 ? '' : 's') : 'wave') + ': ' + parts.join(', then ') + '.');
     } else lines.push('Nothing is built above the ' + (floors ? 'floors: the last floor is the top' : 'wave') + '.');
     lines.unshift('Above the wave: ' + (floors ? floors + ' floor' + (floors === 1 ? '' : 's') + ' + ' : '') + above + ' layer' + (above === 1 ? '' : 's') + ' = ' + (floors + above) + ' layers.');
+    if (build) {
+      var cl = Math.round(num0('cal-waves-buildLayers', 0)), ph = Math.round(num0('cal-waves-buildPhase', 0));
+      if (ph > CASCADE_MAX_CLIMB) lines.push('Phased Layers ' + ph + ' is cut to ' + CASCADE_MAX_CLIMB + ': the cascade climbs no more than ' + CASCADE_MAX_CLIMB + ' layers at a time (the toolhead\'s clearance, from the Step-back limit test).');
+      else if (!(ph > 0) && floors + cl > CASCADE_MAX_CLIMB) lines.push('Cascade Layers ' + cl + ' is cut to ' + Math.max(0, CASCADE_MAX_CLIMB - floors) + ': the floors and the layers after them are no more than ' + CASCADE_MAX_CLIMB + ' a climb (the toolhead\'s clearance, from the Step-back limit test). For more, use Phased Layers.');
+    }
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
@@ -1027,7 +1038,7 @@
     /* (a number after "wave" is that tied floor's own speed, mm/s: "wave, wave 8, wave 12") */
     var fl = (String(p.floorList == null ? '' : p.floorList).toLowerCase().match(/[a-z]+(\s*\d+(\.\d+)?)?/g) || []).map(function (t) { var m = /^([a-z]+)\s*([\d.]+)?$/.exec(t), nme = FLOOR_LIST[m[1]]; return nme ? nme + (nme === 'wave' && +m[2] > 0 ? ' ' + Math.min(300, +m[2]) : '') : null; }).filter(Boolean).slice(0, 30);
     if (fl.length) p = Object.assign({}, p, { floors: fl.length });      /* (the tie is the Tie box's: the list says which floors it can take) */
-    return { floorList: fl.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
+    var wv = { floorList: fl.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
@@ -1037,6 +1048,10 @@
              build: b(p.build), buildStep: r(p.buildStep, 2, 0.2, 100, 1), buildBack: r(p.buildBack, 0.6, 0, 20, 2), buildLead: r(p.buildLead, 0, 0, 500, 1), buildLayers: r(p.buildLayers, 0, 0, 1000, 0), buildPhase: r(p.buildPhase, 0, 0, 1000, 0),
              /* THE PRINT ABOVE THE FLOORS, THE TEST'S OWN (the owner, 2026-12-23: "all fields on wave card for manual adjustment"): not the Print card's */
              returnRetract: r(p.returnRetract, 0, -2, 5, 2), layer: r(p.layer, 0.2, 0.05, 0.4, 2), walls: r(p.walls, 2, 0, 10, 0), topLayers: r(p.topLayers, 5, 0, 100, 0), botLayers: r(p.botLayers, 3, 0, 100, 0), density: r(p.density, 15, 0, 100, 0), infill: WAVE_INFILLS[p.infill] ? p.infill : 'grid', topLines: p.topLines == null ? 1 : b(p.topLines) };
+    /* (the cascade's cap, said on the card's note: a phase no more than 10 layers; with no phases the floors and the layers after them) */
+    wv.buildPhase = Math.min(wv.buildPhase, CASCADE_MAX_CLIMB);
+    if (wv.build && !(wv.buildPhase > 0)) wv.buildLayers = Math.min(wv.buildLayers, Math.max(0, CASCADE_MAX_CLIMB - wv.floors));
+    return wv;
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
@@ -2164,8 +2179,8 @@
       plan: function (ctx, p) {
         var h = ctx.layerMm || 0.2, vals = [], v0 = clamp(num(p.speed, 20), 2, 200);
         var n = clamp(Math.round(p.bands), 1, 30);
-        for (var k = 0; k < n; k++) { var v = clamp(Math.round(p.start + k * p.step), 1, 30); if (vals.indexOf(v) < 0) vals.push(v); }
-        if (p.values && p.values.length) vals = p.values.map(function (v) { return clamp(Math.round(v), 1, 30); });
+        for (var k = 0; k < n; k++) { var v = clamp(Math.round(p.start + k * p.step), 1, STEP_MAX_LEVELS); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return clamp(Math.round(v), 1, STEP_MAX_LEVELS); }).filter(function (v, q, all) { return all.indexOf(v) === q; });
         if (p.shape !== 'slabs') return stepStairs(ctx, vals, v0);
         var X = 24, Y = 24, G = 8, base = 1;
         var fit = Math.max(1, Math.floor(((ctx.bedMm || 180) - 20 + G) / (X + G)));
@@ -2188,7 +2203,7 @@
       },
       read: 'Stairs: each stair is strips side by side, the lowest at one end, each a step taller than the last, in two groups with a slot between. Find the lowest strip with a mark on it - a scuff, a smear, a groove melted in, a rail behind it bent or broken - on any of the four stairs: the limit is the strip before it. Tick that one and Lock it; or tick it and the marked one and Narrow down, for the levels between. Nothing marked: Wider up. A knock or a scrape heard as the nozzle comes down is the same reading - the print can be stopped there. Slabs: look across the top of each slab in raking light; the first with marks from the nozzle is past the limit.',
       unit: 'levels', step: 1,
-      result: function (ctx, v) { return { waveFloorLayers: Math.round(clamp(v, 1, 30)) }; },
+      result: function (ctx, v) { return { waveFloorLayers: Math.round(clamp(v, 1, STEP_MAX_LEVELS)) }; },
       resultWords: function (r) { return 'waves tied ' + r.waveFloorLayers + (r.waveFloorLayers === 1 ? ' level' : ' levels') + ' up'; }
     },
     /*

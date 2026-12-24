@@ -3415,6 +3415,13 @@
       var cascN = (o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2) + Math.max(0, Math.round(cascadeAfter));
       o = Object.assign({}, o, { waveBuildLayers: cascN, waveBuildUp: cascN > 0 });
     }
+    /* THE CASCADE CLIMBS NO MORE THAN WAVE_BUILD_MAX_CLIMB LAYERS AT A TIME (the owner's P1S, the Step-back stairs, 2026-12-24: the back of the
+       toolhead marks what stands 10 levels over the nozzle, the left 12 - "cap the cascade at 10"): a phase that many layers at most; with
+       no phases, that many layers over the wave built with it - the rest in their own turn */
+    if (o.waveBuildUp) {
+      if (o.waveBuildPhase > WAVE_BUILD_MAX_CLIMB) o = Object.assign({}, o, { waveBuildPhase: WAVE_BUILD_MAX_CLIMB });
+      else if (!(o.waveBuildPhase > 0) && !(o.waveBuildLayers > 0 && o.waveBuildLayers <= WAVE_BUILD_MAX_CLIMB)) o = Object.assign({}, o, { waveBuildLayers: WAVE_BUILD_MAX_CLIMB });
+    }
     /* SPIRAL VASE (o.spiralMode, Studio's spiral_mode): one wall, no infill, no top - as Studio forces them; the bottom shells stay the
        profile's. Above them each layer is the one outer wall, laid as a spiral (the pass before the result; the planner climbs it) */
     if (o.spiralMode) o = Object.assign({}, o, { wallLoops: 1, sparseDensity: 0, topShellLayers: 0, topShellThicknessMm: 0 });
@@ -4989,6 +4996,7 @@
   /* the longest move from one top run to the next inside the same piece that is made without a stop (topRuns: path.glide) */
   var TOP_GLIDE_MM = 15;
   function pathLen(pts) { var L = 0; for (var q = 1; q < pts.length; q++) L += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); return L; }
+  var WAVE_BUILD_MAX_CLIMB = 10;   /* layers the cascade climbs over the wave at a time (above) */
   var WAVE_GRID_ANCHOR_MM = 2;   /* mm a grid floor's ribs reach back over the post from the waves' edge: each starts on held ground */
   var FILL_FEATURES = { 'Sparse infill': 1, 'Internal solid infill': 1, 'Solid infill': 1, 'Top surface': 1, 'Bottom surface': 1, 'Bridge': 1 };
   /** A polyline cut `mm` from its end: { head, tail }, sharing the cut point (the whole line is the tail when it is shorter). */

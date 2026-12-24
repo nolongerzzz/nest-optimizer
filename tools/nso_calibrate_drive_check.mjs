@@ -689,12 +689,13 @@ async function main() {
     for (const [k, v] of [['buildLead', 60], ['returnRetract', 0.4], ['buildPhase', 60], ['ease', 30], ['above', 1.2], ['layer', 0.24], ['walls', 3], ['topLayers', 2], ['density', 40], ['infill', 'gyroid']]) await set('cal-waves-' + k, v);
     await put('waves');
     const ov = await page.evaluate(() => window.NSO_Print.card.testOverride());
-    check('Head start 60, Phased Layers 60, Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 60, 30, 0.24, 3, 2, 40, 'gyroid']);
+    check('Head start 60 and Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed; Phased Layers 60 is cut to the cascade\'s 10 a climb', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 10, 30, 0.24, 3, 2, 40, 'gyroid']);
+    check('...and the card says so', /Phased Layers 60 is cut to 10/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent)), true);
     await sliceNow();
     const cfg = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
-    check('...and the sliced file has them: head start 60, phases of 60, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',
+    check('...and the sliced file has them: head start 60, phases of 10, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',
       [cfg.wave_overhang_build_lead, cfg.wave_overhang_build_phase, cfg.wave_overhang_ease_layers, cfg.layer_height, cfg.wall_loops, cfg.top_shell_layers, cfg.sparse_infill_density, cfg.sparse_infill_pattern],
-      ['60', '60', '30', '0.24', '3', '2', '40%', 'gyroid']);
+      ['60', '10', '30', '0.24', '3', '2', '40%', 'gyroid']);
     check('...Return retract 0.4 is in the file', cfg.wave_overhang_return_retract, '0.4');
     check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
