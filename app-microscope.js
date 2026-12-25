@@ -622,6 +622,10 @@ var NSO_MICROSCOPE = (function () {
      (nso-gcode-lines.js: the tool changes). */
   var COLOUR_BY = (function () { try { return localStorage.getItem('nso.gscope.colourBy') === 'filament' ? 'filament' : 'feature'; } catch (e) { return 'feature'; } })();
   var FIL_OFF = new Set();
+  /* THE MOVES THAT LAY NOTHING (the owner, 2026-12-25: "hide the move markers. Maybe add the moves to the features list, so I can uncheck them
+     to watch the preview without the marker dots"): the list's last row, Moves - the toolpath bar's travels (dashed), wipes and the dots where
+     the nozzle drew back and primed. Unchecked, none of them is drawn; the nozzle and the line it is laying are. Kept from slice to slice. */
+  var MOVES_OFF = (function () { try { return localStorage.getItem('nso.gscope.moves') === '0'; } catch (e) { return false; } })();
   function filOf(x) { return x && x.filament != null ? x.filament : x && x.mv && x.mv.filament != null ? x.mv.filament : x && x.fil != null ? x.fil : 0; }
   /** Is this move (or segment) off the view: its line type switched off, or its filament? */
   function lineOff(x) { return FEATURE_OFF.has(x.feature) || (FIL_OFF.size > 0 && FIL_OFF.has(filOf(x))); }
@@ -3387,6 +3391,44 @@ var NSO_MICROSCOPE = (function () {
       item.appendChild(swatch); item.appendChild(label); item.appendChild(disp);
       legend.appendChild(item);
     });
+    addMovesRow(legend);
+  }
+
+  /** The list's last row: the moves between the lines (MOVES_OFF), where the file has any. */
+  function addMovesRow(legend) {
+    var n = doc && doc.kind === 'toolpath' && doc.parsed && doc.parsed.motions ? doc.parsed.motions.length : 0;
+    if (!n) return;
+    var item = document.createElement('div');
+    item.className = 'ms-moves-item' + (MOVES_OFF ? ' dim' : '');
+    item.setAttribute('role', 'listitem');
+    var swatch = document.createElement('div');
+    swatch.className = 'ms-swatch ms-swatch-moves';
+    var label = document.createElement('label');
+    label.className = 'ms-legend-label';
+    label.textContent = 'Moves (' + n + ')';
+    var disp = document.createElement('input');
+    disp.type = 'checkbox';
+    disp.className = 'ms-moves-display';
+    disp.id = 'ms-legend-moves';
+    disp.checked = !MOVES_OFF;
+    disp.title = label.title = 'The moves between the lines, on the layer being played: travels (dashed), wipes (violet), a red dot where the filament was drawn back and a green one where it was primed. Unchecked, only the nozzle and its lines are drawn.';
+    disp.setAttribute('aria-label', 'Show moves');
+    disp.addEventListener('change', function () { setMovesDisplay(disp.checked); });
+    label.htmlFor = disp.id;
+    item.appendChild(swatch); item.appendChild(label); item.appendChild(disp);
+    legend.appendChild(item);
+  }
+  function setMovesDisplay(on) {
+    var wasOn = !MOVES_OFF;
+    if (wasOn === !!on) return;
+    pushStep(function () { if (!doc || MOVES_OFF === !wasOn) return false; setMovesDisplay(wasOn); return true; });
+    keepMoves(on);
+    buildLegend();
+    drawScrub();
+  }
+  function keepMoves(on) {
+    MOVES_OFF = !on;
+    try { localStorage.setItem('nso.gscope.moves', on ? '1' : '0'); } catch (e) {}
   }
 
   /* The Colour by box: shown on a slice, set to what is used */
@@ -3443,6 +3485,7 @@ var NSO_MICROSCOPE = (function () {
       item.appendChild(swatch); item.appendChild(label); item.appendChild(disp);
       legend.appendChild(item);
     });
+    addMovesRow(legend);
   }
   function setFilamentDisplay(k, on) {
     if (!doc) return;
@@ -4538,12 +4581,13 @@ var NSO_MICROSCOPE = (function () {
 
   /**
    * Check all (the Features list's head): every box checked - every line type
-   * shown, Travel too - and nothing else. What was isolated stays isolated.
+   * shown, Travel and Moves too - and nothing else. What was isolated stays isolated.
    */
   function checkAll() {
     if (!doc) return;
     FEATURE_OFF = new Set();
     FIL_OFF = new Set();
+    keepMoves(true);
     viewChanged();
     rescopeSelection();
     syncExportRow();
@@ -6022,6 +6066,7 @@ var NSO_MICROSCOPE = (function () {
       var pl = lines(pr, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }), 999);
       pl.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(prCol), 3));
     }
+    if (MOVES_OFF) { tr = []; wp = []; pts = []; }          /* (the list's Moves, unchecked) */
     lines(tr, new THREE.LineDashedMaterial({ color: 0x8a96a6, dashSize: 0.6, gapSize: 0.5, depthTest: false, transparent: true, opacity: 0.8 }), 998, true);
     lines(wp, new THREE.LineDashedMaterial({ color: 0xc07cff, dashSize: 0.3, gapSize: 0.2, depthTest: false, transparent: true, opacity: 0.95 }), 998, true);
     if (pts.length) {
@@ -8844,6 +8889,9 @@ var NSO_MICROSCOPE = (function () {
     showAll: checkAll,
     /** One Features box, checked or not - what a click on it does. */
     setFeatureDisplay: function (name, on) { setFeatureDisplay(name, !!on); },
+    /** The Moves row, checked or not; is it. */
+    setMovesDisplay: function (on) { setMovesDisplay(!!on); },
+    movesShown: function () { return !MOVES_OFF; },
     clearFromView: clearFromView,
     cleared: function () { return Array.from(CLEARED); },
     selectVisible: selectVisible,

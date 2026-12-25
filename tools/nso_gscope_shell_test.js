@@ -766,6 +766,18 @@ withApp(async (page, logs) => {
       return out;
     });
     check('scrubbing by time, the nozzle is seen printing and travelling (and more) along the way', glide.some((g) => g.nozzle === 'print') && glide.some((g) => g.nozzle !== 'print'), J(glide));
+    /* MOVES IN THE FEATURES LIST (the owner, 2026-12-25: "add the moves to the features list, so I can uncheck them to watch the preview without the
+       marker dots"): the last row; unchecked - by its own click - the bar draws the nozzle and its lines alone, and it stays so; Back and Check all
+       bring them back */
+    { const row = () => page.evaluate(() => { const M = NSO_MICROSCOPE, it = document.getElementById('ms-legend').lastElementChild, cb = document.getElementById('ms-legend-moves'), s = M.playState(); return { last: !!it && it.className.indexOf('ms-moves-item') === 0, on: !!cb && cb.checked, shown: M.movesShown(), text: cb ? cb.parentNode.textContent : '', kids: s.children, drawn: s.drawn, lines: (M.scrubState() || {}).lines, kept: localStorage.getItem('nso.gscope.moves') }; });
+      await page.evaluate(() => { const M = NSO_MICROSCOPE; M.playSeekTime(M.playState().T * 0.6); }); await frames(page);
+      const a = await row(); await page.evaluate(() => document.getElementById('ms-legend-moves').click()); await frames(page);
+      const b = await row(); await page.evaluate(() => { const M = NSO_MICROSCOPE; M.playSeekTime(M.playState().T * 0.7); }); await frames(page);
+      const c = await row(); await page.evaluate(() => { NSO_MICROSCOPE.stepBack(); NSO_MICROSCOPE.stepBack(); }); await frames(page);     /* (the bar's move, then the box) */
+      const d = await row(); await page.evaluate(() => { NSO_MICROSCOPE.setMovesDisplay(false); NSO_MICROSCOPE.checkAll(); }); await frames(page);
+      const e = await row();
+      check('Moves, the Features list\'s last row (' + a.text + '): unchecked, only the nozzle and its trail are drawn, the lines as before, and it stays so as the bar moves; Back, and Check all, bring the moves back',
+        a.last && a.on && a.kids > 2 && b.last && !b.on && b.kids === 2 && b.lines === a.lines && b.kept === '0' && !c.on && c.kids === 2 && c.drawn && d.on && d.shown && e.on && e.shown && e.kept === '1', J([a, b, c, d, e])); }
     const st1 = await page.evaluate(() => { const M = NSO_MICROSCOPE; M.playSeek(10); const a = M.playState(); M.playStep(1); const b = M.playState(); M.playStep(-1); const c = M.playState(); return { a, b, c }; });
     check('▶ steps one step on (the time moves on), ◀ steps back to where it was', st1.b.t > st1.a.t && Math.abs(st1.c.t - st1.a.t) < 1e-6, J([st1.a.t, st1.b.t, st1.c.t, st1.b.nozzle]));
     // a real drag of the scrubber: one BACK step, and BACK puts the layer back whole

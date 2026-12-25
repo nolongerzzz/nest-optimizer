@@ -71,6 +71,10 @@ check is the Feature click (that type, isolated; again, whole); dragging a row p
 it; hovering a row outlines it. The old per-row "only" button is gone - its
 click does it.
 
+The last row is **Moves** (2026-12-25): what the toolpath bar draws between the lines - travels, wipes, the red dot
+where the filament was drawn back and the green one where it was primed. Unchecked, only the nozzle and its lines are
+drawn. It is remembered from slice to slice; Check all turns it on again.
+
 A part that is not sliced has no line types; the list says "Not sliced - no line
 types." Plate pieces are chosen in Piece mode, and hidden with View > Clear from
 view.
