@@ -699,6 +699,25 @@ async function main() {
     check('...Return retract 0.4 is in the file', cfg.wave_overhang_return_retract, '0.4');
     check('...Bridge layer pattern: fishbone in the file, and named in the card\'s note', [cfg.wave_overhang_bridge_pattern, /1 bridge layer over it \(fishbone, Bridge layer pattern\)/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent))], ['fishbone', true]);
     check('...the Print card\'s own Walls row is as it was', await val('slice-set-walls'), wallsRow);
+    /* a head start for each floor: boxes under Head start for the floors not tied, theirs only (the owner, 2026-12-25) */
+    {
+      const rows = () => page.evaluate(() => [...document.querySelectorAll('#cal-waves-floorLeadSel label')].filter((l) => l.offsetParent).map((l) => l.textContent.trim()));
+      const tick = (id, on) => page.evaluate(([i, v]) => { const b = document.getElementById(i); if (b.checked !== v) b.click(); }, [id, on]);
+      const was = [await val('cal-waves-floors'), await page.evaluate(() => document.getElementById('cal-waves-tie').checked), await val('cal-waves-floorList')];
+      await set('cal-waves-floors', 3); for (const i of [1, 2, 3]) await set('cal-waves-floor-' + i, 'wave');
+      await tick('cal-waves-tie', true); const tied = await rows();
+      await tick('cal-waves-tie', false); const untied = await rows();
+      await tick('cal-waves-build', false); const flat = await rows();
+      await tick('cal-waves-build', true);
+      await set('cal-waves-floorLead-2', 20); await put('waves');
+      const one = await page.evaluate(() => window.NSO_Print.card.testOverride().waveFloorLeads);
+      await set('cal-waves-floors', 4); const kept = [await val('cal-waves-floorLead-2'), (await rows()).length];
+      check('a head start box for each floor after the first: none while tied, or with no cascade; Floor 2 and 3 untied; 20 on Floor 2 reaches the slicer, and stays when a floor is added',
+        [tied, untied, flat, one, kept], [[], ['Floor 2 head startmm', 'Floor 3 head startmm'], [], '20', ['20', 3]]);
+      if (process.env.SHOT) await (await page.$('#cal-waves-floorLeadSel')).evaluate((e) => e.scrollIntoView({ block: 'center' })).then(() => page.screenshot({ path: process.env.SHOT }));
+      await set('cal-waves-floorLead-2', ''); await set('cal-waves-floors', +was[0]); await tick('cal-waves-tie', was[1]);
+      const wl = was[2].split(', '); for (let i = 0; i < wl.length; i++) if (wl[i]) await set('cal-waves-floor-' + (i + 1), wl[i].split(' ')[0]);
+    }
     await page.evaluate(() => { clearPlaced && clearPlaced(); });
     await set('cal-waves-infill', 'wavelines'); await put('waves');
     check('Infill pattern "Lines along the wave": the lines on every layer over the wave (waveInfillAll), the profile\'s pattern left at grid', await page.evaluate(() => { const o = window.NSO_Print.card.testOverride(); return o && [o.waveInfillAll, o.pattern]; }), [true, 'grid']);

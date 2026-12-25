@@ -504,6 +504,11 @@ async function main() {
       const m = /var ROW_OF = \{([\s\S]*?)\};/.exec(src), miss = Object.keys(pl.rows).filter(k => !m || !new RegExp('\\b' + k + ': \'').test(m[1]));
       check('every row the Waves test plans has its Print card field (ROW_OF); Floor by floor "wave, hilbert, chevron": 3 floors, tied, the list in its row',
         miss.length === 0 && pl.rows.waveFloorPatterns === 'wave, hilbertcurve, chevron' && pl.rows.waveFloorLayers === 3 && pl.rows.waveTie === true, JSON.stringify([miss, pl.rows.waveFloorPatterns, pl.rows.waveFloorLayers, pl.rows.waveTie])); }
+    /* A HEAD START FOR EACH FLOOR (the owner, 2026-12-25): Floor 2 and up behind the floor below - the cascade's alone, and never a tied floor's */
+    { const W = CAL.test('waves'), mk = (o) => W.plan(ctx, Object.assign(W.params(ctx), { floorList: 'wave, wave, hilbert', floorLeads: '20, 5, 9', build: 1 }, o)), un = mk({ tie: 0 }), ti = mk({ tie: 1 }), off = mk({ tie: 0, build: 0 }), no = mk({ tie: 0, floorLeads: '' });
+      check('a head start for each floor: untied "20, 5" to the slicer and in the name (the ninth past the floors dropped); Floor 2 tied: Floor 3\'s alone; no cascade, or none given: none',
+        un.direct.waveFloorLeads === '20, 5' && /floor 2 20 mm behind floor 1, floor 3 5 mm behind floor 2/.test(un.pieces[0].name) && ti.direct.waveFloorLeads === '0, 5' && off.direct.waveFloorLeads === '' && no.direct.waveFloorLeads === '' && !/behind floor/.test(no.pieces[0].name),
+        JSON.stringify([un.direct.waveFloorLeads, ti.direct.waveFloorLeads, off.direct.waveFloorLeads, un.pieces[0].name])); }
     /* THE STEP-BACK LIMIT'S STAIRS (the owner, 2026-12-20: "This one takes an hour and a half ... a quicker method of test ... a hard number
        verified through a print"): one piece of four stairs, one toward each side of the nozzle, strips 2 to 20 levels tall; the slabs stay as
        a method */

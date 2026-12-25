@@ -991,7 +991,7 @@
                     /* build above as it goes (the owner, 2026-12-20: "print this entire built up wave in a stepped ... as-it-goes way from wave to
                        top surface, infill and all"): the layers over the band laid with it - a strip of each every buildStep mm, each layer
                        buildBack mm behind the one below; buildLayers: how many up (0: all) */
-                    build: 'waveBuildUp', buildStep: 'waveBuildStep', buildBack: 'waveBuildBack', buildLead: 'waveBuildLead', buildLayers: 'waveBuildLayers', buildPhase: 'waveBuildPhase', topLines: 'waveBuildTopLines' };
+                    build: 'waveBuildUp', buildStep: 'waveBuildStep', buildBack: 'waveBuildBack', buildLead: 'waveBuildLead', floorLeads: 'waveFloorLeads', buildLayers: 'waveBuildLayers', buildPhase: 'waveBuildPhase', topLines: 'waveBuildTopLines' };
   /* (Floor fill first and Floor along the waves: off for good - the owner, 2026-12-19: "We can remove the floor fill before walls/floor along
      the walls tickers under waves. Tie above as it grows is the default mode we need to build from". The floor is tied as the band grows) */
   /* A PATTERN BOX FOR EACH FLOOR (the owner, 2026-12-22: "No text input. If one floor is selected, provide a floor 1: selection box for
@@ -1020,7 +1020,38 @@
     }
     var list = [].map.call(box.querySelectorAll('select'), function (se) { return se.value; }).join(', ');
     if (hid.value !== list) { hid.value = list; if (changed) { hid.dataset.touched = '1'; hid.dispatchEvent(new Event('change', { bubbles: true })); } }
+    waveFloorLeadBoxes(changed);
     waveCardNote();
+  }
+  /* A HEAD START FOR EACH FLOOR, under Head start (the owner, 2026-12-25: "Right now head start works between wave and floor one only"): Floor 1's
+     is Head start; a box for each floor after it, how far it stays behind the floor below. Empty: Step back, shown in grey. On the card only
+     where it does something - with Cascade, and not for a floor tied to the wave */
+  function waveFloorLeadBoxes(changed) {
+    var box = $('cal-waves-floorLeadSel'), hid = $('cal-waves-floorLeads'), sel = $('cal-waves-floorSel'), bld = $('cal-waves-build'), tie = $('cal-waves-tie'), bk = $('cal-waves-buildBack');
+    if (!box || !hid || !sel) return;
+    var pats = [].map.call(sel.querySelectorAll('select'), function (se) { return se.value; }), n = Math.max(0, pats.length - 1), tied = 0;
+    while (tie && tie.checked && tied < pats.length && pats[tied] === 'wave') tied++;
+    var ins = function () { return [].slice.call(box.querySelectorAll('input')); };
+    var from = changed ? ins().map(function (el) { return el.value; }) : String(hid.value || '').split(',').map(function (t) { return +t > 0 ? String(+t) : ''; });
+    while (ins().length > n) box.removeChild(box.lastChild);
+    for (var i = ins().length; i < n; i++) {
+      var lab = document.createElement('label'), el = document.createElement('input'), u = document.createElement('span');
+      lab.className = 'vp-bend-field'; lab.htmlFor = el.id = 'cal-waves-floorLead-' + (i + 2); lab.textContent = 'Floor ' + (i + 2) + ' head start';
+      el.type = 'number'; el.min = '0'; el.step = '1'; el.inputMode = 'decimal'; el.autocomplete = 'off'; u.textContent = 'mm';
+      el.title = 'With Cascade: how far Floor ' + (i + 2) + ' stays behind Floor ' + (i + 1) + ', mm. Everything above it moves back with it. Empty, or less than Step back: Step back.';
+      el.addEventListener('change', function () { waveFloorLeadBoxes(true); });
+      lab.appendChild(el); lab.appendChild(u); box.appendChild(lab);
+    }
+    ins().forEach(function (el, j) {
+      if (!changed || el.value === '') el.value = from[j] || '';
+      el.placeholder = bk ? bk.value || bk.placeholder : '';
+      el.parentNode.hidden = !(bld && bld.checked) || j + 2 <= tied;
+    });
+    box.hidden = !ins().some(function (el) { return !el.parentNode.hidden; });
+    var list = ins().map(function (el) { return Math.max(0, parseFloat(el.value) || 0); });
+    while (list.length && !list[list.length - 1]) list.pop();
+    list = list.join(', ');
+    if (hid.value !== list) { hid.value = list; if (changed) { hid.dataset.touched = '1'; hid.dispatchEvent(new Event('change', { bubbles: true })); } }
   }
   /* WHAT THE PRINT CARD ADDS TO THE PIECE, SAID ON THE WAVES CARD (the owner, 2026-12-22: "the amount of print card settings that are hidden
      in a wave test are insane" - a bridge layer in the middle of the stack, from Top layers and the sparse infill): the layers of Build
@@ -1060,7 +1091,12 @@
     /* (a number after "wave" is that tied floor's own speed, mm/s: "wave, wave 8, wave 12") */
     var fl = (String(p.floorList == null ? '' : p.floorList).toLowerCase().match(/[a-z]+(\s*\d+(\.\d+)?)?/g) || []).map(function (t) { var m = /^([a-z]+)\s*([\d.]+)?$/.exec(t), nme = FLOOR_LIST[m[1]]; return nme ? nme + (nme === 'wave' && +m[2] > 0 ? ' ' + Math.min(300, +m[2]) : '') : null; }).filter(Boolean).slice(0, 30);
     if (fl.length) p = Object.assign({}, p, { floors: fl.length });      /* (the tie is the Tie box's: the list says which floors it can take) */
-    var wv = { floorList: fl.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
+    /* A HEAD START FOR EACH FLOOR (floorLeads, "20, 0, 5": Floor 2, 3, 4 behind the floor below; the owner, 2026-12-25): the cascade's, so only
+       with it, and a floor tied to the wave has none - its box is not on the card then (waveFloorLeadBoxes), and what it held does nothing */
+    var tiedN = 0; while (b(p.tie) && tiedN < fl.length && fl[tiedN].split(' ')[0] === 'wave') tiedN++;
+    var leads = String(p.floorLeads == null ? '' : p.floorLeads).split(',').slice(0, Math.max(0, fl.length - 1)).map(function (t, i) { return b(p.build) && i + 2 > tiedN ? r(parseFloat(t) || 0, 0, 0, 500, 1) : 0; });
+    while (leads.length && !leads[leads.length - 1]) leads.pop();
+    var wv = { floorList: fl.join(', '), floorLeads: leads.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
@@ -1081,7 +1117,7 @@
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
       (v.capDepth > 0 ? ', cap ' + v.capDepth + ' mm' : '') + (v.capSpeed > 0 ? ', cap ' + v.capSpeed + ' mm/s at the back' : '') +
-      (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.returnRetract !== 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in phases of ' + v.buildPhase + ', walls whole' : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
+      (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.floorLeads ? v.floorLeads.split(', ').map(function (t, i) { return +t > 0 ? ', floor ' + (i + 2) + ' ' + t + ' mm behind floor ' + (i + 1) : ''; }).join('') : '') + (v.returnRetract !== 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in phases of ' + v.buildPhase + ', walls whole' : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
     if (v.reach != null && v.reach !== 30) w += ', ' + v.reach + ' mm out';
     if (v.width != null && v.width !== 40) w += ', ' + v.width + ' mm wide';
     if (v.floors > 0) {
@@ -2116,7 +2152,7 @@
                { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'floorList', text: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
                { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
                { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }, { k: 'returnRetract', unit: 'mm' }, { k: 'layer', unit: 'mm' }, { k: 'walls', unit: '' }, { k: 'topLayers', unit: 'layers' }, { k: 'botLayers', unit: 'layers' }, { k: 'density', unit: '%' }, { k: 'infill', str: true }, { k: 'bridgePat', str: true }, { k: 'ease', unit: 'layers' }, { k: 'easeSpeed', unit: 'mm/s' }, { k: 'easeTo', unit: 'mm/s' },
-               { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'buildLayers', unit: 'layers' }, { k: 'buildPhase', unit: 'layers' }, { k: 'topLines', bool: true },
+               { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'floorLeads', text: true }, { k: 'buildLayers', unit: 'layers' }, { k: 'buildPhase', unit: 'layers' }, { k: 'topLines', bool: true },
                { k: 'capDepth', unit: 'mm' }, { k: 'capSpeed', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }],
       params: function (ctx) {
         var rec = (store && store.get(ctx)) || {}, petg = /petg/i.test(kindOf(ctx));
@@ -2126,8 +2162,8 @@
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
         var d = { speed: 4, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
-                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0, topLines: 1, returnRetract: 0, layer: 0.2, walls: 2, topLayers: 5, botLayers: 3, density: 15, infill: 'grid', bridgePat: 'straight' };
-        Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
+                  reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', floorLeads: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0, topLines: 1, returnRetract: 0, layer: 0.2, walls: 2, topLayers: 5, botLayers: 3, density: 15, infill: 'grid', bridgePat: 'straight' };
+        Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList' || k === 'floorLeads') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
         /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
         d.tie = 1; d.perim = 1; d.fillFirst = 0; d.along = 0;
         return d;
@@ -2172,7 +2208,7 @@
             waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
-            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls,
+            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveFloorLeads: v.floorLeads, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls,
             /* (Infill 100 is solid all through, as its box says: every layer above the floors a top layer - at 100 % the slicer still laid them as
                sparse infill with a bridge layer over it, 2026-12-24) */
             topLayers: v.density >= 100 ? 100 : v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill === 'wavelines' || v.infill === 'spokes' || v.infill === 'sawspokes' || v.infill === 'lilypad' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines', waveInfillSpokes: v.infill === 'spokes' || v.infill === 'sawspokes', waveInfillTeeth: v.infill === 'sawspokes', waveInfillLeaf: v.infill === 'lilypad', waveReturnRetract: v.returnRetract, waveBridgePattern: v.bridgePat }),
@@ -3874,7 +3910,7 @@
       /* (the Waves test's shape is one more lever: the other fields stay as typed - t.shapeKeeps) */
       if (shp) shp.addEventListener('change', function () { if (!t.shapeKeeps) t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });
       /* (the Waves test's floor boxes follow Floor layers - before the fields' own listener reads them) */
-      if (t.id === 'waves') document.addEventListener('change', function (ev) { var id = ev.target && ev.target.id || ''; if (/^(cal-waves-|slice-set-)/.test(id)) waveCardNote(); });
+      if (t.id === 'waves') document.addEventListener('change', function (ev) { var id = ev.target && ev.target.id || ''; if (/^cal-waves-(tie|build|buildBack)$/.test(id)) waveFloorLeadBoxes(true); if (/^(cal-waves-|slice-set-)/.test(id)) waveCardNote(); });
       if (t.id === 'waves' && $('cal-waves-floors')) ['input', 'change'].forEach(function (ev) { $('cal-waves-floors').addEventListener(ev, function () { waveFloorBoxes(true); }); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || [], t.sel || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);

@@ -283,6 +283,7 @@
     { key: 'waveBuildStep', id: 'slice-set-wave-build-step', cfg: 'wave_overhang_build_step', kind: 'num', lo: 0.2, hi: 100, def: 2 },
     { key: 'waveBuildBack', id: 'slice-set-wave-build-back', cfg: 'wave_overhang_build_back', kind: 'num', lo: 0, hi: 20, def: 0.6 },
     { key: 'waveBuildLead', id: 'slice-set-wave-build-lead', cfg: 'wave_overhang_build_lead', kind: 'num', lo: 0, hi: 500, def: 0 },
+    { key: 'waveFloorLeads', id: 'slice-set-wave-floor-leads', cfg: 'wave_overhang_floor_leads', kind: 'nums', def: '' },   /* (the Waves card's, no row here) */
     { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 1000, def: 0 },
     /* the build in phases of so many layers, each phase's walls whole (the owner, 2026-12-22: "thin the build out into vertical phases ... a clean outer wall ... in a continuous swoop") */
     /* the built top as straight lines along the fronts - the one switch for it (the owner, 2026-12-22) */
@@ -344,12 +345,15 @@
   ];
   EXTRA_ROWS.forEach(function (R) { SETTINGS_DEFAULT[R.key] = R.def; });
   function textOf(v) { return (String(v == null ? '' : v).toLowerCase().match(/[a-z]+(\s*\d+(\.\d+)?)?/g) || []).slice(0, 30).map(function (t) { return t.replace(/\s*(\d)/, ' $1'); }).join(', '); }
+  /* a list of lengths, mm: "20, 0, 5"; nothing in it but zeroes is no list */
+  function numsOf(v) { var a = String(v == null ? '' : v).split(',').slice(0, 30).map(function (t) { return Math.round(Math.max(0, Math.min(500, parseFloat(t) || 0)) * 10) / 10; }); while (a.length && !a[a.length - 1]) a.pop(); return a.join(', '); }
   function extraFromConfig(config, R) {
     var v = cfgRaw(config, R.cfg);
     if (R.kind === 'surface') return SURFACE_FROM_CONFIG[v] || R.def;
     if (R.kind === 'bool') return v === '' ? R.def : v === '1' || v === 'true';
     if (R.kind === 'enum') return R.opts.indexOf(v) >= 0 ? v : R.def;
     if (R.kind === 'text') return textOf(v);
+    if (R.kind === 'nums') return numsOf(v);
     if (R.kind === 'pct') return pctOf(v, R.def);
     return numOf(v, R.def);
   }
@@ -358,6 +362,7 @@
     if (R.kind === 'bool') return v == null || v === '' ? d : v === true || v === 1 || v === '1' || v === 'true' || v === 'on';
     if (R.kind === 'enum') return R.opts.indexOf(v) >= 0 ? v : d;
     if (R.kind === 'text') return v == null ? d : textOf(v);
+    if (R.kind === 'nums') return v == null ? d : numsOf(v);
     var x = parseFloat(v);
     if (!isFinite(x)) return d;
     if (R.kind === 'mm') return Math.round(Math.max(0, Math.min(2, x)) * 1000) / 1000;
@@ -995,7 +1000,7 @@
       project: projectOf(s.project)
     }, EXTRA_ROWS.reduce(function (m, R) {
       /* (a setting saved before the three surface rows had one, surface, for all three) */
-      var v = s[R.key] != null && (s[R.key] !== '' || R.kind === 'text') ? s[R.key] : R.kind === 'surface' && s.surface ? s.surface : null;
+      var v = s[R.key] != null && (s[R.key] !== '' || R.kind === 'text' || R.kind === 'nums') ? s[R.key] : R.kind === 'surface' && s.surface ? s.surface : null;
       m[R.key] = extraClean(R, v, D[R.key]);
       return m;
     }, {}));
@@ -1436,7 +1441,7 @@
    */
   var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpeed', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
-                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
+                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveFloorLeads', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast',
                    'waveFloorLayers', 'waveFloorPattern', 'waveFloorPatterns', 'waveFloorPatternSize', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];

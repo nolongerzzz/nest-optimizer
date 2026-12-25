@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4090,7 +4090,7 @@
                 /* (built above a wave as it goes: the curve square to the waves, every built layer on one pitch, its blocks on that layer's strips) */
                 var hf = builtFrame, hp = sInf;
                 if (hf) { hp = hf.ref.pitch || (hf.ref.pitch = sInf); hf.ref.stepEff = Math.max(1, Math.round(hf.ref.want / (4 * hp))) * 4 * hp; }
-                hilbertFill(g.polys(pc), hp, solidJoin, (1 - o.infillWallOverlap) * (spacingOf(oS.wallLoops > 1 && !(feat === 'Top surface' && oS.onlyOneWallTop) ? o.innerWallWidthMm : o.outerWallWidthMm, h) - sInf) / 2, hf ? { a: hf.ref.a, yAt: hf.ref.ledgeY - hf.k * hf.ref.back } : null).forEach(function (pth) {
+                hilbertFill(g.polys(pc), hp, solidJoin, (1 - o.infillWallOverlap) * (spacingOf(oS.wallLoops > 1 && !(feat === 'Top surface' && oS.onlyOneWallTop) ? o.innerWallWidthMm : o.outerWallWidthMm, h) - sInf) / 2, hf ? { a: hf.ref.a, yAt: hf.ref.ledgeY - hf.ref.behind(hf.k) } : null).forEach(function (pth) {
                   L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts });
                 });
               });
@@ -5302,8 +5302,25 @@
   /** Where a wave grows from and which way: its longest edge along what holds it. { i, want, back, a, ledgeY } - a: the edge's angle, turned so
    *  the waves grow along the frame's +Y; ledgeY: the edge's place on that axis. a null when no straight edge is found (the strips then cut
    *  the pattern where they fall). pitch and stepEff are filled in by the first Hilbert layer built on it. */
+  /**
+   * How far each layer over the wave stands behind the wave in the cascade, its head start aside -> function (k, steep), mm, k = 1 the first.
+   * Each layer Step back (as much more as its pattern is steep) behind the one below; a FLOOR may be told more (o.waveFloorLeads, NSO's
+   * wave_overhang_floor_leads: "20, 0, 5" - Floor 2, Floor 3, Floor 4 behind the floor below each, 0 for Step back; the owner, 2026-12-25: "add
+   * a head start option for any of the floors, so that we can space any of them as far back as they need to go"). Never less than Step back:
+   * that is the nozzle's room. A floor tied to the wave goes down with it, and has none. The slope starts again with each phase.
+   */
+  function waveBehind(o) {
+    var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0;
+    var leads = String(o.waveFloorLeads || '').split(',').map(function (t) { return Math.max(0, parseFloat(t) || 0); }), tied = o.waveTie ? (o._tieCount != null ? o._tieCount : o.waveFloorLayers) : 0;
+    return function (k, steep) {
+      var first = ph ? Math.floor((k - 1) / ph) * ph + 1 : 1, st = steep || 1, more = 0;
+      if (!(k > 0)) return 0;
+      for (var j = first + 1; j <= k; j++) if (j > tied && j <= o.waveFloorLayers) more += Math.max(0, (leads[j - 2] || 0) - back * st);
+      return (k - first + 1) * back * st + more;
+    };
+  }
   function waveBuildFrame(zone, below, i, o) {
-    var F = { i: i, want: o.waveBuildStepMm > 0 ? o.waveBuildStepMm : 2, back: o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, a: null, ledgeY: 0, pitch: 0, stepEff: 0 };
+    var F = { i: i, want: o.waveBuildStepMm > 0 ? o.waveBuildStepMm : 2, behind: waveBehind(o), a: null, ledgeY: 0, pitch: 0, stepEff: 0 };
     var best = 0, inZone = insideIndex(zone), held = [], heldL = 0;
     zone.forEach(function (pl) {
       for (var q = 0; q < pl.length; q++) {
@@ -5348,10 +5365,10 @@
    * border is moved off it by a hair; each ring begins a turn on from the last, so the starts make no line across the part.
    */
   function waveRingFill(g, polys, F, sp, k, o) {
-    var below = g.of(F.below), step = F.stepEff > 0 ? F.stepEff : F.want, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0, kRel = ph ? (k - 1) % ph + 1 : k, far = 0, out = [];
+    var below = g.of(F.below), step = F.stepEff > 0 ? F.stepEff : F.want, behind = F.behind(k), far = 0, out = [];
     polys.forEach(function (pl) { pl.forEach(function (q) { far = Math.max(far, Math.hypot(q[0] - F.round.x, q[1] - F.round.y)); }); });
     for (var j = -Math.ceil(F.round.r / sp); j * sp <= far; j++) {
-      var d = (j + 0.5) * sp, u = (d + kRel * F.back) / step, off = (u - Math.round(u)) * step;
+      var d = (j + 0.5) * sp, u = (d + behind) / step, off = (u - Math.round(u)) * step;
       if (Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;
       var ring = g.offset(below, d, 'Round');
       if (g.isEmpty(ring)) continue;
@@ -5469,12 +5486,12 @@
   }
   /** The zigzags of F.leaf (sawOf's) within polys, k layers over the wave -> [{ pts }], clear of the strips' borders. */
   function waveSawFill(polys, F, k) {
-    var V = F.leaf, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want;
+    var V = F.leaf, out = [], behind = F.behind(k, V.steep), back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want;
     polys.forEach(function (pl) { pl.forEach(function (q) { var d = V.D(q[0], q[1]); if (d < back) back = d; if (d > reach) reach = d; }); });
     reach += 2 * SPOKE_TOOTH;
     if (V.back != null) back = V.back;
     for (var j = Math.floor(back / V.pitch); j * V.pitch <= reach; j++) {
-      var d = (j + 0.5) * V.pitch, u = (d + k * F.back * V.steep) / step, off = (u - Math.round(u)) * step;
+      var d = (j + 0.5) * V.pitch, u = (d + behind) / step, off = (u - Math.round(u)) * step;
       if (Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;            /* (off a strip's border, as the rings) */
       if (V.back != null && d < V.back + 1) continue;
       clipLine(V.line(d, V.back != null ? 2 * Math.round(j * 5) : 0), polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); });
@@ -5483,17 +5500,17 @@
   }
   /** The veins and stems of F.leaf within polys, k layers over the wave in a cascade (0: laid whole) -> [{ pts }]. */
   function waveLeafFill(polys, F, k, o) {
-    var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0, kRel = ph ? (k - 1) % ph + 1 : k;
+    var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, behind = F.behind(k, V.steep);
     polys.forEach(function (pl) { pl.forEach(function (q) { var d = V.D(q[0], q[1]); if (d < back) back = d; if (d > reach) reach = d; }); });
     reach += LEAF.lag;
     if (V.back != null) back = V.back;
     var core = LEAF.core * V.far, lane = function () { return w; };
     var put = function (pts) { clipLine(pts, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); }); };
     for (var j = Math.floor(back / V.pitch); j * V.pitch <= reach; j++) {
-      var d = (j + 0.5) * V.pitch, u = (d + kRel * F.back * V.steep) / step, off = (u - Math.round(u)) * step;
+      var d = (j + 0.5) * V.pitch, u = (d + behind) / step, off = (u - Math.round(u)) * step;
       if (k > 0 && Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;            /* (off a strip's border, as the rings) */
       if (V.back != null && d < V.back + 1) continue;
-      var y0 = V.yOf(d, 0), low = k > 0 ? (Math.ceil((d + kRel * F.back * V.steep) / step) - 1) * step - kRel * F.back * V.steep + 0.1 : -Infinity, yp = Math.max(V.yOf(d - V.pitch, 0) + 0.6 * w, low > 0 ? V.yOf(low, 0) : 0), n = Math.max(12, Math.ceil(1.5 * V.side(y0))), t0 = y0 > 0 ? lane(y0) / V.side(y0) : 0;
+      var y0 = V.yOf(d, 0), low = k > 0 ? (Math.ceil((d + behind) / step) - 1) * step - behind + 0.1 : -Infinity, yp = Math.max(V.yOf(d - V.pitch, 0) + 0.6 * w, low > 0 ? V.yOf(low, 0) : 0), n = Math.max(12, Math.ceil(1.5 * V.side(y0))), t0 = y0 > 0 ? lane(y0) / V.side(y0) : 0;
       if (t0 >= 1) continue;
       var vein = function (st, sd) {
         var pts = [], q;
@@ -5661,7 +5678,7 @@
        are laid whole, round what was built, lowest layer first: not a stroke along each side edge at every stop. 0: every layer at
        every stop, walls and all, as before. (A wall that runs on far behind the waves is cut as before: its far part is its layer's) */
     var phaseN = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0;
-    var distTo = polysDist;
+    var distTo = polysDist, behindOf = waveBehind(o);
     for (var i = 0; i < layers.length; i++) {
       var L = layers[i], B = L._waveBuild;
       if (!B) continue;
@@ -5691,9 +5708,9 @@
         var U = layers[i + k];
         if (U.wave || U._waveBuild || Math.abs(U.h - L.h) > 1e-6) break;
         var lift = +(U.printZ - L.printZ).toFixed(5), backEdge = allBack ? -Infinity : -WAVE_BUILD_NEAR_MM + k * back, kept = [], movedAny = false;
-        var ph = phaseN ? Math.floor((k - 1) / phaseN) : 0, kRel = phaseN ? (k - 1) % phaseN + 1 : k;   /* (the slope is within a phase) */
+        var ph = phaseN ? Math.floor((k - 1) / phaseN) : 0, behind = behindOf(k, leaf ? leaf.steep : 1);   /* (the slope is within a phase) */
         groups = phases[ph] = phases[ph] || {};
-        var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + kRel * back) / step - 1e-9)); };
+        var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + behind) / step - 1e-9)); };
         U.paths.forEach(function (pa, qi) {
           if (pa.zs || pa.iron || pa.wave || !pa.pts || pa.pts.length < 2) { kept.push(pa); return; }
           if (phaseN && /wall/i.test(pa.feature || '') && pa.feature !== 'Overhang wall') {

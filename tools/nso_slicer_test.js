@@ -1143,6 +1143,18 @@ function frustum(n, r0, r1, z0, z1) {
       const gl = Math.min(...kl.map(k => near(cl.by[k]))), gr = Math.min(...kr.map(k => near(cr.by[k]))), dcl = dens(cl.by[kl[0]], 35 * 29);
       check('sawtooth in the cascade: ' + kl.length + ' / ' + kr.length + ' layers of teeth across the wave, each zigzag whole, no two nearer than ' + gl.toFixed(2) + ' / ' + gr.toFixed(2) + ' mm, ' + dcl.toFixed(2) + ' of the density asked for, none laid under what stands (' + cl.low + ', ' + cr.low + ')',
         kl.length >= 3 && kr.length >= 3 && unbroken && gl > 0.45 && gr > 0.45 && Math.abs(dcl - 1) < 0.2 && cl.low === 0 && cr.low === 0, JSON.stringify([kl.map(k => cl.by[k].map(pa => Math.round(len(pa)))), kr.map(k => cr.by[k].map(pa => Math.round(len(pa))))]).slice(0, 700)); }
+    /* A HEAD START FOR EACH FLOOR (o.waveFloorLeads; the owner, 2026-12-25): while the wave grows, each layer's nearest line stays its own distance
+       back - Head start and Step back for the first floor, then 8 more for the second where 8 was asked for; 0.3, under Step back, is Step back */
+    { const st = [], bxs = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bxs(-23, -10, 0, -17, 10, 7); bxs(-17, -10, 5, 23, 10, 7);
+      const lag = (over) => { const wl = SL.sliceObjects([{ name: 'lead', soup: new Float32Array(st) }], SL.defaultsFor(0.4, Object.assign({ layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveFloorPatterns: 'wave, wave, wave', waveBuildUp: true, waveCascadeLayers: 2, waveBuildStepMm: 2, waveBuildBackMm: 1, waveBuildLeadMm: 5, topShellLayers: 0, topShellThicknessMm: 0, sparseDensity: 0.2 }, over)), wasm).objects[0].layers.find(L => L.paths.some(pa => pa.wave));
+          const X = (pa) => Math.max(...pa.pts.map(q => q[0])), out = [], fronts = wl.paths.filter(pa => pa.wave && !(pa.waveLift > 0)), tip = Math.max(...fronts.map(X)); let f = -1e9;
+          wl.paths.forEach(pa => { if (!pa.pts) return; const k = Math.round((pa.waveLift || 0) / 0.2); if (!k) { if (pa.wave) f = Math.max(f, X(pa)); } else if (f < tip - 0.01) out[k] = Math.min(out[k] == null ? 1e9 : out[k], f - X(pa)); });
+          return out.slice(1); };
+      const no = lag({}), far = lag({ waveFloorLeads: '8, 0.3' }), tied = lag({ waveTie: true, waveFloorPatterns: 'wave, wave, zigzag', waveFloorLeads: '8' }), tied0 = lag({ waveTie: true, waveFloorPatterns: 'wave, wave, zigzag' });
+      const d = far.map((v, i) => v - no[i]);
+      check('a head start for each floor: the layers nearest the wave ' + no.map(v => v.toFixed(1)).join(', ') + ' mm; Floor 2 at 8 (and Floor 3 at 0.3): ' + far.map(v => v.toFixed(1)).join(', ') + ' - Floor 1 as it was, all above 7 further back; a tied Floor 2 takes none',
+        far.length >= 4 && no[0] >= 5.5 && Math.abs(d[0]) < 0.01 && d.slice(1).every(v => Math.abs(v - 7) < 1.1) && JSON.stringify(tied) === JSON.stringify(tied0), JSON.stringify([no, far, tied, tied0])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);
