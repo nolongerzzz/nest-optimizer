@@ -496,6 +496,8 @@
       ironingInsetMm: num(config, 'ironing_inset', 0),
       ironingFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100, ironingSpeedMm: num(config, 'ironing_speed', 30),   /* (on the path, so a part can have its own) */
       waveMaxClimb: waveMaxClimbOf(raw(config, 'printer_model')),
+      /* (the toolhead's reach round the nozzle and the rod's height over it, the printer profile's: how far apart the cascade's phases stand) */
+      waveClearMm: num(config, 'extruder_clearance_max_radius', 75), waveClearRodMm: num(config, 'extruder_clearance_height_to_rod', 25),
       ironingAngleDeg: num(config, 'ironing_angle', -1),
       ironingAngleFixed: num(config, 'ironing_angle_fixed', 0) === 1,
       ironingDirectionDeg: raw(config, 'ironing_direction') != null && raw(config, 'ironing_direction') !== '' ? num(config, 'ironing_direction', 0) : null,
@@ -1142,7 +1144,7 @@
         }
         /* A WAVE TIED ABOVE (the slicer's path.waveLift, o.waveTie): the bead a layer up, over the joint of two fronts - the whole line at that height */
         if (p.waveLift > 0 && !item.np) { item.lift = p.waveLift; item.dz = pts.map(function () { return p.waveLift; }); }
-        if (p.waveBuild) item.build = true;                 /* a strip of a layer above, built with the wave (the slicer's waveBuildUp) */
+        if (p.waveBuild) { item.build = true; item.later = !!p.waveLater; }                 /* a strip of a layer above, built with the wave (the slicer's waveBuildUp) */
         items.push(item);
       });
     });
@@ -1190,8 +1192,9 @@
          strokes of 1.6 - 3.2 mm, 0.07 - 0.1 mm of filament each, every one between a full retraction and a hop either side: starved. The
          nozzle goes up first, then over - on to what the strip has just laid) */
       var liftP = prev && prev.lift > 0 ? prev.lift : 0, liftI = it.lift > 0 ? it.lift : 0;
-      /* (sparse infill line to sparse infill line only BUILD_SPARSE_STEP_MM: that step crosses an open cell. To or from the wall beside it, not) */
-      var buildNear = d < (it.feature === 'Sparse infill' && prev && prev.feature === 'Sparse infill' ? BUILD_SPARSE_STEP_MM : WAVE_STEP_MM);
+      /* (sparse infill line to sparse infill line only BUILD_SPARSE_STEP_MM: that step crosses an open cell. To or from the wall beside it, not;
+         nor in a later phase of the cascade: rib to rib on whole layers, inside the walls, as any layer's infill) */
+      var buildNear = d < (it.feature === 'Sparse infill' && prev && prev.feature === 'Sparse infill' && !(it.later && prev.later) ? BUILD_SPARSE_STEP_MM : WAVE_STEP_MM);
       var buildClimb = sameObj && prev && it.build && prev.build && liftI > liftP && liftI - liftP < BUILD_CLIMB_MM && buildNear;
       /* ...AND FROM THE WAVE UP ONTO THE FIRST STRIP BEHIND IT, the same bare step: one layer up and a few mm back along the edge just laid
          (the owner, 2026-12-21: "the hops dropping little turds along the wave ... from when it goes wave to hilbert, just behind the lip" -

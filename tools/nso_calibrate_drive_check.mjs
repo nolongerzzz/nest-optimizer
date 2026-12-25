@@ -690,7 +690,7 @@ async function main() {
     await put('waves');
     const ov = await page.evaluate(() => window.NSO_Print.card.testOverride());
     check('Head start 60 and Eased layers 30 (each past its Print card row\'s old limit) and the print settings reach the slicer as typed; Phased Layers 60 is cut to the A1 mini\'s 18 a climb', ov && [ov.waveBuildLead, ov.waveBuildPhase, ov.waveEase, ov.layer, ov.walls, ov.topLayers, ov.density, ov.pattern], [60, 18, 30, 0.24, 3, 2, 40, 'gyroid']);
-    check('...and the card says so', /Phased Layers 60 is cut to 18/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent)), true);
+    check('...and the card says so', /Phased Layers 60 is cut to 18.*The cascade is 1 phase of up to 18 layers: for a second, Cascade Layers over \d+ and a taller Build above/.test(await page.evaluate(() => document.getElementById('cal-waves-card-note').textContent)), true);
     await sliceNow();
     const cfg = await page.evaluate(() => window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config').then((b) => JSON.parse(new TextDecoder().decode(b))));
     check('...and the sliced file has them: head start 60, phases of 18, 30 eased layers, 0.24 mm layers, 3 walls, 2 top layers, 40 % gyroid',

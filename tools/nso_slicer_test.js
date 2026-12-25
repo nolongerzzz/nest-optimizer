@@ -1163,6 +1163,24 @@ function frustum(n, r0, r1, z0, z1) {
       const d = far.map((v, i) => v - no[i]);
       check('a head start for each floor: the layers nearest the wave ' + no.map(v => v.toFixed(1)).join(', ') + ' mm; Floor 2 at 8 (and Floor 3 at 0.3): ' + far.map(v => v.toFixed(1)).join(', ') + ' - Floor 1 as it was, all above 7 further back; a tied Floor 2 takes none',
         far.length >= 4 && no[0] >= 5.5 && Math.abs(d[0]) < 0.01 && d.slice(1).every(v => Math.abs(v - 7) < 1.1) && JSON.stringify(tied) === JSON.stringify(tied0), JSON.stringify([no, far, tied, tied0])); }
+    /* PHASES THAT OVERLAP (o.waveBuildPhase; the owner, 2026-12-25: "deeper/stronger build at the band, while keeping the growing tip thinner"): a
+       100 mm lip, phases of 6 layers, a climb of 6, a toolhead 30 mm round - the second and third phases are begun while the wave grows, and at
+       every stroke what stands more than 6 layers over the nozzle is 30 mm off; near the nozzle nothing stands over it steeper than 45 degrees */
+    { const st = [], bxs = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bxs(-60, -8, 0, -50, 8, 10); bxs(-50, -8, 5, 50, 8, 10);
+      const run = (over) => { const wl = SL.sliceObjects([{ name: 'phase', soup: new Float32Array(st) }], SL.defaultsFor(0.4, Object.assign({ layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveFloorPatterns: 'zigzag', waveBuildUp: true, waveCascadeLayers: 17, waveMaxClimb: 6, waveClearMm: 30, waveBuildStepMm: 2, waveBuildBackMm: 1, topShellLayers: 0, topShellThicknessMm: 0, sparseDensity: 0.2 }, over)), wasm).objects[0].layers.find(L => L.paths.some(pa => pa.wave));
+          const H = new Map(), begun = {}; let body = 0, cone = 0, top = 0, wall = 0, f = -1e9;
+          wl.paths.forEach(pa => { if (!pa.pts) return; const k = Math.round((pa.waveLift || 0) / 0.2), P = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, S = [];
+            for (let i = 1; i < P.length; i++) { const n = Math.max(1, Math.ceil(Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))); for (let q = 0; q <= n; q++) S.push([Math.round(P[i - 1][0] + (P[i][0] - P[i - 1][0]) * q / n), Math.round(P[i - 1][1] + (P[i][1] - P[i - 1][1]) * q / n)]); }
+            if (!k && pa.wave) f = Math.max(f, ...S.map(q => q[0]));
+            if (k && begun[k] == null) begun[k] = f; top = Math.max(top, k); if (k > 6 && pa.feature === 'Outer wall') wall = Math.max(wall, P.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - P[i][0], q[1] - P[i][1]), 0));
+            const e = [S[0], S[S.length >> 1], S[S.length - 1]];
+            H.forEach((h, key) => { if (h <= k + 1) return; const c = key.split(','); e.forEach(q => { const r = Math.hypot(c[0] - q[0], c[1] - q[1]); if (h > k + 6 && r < 29) body++; if (r < 5 && (h - k) * 0.2 > r + 0.6) cone++; }); });
+            S.forEach(q => { const key = q[0] + ',' + q[1]; if (!(H.get(key) >= k)) H.set(key, k); }); });
+          return { b7: begun[7], b13: begun[13], body, cone, top, wall: Math.round(wall) }; };
+      const r = run({ waveBuildPhase: 6 }), low = run({ waveBuildPhase: 6, waveClearRodMm: 5 });
+      check('phases overlap: on a 100 mm lip the second begins with the wave ' + (r.b7 + 50) + ' mm out, the third ' + (r.b13 + 50) + '; nothing over the climb nearer than the toolhead (' + r.body + '), nor beside the nozzle (' + r.cone + '); a later wall piece ' + r.wall + ' mm; under a rod 5 mm up they stop at layer ' + low.top,
+        r.b7 > -30 && r.b7 < 0 && r.b13 > r.b7 && r.b13 < 40 && r.body === 0 && r.cone === 0 && r.top === 18 && r.wall >= 15 && r.wall < 60 && low.top === 10, JSON.stringify([r, low])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);

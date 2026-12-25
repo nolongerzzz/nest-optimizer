@@ -1078,6 +1078,9 @@
       var CASCADE_MAX_CLIMB = cascadeMaxClimb(), cl = Math.round(num0('cal-waves-buildLayers', 0)), ph = Math.round(num0('cal-waves-buildPhase', 0));
       if (ph > CASCADE_MAX_CLIMB) lines.push('Phased Layers ' + ph + ' is cut to ' + CASCADE_MAX_CLIMB + ': the cascade climbs no more than ' + CASCADE_MAX_CLIMB + ' layers at a time (the toolhead\'s clearance, from the Step-back limit test).');
       else if (!(ph > 0) && floors + cl > CASCADE_MAX_CLIMB) lines.push('Cascade Layers ' + cl + ' is cut to ' + Math.max(0, CASCADE_MAX_CLIMB - floors) + ': the floors and the layers after them are no more than ' + CASCADE_MAX_CLIMB + ' a climb (the toolhead\'s clearance, from the Step-back limit test). For more, use Phased Layers.');
+      ph = Math.min(ph, CASCADE_MAX_CLIMB);
+      /* (phases that overlap need layers to overlap: Cascade Layers left at one phase's is one phase) */
+      if (ph > 0) { var nPh = Math.ceil(Math.min(floors + cl, floors + above) / ph); lines.push('The cascade is ' + nPh + ' phase' + (nPh === 1 ? '' : 's') + ' of up to ' + ph + ' layers' + (nPh === 1 ? ': for a second, Cascade Layers over ' + Math.max(0, ph - floors) + (above + floors > ph ? '' : ' and a taller Build above') : '') + '.'); }
     }
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
@@ -1117,7 +1120,7 @@
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
       (v.capDepth > 0 ? ', cap ' + v.capDepth + ' mm' : '') + (v.capSpeed > 0 ? ', cap ' + v.capSpeed + ' mm/s at the back' : '') +
-      (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.floorLeads ? v.floorLeads.split(', ').map(function (t, i) { return +t > 0 ? ', floor ' + (i + 2) + ' ' + t + ' mm behind floor ' + (i + 1) : ''; }).join('') : '') + (v.returnRetract !== 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in phases of ' + v.buildPhase + ', walls whole' : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
+      (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.floorLeads ? v.floorLeads.split(', ').map(function (t, i) { return +t > 0 ? ', floor ' + (i + 2) + ' ' + t + ' mm behind floor ' + (i + 1) : ''; }).join('') : '') + (v.returnRetract !== 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in overlapping phases of ' + v.buildPhase : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
     if (v.reach != null && v.reach !== 30) w += ', ' + v.reach + ' mm out';
     if (v.width != null && v.width !== 40) w += ', ' + v.width + ' mm wide';
     if (v.floors > 0) {
@@ -2215,7 +2218,7 @@
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, outline off, at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
-            (v.build && v.buildPhase > 0 ? ' In phases: ' + v.buildPhase + ' layer' + (v.buildPhase === 1 ? '' : 's') + ' at a time - the fill in strips from the post out, then that phase\'s walls whole, one continuous wall a layer.' : '') +
+            (v.build && v.buildPhase > 0 ? ' In phases: ' + v.buildPhase + ' layer' + (v.buildPhase === 1 ? '' : 's') + ' at a time, overlapping - the next phase starts at the pillar while the last still grows out, as far behind as the toolhead needs.' : '') +
             (v.tie && v.perim ? ' Floor perimeter: each tied floor stops a wall short of the edge, and its own layer lays an outer wall round it last, once the floor is done; the wave layer itself stays edge to edge, no outline.' : '') +
             (v.capDepth > 0 ? ' Cap depth: the cap only ' + v.capDepth + ' mm back from the ledge; the post behind it prints first as an ordinary layer, at the profile\'s speed.' : '') +
             (v.capSpeed > 0 ? ' Cap speed: the cap\'s back row at ' + v.capSpeed + ' mm/s, each row nearer the ledge slower, the wave\'s ' + v.speed + ' mm/s at it.' : '') +

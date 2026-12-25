@@ -285,7 +285,7 @@
     { key: 'waveBuildLead', id: 'slice-set-wave-build-lead', cfg: 'wave_overhang_build_lead', kind: 'num', lo: 0, hi: 500, def: 0 },
     { key: 'waveFloorLeads', id: 'slice-set-wave-floor-leads', cfg: 'wave_overhang_floor_leads', kind: 'nums', def: '' },   /* (the Waves card's, no row here) */
     { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 1000, def: 0 },
-    /* the build in phases of so many layers, each phase's walls whole (the owner, 2026-12-22: "thin the build out into vertical phases ... a clean outer wall ... in a continuous swoop") */
+    /* the build in phases of so many layers, overlapping: the next begun at the post while the last grows out (the owner, 2026-12-25; nso_slicer.js waveBehind) */
     /* the built top as straight lines along the fronts - the one switch for it (the owner, 2026-12-22) */
     { key: 'waveBuildTopLines', id: 'slice-set-wave-build-top-lines', cfg: 'wave_overhang_build_top_lines', kind: 'bool', def: true },
     /* (no row on the card: the Waves test's Infill pattern "Lines along the wave" sets it) */

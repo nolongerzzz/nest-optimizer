@@ -1555,31 +1555,6 @@ async function main() {
               check('...a head start past the tip: ' + fronts + ' fronts with ' + early + ' built lines laid before the last of them; after it ' + builtN + ' built lines in ' + (climbs + 1) + ' strips, each climbed from the first layer, ' + back + ' begun nearer the post than the one before',
                 r.ok && fronts > 20 && early === 0 && builtN > 100 && climbs >= 3 && back === 0, JSON.stringify({ fronts, early, builtN, climbs, back }));
             }
-            /* ...THE BUILD IN PHASES, EACH WITH ITS WALLS WHOLE (waveBuildPhase; the owner, 2026-12-22: "thin the build out into vertical phases
-               ... a clean outer wall ... in a continuous swoop to avoid the micro walls"): phases of one layer - each built layer's walls
-               in a piece or two, laid after its fill and before the next layer's; without, a stroke at every stop. No wall round the wave */
-            {
-              const one = async (phase) => {
-                const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLayers: 3, waveBuildPhase: phase, waveFloorPattern: 'hilbertcurve' }) });
-                const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
-                let lay = 0, zc = 0, ft = '', was = false, walls = {}, order = [], waveWall = 0;
-                gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) { lay = +m[1]; was = false; }
-                  if ((m = /^; FEATURE: (.*)$/.exec(l))) { ft = m[1]; was = false; }
-                  if ((m = /^G[0-3] .*Z([\d.]+)/.exec(l))) zc = +m[1];
-                  if ((m = /^G1 X[-\d.]+ Y[-\d.]+(.*)$/.exec(l))) { const ex = / E[\d.]/.test(m[1]);
-                    if (ex && !was && Math.abs(lay - 5.2) < 1e-6 && zc > 5.3) {
-                      const k = Math.round((zc - 5.2) / 0.2), w = /wall/i.test(ft) && ft !== 'Overhang wall';
-                      if (ft === 'Outer wall') walls[k] = (walls[k] || 0) + 1;
-                      const tag = k + (w ? 'w' : 'f'); if (order[order.length - 1] !== tag) order.push(tag);
-                    }
-                    was = ex; } });
-                return { ok: r.ok, walls, order: order.join(' ') };
-              };
-              const r1 = await one(1), r0 = await one(0);
-              check('...the build in phases of one layer, 3 layers: outer wall pieces a layer ' + JSON.stringify(r1.walls) + ' (without phases ' + JSON.stringify(r0.walls) + '), and the order ends "' + r1.order.slice(-20) + '"',
-                r1.ok && r0.ok && [1, 2, 3].every(k => r1.walls[k] >= 1 && r1.walls[k] <= 3 && r0.walls[k] > 10) && /1w 2w 2f 2w 3w 3f 3w$/.test(r1.order) /* (each phase: the post's part of its walls, its fill from the post out, then the walls out over the waves - the owner, 2026-12-22) */, JSON.stringify([r1, r0]));
-            }
             /* ...CASCADE LAYERS COUNT FROM THE FLOORS (the owner, 2026-12-22: "How many layers in the cascade should follow the floors? ... 0 means
                floors only"): two floors, the first tied - at 0 the second floor goes down with the wave and nothing higher; at 2, two more */
             {
