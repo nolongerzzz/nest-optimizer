@@ -4089,7 +4089,7 @@
               g.parts(cs).forEach(function (pc) {
                 /* (built above a wave as it goes: the curve square to the waves, every built layer on one pitch, its blocks on that layer's strips) */
                 var hf = builtFrame, hp = sInf;
-                if (hf) { hp = hf.ref.pitch || (hf.ref.pitch = sInf); hf.ref.stepEff = Math.max(1, Math.round(hf.ref.want / (4 * hp))) * 4 * hp; }
+                if (hf) { hp = hf.ref.pitch || (hf.ref.pitch = sInf); if (!(hf.ref.leaf && !hf.ref.leaf.saw)) hf.ref.stepEff = Math.max(1, Math.round(hf.ref.want / (4 * hp))) * 4 * hp; }
                 hilbertFill(g.polys(pc), hp, solidJoin, (1 - o.infillWallOverlap) * (spacingOf(oS.wallLoops > 1 && !(feat === 'Top surface' && oS.onlyOneWallTop) ? o.innerWallWidthMm : o.outerWallWidthMm, h) - sInf) / 2, hf ? { a: hf.ref.a, yAt: hf.ref.ledgeY - hf.ref.behind(hf.k) } : null).forEach(function (pth) {
                   L.paths.push({ feature: feat, width: wInf, closed: false, pts: pth.pts });
                 });
@@ -4424,6 +4424,9 @@
             if (o.waveBuildUp) {
               P._builtOver = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
               P._builtOver.leaf = P._waveFrame.leaf;
+              /* (lily pad: the strips as wide as whole ribs, the nearest to the step asked for and one rib at least - a rib in every strip, its piece of
+                 the stem as long as the strip: waveLeafFill) */
+              if (P._builtOver.leaf && !P._builtOver.leaf.saw) P._waveFrame.stepEff = P._builtOver.stepEff = Math.max(1, Math.round(P._builtOver.want / P._builtOver.leaf.pitch)) * P._builtOver.leaf.pitch;
               L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below), ref: P._builtOver };
             }   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
@@ -5405,7 +5408,7 @@
    * 1.6 mm beside what stood at the stem.) The curve grows from nothing at the ledge to its full sweep `grow` mm out.
    * F.leaf: { D, vein(d) -> the stem's and the side's points at t, steep: the most D changes a mm, pitch }.
    */
-  var LEAF = { peel: 50 * Math.PI / 180, flat: 0.12, core: 0.55, stems: 8, lag: 15 };
+  var LEAF = { peel: 50 * Math.PI / 180, flat: 0.12, stems: 8, lag: 15 };
   function leafOf(F, zone, o, h) {
     if (F.a == null || !(o.sparseDensity > 0)) return null;
     var w = o.infillWidthMm, sp = spacingOf(w, h) / Math.min(1, o.sparseDensity), ca = Math.cos(F.a), sa = Math.sin(F.a), R = F.round, x0 = Infinity, x1 = -Infinity, far = 0;
@@ -5500,32 +5503,48 @@
   }
   /** The veins and stems of F.leaf within polys, k layers over the wave in a cascade (0: laid whole) -> [{ pts }]. */
   function waveLeafFill(polys, F, k, o) {
-    var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, behind = F.behind(k, V.steep);
+    var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, behind = F.behind(k, V.steep), IN = 0.25;
     polys.forEach(function (pl) { pl.forEach(function (q) { var d = V.D(q[0], q[1]); if (d < back) back = d; if (d > reach) reach = d; }); });
     reach += LEAF.lag;
     if (V.back != null) back = V.back;
-    var core = LEAF.core * V.far, lane = function () { return w; };
-    var put = function (pts) { clipLine(pts, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); }); };
-    for (var j = Math.floor(back / V.pitch); j * V.pitch <= reach; j++) {
-      var d = (j + 0.5) * V.pitch, u = (d + behind) / step, off = (u - Math.round(u)) * step;
-      if (k > 0 && Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;            /* (off a strip's border, as the rings) */
-      if (V.back != null && d < V.back + 1) continue;
-      var y0 = V.yOf(d, 0), low = k > 0 ? (Math.ceil((d + behind) / step) - 1) * step - behind + 0.1 : -Infinity, yp = Math.max(V.yOf(d - V.pitch, 0) + 0.6 * w, low > 0 ? V.yOf(low, 0) : 0), n = Math.max(12, Math.ceil(1.5 * V.side(y0))), t0 = y0 > 0 ? lane(y0) / V.side(y0) : 0;
-      if (t0 >= 1) continue;
-      var vein = function (st, sd) {
-        var pts = [], q;
-        if (y0 > 0 && y0 < core && yp < y0 - 0.2) for (q = 0; q < 4; q++) { var yq = yp + (y0 - yp) * q / 4; pts.push(V.at(yq, lane(yq) / V.side(yq), sd, st)); }     /* beside the stem from where the last vein left it - in a cascade no further back than its own strip: cut there it was a stub */
-        for (q = 0; q <= n; q++) { var t = t0 + (1 - t0) * q / n; pts.push(V.at(V.yOf(d, t), t, sd, st)); }
-        return pts;
-      };
-      /* (round: a vein meets the next stem's halfway and is one stroke with it, stem to stem) */
-      for (var st = 0; st < V.stems; st++) {
-        if (V.back != null) put(vein(st, 1).concat(vein(st + 1, -1).reverse().slice(1)));
-        else { put(vein(st, -1)); put(vein(st, 1)); }
+    /* A RIB AND ITS PIECE OF THE STEM ARE ONE STROKE (the owner, 2026-12-25: "every jump leaves a string pulled up along every rib and the main
+       vein" - the ribs of the two sides and the stem were strokes of their own, the stem's 2 mm long: 2300 jumps in one 20 mm round's cascade).
+       In along the rib on one side, back beside the stem to the start of its strip, out along the stem's middle to the strip's end, back beside
+       it to the rib on the other side, and out along that. On a round wave the rib goes on into the next stem's: right round, one stroke. The
+       strips are a rib apart (F.stepEff, where F.leaf is made), so each has its rib, and the stem's pieces meet end to end. */
+    var stroke = function (d, lo, hi) {
+      var y0 = V.yOf(d, 0), n = Math.max(12, Math.ceil(1.5 * V.side(y0))), t0 = y0 > 0 ? w / V.side(y0) : 0, pts = [], st, q;
+      if (t0 >= 1) return pts;
+      lo = Math.max(0, lo + IN); hi -= IN;
+      var on = function (D, t, sd, k2) { pts.push(V.at(V.yOf(D, t), t, sd, k2)); };
+      var along = function (a, b, t, sd, k2) { for (var m = 1, c = Math.max(1, Math.ceil(Math.abs(b - a))); m <= c; m++) on(a + (b - a) * m / c, t, sd, k2); };
+      for (st = 0; st < V.stems; st++) {
+        for (q = n; q >= 0; q--) if (q < n || !pts.length) on(d, t0 + (1 - t0) * q / n, -1, st);
+        if (y0 > 0) {
+          var a = d - lo > 0.1 ? lo : d, b = hi - d > 0.1 ? hi : d;
+          if (a < d) along(d, a, t0, -1, st);
+          on(a, 0, 1, st);
+          if (b > a) along(a, b, 0, 1, st);
+          on(b, t0, 1, st);
+          if (b > d) along(b, d, t0, 1, st);
+        }
+        for (q = 1; q <= n; q++) on(d, t0 + (1 - t0) * q / n, 1, st);
       }
+      return pts;
+    };
+    for (var j = Math.floor(back / V.pitch); j * V.pitch <= reach; j++) {
+      var d = (j + 0.5) * V.pitch, lo = d - V.pitch / 2, hi = d + V.pitch / 2;
+      if (k > 0) {
+        var u = (d + behind) / step, off = (u - Math.round(u)) * step, s0, s1;
+        if (Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;            /* (off a strip's border, as the rings) */
+        s0 = (Math.ceil((d + behind) / step) - 1) * step - behind; s1 = s0 + step;
+        if (lo < s0 || d - V.pitch < s0) lo = s0;
+        if (hi > s1 || d + V.pitch > s1) hi = s1;
+      }
+      if (V.back != null && d < V.back + 1) continue;
+      var line = stroke(d, lo, hi);
+      if (line.length > 1) clipLine(line, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); });
     }
-    /* the stem: a line out to the tip, the veins' own starts beside it for the first LEAF.core of the way - three thick there */
-    for (var s2 = 0; s2 < V.stems; s2++) { var mid = []; for (var y2 = 0; y2 <= V.far + 1; y2 += 1) mid.push(V.at(y2, 0, 1, s2)); if (mid.length > 1) put(mid); }
     return k > 0 ? out : nearestStrokes(out);
   }
   function waveSpokeFill(polys, F, sp, w, teeth) {

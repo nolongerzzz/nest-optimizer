@@ -1001,7 +1001,7 @@
                         <label class="vp-bend-field" for="cal-waves-coast">Coast
                           <input type="number" id="cal-waves-coast" step="0.1" inputmode="decimal" autocomplete="off" title="Each front's last this many mm laid with next to no filament fed: the pressure in the nozzle runs out into the end of the line, not into a pile at the turn. 0: off."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-buildStep">Build step
-                          <input type="number" id="cal-waves-buildStep" step="0.5" inputmode="decimal" autocomplete="off" title="With Cascade: how far the waves grow between climbs, mm. Shorter: the thin sheet is never far ahead of the full lip, and the nozzle climbs more often."><span>mm</span></label>
+                          <input type="number" id="cal-waves-buildStep" step="0.5" inputmode="decimal" autocomplete="off" title="With Cascade: how far the waves grow between climbs, mm. Shorter: the thin sheet is never far ahead of the full lip, and the nozzle climbs more often. With the Lily pad infill the climbs come a whole rib apart instead: the nearest to this, one rib at least."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-buildBack">Step back
                           <input type="number" id="cal-waves-buildBack" step="0.1" inputmode="decimal" autocomplete="off" title="With Cascade: how far each layer's strip stands back from the one below, mm - the slope the nozzle comes down beside. Too little and the nozzle's cone touches the layers above; the Step-back limit test finds what your nozzle clears."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-waves-dash">Floor wall dash
@@ -5791,7 +5791,7 @@
   <script src="nso-gcode-lines.js?v=3efb0d28"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=67c3dd7a"></script>
+  <script src="nso_slicer.js?v=0334cc22"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
