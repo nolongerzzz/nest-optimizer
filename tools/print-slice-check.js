@@ -1340,6 +1340,18 @@ async function main() {
             const b3 = await buildRun({ waveTie: false, waveOutline: false, waveFloorLayers: 0, waveEase: 4, waveEaseSpeed: 15, waveEaseTo: 60 });
             check('...eased up to 60 (4 layers from 15 mm/s): over the band the four layers at ' + ['5.4', '5.6', '5.8', '6.0'].map(z => b3.v[z]).join(', ') + ' mm/s at most, the next at ' + b3.v['6.2'],
               b3.ok && [['5.4', 15], ['5.6', 30], ['5.8', 45], ['6.0', 60]].every(q => b3.v[q[0]] <= q[1] + 0.01 && b3.v[q[0]] > q[1] - 7.5) && b3.v['6.2'] > 60, JSON.stringify(b3).slice(0, 500));
+            /* ...EVERYTHING FROM THE FIRST FLOOR UP (the owner, 2026-12-25: "make eased speed cover everything from the first floor up"; a round's
+               cascade ended each climb in the post at 270 mm/s, then globbed on the wave's seam): the lines over the post too - two floors and four
+               eased layers at 15 mm/s, no line of the piece faster anywhere, built as it goes and not; the wave at its own 4; the next layer free */
+            for (const up of [true, false]) {
+              const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 95 }], a1.bed), { config: tpl, printer: a1 },
+                { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 2, waveBuildUp: up, waveBuildLayers: 200, waveBuildStep: 2, waveEase: 4, waveEaseSpeed: 15 }) });
+              const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [], top = {}; let z = 0, f = 0;
+              gl.forEach(l => { let m; if (!/^G[0-3] /.test(l)) return; if ((m = / Z([\d.]+)/.exec(l))) z = +m[1]; if ((m = / F([\d.]+)/.exec(l))) f = +m[1] / 60; if (/ [XY]/.test(l) && / E\.?\d/.test(l)) top[z.toFixed(1)] = Math.max(top[z.toFixed(1)] || 0, f); });
+              const zs = ['5.4', '5.6', '5.8', '6.0', '6.2', '6.4'];
+              check('...the eased speed covers the post too' + (up ? '' : ', not built as it goes') + ': the two floors and four eased layers at ' + zs.map(q => (top[q] || 0).toFixed(1)).join(', ') + ' mm/s at most anywhere, the next at ' + (top['6.6'] || 0).toFixed(0),
+                r.ok && zs.every(q => top[q] > 0 && top[q] <= 15.01) && top['6.6'] > 30, JSON.stringify(top).slice(0, 500));
+            }
             /* ...NO CRUMBS, NO JUMPING (the owner's first built print, 2026-12-20: "struggling to lay the Hilbert curve ... lots of jumping when it
                steps up, it just starts jumping around laying globs" - 4455 pieces of Hilbert, half under 2 mm, 5337 retractions in the layer):
                the curve square to the waves, a strip whole blocks of it; a climb's pieces nearest-first; piece to piece at one height a bare step */

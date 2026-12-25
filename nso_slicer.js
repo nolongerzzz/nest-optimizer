@@ -4362,6 +4362,7 @@
           if (waveFloor && waveFloor.left > 0 && !waveZone) {
             waveFloor.layerNo = (waveFloor.layerNo || 0) + 1;
             waveFloorPaths(L.paths, waveFloor, o, g);
+            if (o.waveEaseLayers > 0) waveEaseAll(L.paths, o.waveEaseSpeedMm);     /* (the floor's lines over the post: its floor speeds are for those over the waves) */
             L.waveFloor = true;
             waveFloor.left--;
           }
@@ -4376,6 +4377,7 @@
             var easeN = Math.max(0, Math.round(o.waveEaseLayers || 0)), easeJ = easeN - waveFloor.ease;
             var easeV = o.waveEaseToMm > o.waveEaseSpeedMm && o.waveEaseSpeedMm > 0 && easeN > 1 ? +(o.waveEaseSpeedMm + (o.waveEaseToMm - o.waveEaseSpeedMm) * easeJ / (easeN - 1)).toFixed(2) : o.waveEaseSpeedMm;
             waveEasePaths(L.paths, waveFloor, easeV === o.waveEaseSpeedMm ? o : Object.assign({}, o, { waveEaseSpeedMm: easeV }));
+            waveEaseAll(L.paths, easeV);
             L.waveEase = true; L.waveEaseSpeed = easeV;
             waveFloor.ease--;
           }
@@ -6390,6 +6392,16 @@
       });
       return best;
     };
+  }
+  /* EVERYTHING FROM THE FIRST FLOOR UP (the owner, 2026-12-25: "make eased speed cover everything from the first floor up"): the lines over the
+     post too. They ran at the profile's speed, 270 mm/s, and were the last thing laid on each climb: the nozzle came off them straight to the
+     wave's 5 mm/s with its pressure up and dropped a glob on the seam, which the floor's lines then dragged about. */
+  function waveEaseAll(paths, v) {
+    if (v > 0) paths.forEach(function (pa) {
+      if (pa.wave || pa.floorSpeed > 0) return;
+      pa.floorSpeed = v;
+      pa.waveEase = true;
+    });
   }
   /* the eased layers' fill over the band (see THE EASED LAYERS): each line that crosses it started at its end nearer the post, the lines in
      order out from the post in the places the fill had, none faster than o.waveEaseSpeedMm */
