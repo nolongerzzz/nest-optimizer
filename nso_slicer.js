@@ -5083,6 +5083,11 @@
      2 mm/s under the fan at 100 %, a wave no narrower than 0.7 mm. Its fronts are the same as NSO's - offsets of the held layer, clipped,
      each its own run - and its outline is traced too (outer_perimeters 1). The keys are its own (wave_overhang_*), read by the planner. */
   var WAVE_TIE_LAG = 2;            // a tie above (o.waveTie) goes over the joint this many fronts behind the newest: clear of the nozzle laying the next
+  /* HOW MANY FRONTS BACK A TIED FLOOR IS LAID, floor j: WAVE_TIE_LAG a floor, and one more at every second floor (the owner, 2026-12-24, his print
+     and file: "it's the first floor above the wave, rubbing on the second ... stick the second floor tie an extra row behind"). The floors are
+     laid as bricks - odd ones over the joints, half a row back, even ones over the rows - so an even floor stood 2.5 rows from the line being
+     laid under it (0.88 mm at 0.35: the nozzle's flat tip and half a bead) where an odd one stands 3.5 (1.23 mm). Now each stands 3.5 */
+  function tieLag(j) { return j * WAVE_TIE_LAG + Math.floor(j / 2); }
   var TIE_RIM_OVERLAP = 0.25;      // the tied floor's lines run this much of a wall under the floor's own wall, laid last over their ends
   var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it (Unlayered: 0.7 mm)
   var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge (unless o.waveInsteadOfBridges)
@@ -6077,7 +6082,7 @@
     };
     var rowDone = function (y, v) {
       tieYs.push(y);
-      for (var j = 1; j <= tieLevels.length; j++) { var rr = tieYs.length - 1 - j * WAVE_TIE_LAG; if (rr >= 0) tieRow(rr, j, v); }
+      for (var j = 1; j <= tieLevels.length; j++) { var rr = tieYs.length - 1 - tieLag(j); if (rr >= 0) tieRow(rr, j, v); }
     };
     if (cap) {
       /* EACH POST ITS OWN CAP (2026-12-05: two posts, a band across - the first front two pieces, one off each post's edge): every island of
@@ -6198,7 +6203,7 @@
       tp = tp.filter(function (pc) { return pathLenW(pc.pts) > w; });
       if (tp.length) lay(tp, capArea, tieV(j, speedAt(k)), h * j);
     };
-    var climb = function (k) { for (var j = 1; j <= tieLevels.length; j++) tieAfter(k - j * WAVE_TIE_LAG, j); };
+    var climb = function (k) { for (var j = 1; j <= tieLevels.length; j++) tieAfter(k - tieLag(j), j); };
     frontPieces.forEach(function (pcs, k) {
       if (!heldOut) { lay(pcs, null, speedAt(k)); if (tieA != null) rowDone(yRot(pcs[0].pts[0]), speedAt(k)); else climb(k); fronts++; return; }
       var air = [], held = [];
@@ -6236,10 +6241,10 @@
       /* (one sweep: each level out to the tip, the lowest first; an odd level's last bead over the last row, half a gap) */
       var nR = tieYs.length;
       for (var jt = 1; jt <= tieLevels.length; jt++) {
-        for (var rt = Math.max(0, nR - jt * WAVE_TIE_LAG); rt < nR; rt++) tieRow(rt, jt, null);
+        for (var rt = Math.max(0, nR - tieLag(jt)); rt < nR; rt++) tieRow(rt, jt, null);
         if (jt % 2 && nR > 1) tieLine(tieYs[nR - 1], jt, null, capArea / 2);
       }
-    } else for (var jt2 = 1; jt2 <= tieLevels.length; jt2++) for (var kt = Math.max(0, nF - jt2 * WAVE_TIE_LAG); kt < nF; kt++) tieAfter(kt, jt2);
+    } else for (var jt2 = 1; jt2 <= tieLevels.length; jt2++) for (var kt = Math.max(0, nF - tieLag(jt2)); kt < nF; kt++) tieAfter(kt, jt2);
     /* what the ties laid, a layer up: from half a spacing behind the first front's tie out to the zone's edge (the last front's tie and the hair
        past it) - the next layer leaves it */
     var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;

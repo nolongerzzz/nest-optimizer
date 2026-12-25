@@ -1073,7 +1073,7 @@ async function main() {
           /* ...EVERY FLOOR TIED AS IT GROWS (the owner, 2026-12-18: "we need multi level tie, only ... a wave and 2-3 floors tied in while
              building outward"): a band 3 floors thick over its wave - after each front the nozzle climbs, a floor a level, each WAVE_TIE_LAG
              fronts further back, and comes down for the next; the layers over the wave hold the post alone (the band's floors are laid); no
-             bead already laid higher than the nozzle within 0.6 mm of it; and none laid over the part's own top (a one-layer band ties nothing) */
+             bead already laid higher than the nozzle within 1.15 mm of it (0.88 at the second floor rubbed: the owner's print, 2026-12-24); and none laid over the part's own top (a one-layer band ties nothing) */
           {
             const bx = (x0, x1, y0, y1, z0, z1) => { const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], t = [];
               [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]].forEach(f => f.forEach(i => t.push(...v[i]))); return t; };
@@ -1101,7 +1101,7 @@ async function main() {
             const fromBack = ['5.4', '5.6', '5.8'].every(k => liftX0[k] !== undefined && liftX0[k] < postX0 + 0.5);
             check('...every floor tied as it grows, 3 floors: lines at Z 5.2 / 5.4 / 5.6 / 5.8 ' + [lv['5.2'], lv['5.4'], lv['5.6'], lv['5.8']].join(' / ') + ', ' + stairs + ' climbs front-5.4-5.6-5.8; each floor from the post\'s back edge (X ' +
                   ['5.4', '5.6', '5.8'].map(k => liftX0[k] !== undefined ? liftX0[k].toFixed(2) : '-').join(' / ') + ', the post from ' + postX0.toFixed(2) + '), nothing left for the layers over it (' + aboveX.length + ' lines); the nearest bead higher than the nozzle ' + near.toFixed(2) + ' mm off',
-                  r3.ok && lv['5.2'] > 80 && lv['5.4'] > 80 && lv['5.6'] > 80 && lv['5.8'] > 80 && stairs > 60 && fromBack && aboveX.length === 0 && near >= 0.6, JSON.stringify([lv, stairs, near, postX0, liftX0, aboveX.length]));
+                  r3.ok && lv['5.2'] > 80 && lv['5.4'] > 80 && lv['5.6'] > 80 && lv['5.8'] > 80 && stairs > 60 && fromBack && aboveX.length === 0 && near >= 1.15, JSON.stringify([lv, stairs, near, postX0, liftX0, aboveX.length]));
           }
           /* ...THE FLOORS' PERIMETER (o.waveOutline with the tie; the owner, 2026-12-19: "Doesn't the perimeter go on last once the floor is
              complete? ... just the floor above it"): the wave layer as ever, edge to edge with no outline; the tied floor a wall short of the
