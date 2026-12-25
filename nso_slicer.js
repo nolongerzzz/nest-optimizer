@@ -4308,7 +4308,10 @@
             var lf = P._waveFrame, lk = i - lf.i, inB = !!o.waveBuildUp && inCascade;
             lineFill = inB || lk % 2 ? waveLeafFill(g.polys(sparse), lf, inB ? lk : 0, o)
               : lf.round ? waveRingFill(g, g.polys(sparse), lf, sInf / dens, lk, o) : connect(scanFill(g.polys(sparse), lf.a, sInf / dens, lf.ledgeY + 0.123), 0, hull);
-          } else if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
+          } else if (o.waveBuildUp && P._builtOver && P._builtOver.leaf && P._builtOver.leaf.saw && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
+            /* SAWTOOTH: the cascade's own teeth, across it (sawOf); the layers after it are the teeth out along it, over them */
+            lineFill = waveSawFill(g.polys(sparse), P._builtOver, i - P._builtOver.i);
+          else if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
             /* ...on a ROUND wave, rings that follow it (the owner, 2026-12-24, a 40 mm disc: "as opposed to the lines all going horizontal across
                one plane ... add the rings inside the cascade"): straight lines crossed every ring-shaped strip and were cut to stubs */
             lineFill = P._builtOver.round ? waveRingFill(g, g.polys(sparse), P._builtOver, sInf / dens, i - P._builtOver.i, o)
@@ -4416,7 +4419,8 @@
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             P._waveFrame = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
-            if (o.waveInfillLeaf) P._waveFrame.leaf = leafOf(P._waveFrame, g.polys(waveZone), o, h);   /* which way these waves grow: the motifs over them point there */
+            if (o.waveInfillLeaf) P._waveFrame.leaf = leafOf(P._waveFrame, g.polys(waveZone), o, h);
+            else if (o.waveBuildUp && o.waveInfillSpokes && o.waveInfillTeeth) P._waveFrame.leaf = sawOf(P._waveFrame, g.polys(waveZone), o, h);   /* which way these waves grow: the motifs over them point there */
             if (o.waveBuildUp) {
               P._builtOver = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
               P._builtOver.leaf = P._waveFrame.leaf;
@@ -5421,6 +5425,62 @@
         return Dyt(-x * sa + y * ca - F.ledgeY, Math.abs(x * ca + y * sa - (x0 + x1) / 2) / W);
       } };
   }
+  /**
+   * SAWTOOTH IN THE CASCADE (the owner, 2026-12-25: "make this sawtooth a sparse infill that can lay down in place of those bars like the lily pad
+   * does"). Teeth folded along the way OUT cross every strip and would be cut into a stub at each; so in the cascade they run ACROSS it - each
+   * zigzag from side to side (round: right round the post), whole in its strip - and as the lily pad's, the strips take that shape: D(x, y) is
+   * how far out the wave must be before a point is built, up to a tooth more at the teeth's roots, none at the lip's sides or its tip. Legs of about
+   * SPOKE_TOOTH mm at 45 degrees, a whole number of teeth across; round, as many all the way out, so they widen with the way round.
+   * -> as leafOf's: { D, steep: the most D changes a mm, pitch, line(d) -> its points }
+   */
+  function sawOf(F, zone, o, h) {
+    if (F.a == null || !(o.sparseDensity > 0)) return null;
+    var w = o.infillWidthMm, sp = spacingOf(w, h) / Math.min(1, o.sparseDensity), ca = Math.cos(F.a), sa = Math.sin(F.a), R = F.round, x0 = Infinity, x1 = -Infinity, far = 0;
+    zone.forEach(function (pl) { pl.forEach(function (p) { var X = p[0] * ca + p[1] * sa; x0 = Math.min(x0, X); x1 = Math.max(x1, X); far = Math.max(far, R ? Math.hypot(p[0] - R.x, p[1] - R.y) - R.r : -p[0] * sa + p[1] * ca - F.ledgeY); }); });
+    if (!(x1 - x0 > 0) || !(far > 0)) return null;
+    var legs = R ? 2 * Math.max(3, Math.round(Math.PI * Math.sqrt(R.r * (R.r + far)) / SPOKE_TOOTH)) : 2 * Math.max(1, Math.round((x1 - x0) / SPOKE_TOOTH / 2));
+    var wide = function (y) { return R ? Math.max(0.2, (R.r + y) * 2 * Math.PI / legs) : (x1 - x0) / legs; };   /* a leg's width, y out: as deep, so 45 degrees */
+    /* the teeth grow from nothing at the ledge, and flatten again before the tip (the rim): its walls are at one D and go down in one strip -
+       cut by the teeth, a crumb of the end wall at the lip's corner was laid beside the layer over it */
+    var GROW = 8, fade = Math.max(GROW, 2 * wide(far)), tall = function (y) { return wide(y) * Math.max(0, Math.min(1, y / GROW, (far - 1 - y) / fade)); };
+    var tooth = function (u) { var f = ((u % 2) + 2) % 2; return f < 1 ? f : 2 - f; };                             /* 0 at a side, 1 a leg on, 0 again */
+    var steep = 1, sum = 0, n = 0;
+    for (var y = 0.25; y < Math.max(1, far); y += Math.max(0.25, far / 60)) for (var t = 0.05; t < 1; t += 0.15) {
+      var gy = 1 + (tall(y + 0.01) - tall(y)) / 0.01 * t, gr = Math.hypot(gy, tall(y) / wide(y));
+      sum += gr * wide(y); n += wide(y); if (gr > steep) steep = gr;
+    }
+    var yOf = function (d, t) { if (d <= 0) return d; var lo = 0, hi = d; for (var b = 0; b < 40; b++) { var m = (lo + hi) / 2; if (m + tall(m) * t < d) lo = m; else hi = m; } return (lo + hi) / 2; };
+    return { saw: true, far: far, pitch: Math.max(sp * sum / n, 1.25 * w * steep), steep: steep, w: w, back: R ? -R.r : null,
+      line: function (d, turn) {
+        var pts = [], c, q, u, yq, A, N = R ? Math.max(4, Math.ceil(wide(Math.max(0, d)))) : 4;
+        for (c = 0; c < legs; c++) for (q = c ? 1 : 0; q <= N; q++) {
+          u = c + q / N; yq = yOf(d, tooth(u));
+          if (R) { A = F.a + (u + (turn || 0)) * 2 * Math.PI / legs; pts.push([R.x + (R.r + yq) * Math.cos(A), R.y + (R.r + yq) * Math.sin(A)]); }
+          else { var X = x0 + u * wide(0), Y = F.ledgeY + yq; pts.push([X * ca - Y * sa, X * sa + Y * ca]); }
+        }
+        return pts;
+      },
+      D: function (x, y) {
+        var u, yy;
+        if (R) { yy = Math.hypot(x - R.x, y - R.y) - R.r; u = (Math.atan2(y - R.y, x - R.x) - F.a) * legs / (2 * Math.PI); }
+        else { yy = -x * sa + y * ca - F.ledgeY; u = (Math.max(x0, Math.min(x1, x * ca + y * sa)) - x0) / wide(0); }
+        return yy + tall(yy) * tooth(u);
+      } };
+  }
+  /** The zigzags of F.leaf (sawOf's) within polys, k layers over the wave -> [{ pts }], clear of the strips' borders. */
+  function waveSawFill(polys, F, k) {
+    var V = F.leaf, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want;
+    polys.forEach(function (pl) { pl.forEach(function (q) { var d = V.D(q[0], q[1]); if (d < back) back = d; if (d > reach) reach = d; }); });
+    reach += 2 * SPOKE_TOOTH;
+    if (V.back != null) back = V.back;
+    for (var j = Math.floor(back / V.pitch); j * V.pitch <= reach; j++) {
+      var d = (j + 0.5) * V.pitch, u = (d + k * F.back * V.steep) / step, off = (u - Math.round(u)) * step;
+      if (Math.abs(off) < 0.08) d += off < 0 ? -0.08 - off : 0.08 - off;            /* (off a strip's border, as the rings) */
+      if (V.back != null && d < V.back + 1) continue;
+      clipLine(V.line(d, V.back != null ? 2 * Math.round(j * 5) : 0), polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); });
+    }
+    return out;
+  }
   /** The veins and stems of F.leaf within polys, k layers over the wave in a cascade (0: laid whole) -> [{ pts }]. */
   function waveLeafFill(polys, F, k, o) {
     var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0, kRel = ph ? (k - 1) % ph + 1 : k;
@@ -5611,7 +5671,7 @@
       var step = B.ref && B.ref.stepEff > 0 ? B.ref.stepEff : o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2;
       var inZone = insideIndex(B.zone);
       var dOf = function (x, y) { return inZone(x, y) ? distTo(B.below, x, y) : -distTo(B.zone, x, y); };
-      /* (a lily pad: the strips in its veins' shape - leafOf - and each layer as much further behind as that shape is steep) */
+      /* (a lily pad, or a sawtooth: the strips in its veins' shape - leafOf, sawOf - and each layer as much further behind as that shape is steep) */
       var leaf = B.ref && B.ref.leaf ? B.ref.leaf : null;
       if (leaf) dOf = leaf.D;
       back = backMm * (leaf ? leaf.steep : 1);

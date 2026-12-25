@@ -1129,7 +1129,20 @@ function frustum(n, r0, r1, z0, z1) {
       let at45 = 0, all = 0; sl.forEach(pa => { for (let i = 1; i < pa.pts.length; i++) { const dx = Math.abs(pa.pts[i][0] - pa.pts[i - 1][0]), dy = Math.abs(pa.pts[i][1] - pa.pts[i - 1][1]), l = Math.hypot(dx, dy); all += l; if (Math.abs(dx - dy) < 1e-3 * Math.max(l, 1)) at45 += l; } });
       const nr = near(sr), nl = near(sl);
       check('sawtooth spokes: round and straight, no two lines nearer than ' + nr.toFixed(2) + ' / ' + nl.toFixed(2) + ' mm, ' + dr.toFixed(2) + ' / ' + dl.toFixed(2) + ' of the density asked for, the straight ones all at 45 degrees',
-        sr.length > 20 && sl.length > 8 && nr > 0.4 && nl > 0.45 && Math.abs(dr - 1) < 0.15 && Math.abs(dl - 1) < 0.15 && at45 > 0.999 * all, JSON.stringify([sr.length, sl.length, nr, nl, dr, dl, at45 / all])); }
+        sr.length > 20 && sl.length > 8 && nr > 0.4 && nl > 0.45 && Math.abs(dr - 1) < 0.15 && Math.abs(dl - 1) < 0.15 && at45 > 0.999 * all, JSON.stringify([sr.length, sl.length, nr, nl, dr, dl, at45 / all]));
+      /* ...IN THE CASCADE, in place of the bars (the owner, 2026-12-25: "lay down in place of those bars like the lily pad does"): the teeth across
+         the lip, each zigzag one stroke from side to side though the strips are 2 mm - round, right round the post - none nearer than a bead, the
+         density asked for, and nothing laid beside what already stands higher */
+      const casc = (soup) => { const Ls = SL.sliceObjects([{ name: 'saw', soup: new Float32Array(soup) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveFloorPatterns: 'wave, wave', waveBuildUp: true, waveBuildLayers: 5, waveBuildStepMm: 2, waveBuildBackMm: 1, waveInfillSpokes: true, waveInfillTeeth: true, topShellLayers: 0, topShellThicknessMm: 0, sparseDensity: 0.25 }), wasm).objects[0].layers;
+          const wl = Ls.find(L => L.paths.some(pa => pa.wave)), by = {}, H = new Map(); let low = 0;
+          wl.paths.forEach(pa => { if (!pa.pts) return; const up = Math.round((pa.waveLift || 0) / 0.2); if (pa.feature === 'Sparse infill' && up > 0) (by[up] = by[up] || []).push(pa);
+            const P = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts; for (let i = 1; i < P.length; i++) { const n = Math.max(1, Math.ceil(Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) / 0.25)); for (let q = 0; q <= n; q++) { const X = Math.round((P[i - 1][0] + (P[i][0] - P[i - 1][0]) * q / n) * 4), Y = Math.round((P[i - 1][1] + (P[i][1] - P[i - 1][1]) * q / n) * 4), k = X + ',' + Y; if ((H.get(k) || 0) > up) low++; H.set(k, Math.max(H.get(k) || 0, up)); } } });
+          return { by, low }; };
+      const cl = casc(lip), cr = casc(so), kl = Object.keys(cl.by), kr = Object.keys(cr.by);
+      const unbroken = kl.every(k => cl.by[k].filter(pa => { const y = pa.pts.map(q => q[1]); return Math.max(...y) - Math.min(...y) > 27; }).length >= 5) && kr.every(k => cr.by[k].filter(pa => Math.hypot(pa.pts[0][0] - pa.pts[pa.pts.length - 1][0], pa.pts[0][1] - pa.pts[pa.pts.length - 1][1]) < 0.6 && len(pa) > 40).length >= 2);
+      const gl = Math.min(...kl.map(k => near(cl.by[k]))), gr = Math.min(...kr.map(k => near(cr.by[k]))), dcl = dens(cl.by[kl[0]], 35 * 29);
+      check('sawtooth in the cascade: ' + kl.length + ' / ' + kr.length + ' layers of teeth across the wave, each zigzag whole, no two nearer than ' + gl.toFixed(2) + ' / ' + gr.toFixed(2) + ' mm, ' + dcl.toFixed(2) + ' of the density asked for, none laid under what stands (' + cl.low + ', ' + cr.low + ')',
+        kl.length >= 3 && kr.length >= 3 && unbroken && gl > 0.45 && gr > 0.45 && Math.abs(dcl - 1) < 0.2 && cl.low === 0 && cr.low === 0, JSON.stringify([kl.map(k => cl.by[k].map(pa => Math.round(len(pa)))), kr.map(k => cr.by[k].map(pa => Math.round(len(pa))))]).slice(0, 700)); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);
