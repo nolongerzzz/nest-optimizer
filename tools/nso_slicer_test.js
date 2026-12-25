@@ -1179,8 +1179,9 @@ function frustum(n, r0, r1, z0, z1) {
             S.forEach(q => { const key = q[0] + ',' + q[1]; if (!(H.get(key) >= k)) H.set(key, k); }); });
           return { b7: begun[7], b13: begun[13], body, cone, top, wall: Math.round(wall) }; };
       const r = run({ waveBuildPhase: 6 }), low = run({ waveBuildPhase: 6, waveClearRodMm: 5 });
-      check('phases overlap: on a 100 mm lip the second begins with the wave ' + (r.b7 + 50) + ' mm out, the third ' + (r.b13 + 50) + '; nothing over the climb nearer than the toolhead (' + r.body + '), nor beside the nozzle (' + r.cone + '); a later wall piece ' + r.wall + ' mm; under a rod 5 mm up they stop at layer ' + low.top,
-        r.b7 > -30 && r.b7 < 0 && r.b13 > r.b7 && r.b13 < 40 && r.body === 0 && r.cone === 0 && r.top === 18 && r.wall >= 15 && r.wall < 60 && low.top === 10, JSON.stringify([r, low])); }
+      const near = run({ waveBuildPhase: 6, waveClearLeftMm: 18 }), unset = SL.defaultsFor(0.4, {}).waveClearLeftMm;
+      check('phases overlap: on a 100 mm lip the second begins with the wave ' + (r.b7 + 50) + ' mm out, the third ' + (r.b13 + 50) + '; nothing over the climb nearer than the toolhead (' + r.body + '), nor beside the nozzle (' + r.cone + '); a later wall piece ' + r.wall + ' mm; under a rod 5 mm up they stop at layer ' + low.top + '; the left side measured at 18 mm, the second begins at ' + (near.b7 + 50),
+        r.b7 > -30 && r.b7 < 0 && r.b13 > r.b7 && r.b13 < 40 && r.body === 0 && r.cone === 0 && r.top === 18 && r.wall >= 15 && r.wall < 60 && low.top === 10 && near.b7 <= r.b7 - 8 && near.cone === 0 && unset === 0, JSON.stringify([r, low, near, unset])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);

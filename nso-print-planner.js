@@ -497,7 +497,7 @@
       ironingFlow: Math.max(0, num(config, 'ironing_flow', 10)) / 100, ironingSpeedMm: num(config, 'ironing_speed', 30),   /* (on the path, so a part can have its own) */
       waveMaxClimb: waveMaxClimbOf(raw(config, 'printer_model')),
       /* (the toolhead's reach round the nozzle and the rod's height over it, the printer profile's: how far apart the cascade's phases stand) */
-      waveClearMm: num(config, 'extruder_clearance_max_radius', 75), waveClearRodMm: num(config, 'extruder_clearance_height_to_rod', 25),
+      waveClearMm: num(config, 'extruder_clearance_max_radius', 75), waveClearLeftMm: waveClearLeftOf(raw(config, 'printer_model')), waveClearRodMm: num(config, 'extruder_clearance_height_to_rod', 25),
       ironingAngleDeg: num(config, 'ironing_angle', -1),
       ironingAngleFixed: num(config, 'ironing_angle_fixed', 0) === 1,
       ironingDirectionDeg: raw(config, 'ironing_direction') != null && raw(config, 'ironing_direction') !== '' ? num(config, 'ironing_direction', 0) : null,
@@ -570,6 +570,9 @@
    * 2026-12-24: the P1S marks from 10 levels at its back ("cap the cascade at 10"); the A1 mini clean to 18 on every side, its 20 blurred
    * ("push the limit up to 18 for the mini").
    */
+  /* The toolhead's reach to the nozzle's LEFT, mm, where it has been measured (0: not - the profile's radius, the whole way round). The A1 mini's:
+     26 - 27 to the outside of the fan housing by the owner's ruler, 2026-12-25, up to 30 read off the photos; 35 with room to spare. */
+  function waveClearLeftOf(model) { return /A1 mini/i.test(String(model || '')) ? 35 : 0; }
   function waveMaxClimbOf(model) { return /A1 mini/i.test(String(model || '')) ? 18 : 10; }
 
   function featureSpeed(S, feature, first) {

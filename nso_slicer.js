@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -5315,18 +5315,24 @@
    * thinner"; "Multiple phases/stages of the cascade build, creating the strength"): each phase's slope stands behind the last one's, and starts at
    * the post while that one still grows. How far behind is the toolhead's: what stands more than its climb (o.waveMaxClimb layers) over the nozzle
    * is kept o.waveClearMm away from it, the printer profile's own radius (and the strips' curve more: leaf.sweep). leaf: F.leaf, or none.
+   * F, the wave's frame: a straight wave growing to the plate's right has all it stands clear of on the toolhead's left - there o.waveClearLeftMm,
+   * where that side has been measured.
    */
-  function waveBehind(o) {
+  function waveBehind(o, F) {
     var back = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, ph = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0;
     var leads = String(o.waveFloorLeads || '').split(',').map(function (t) { return Math.max(0, parseFloat(t) || 0); }), tied = o.waveTie ? (o._tieCount != null ? o._tieCount : o.waveFloorLayers) : 0;
-    var climb = o.waveMaxClimb > 0 ? Math.round(o.waveMaxClimb) : WAVE_BUILD_MAX_CLIMB, clear = o.waveClearMm > 0 ? o.waveClearMm : 75, starts = {};
+    var climb = o.waveMaxClimb > 0 ? Math.round(o.waveMaxClimb) : WAVE_BUILD_MAX_CLIMB, starts = {};
+    var clearOf = function () {
+      var left = o.waveClearLeftMm > 0 && F && F.a != null && !F.round && F.straight && -Math.sin(F.a) > 0.999;
+      return left ? o.waveClearLeftMm : o.waveClearMm > 0 ? o.waveClearMm : 75;
+    };
     var own = function (k, st) {                                  /* within its phase */
       var first = ph ? Math.floor((k - 1) / ph) * ph + 1 : 1, more = 0;
       for (var j = first + 1; j <= k; j++) if (j > tied && j <= o.waveFloorLayers) more += Math.max(0, (leads[j - 2] || 0) - back * st);
       return (k - first + 1) * back * st + more;
     };
     var startOf = function (p, st, sweep) {                       /* how far phase p's slope starts behind the wave */
-      var S = starts[st + '/' + sweep] = starts[st + '/' + sweep] || [0];
+      var clear = clearOf(), key = clear + '/' + st + '/' + sweep, S = starts[key] = starts[key] || [0];
       for (var q = S.length; q <= p; q++) {
         var need = S[q - 1] + own(q * ph, st);
         for (var k = q * ph + 1; k <= (q + 1) * ph; k++) for (var j = 0; j < k - climb; j++)
@@ -5342,7 +5348,8 @@
     };
   }
   function waveBuildFrame(zone, below, i, o) {
-    var F = { i: i, want: o.waveBuildStepMm > 0 ? o.waveBuildStepMm : 2, behind: waveBehind(o), a: null, ledgeY: 0, pitch: 0, stepEff: 0 };
+    var F = { i: i, want: o.waveBuildStepMm > 0 ? o.waveBuildStepMm : 2, behind: null, a: null, ledgeY: 0, pitch: 0, stepEff: 0, straight: false };
+    F.behind = waveBehind(o, F);
     var best = 0, inZone = insideIndex(zone), held = [], heldL = 0;
     zone.forEach(function (pl) {
       for (var q = 0; q < pl.length; q++) {
@@ -5355,6 +5362,7 @@
         best = len; F.a = a; F.ledgeY = -mx * Math.sin(a) + my * Math.cos(a);
       }
     });
+    F.straight = heldL > 0 && best > 0.9 * heldL;          /* (one edge holds it) */
     /* A ROUND WAVE: what holds it is a curve, no one edge of it much of the whole (a square post's corner is two halves). Its middle and size */
     if (F.a != null && best < 0.3 * heldL) {
       var hx = 0, hy = 0, hr = 0;
@@ -5716,11 +5724,12 @@
        fill, strip by strip: laid after it, round a whole phase, the nozzle ran beside a stack as tall as the phase.
        0: no phases. */
     var phaseN = o.waveBuildPhase > 0 ? Math.max(1, Math.round(o.waveBuildPhase)) : 0;
-    var distTo = polysDist, behindOf = waveBehind(o);
+    var distTo = polysDist;
     for (var i = 0; i < layers.length; i++) {
       var L = layers[i], B = L._waveBuild;
       if (!B) continue;
       delete L._waveBuild;
+      var behindOf = waveBehind(o, B.ref);
       if (!B.zone.length || !B.below.length) continue;
       /* (a Hilbert layer built on it: the strips as wide as whole blocks of the curve, the nearest to the step asked for) */
       var step = B.ref && B.ref.stepEff > 0 ? B.ref.stepEff : o.waveBuildStepMm > 0 ? Math.max(0.2, o.waveBuildStepMm) : 2;
