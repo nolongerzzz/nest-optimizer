@@ -571,8 +571,9 @@
    * ("push the limit up to 18 for the mini").
    */
   /* The toolhead's reach to the nozzle's LEFT, mm, where it has been measured (0: not - the profile's radius, the whole way round). The A1 mini's:
-     26 - 27 to the outside of the fan housing by the owner's ruler, 2026-12-25, up to 30 read off the photos; 35 with room to spare. */
-  function waveClearLeftOf(model) { return /A1 mini/i.test(String(model || '')) ? 35 : 0; }
+     26 - 27 to the outside of the fan housing by the owner's ruler, 2026-12-25; 35 with room to spare. The P1S's, from below by the same ruler:
+     about 19 on one side and 33 on the other; 40 clears either. */
+  function waveClearLeftOf(model) { return /A1 mini/i.test(String(model || '')) ? 35 : /P1S/i.test(String(model || '')) ? 40 : 0; }
   function waveMaxClimbOf(model) { return /A1 mini/i.test(String(model || '')) ? 18 : 10; }
 
   function featureSpeed(S, feature, first) {
