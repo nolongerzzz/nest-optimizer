@@ -1182,6 +1182,17 @@ function frustum(n, r0, r1, z0, z1) {
       const near = run({ waveBuildPhase: 6, waveClearLeftMm: 18 }), unset = SL.defaultsFor(0.4, {}).waveClearLeftMm;
       check('phases overlap: on a 100 mm lip the second begins with the wave ' + (r.b7 + 50) + ' mm out, the third ' + (r.b13 + 50) + '; nothing over the climb nearer than the toolhead (' + r.body + '), nor beside the nozzle (' + r.cone + '); a later wall piece ' + r.wall + ' mm; under a rod 5 mm up they stop at layer ' + low.top + '; the left side measured at 18 mm, the second begins at ' + (near.b7 + 50),
         r.b7 > -30 && r.b7 < 0 && r.b13 > r.b7 && r.b13 < 40 && r.body === 0 && r.cone === 0 && r.top === 18 && r.wall >= 15 && r.wall < 60 && low.top === 10 && near.b7 <= r.b7 - 8 && near.cone === 0 && unset === 0, JSON.stringify([r, low, near, unset])); }
+    /* A LILY PAD CASCADE'S RIBS GO INTO THE WALL (the owner, 2026-12-26: "the wall tie in's ... somewhat happy and loose"): on a 30 mm lip each rib
+       ends 0.2 mm past the fill's border, where the infill's usual overlap ends it */
+    { const st = [], bxs = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bxs(-10, -12, 0, 0, 12, 7); bxs(0, -12, 5, 30, 12, 7);
+      const wl = SL.sliceObjects([{ name: 'ribs', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveTie: false, waveOutline: false, waveBuildUp: true, waveInfillLeaf: true, waveBuildStepMm: 2, waveBuildBackMm: 1, topShellLayers: 0, topShellThicknessMm: 0 }), wasm).objects[0].layers;
+      const wallY = [], ends = [], top = Math.max(...wl.flatMap(l => l.paths.map(pa => pa.waveLift || 0)));
+      wl.forEach(l => l.paths.forEach(pa => { if (!pa.pts || !(pa.waveLift > 0) || pa.waveLift > top - 0.1) return;   /* (the top layer has one wall: its ribs go out to that) */
+        if (pa.feature === 'Inner wall') pa.pts.forEach((q, i) => { const p = pa.pts[i - 1]; if (p && Math.abs(p[1] - q[1]) < 1e-3 && Math.abs(p[0] - q[0]) > 1) wallY.push(Math.abs(q[1])); });
+        if (pa.feature === 'Sparse infill') [pa.pts[0], pa.pts[pa.pts.length - 1]].forEach(q => { if (q[0] > 5 && q[0] < 25 && Math.abs(q[1]) > 9) ends.push(Math.abs(q[1])); }); }));
+      const w = Math.max(...wallY), gap = ends.map(y => w - y).sort((a, b) => a - b);
+      check('lily pad: the cascade\'s ribs end ' + (gap.length ? gap[gap.length >> 1].toFixed(2) : '-') + ' mm short of the inner wall\'s middle (0.35 at the usual overlap), none past the wall', gap.length > 20 && gap[gap.length - 1] < 0.18 && gap[0] > 0.05, JSON.stringify([w, gap.length, gap[0], gap[gap.length - 1]])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);

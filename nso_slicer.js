@@ -5529,6 +5529,22 @@
     return out;
   }
   /** The veins and stems of F.leaf within polys, k layers over the wave in a cascade (0: laid whole) -> [{ pts }]. */
+  /* THE RIBS OF A CASCADE GO INTO THE WALL (the owner, 2026-12-26: "the wall tie in's on the perimeter of the lilly pad fill, is somewhat happy
+     and loose"): an end cut at the fill's border goes on, straight, till it is LEAF_INTO_MM past it - no further than three times that along a
+     rib that meets the wall at a slant. */
+  var LEAF_INTO_MM = 0.2;
+  function leafIntoWall(pts, polys) {
+    var end = function (p, q) {
+      var L = Math.hypot(p[0] - q[0], p[1] - q[1]), ux = (p[0] - q[0]) / L, uy = (p[1] - q[1]) / L, s = 0;
+      if (!(L > 1e-6) || polysDist(polys, p[0], p[1]) > 0.01) return null;
+      while (s < 3 * LEAF_INTO_MM - 1e-9) { s += 0.02; if (polysDist(polys, p[0] + ux * s, p[1] + uy * s) >= LEAF_INTO_MM - 1e-6) break; }
+      return [p[0] + ux * s, p[1] + uy * s];
+    };
+    var n = pts.length, a = end(pts[0], pts[1]), b = end(pts[n - 1], pts[n - 2]), r = pts.slice();
+    if (a) r[0] = a;
+    if (b) r[n - 1] = b;
+    return r;
+  }
   function waveLeafFill(polys, F, k, o) {
     var V = F.leaf, w = V.w, out = [], back = 0, reach = 0, step = F.stepEff > 0 ? F.stepEff : F.want, behind = F.behind(k, V), IN = 0.25;
     polys.forEach(function (pl) { pl.forEach(function (q) { var d = V.D(q[0], q[1]); if (d < back) back = d; if (d > reach) reach = d; }); });
@@ -5570,7 +5586,7 @@
       }
       if (V.back != null && d < V.back + 1) continue;
       var line = stroke(d, lo, hi);
-      if (line.length > 1) clipLine(line, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: pc.pts }); });
+      if (line.length > 1) clipLine(line, polys).forEach(function (pc) { if (pathLength(pc.pts, false) > 1) out.push({ pts: k > 0 ? leafIntoWall(pc.pts, polys) : pc.pts }); });
     }
     return k > 0 ? out : nearestStrokes(out);
   }
@@ -5712,7 +5728,7 @@
       }
     });
   }
-  var WAVE_PHASE_STRIP_MM = 20;   /* a later phase's strips, about (waveBuildUp) */
+  var WAVE_PHASE_STRIP_MM = 10;   /* a later phase's strips, about (waveBuildUp; 20 until 2026-12-26: the shelf between two phases long and thin) */
   function waveBuildUp(layers, o) {
     var backMm = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, back = backMm;
     var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
