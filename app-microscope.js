@@ -131,7 +131,7 @@ var NSO_MICROSCOPE = (function () {
   function hoverLine() {}
 
   function baseName(n) {
-    return String(n).replace(/\.gcode\.3mf$/i, '').replace(/\.(stl|3mf)$/i, '');
+    return String(n).replace(/\.gcode\.3mf$/i, '').replace(/\.(stl|3mf|gcode|gco|g)$/i, '');
   }
 
   // Colours for the mesh route. The toolpath route uses the slicer's own
@@ -485,9 +485,33 @@ var NSO_MICROSCOPE = (function () {
     var bytes = new Uint8Array(arrayBuffer);
     var isSTL = /\.stl$/i.test(filename);
     var is3MF = /\.3mf$/i.test(filename);
-    if (!isSTL && !is3MF) {
-      say(filename + ': the microscope opens STL, 3MF and sliced .gcode.3mf', true);
+    var isGcode = /\.(gcode|gco|g)$/i.test(filename);
+    if (!isSTL && !is3MF && !isGcode) {
+      say(filename + ': the microscope opens STL, 3MF, sliced .gcode.3mf and plain .gcode', true);
       return Promise.resolve(null);
+    }
+
+    /* A plain .gcode (PrusaSlicer, OrcaSlicer): the same toolpath reader, no archive around it. It carries no 3MF bytes,
+       so Line edit and the file's own Export (both repack the archive) stay off. */
+    if (isGcode) {
+      if (!window.NSOGcodeLines || !window.NSOGcodeLines.readPlainGcode) {
+        say('Toolpath reader failed to load - check console', true);
+        return Promise.resolve(null);
+      }
+      say('Reading toolpath from ' + filename + '...');
+      return new Promise(function (resolve) { setTimeout(resolve, 0); }).then(function () {
+        var res = window.NSOGcodeLines.readPlainGcode(bytes, { name: filename });
+        if (!res.parsed.moves.length) {
+          say(filename + ': the G-code has no extrusion moves', true);
+          return null;
+        }
+        res.warnings.forEach(function (w) { console.warn(filename + ': ' + w); });
+        return open(toolpathDoc(filename, res));
+      }).catch(function (err) {
+        console.error(err);
+        say('Could not read ' + filename + ': ' + (err && err.message ? err.message : 'unreadable'), true);
+        return null;
+      });
     }
 
     if (is3MF && !window.NSO3MFRead) {

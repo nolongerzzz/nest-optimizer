@@ -28,7 +28,7 @@
           <details class="vp-menu vp-top-menu vp-shell-menu" id="menu-import">
             <summary class="vp-bar-btn" title="Bring a piece in: from a file on this computer, from the library, or one loaded earlier this session">Import</summary>
             <div class="vp-menu-body vp-top-body">
-              <input type="file" id="file-input" accept=".stl,.3mf" multiple class="hidden-quiet" />
+              <input type="file" id="file-input" accept=".stl,.3mf,.gcode,.gco,.g" multiple class="hidden-quiet" />
               <button id="btn-load-stl" class="vp-bar-btn" type="button"
               title="Load an STL or 3MF from this computer">＋ From File</button>
               <div class="vp-library">
@@ -4964,8 +4964,8 @@
                into this one. See docs/GCODE-MICROSCOPE.md, "G-scope". -->
           <button id="btn-microscope" class="vp-bar-btn btn-gscope" type="button"
                   aria-label="G-scope"
-                  title="G-scope: put the plate under the lens, or open an STL, a 3MF or a sliced .gcode.3mf. Colour per part or per slicer feature, a capture box, a layer-range slider, Normal or Slice view - then export what you isolated, or drag it onto the second plate.">G-scope</button>
-          <input type="file" id="ms-input" accept=".stl,.3mf" class="hidden-quiet" />
+                  title="G-scope: put the plate under the lens, or open an STL, a 3MF, a sliced .gcode.3mf or a plain .gcode. Colour per part or per slicer feature, a capture box, a layer-range slider, Normal or Slice view - then export what you isolated, or drag it onto the second plate.">G-scope</button>
+          <input type="file" id="ms-input" accept=".stl,.3mf,.gcode,.gco,.g" class="hidden-quiet" />
           <!-- FILL & FIX: what fills a hollow or mends a surface - Fill / Densify, Foam, GUN (out of Add),
                Patch (out of Add), and Weave (its own card before, a section here; opening it arms the lasso). -->
           <details class="vp-menu vp-shell-menu vp-col-menu vp-group-start" id="menu-fillfix" data-sec="fillfix">
@@ -5189,7 +5189,7 @@
           <h1 id="ms-title">G-scope</h1>
           <div id="ms-mode-badge">Whole part</div>
         </div>
-        <p class="ms-sub" id="ms-sub">The plate, or an STL, a 3MF or a sliced .gcode.3mf.</p>
+        <p class="ms-sub" id="ms-sub">The plate, or an STL, a 3MF, a sliced .gcode.3mf or a plain .gcode.</p>
         <!-- Compare's filament, side by side (app-microscope.js syncFilament): shown while the Compare plate holds two sliced pieces -->
         <div id="ms-head-fil" class="ms-head-fil" hidden></div>
             <!-- THE TOOLPATH BAR (2026-12-17; Bambu Studio's horizontal move slider): the top layer, from its first move to its
@@ -5788,7 +5788,7 @@
   <script src="nso-3mf-scene.js?v=abb8f614"></script>
   <script src="nso-surface-grid.js?v=c0d97583"></script>
   <script src="nso-gcode-edit.js"></script>
-  <script src="nso-gcode-lines.js?v=3efb0d28"></script>
+  <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
   <script src="nso_slicer.js?v=3764d012"></script>
@@ -5808,7 +5808,7 @@
   <script src="nso-bounds.js?v=85e73836"></script>
   <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
   <script src="nso_nest.js?v=4cf50a09"></script>
-  <script src="app-core.js?v=315e4fae"></script>
+  <script src="app-core.js?v=b8018861"></script>
   <script src="app-nest.js?v=1ee07cdc"></script>
   <!-- Clone's shape-aware fallback: fits a copy between the real outlines, turned if need be. -->
   <script src="app-clone-fit.js?v=23f4d883"></script>
@@ -6019,7 +6019,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=9bfb3058"></script>
+  <script src="app-microscope.js?v=01b7ce5c"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

@@ -971,6 +971,24 @@
     });
   }
 
+  /**
+   * A plain `.gcode` file (PrusaSlicer, OrcaSlicer and their forks write one; no archive around it), read as
+   * readSlicedGcode3MF reads a plate's part: the same result, one plate.
+   * @param {Uint8Array|ArrayBuffer|string} bytes
+   * @param {object} [opts]  as parseGcode's; opts.name is the file name
+   */
+  function readPlainGcode(bytes, opts) {
+    opts = opts || {};
+    var text = typeof bytes === 'string' ? bytes
+      : new TextDecoder().decode(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+    var parsed = parseGcode(text, opts);
+    var groups = parsed.features.map(function (f) {
+      var mvs = f.moves.map(function (i) { return parsed.moves[i]; });
+      return { name: f.name, moves: mvs, built: buildLineGeometry(mvs) };
+    });
+    return { plate: 1, part: opts.name || 'plate.gcode', plates: [1], parsed: parsed, groups: groups, warnings: parsed.warnings };
+  }
+
   // ---------------------------------------------------------------------------
   // Play's timeline (G-scope's Play row). Pure, so Node can check it.
   // ---------------------------------------------------------------------------
@@ -1042,6 +1060,7 @@
     buildLineGeometry: buildLineGeometry,
     moveOfTriangle: moveOfTriangle,
     readSlicedGcode3MF: readSlicedGcode3MF,
+    readPlainGcode: readPlainGcode,
     zWindow: zWindow,
     zWindowAround: zWindowAround,
     layerZWindow: layerZWindow,

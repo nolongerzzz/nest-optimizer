@@ -1965,7 +1965,8 @@ function zUpToYUp(geometry) {
   return geometry;
 }
 
-const IMPORT_EXT_RE = /\.(stl|3mf)$/i;
+const IMPORT_EXT_RE = /\.(stl|3mf|gcode|gco|g)$/i;
+const IMPORT_GCODE_RE = /\.(gcode|gco|g)$/i;
 
 /* `origin` is for a caller that fetched the bytes itself: the library passes
    { source: 'library', load: <its catalog entry> } so Import > Recent files the
@@ -1976,7 +1977,7 @@ function handleFiles(files, origin) {
   const list = Array.from(files).filter(f => IMPORT_EXT_RE.test(f.name));
 
   if (!list.length) {
-    setStatus('Please use STL or 3MF files', true);
+    setStatus('Please use STL, 3MF or G-code files', true);
     return;
   }
 
@@ -1989,6 +1990,13 @@ function handleFiles(files, origin) {
     const reader = new FileReader();
     reader.onerror = () => { settle(); setStatus(`Could not read ${file.name}`, true); };
     reader.onload = (e) => {
+      // A plain .gcode (PrusaSlicer, OrcaSlicer) is a slice too: to G-scope, not onto the plate.
+      if (IMPORT_GCODE_RE.test(file.name)) {
+        settle();
+        if (window.NSO_MICROSCOPE) { window.NSO_MICROSCOPE.openFile(file.name, e.target.result); nsoCloseTopCard('menu-import'); }
+        else setStatus(`G-scope is not loaded - ${file.name} was not opened`, true);
+        return;
+      }
       if (/\.3mf$/i.test(file.name)) {
         // A sliced project carries a toolpath (`Metadata/plate_N.gcode`) and
         // no readable model objects. It goes to G-scope - the one G-code tool -
