@@ -26,6 +26,16 @@ behind it and cannot be sliced again; it has Line edit.
 - The plate's edits on these layers are listed under the buttons, each with its own remove.
 - **Escape** closes the window; again, it disarms Stack edit. The window is dragged by its head.
 
+## A wave test
+
+While a Calibrate **Waves** piece is on the plate (its slice is the one open), the window has a **Wave test** group at the top: the Waves
+card's own boxes, mirrored, in four groups - **Wave** (the fronts: speed, acceleration, fan, spacing, flow, the cap), **Floors** (the
+floor layers, a pattern for each), **Cascade**, **Above** (what is built over the floors). The window opens on the group of the line that
+was clicked: a front on Wave, a solid line on Floors, anything else on Above.
+
+A value changed here is changed in the Waves card's box (they are the same setting). **Rebuild and slice** makes the test again from
+them, slices it, and comes back to the same line. The stack's own rows below still work on a wave test, as on any slice.
+
 ## Rules
 
 - Several edits can hold one layer: each setting comes from the last listed edit that sets it (until this, the last edit holding a layer
@@ -37,7 +47,8 @@ behind it and cannot be sliced again; it has Line edit.
 
 ## Code
 
-- `app-microscope.js` - the `st` block (the window), `leditWhat` (how an edit reads).
+- `app-microscope.js` - the `st` block (the window; `ST_WAVE`, `stWave*`: the wave test's group), `leditWhat` (how an edit reads).
+- `app-calibrate.js` - the Waves test (`cal-waves-*` boxes, `NSO_Calibrate.card.putOnPlate('waves')`): what Rebuild calls.
 - `app-print.js` - `cleanLayerEdits` (the list, cleaned), `nso_layer_edits`.
 - `nso_slicer.js` - `layerEditAt` (the merge), the stack's patterns and width at each layer.
 - `nso-print-planner.js` - `layerEditsOf`, `layerEditSpeed`, `layerEditFlow`.

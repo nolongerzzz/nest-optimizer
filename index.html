@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=1c169c6b" />
+  <link rel="stylesheet" href="styles.css?v=76ba0199" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -5302,6 +5302,23 @@
           <button id="ms-stack-close" type="button" aria-label="Close the stack editor" title="Close">&times;</button>
         </div>
         <p class="ms-note" id="ms-stack-sub">&mdash;</p>
+        <!-- THE WAVE TEST'S OWN LEVERS (the owner, 2026-12-26: "Been doing lots of altering on these, and would like to streamline the
+             process a bit between slices"): while a Calibrate Waves piece is on the plate, the Waves card's boxes, mirrored here in four
+             groups - the group of the line that was clicked first. Rebuild makes the test again from them and slices it. -->
+        <div id="ms-stack-wave" hidden>
+          <div class="ms-stack-sec">Wave test</div>
+          <div class="ms-stack-seg" id="ms-stack-wave-tabs" role="group" aria-label="Which wave settings">
+            <button type="button" data-tab="wave" title="The fronts: speed, fan, spacing, flow, the cap">Wave</button>
+            <button type="button" data-tab="floors" title="The floor layers laid on the wave">Floors</button>
+            <button type="button" data-tab="cascade" title="The cascade: how the floors and the layers after them climb with the wave">Cascade</button>
+            <button type="button" data-tab="above" title="What is built above the floors">Above</button>
+          </div>
+          <div id="ms-stack-wave-fields"></div>
+          <div class="ms-stack-btns">
+            <button id="ms-stack-wave-apply" type="button" disabled title="Make the wave test again from these values (the Calibrate card's Waves boxes), slice it and come back here">Rebuild and slice</button>
+          </div>
+          <p class="ms-note" id="ms-stack-wave-read">These are the Calibrate card's Waves boxes: a change here is a change there.</p>
+        </div>
         <div class="ms-stack-sec">Layers</div>
         <div class="ms-stack-field">
           <span>From</span>
@@ -6095,7 +6112,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=182a5aab"></script>
+  <script src="app-microscope.js?v=6101a22d"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

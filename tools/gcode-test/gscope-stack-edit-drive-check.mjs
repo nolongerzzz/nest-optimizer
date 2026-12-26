@@ -12,6 +12,9 @@
  *      sparse infill is another pattern at 0.85 of its extrusion and 0.6 of its speed; its walls and the layer above the run are as they were.
  *   3  The stack's edit is found again: the boxes show it, flow to 110 % and Apply CHANGES it (one edit in the plate's list, not two).
  *   4  Reset, Apply: the edit is gone and the run is as it was sliced.
+ *   5  A WAVE TEST (the Calibrate card's Waves piece on the plate): a click on a wave front opens the window with the Wave test group -
+ *      the Waves card's own boxes, mirrored. Spacing 0.35 -> 0.5 here is 0.5 on the card; Rebuild and slice makes the test again, the
+ *      fronts are further apart (0.7 of the wave line), and the window is still open on the wave.
  *
  * Usage: node tools/gcode-test/gscope-stack-edit-drive-check.mjs
  */
@@ -106,6 +109,45 @@ const a4 = await lines(lo, 'Sparse infill');
 check('no edits left; the run\'s sparse infill as it was sliced', [(await edits()).length, a4.n, near(a4.ePerMm, before.sparse.ePerMm, 1e-6), near(a4.f, before.sparse.f, 1)], [0, before.sparse.n, true, true]);
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 check('Escape closes the window', (await stack()).open, false);
+
+console.log('\n--- 5. a wave test: the Waves card\'s levers in the window ---');
+await page.click('#ms-btn-close').catch(() => {});
+await page.evaluate(() => { if (window.NSO_MICROSCOPE.isOpen()) window.NSO_MICROSCOPE.close(); clearPlaced();
+  state.plate = 'a1mini'; const ps = document.getElementById('plate-select'); if (ps) { ps.value = 'a1mini'; ps.dispatchEvent(new Event('change', { bubbles: true })); } });
+await page.waitForFunction(() => window.NSO_Print.card.state().template, null, { timeout: 30000 });
+await page.evaluate(() => window.NSO_Calibrate.card.mode('cal')); await page.waitForTimeout(400);      /* (the Calibrate card open: its Waves boxes hold the test's values) */
+const put = await page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('waves').then((r) => !!r.ok));
+await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
+await page.evaluate(() => document.getElementById('btn-sup-slice').click());
+await page.waitForFunction(() => { const M = window.NSO_MICROSCOPE, d = M.isOpen() && M.getDoc(); return d && d.kind === 'toolpath' && /^Wave band/.test(d.name) && M.previewMode(); }, null, { timeout: 180000 });
+await page.click('#ms-pv-tools'); await page.waitForTimeout(400);
+/** The wave layer (0-based: the one with the most wave line) and the length of wave line on it, mm. */
+const fronts = () => page.evaluate(() => { const c = {}; window.NSO_MICROSCOPE.getDoc().segments.forEach((s) => { if (s.feature === 'Overhang wall') c[s.zi] = (c[s.zi] || 0) + Math.hypot(s.x1 - s.x0, s.y1 - s.y0); });
+  const zi = +Object.keys(c).sort((a, b) => c[b] - c[a])[0]; return [zi, Math.round(c[zi])]; });
+const [wz, n0] = await fronts();
+await page.evaluate((z) => window.NSO_MICROSCOPE.setZRange(0, z), wz); await page.waitForTimeout(600);
+await page.click('#ms-stack-toggle');
+const wp = await page.evaluate((wz) => {
+  const M = window.NSO_MICROSCOPE, s = M.getDoc().segments.filter((s) => s.zi === wz && s.feature === 'Overhang wall').sort((a, b) => Math.hypot(b.x1 - b.x0, b.y1 - b.y0) - Math.hypot(a.x1 - a.x0, a.y1 - a.y0));
+  const m = s[Math.floor(s.length / 3)];
+  return M.layerEditScreen((m.x0 + m.x1) / 2, (m.y0 + m.y1) / 2);
+}, wz);
+await page.mouse.click(wp[0], wp[1]); await page.waitForTimeout(400);
+const w1 = await stack();
+const mirror = (k) => '#ms-stack-wave-fields [data-of="cal-waves-' + k + '"]';
+check('the wave test is on the plate and sliced; a click on a front opens the window with the Wave test group, on Wave', [put, w1.open, w1.feature, w1.wave, w1.waveTab, await shown('ms-stack-wave')], [true, true, 'Overhang wall', true, 'wave', true]);
+check('...its rows are the Waves card\'s boxes (spacing ' + await page.inputValue('#cal-waves-spacing') + '); Rebuild waits for a change',
+  [await page.inputValue(mirror('spacing')) === await page.inputValue('#cal-waves-spacing'), await page.inputValue(mirror('speed')) === await page.inputValue('#cal-waves-speed'), await page.isDisabled('#ms-stack-wave-apply')], [true, true, true]);
+await page.click('#ms-stack-wave-tabs button[data-tab="floors"]');
+check('Floors: the floor layers and a pattern box for each floor', [await page.locator(mirror('floors')).count(), await page.locator(mirror('floor-1')).count()], [1, 1]);
+await page.click('#ms-stack-wave-tabs button[data-tab="wave"]');
+await page.fill(mirror('spacing'), '0.5'); await page.keyboard.press('Tab');
+check('spacing 0.5 here is 0.5 on the card; Rebuild is ready', [await page.inputValue('#cal-waves-spacing'), (await stack()).waveDirty, await page.isDisabled('#ms-stack-wave-apply')], ['0.5', true, false]);
+await page.click('#ms-stack-wave-apply');
+await page.waitForFunction(() => { const s = window.NSO_MICROSCOPE.stackEdit(); return !s.busy && !s.waveDirty && window.NSO_Print.card.fresh(); }, null, { timeout: 180000 });
+await page.waitForTimeout(800);
+const [, n1] = await fronts(), w2 = await stack();
+check('rebuilt and sliced: the fronts further apart - about 0.35 / 0.5 of the wave line (' + n0 + ' -> ' + n1 + ' mm), the piece named for 0.5, the window still open on the wave', [Math.abs(n1 / n0 - 0.7) < 0.08, /0\.5 /.test(await page.evaluate(() => window.NSO_MICROSCOPE.getDoc().name)), w2.open, w2.feature, w2.wave], [true, true, true, 'Overhang wall', true]);
 check('no page errors', errors, []);
 
 await browser.close();

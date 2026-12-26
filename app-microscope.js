@@ -5597,7 +5597,91 @@ var NSO_MICROSCOPE = (function () {
      width and fill start, and the speed and flow of that one line type (or of every line). Apply slices the plate again and stays on the
      stack; the stack's edit is found again by its layers and line type, so a second Apply changes it instead of piling another on.
      ============================================================================================================================ */
-  var st = { armed: false, open: false, feature: null, zi: 0, at: null, mmps: 0, w: 0, dirty: false, has: null, hasDoc: null, drag: null };
+  var st = { armed: false, open: false, feature: null, zi: 0, at: null, mmps: 0, w: 0, dirty: false, has: null, hasDoc: null, drag: null,
+             waveTab: 'wave', waveDirty: false, waveBusy: false, waveDrawn: '' };
+  /* THE WAVE TEST'S LEVERS (the owner, 2026-12-26, with a wave band's STL and slice: "would like to streamline the process a bit between
+     slices"). A wave band is made by the Calibrate card's Waves test from its own boxes (cal-waves-*) and sliced with them (the card's test
+     override). While such a piece is on the plate the window mirrors those boxes, in four groups; a change here is written into the box
+     there (its own listeners run), and Rebuild makes the test again (NSO_Calibrate.card.putOnPlate), slices it and comes back. */
+  var ST_WAVE = {
+    wave: ['speed', 'accel', 'fan', 'spacing', 'flow', 'temp', 'turnLen', 'turnSpeed', 'coast', 'returnRetract', 'capDepth', 'capSpeed', 'reach', 'width'],
+    floors: ['floors', '#cal-waves-floorSel select', 'patternSize', 'floorFan', 'floorSpeed', 'floorWallSpeed', 'floorWalls', 'tie', 'perim', 'dash', 'gap'],
+    cascade: ['build', 'buildStep', 'buildBack', 'buildLead', '#cal-waves-floorLeadSel input', 'buildLayers', 'buildPhase', 'floorPattern', 'topLines'],
+    above: ['above', 'ease', 'easeSpeed', 'easeTo', 'layer', 'walls', 'topLayers', 'botLayers', 'density', 'infill', 'bridgePat']
+  };
+  /** The Calibrate card, while a wave test's piece is on the plate and this is its slice; else null. */
+  function stWave() {
+    var C = window.NSO_Calibrate, P = leditCard(), ov = P && P.testOverride ? P.testOverride() : null;
+    return C && C.card && C.card.putOnPlate && ov && ov.waveOverhangs && $('cal-waves-speed') ? C : null;
+  }
+  /** One of the Waves card's boxes, as a row of the window that writes into it. */
+  function stWaveRow(src) {
+    var lab = src.id ? document.querySelector('label[for="' + src.id + '"]') : null;
+    if (!lab) lab = src.closest ? src.closest('label') : null;
+    var name = '', unit = '';
+    if (lab) { [].forEach.call(lab.childNodes, function (n) { if (n.nodeType === 3) name += n.textContent; }); var u = lab.querySelector('span'); unit = u ? u.textContent : ''; }
+    name = name.replace(/\s+/g, ' ').trim() || src.id.replace(/^cal-waves-/, '');
+    var tell = function (kind) { src.dispatchEvent(new Event(kind, { bubbles: true })); };
+    var touched = function () { st.waveDirty = true; stSync(); };
+    var row, el;
+    if (src.type === 'checkbox') {
+      row = document.createElement('label'); row.className = 'ms-stack-check';
+      el = document.createElement('input'); el.type = 'checkbox'; el.checked = src.checked;
+      el.addEventListener('change', function () { src.checked = el.checked; tell('input'); tell('change'); st.waveDrawn = ''; touched(); });
+      row.appendChild(el); row.appendChild(document.createTextNode(' ' + name));
+    } else {
+      row = document.createElement('div'); row.className = 'ms-stack-field';
+      var a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = name;
+      if (src.tagName === 'SELECT') {
+        el = document.createElement('select');
+        [].forEach.call(src.options, function (o) { var c = document.createElement('option'); c.value = o.value; c.textContent = o.textContent; el.appendChild(c); });
+        el.value = src.value;
+        el.addEventListener('change', function () { src.value = el.value; tell('input'); tell('change'); st.waveDrawn = ''; touched(); });
+      } else {
+        el = document.createElement('input'); el.type = 'number';
+        if (src.step) el.step = src.step;
+        if (src.min) el.min = src.min;
+        if (src.max) el.max = src.max;
+        el.placeholder = src.placeholder || ''; el.value = src.value;
+        el.addEventListener('input', function () { src.value = el.value; tell('input'); st.waveDirty = true; stSync(); });
+        /* (a finished value: the card's own listeners may make or drop boxes - the floors' patterns - so the group is drawn again) */
+        el.addEventListener('change', function () { src.value = el.value; tell('change'); st.waveDrawn = ''; touched(); });
+      }
+      b.appendChild(el);
+      if (unit) b.appendChild(document.createTextNode(' ' + unit));
+      row.appendChild(a); row.appendChild(b);
+    }
+    el.title = src.title || '';
+    el.dataset.of = src.id;
+    return row;
+  }
+  function stWaveDraw() {
+    var box = $('ms-stack-wave-fields');
+    if (!box) return;
+    var key = st.waveTab + '|' + (doc ? doc.name : '');
+    if (st.waveDrawn === key) return;
+    st.waveDrawn = key;
+    box.textContent = '';
+    (ST_WAVE[st.waveTab] || []).forEach(function (k) {
+      var list = k.charAt(0) === '#' ? [].slice.call(document.querySelectorAll(k)) : [$('cal-waves-' + k)];
+      list.forEach(function (src) { if (src && !(src.parentNode && src.parentNode.hidden && k.charAt(0) === '#')) box.appendChild(stWaveRow(src)); });
+    });
+  }
+  function stWaveApply() {
+    var C = stWave(), rd = $('ms-stack-wave-read');
+    if (!C || leditBusy || st.waveBusy) return;
+    st.waveBusy = true; st.hold = true;
+    if (rd) rd.textContent = 'Building the wave test again...';
+    stSync();
+    var fail = function (why) { st.waveBusy = false; if (rd) rd.textContent = 'The test was not rebuilt' + (why ? ': ' + why : ' - the Calibrate card says why.'); stSync(); };
+    C.card.putOnPlate('waves').then(function (r) {
+      if (!r || !r.ok) { fail(r && r.reason); return; }
+      st.waveBusy = false; st.waveDirty = false;
+      if (rd) rd.textContent = 'Rebuilt from these values and sliced again.';
+      leditReslice('Wave test rebuilt. ');
+    }, function (err) { fail(err && err.message || String(err)); });
+  }
   var ST_SPARSE = ['grid', 'zigzag', 'alignedrectilinear', 'lines', 'concentric', 'archimedeanchords', '3dhoneycomb', 'gyroid', 'cubic', 'honeycomb'];
   var ST_SOLID = ['zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron'];
   var ST_PAT_NAME = { zigzag: 'rectilinear', alignedrectilinear: 'aligned rectilinear', archimedeanchords: 'archimedean chords', '3dhoneycomb': '3D honeycomb', monotonicline: 'monotonic line',
@@ -5640,6 +5724,9 @@ var NSO_MICROSCOPE = (function () {
     st.feature = seg.feature; st.zi = seg.zi;
     st.at = point ? [Math.round((point.x + doc.cx) * 100) / 100, Math.round((doc.cy - point.z) * 100) / 100] : null;
     st.mmps = seg.mv && seg.mv.f > 0 ? seg.mv.f / 60 : 0; st.w = seg.w || 0;
+    /* (a wave test: the group of the line that was clicked - a front the wave's, a solid line the floors', anything else what is built above) */
+    st.waveTab = seg.feature === 'Overhang wall' ? 'wave' : /solid infill|surface|^Bridge$/i.test(seg.feature) ? 'floors' : 'above';
+    st.waveDrawn = '';
     var run = stRunOf(seg.feature, seg.zi);
     stSetRange(run[0], run[1]);
     var el = $('ms-stack');
@@ -5707,7 +5794,7 @@ var NSO_MICROSCOPE = (function () {
     if (d.any) { if (k >= 0) list[k] = d.e; else list.push(d.e); said = (k >= 0 ? 'Changed: ' : 'Added: ') + leditWhat(d.e) + '. '; }
     else if (k >= 0) { list.splice(k, 1); said = 'Removed. '; }
     else return;
-    st.dirty = false;
+    st.dirty = false; st.hold = true;
     P.setLayerEdits(list);
     leditReslice(said);
   }
@@ -5715,12 +5802,21 @@ var NSO_MICROSCOPE = (function () {
     var row = $('ms-stack-row'), tg = $('ms-stack-toggle'), hint = $('ms-stack-hint'), el = $('ms-stack');
     var ok = stOk();
     if (row) row.style.display = onCardSlice() && !previewMode ? '' : 'none';
-    if (!ok && !leditBusy) { st.armed = false; st.open = false; }      /* (a slice being made again is between two documents: the window waits) */
+    /* (a slice being made again is between two documents - the old one gone, the new one not yet the card's: the window waits it out) */
+    if (st.hold && !leditBusy && !st.waveBusy && !leditPending) st.hold = false;
+    if (!ok && !leditBusy && !st.waveBusy && !st.hold) { st.armed = false; st.open = false; }
     if (tg) { tg.classList.toggle('active', st.armed); tg.setAttribute('aria-pressed', String(st.armed)); }
     if (hint) hint.hidden = !st.armed;
     if (el) el.hidden = !st.open;
     if (!st.open || !el || !doc || doc.kind !== 'toolpath') return;
     var G = window.NSOGcodeLines, sw = $('ms-stack-swatch'), P = leditCard();
+    var wv = $('ms-stack-wave'), isWave = !!stWave();
+    if (wv) wv.hidden = !isWave;
+    if (isWave) {
+      stWaveDraw();
+      [].forEach.call(document.querySelectorAll('#ms-stack-wave-tabs button'), function (b) { b.classList.toggle('active', b.dataset.tab === st.waveTab); });
+      setDisabled($('ms-stack-wave-apply'), !(st.waveDirty && !leditBusy && !st.waveBusy));
+    }
     if (sw && G) sw.style.background = '#' + ('000000' + (G.colorForFeature(st.feature) >>> 0).toString(16)).slice(-6);
     var n = doc.zLevels.length, zi = Math.max(0, Math.min(n - 1, st.zi));
     $('ms-stack-title').textContent = st.feature;
@@ -5745,7 +5841,7 @@ var NSO_MICROSCOPE = (function () {
         var t = document.createElement('span'); t.textContent = leditWhat(e);
         var x = document.createElement('button'); x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Remove this edit and slice again'; x.setAttribute('aria-label', 'Remove: ' + leditWhat(e));
         x.disabled = !!leditBusy;
-        x.addEventListener('click', function () { var l = P.layerEdits(); l.splice(i, 1); P.setLayerEdits(l); st.dirty = false; leditReslice('Removed. '); });
+        x.addEventListener('click', function () { var l = P.layerEdits(); l.splice(i, 1); P.setLayerEdits(l); st.dirty = false; st.hold = true; leditReslice('Removed. '); });
         it.appendChild(t); it.appendChild(x); ul.appendChild(it);
       });
     }
@@ -5781,6 +5877,8 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-stack-reset', 'click', function () { st.dirty = false; ['ms-stack-speed', 'ms-stack-flow', 'ms-stack-fill', 'ms-stack-sparse', 'ms-stack-solid', 'ms-stack-density', 'ms-stack-angle', 'ms-stack-width'].forEach(function (id) { stSet(id, null); });
       stSet('ms-stack-speed-r', 100); stSet('ms-stack-flow-r', 100); var sc = $('ms-stack-start'); if (sc) sc.checked = false; stTouched(); });
     bind('ms-stack-apply', 'click', stApply);
+    bind('ms-stack-wave-apply', 'click', stWaveApply);
+    [].forEach.call(document.querySelectorAll('#ms-stack-wave-tabs button'), function (b) { b.addEventListener('click', function () { st.waveTab = b.dataset.tab; stSync(); }); });
     /* the window is dragged by its head */
     var head = $('ms-stack-head'), el = $('ms-stack');
     if (head && el) head.addEventListener('pointerdown', function (e) {
@@ -9016,7 +9114,7 @@ var NSO_MICROSCOPE = (function () {
     lineEditText: function () { return xe.text; },
     setLayerEditOpen: function (on) { leditOpen = !!on; syncLayerEdit(); return leditOpen; },
     /** The stack editor (tests): its state, arming it, and opening it on the line at a screen point. */
-    stackEdit: function () { var d = st.open ? stDraft() : null; return { armed: st.armed, open: st.open, feature: st.feature, layer: st.zi + 1, range: st.open ? stRange() : null, draft: d && d.e, any: !!(d && d.any), dirty: st.dirty, busy: leditBusy }; },
+    stackEdit: function () { var d = st.open ? stDraft() : null; return { armed: st.armed, open: st.open, feature: st.feature, layer: st.zi + 1, range: st.open ? stRange() : null, draft: d && d.e, any: !!(d && d.any), dirty: st.dirty, busy: leditBusy || st.waveBusy, wave: st.open && !!stWave(), waveTab: st.waveTab, waveDirty: st.waveDirty }; },
     setStackEditArmed: function (on) { stArm(on); return st.armed; },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));

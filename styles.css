@@ -3637,6 +3637,9 @@ select:focus, input:focus {
 .ms-stack-item.mine span { color: var(--text); }
 .ms-stack-item button { flex: 0 0 auto; padding: 0 6px; }
 .ms-stack .ms-note { margin: 4px 0; }
+.ms-stack #ms-stack-wave-apply { flex: 1 1 auto; background: rgba(240,171,252,0.22); border-color: #f0abfc; }
+.ms-stack #ms-stack-wave-fields input[type="text"] { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; color: var(--text); font: inherit; padding: 3px 6px; width: 150px; }
+.ms-stack #ms-stack-wave-fields .ms-stack-field { grid-template-columns: 128px 1fr; }
 .ms-main-card .ms-ledit-field { display: grid; grid-template-columns: 100px max-content max-content max-content; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .ms-main-card .ms-ledit-field select { width: auto; max-width: 130px; }
 .ms-main-card .ms-ledit-field input[type="number"] { width: 64px; }
