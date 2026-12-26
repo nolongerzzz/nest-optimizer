@@ -908,12 +908,19 @@
     if (!Array.isArray(v)) return [];
     var r3 = function (x) { return Math.round(x * 1000) / 1000; };
     var at = function (p) { return Array.isArray(p) && p.length === 2 && isFinite(+p[0]) && isFinite(+p[1]) ? [Math.round(+p[0] * 100) / 100, Math.round(+p[1] * 100) / 100] : null; };
-    return v.filter(function (e) { return e && isFinite(+e.fromZ) && isFinite(+e.toZ) && (e.fill === 'solid' || e.fill === 'sparse' || +e.density > 0 || (e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg)) || at(e.startAt) || at(e.waveFrom) || +e.speedPct > 0); })
+    return v.filter(function (e) { return e && isFinite(+e.fromZ) && isFinite(+e.toZ) && (e.fill === 'solid' || e.fill === 'sparse' || +e.density > 0 || (e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg)) || at(e.startAt) || at(e.waveFrom) || +e.speedPct > 0 ||
+      +e.flowPct > 0 || PATTERN_TO_CONFIG[e.sparsePattern] || SURFACE_TO_CONFIG[e.solidPattern] || +e.widthMm > 0); })
       .slice(0, 50).map(function (e) {
         return { fromZ: r3(Math.min(+e.fromZ, +e.toZ)), toZ: r3(Math.max(+e.fromZ, +e.toZ)), fill: e.fill === 'solid' || e.fill === 'sparse' ? e.fill : null,
                  density: +e.density > 0 ? Math.round(Math.min(100, +e.density)) : null,
                  angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? ((Math.round(+e.angleDeg) % 180) + 180) % 180 : null,
-                 startAt: at(e.startAt), waveFrom: at(e.waveFrom), speedPct: +e.speedPct > 0 ? Math.round(Math.max(5, Math.min(300, +e.speedPct))) : null };
+                 startAt: at(e.startAt), waveFrom: at(e.waveFrom), speedPct: +e.speedPct > 0 ? Math.round(Math.max(5, Math.min(300, +e.speedPct))) : null,
+                 /* the stack editor's (G-scope, 2026-12-26): one line type's speed and flow, the stack's patterns, its infill's line width */
+                 feature: typeof e.feature === 'string' && e.feature ? e.feature.slice(0, 60) : null,   /* (the edit's own line type: its speed and flow are that type's alone, and the stack editor finds the edit again by it) */
+                 flowPct: +e.flowPct > 0 && Math.round(+e.flowPct) !== 100 ? Math.round(Math.max(50, Math.min(150, +e.flowPct))) : null,
+                 sparsePattern: PATTERN_TO_CONFIG[e.sparsePattern] && e.sparsePattern !== 'lightning' && e.sparsePattern !== 'adaptivecubic' ? e.sparsePattern : null,
+                 solidPattern: SURFACE_TO_CONFIG[e.solidPattern] ? e.solidPattern : null,
+                 widthMm: +e.widthMm > 0 ? Math.round(Math.max(0.2, Math.min(1.2, +e.widthMm)) * 100) / 100 : null };
       });
   }
   var layerEditsBy = {};
@@ -1028,7 +1035,8 @@
     if (s.walls !== base.walls) out.wall_loops = String(s.walls);
     if (s.density !== base.density) out.sparse_infill_density = s.density + '%';
     if (s.layerEdits && s.layerEdits.length) out.nso_layer_edits = JSON.stringify(s.layerEdits.map(function (e) {
-      return { fromZ: e.fromZ, toZ: e.toZ, fill: e.fill, density: e.density ? e.density / 100 : null, angleDeg: e.angleDeg, startAt: e.startAt, waveFrom: e.waveFrom, speedPct: e.speedPct };
+      return { fromZ: e.fromZ, toZ: e.toZ, fill: e.fill, density: e.density ? e.density / 100 : null, angleDeg: e.angleDeg, startAt: e.startAt, waveFrom: e.waveFrom, speedPct: e.speedPct,
+               feature: e.feature, flowPct: e.flowPct, sparsePattern: e.sparsePattern, solidPattern: e.solidPattern, widthMm: e.widthMm };
     }));
     if (s.pattern !== base.pattern) {
       out.sparse_infill_pattern = PATTERN_TO_CONFIG[s.pattern];

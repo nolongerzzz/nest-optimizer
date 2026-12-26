@@ -86,7 +86,7 @@ check('...layers 2 - 3 are sparse infill now (twice layer 4\'s lines: 30 % again
   [Object.keys(a1[0.4]), Object.keys(a1[0.6]), a1[0.4]['Sparse infill'].n > 1.5 * a1[0.8]['Sparse infill'].n, a1[0.8]['Sparse infill'].n === before[0.8]['Sparse infill'].n],
   [['Sparse infill'], ['Sparse infill'], true, true]);
 check('...the edit is listed, and the Print card holds it and says so', [st1.rows, st1.edits, /1 layer edit \(G-scope\)/.test(st1.card)],
-  [1, [{ fromZ: 0.4, toZ: 0.6, fill: 'sparse', density: 30, angleDeg: null, startAt: null, waveFrom: null, speedPct: null }], true]);
+  [1, [{ fromZ: 0.4, toZ: 0.6, fill: 'sparse', density: 30, angleDeg: null, startAt: null, waveFrom: null, speedPct: null, feature: null, flowPct: null, sparsePattern: null, solidPattern: null, widthMm: null }], true]);
 
 console.log('\n--- 3. the top layer, lines at 90 deg ---');
 await page.evaluate(() => window.NSO_MICROSCOPE.setZRange(0, 99999));

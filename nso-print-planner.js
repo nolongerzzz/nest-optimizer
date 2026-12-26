@@ -148,10 +148,14 @@
 
   /** A config value as a string: the first slot of a per-filament array. */
   /** The speed factor a layer edit gives the plane `pl` (1: none). */
-  function layerEditSpeed(res, pl) {
+  function layerEditSpeed(res, pl, feature) { return layerEditFactor(res, pl, feature, 'speedPct'); }
+  /** ...and its flow factor. An edit of one line type (e.feature, the stack editor's "only these lines") is that type's alone; the last
+   *  listed edit that holds the layer and the line wins. */
+  function layerEditFlow(res, pl, feature) { return layerEditFactor(res, pl, feature, 'flowPct'); }
+  function layerEditFactor(res, pl, feature, key) {
     var E = res && res.options && res.options.layerEdits, z = pl && pl.printZ, k = 1;
     if (!E || !(z > 0)) return 1;
-    E.forEach(function (e) { if (e && e.speedPct > 0 && z >= e.fromZ - 1e-4 && z <= e.toZ + 1e-4) k = e.speedPct / 100; });
+    E.forEach(function (e) { if (e && e[key] > 0 && z >= e.fromZ - 1e-4 && z <= e.toZ + 1e-4 && (!e.feature || e.feature === feature)) k = e[key] / 100; });
     return k;
   }
   function layerEditsOf(v) {
@@ -164,7 +168,13 @@
                density: +e.density > 0 ? Math.min(1, +e.density) : null, angleDeg: e.angleDeg != null && e.angleDeg !== '' && isFinite(+e.angleDeg) ? +e.angleDeg : null,
                startAt: Array.isArray(e.startAt) && e.startAt.length === 2 && isFinite(+e.startAt[0]) && isFinite(+e.startAt[1]) ? [+e.startAt[0], +e.startAt[1]] : null,
                waveFrom: Array.isArray(e.waveFrom) && e.waveFrom.length === 2 && isFinite(+e.waveFrom[0]) && isFinite(+e.waveFrom[1]) ? [+e.waveFrom[0], +e.waveFrom[1]] : null,
-               speedPct: +e.speedPct > 0 ? Math.max(5, Math.min(300, +e.speedPct)) : null };
+               speedPct: +e.speedPct > 0 ? Math.max(5, Math.min(300, +e.speedPct)) : null,
+               /* the stack editor's (2026-12-26): one line type's speed and flow, the stack's patterns, its infill's line width */
+               feature: typeof e.feature === 'string' && e.feature ? e.feature.slice(0, 60) : null,
+               flowPct: +e.flowPct > 0 ? Math.max(50, Math.min(150, +e.flowPct)) : null,
+               sparsePattern: typeof e.sparsePattern === 'string' && e.sparsePattern ? e.sparsePattern : null,
+               solidPattern: typeof e.solidPattern === 'string' && e.solidPattern ? e.solidPattern : null,
+               widthMm: +e.widthMm > 0 ? Math.max(0.2, Math.min(1.2, +e.widthMm)) : null };
     });
     return a.length ? a : null;
   }
@@ -3269,8 +3279,11 @@
       scaleSpeeds(items, first);
       /* a LAYER EDIT's speed (nso_layer_edits speedPct, G-scope's Layer edit, 2026-12-19: "slow that layer down so it doesn't yank the wave up
          again"): every line of the layer at this share of its speed, before the cooling slowdown */
-      var leS = layerEditSpeed(res, pl);
-      if (leS !== 1) items.forEach(function (it) { if (it.v > 0) it.v *= leS; });
+      if (res.options && res.options.layerEdits) items.forEach(function (it) {
+        var leS = layerEditSpeed(res, pl, it.feature), leF = layerEditFlow(res, pl, it.feature);
+        if (leS !== 1 && it.v > 0) it.v *= leS;
+        if (leF !== 1) it.leF = leF;                       /* a stack edit's flow: this line's extrusion times it (below) */
+      });
       if (MC) {
         /* a layer's filaments: the one loaded first, then the others in slot order (Studio's tool ordering keeps the last of a layer for the
            start of the next); a path before a change ends wiped and retracted */
@@ -3809,7 +3822,7 @@
           var d = Math.hypot(tx - x, ty - y);
           if (!(d > 5e-4)) continue;
           if (it.np) d = Math.hypot(d, z + it.dz[m] - zNow);       /* a curved line's length is along the surface */
-          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1) *
+          var e = it.bead.area * d / filA * F.flow * (objFlow && objFlow[it.obj] ? objFlow[it.obj] : 1) * (first ? firstK : 1) * (it.leF || 1) *
             (it.feature === 'Top surface' ? topK * (objTop && objTop[it.obj] ? objTop[it.obj] : 1) : 1) * (it.ef ? it.ef[m] : 1);
           var fm = vAt(m) * 60;
           if (Math.abs(fm - fNow) > 1e-6) { put('G1 F' + fmt(fm, 3)); fNow = fm; }

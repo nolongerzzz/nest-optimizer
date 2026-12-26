@@ -2135,12 +2135,22 @@
     slots.forEach(function (k, j) { paths[k] = out[j]; });
     return [out[0].pts[0][0], out[0].pts[0][1]];
   }
-  /** The layer edit (o.layerEdits) a layer at print Z `z` falls in - the last listed that holds it - or null. */
+  /** The layer edits (o.layerEdits) a layer at print Z `z` falls in, as one: each setting from the last listed edit that sets it - or null.
+   *  (Until 2026-12-26 the last edit holding the layer stood alone; the stack editor lays several on one stack - a pattern here, a speed there.) */
   function layerEditAt(edits, z) {
     var hit = null;
-    for (var k = 0; k < edits.length; k++) { var e = edits[k]; if (e && z >= e.fromZ - 1e-4 && z <= e.toZ + 1e-4) hit = e; }
+    for (var k = 0; k < edits.length; k++) {
+      var e = edits[k];
+      if (!e || !(z >= e.fromZ - 1e-4 && z <= e.toZ + 1e-4)) continue;
+      if (!hit) hit = {};
+      for (var f in e) if (e[f] != null && f !== 'feature' && f !== 'speedPct' && f !== 'flowPct') hit[f] = e[f];   /* (speed and flow are the planner's, line type by line type) */
+    }
     return hit;
   }
+  /* A stack edit's patterns: the sparse ones that need nothing from the layers around them (lightning and adaptive cubic are grown over the
+     whole part), and the solid ones the surfaces take */
+  var EDIT_SPARSE = { grid: 1, zigzag: 1, alignedrectilinear: 1, lines: 1, concentric: 1, archimedeanchords: 1, '3dhoneycomb': 1, gyroid: 1, cubic: 1, honeycomb: 1 };
+  var EDIT_SOLID = { zigzag: 1, monotonic: 1, monotonicline: 1, lines: 1, concentric: 1, archimedeanchords: 1, hilbertcurve: 1, octagramspiral: 1, wavescales: 1, herringbone: 1, chevron: 1 };
 
   /**
    * Lightning for one object: adds each layer's 'Sparse infill' paths to layers[i].paths.
@@ -3617,6 +3627,15 @@
           var lEdit = lEdits ? layerEditAt(lEdits, PL[i].printZ) : null;
           var lEditA = lEdit && lEdit.angleDeg != null && isFinite(lEdit.angleDeg) ? lEdit.angleDeg * Math.PI / 180 : null;
           if (lEdit && lEdit.density > 0) { o = Object.assign({}, o, { sparseDensity: lEdit.density }); oS = Object.assign({}, oS, { sparseDensity: lEdit.density }); }
+          /* THE STACK EDITOR'S (2026-12-26: "click on this green rectilinear line ... swapping out pattern ... line width ... to customize stacks of
+             layers, not just whole pieces"): these layers' sparse pattern, their solid pattern (the surfaces' too), their infill's line width */
+          if (lEdit && (lEdit.sparsePattern || lEdit.solidPattern || lEdit.widthMm > 0)) {
+            var lOver = {};
+            if (EDIT_SPARSE[lEdit.sparsePattern]) lOver.sparsePattern = lEdit.sparsePattern;
+            if (EDIT_SOLID[lEdit.solidPattern]) { lOver.solidPattern = lEdit.solidPattern; lOver.topPattern = null; lOver.bottomPattern = null; }
+            if (lEdit.widthMm > 0) { lOver.infillWidthMm = lEdit.widthMm; lOver.solidWidthMm = null; lOver.topWidthMm = null; }
+            o = Object.assign({}, o, lOver); oS = Object.assign({}, oS, lOver);
+          }
           var h = PL[i].h;
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */

@@ -2827,7 +2827,7 @@ async function main() {
     order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])) && !html.includes('id="menu-slice"'), order.join(' '));
   check('...and G-scope is not first in the column (Scale is)', col.indexOf('id="menu-scale"') < col.indexOf('id="btn-microscope"') && col.indexOf('id="menu-scale"') > 0);
   check('G-scope\'s button is the same button: its id, class, label and its file input beside it',
-    /<button id="btn-microscope" class="vp-bar-btn btn-gscope" type="button"\s+aria-label="G-scope"\s+title="G-scope: put the plate under the lens[^"]*">G-scope<\/button>\s*<input type="file" id="ms-input" accept="\.stl,\.3mf" class="hidden-quiet" \/>/.test(html));
+    /<button id="btn-microscope" class="vp-bar-btn btn-gscope" type="button"\s+aria-label="G-scope"\s+title="G-scope: put the plate under the lens[^"]*">G-scope<\/button>\s*<input type="file" id="ms-input" accept="\.stl,\.3mf,\.gcode,\.gco,\.g" class="hidden-quiet" \/>/.test(html));
   check('the Print card (docs/PRINT-CARD.md) is the one card: Printer, Filament and the Supports tick first, Slice, Preview and Export its only buttons, and every other slice row in its own sections - printer, adhesion, quality, strength, supports, all closed to begin with',
     (() => { const m = /<details class="vp-menu vp-shell-menu vp-col-menu" id="menu-supports">[\s\S]*?<\/details>\s*<!-- ADD/.exec(html);
       if (!m) return false;

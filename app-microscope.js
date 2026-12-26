@@ -2290,6 +2290,7 @@ var NSO_MICROSCOPE = (function () {
     if (!v || e.button !== 0 || pull) return;
     if (!doc) { notePlatePress(e); return; }
     if (leditPickPress(e)) return;
+    if (stPress(e)) return;
     if (xePress(e)) return;
     if (cmpPick && cmpPick.shape === 'lasso' && lassoBegin(e)) return;     // Compare, Lasso: this press draws the loop
     var own = boxOwnsPress(e);
@@ -2522,6 +2523,7 @@ var NSO_MICROSCOPE = (function () {
     // Compare, Pieces / Lasso: Escape leaves the pick
     if (e.key === 'Escape' && xe.open && xe.sel.length && !pull && !(e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))) { xe.sel = []; xeSync(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && leditPicking) { leditSetPicking(false); e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === 'Escape' && (st.open || st.armed)) { if (st.open) stClose(); else stArm(false); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key === 'Escape' && cmpPick && !pull) { comparePickCancel(); e.preventDefault(); e.stopPropagation(); return; }
     if (e.key !== 'Escape' || !pull || pull.live || pull.cancelled) return;
     // pressed but not yet pulled: Escape lets go of it
@@ -5478,7 +5480,12 @@ var NSO_MICROSCOPE = (function () {
     if (e.angleDeg != null) bits.push('lines ' + e.angleDeg + '\u00b0');
     if (e.startAt) bits.push('fill starts near X ' + (+e.startAt[0]).toFixed(1) + ' Y ' + (+e.startAt[1]).toFixed(1));
     if (e.waveFrom) bits.push('waves start at X ' + (+e.waveFrom[0]).toFixed(1) + ' Y ' + (+e.waveFrom[1]).toFixed(1));
-    if (e.speedPct) bits.push('speed ' + e.speedPct + ' %');
+    var only = e.feature ? ' on ' + e.feature : '';
+    if (e.sparsePattern) bits.push('sparse ' + stPatName(e.sparsePattern));
+    if (e.solidPattern) bits.push('solid ' + stPatName(e.solidPattern));
+    if (e.widthMm) bits.push('infill ' + e.widthMm + ' mm wide');
+    if (e.speedPct) bits.push('speed ' + e.speedPct + ' %' + only);
+    if (e.flowPct) bits.push('flow ' + e.flowPct + ' %' + only);
     var a = layerNoOfZ(e.fromZ), b = layerNoOfZ(e.toZ);
     var where = a && b ? (a === b ? 'Layer ' + a : 'Layers ' + a + ' - ' + b) : 'Z ' + e.fromZ + (e.toZ !== e.fromZ ? ' - ' + e.toZ : '') + ' mm';
     return where + ' (Z ' + e.fromZ.toFixed(2) + (e.toZ !== e.fromZ ? ' - ' + e.toZ.toFixed(2) : '') + '): ' + bits.join(', ');
@@ -5498,6 +5505,7 @@ var NSO_MICROSCOPE = (function () {
   }
   function syncLayerEdit() {
     xeSync();
+    stSync();
     var box = $('ms-ledit'), tg = $('ms-ledit-toggle'), row = $('ms-ledit-row');
     if (row) row.style.display = onCardSlice() && !previewMode ? '' : 'none';   /* the plate's slice only: an imported file has no card to slice it again */
     var tp = $('ms-to-preview');                                               /* the way back to the Preview the card opened */
@@ -5549,7 +5557,7 @@ var NSO_MICROSCOPE = (function () {
   }
   /** Slice the plate again (the Print card, its layer edits in) and open it here on the slider's layers as they are now. */
   function leditReslice(said) {
-    var P = leditCard(), rd = $('ms-ledit-read');
+    var P = leditCard(), rd = { set textContent(t) { var a = $('ms-ledit-read'), b = $('ms-stack-read'); if (a) a.textContent = t; if (b) b.textContent = t; } };   /* (the stack editor reads the same) */
     if (!P || leditBusy) return;
     leditBusy = true;
     leditPending = zr ? { fromZ: zAt(zr.lo), toZ: zAt(zr.hi) } : null;
@@ -5577,6 +5585,212 @@ var NSO_MICROSCOPE = (function () {
     leditStart = null; leditWave = null; leditPicking = false;
     P.setLayerEdits(P.layerEdits().concat([e]));
     leditReslice('Added: ' + leditWhat(e) + '. ');
+  }
+
+  /* ============================================================================================================================
+     STACK EDIT (the owner, 2026-12-26: "click on this green rectilinear line for example, an editor window pops up, and gives me the options
+     of swapping out pattern, change the start/direction it prints.. speed/line width.. Etc.. to customize stacks of layers, not just whole
+     pieces. More of an engineering/layer stack testing utility"; docs/GSCOPE-STACK-EDIT.md).
+     Armed with the main card's Stack edit, a click on a line of the plate's slice opens a small window on that line: its type, and its stack
+     - the run of layers around it that have that type (or its layer alone, or the slider's range, or any two layer numbers). What the window
+     sets is one of the plate's layer edits (Layer edit's own list, nso_layer_edits): the stack's patterns, density, line direction, infill
+     width and fill start, and the speed and flow of that one line type (or of every line). Apply slices the plate again and stays on the
+     stack; the stack's edit is found again by its layers and line type, so a second Apply changes it instead of piling another on.
+     ============================================================================================================================ */
+  var st = { armed: false, open: false, feature: null, zi: 0, at: null, mmps: 0, w: 0, dirty: false, has: null, hasDoc: null, drag: null };
+  var ST_SPARSE = ['grid', 'zigzag', 'alignedrectilinear', 'lines', 'concentric', 'archimedeanchords', '3dhoneycomb', 'gyroid', 'cubic', 'honeycomb'];
+  var ST_SOLID = ['zigzag', 'monotonic', 'monotonicline', 'concentric', 'archimedeanchords', 'hilbertcurve', 'octagramspiral', 'wavescales', 'herringbone', 'chevron'];
+  var ST_PAT_NAME = { zigzag: 'rectilinear', alignedrectilinear: 'aligned rectilinear', archimedeanchords: 'archimedean chords', '3dhoneycomb': '3D honeycomb', monotonicline: 'monotonic line',
+                      hilbertcurve: 'hilbert curve', octagramspiral: 'octagram spiral', wavescales: 'wave scales' };
+  function stPatName(p) { return ST_PAT_NAME[p] || p; }
+  function stOk() { return !!(onCardSlice() && !previewMode && leditCard() && zr); }
+  function stArm(on) {
+    st.armed = !!on && stOk();
+    if (!st.armed && st.open) stClose();
+    if (view && view.renderer && !leditPicking) view.renderer.domElement.style.cursor = st.armed ? 'pointer' : '';
+    stSync();
+  }
+  function stClose() { st.open = false; st.dirty = false; stSync(); }
+  /** The layers (zLevel indices) that hold each line type, for "This run". */
+  function stHas() {
+    if (st.hasDoc === doc && st.has) return st.has;
+    var m = {};
+    doc.segments.forEach(function (s) { (m[s.feature] || (m[s.feature] = {}))[s.zi] = 1; });
+    st.has = m; st.hasDoc = doc;
+    return m;
+  }
+  function stRunOf(feature, zi) {
+    var h = stHas()[feature] || {}, lo = zi, hi = zi;
+    if (!h[zi]) return [zi, zi];
+    while (h[lo - 1]) lo--;
+    while (h[hi + 1]) hi++;
+    return [lo, hi];
+  }
+  /** A press while armed: on a line, it opens the editor on that line. True when the press was the editor's. */
+  function stPress(e) {
+    if (!st.armed || !stOk() || leditPicking || leditBusy || xe.open) return false;
+    var lh = lineHitAt(e);
+    if (!lh || !lh.seg) return false;
+    e.stopImmediatePropagation(); e.preventDefault();
+    stOpenOn(lh.seg, lh.point, e.clientX, e.clientY);
+    return true;
+  }
+  function stOpenOn(seg, point, cx, cy) {
+    st.open = true; st.dirty = false;
+    st.feature = seg.feature; st.zi = seg.zi;
+    st.at = point ? [Math.round((point.x + doc.cx) * 100) / 100, Math.round((doc.cy - point.z) * 100) / 100] : null;
+    st.mmps = seg.mv && seg.mv.f > 0 ? seg.mv.f / 60 : 0; st.w = seg.w || 0;
+    var run = stRunOf(seg.feature, seg.zi);
+    stSetRange(run[0], run[1]);
+    var el = $('ms-stack');
+    if (el) {
+      el.hidden = false;
+      var w = el.offsetWidth || 318, h = el.offsetHeight || 520;
+      el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, cx + 18)) + 'px';
+      el.style.top = Math.max(8, Math.min(window.innerHeight - h - 8, cy - 60)) + 'px';
+    }
+    stLoad();
+    stSync();
+  }
+  function stNum(id) { var v = parseFloat(($(id) || {}).value); return isFinite(v) ? v : null; }
+  function stSet(id, v) { var el = $(id); if (el) el.value = v == null ? '' : String(v); }
+  function stSetRange(lo, hi) { stSet('ms-stack-from', lo + 1); stSet('ms-stack-to', hi + 1); }
+  /** The stack's layers as the boxes have them: [lo, hi] zLevel indices, or null. */
+  function stRange() {
+    if (!doc || doc.kind !== 'toolpath') return null;
+    var a = stNum('ms-stack-from'), b = stNum('ms-stack-to'), n = doc.zLevels.length;
+    if (a == null || b == null) return null;
+    a = Math.max(1, Math.min(n, Math.round(a))); b = Math.max(1, Math.min(n, Math.round(b)));
+    return [Math.min(a, b) - 1, Math.max(a, b) - 1];
+  }
+  function stOnly() { var c = $('ms-stack-only'); return !!(c && c.checked && st.feature); }
+  /** The edit the window holds: { e, any } - e with the stack's layers and line type, any: it sets something. */
+  function stDraft() {
+    var r = stRange();
+    if (!r) return null;
+    var e = { fromZ: zAt(r[0]), toZ: zAt(r[1]), feature: stOnly() ? st.feature : null };
+    var sp = stNum('ms-stack-speed'), fl = stNum('ms-stack-flow'), den = stNum('ms-stack-density'), ang = stNum('ms-stack-angle'), wd = stNum('ms-stack-width');
+    e.speedPct = sp > 0 && Math.round(sp) !== 100 ? Math.max(5, Math.min(300, Math.round(sp))) : null;
+    e.flowPct = fl > 0 && Math.round(fl) !== 100 ? Math.max(50, Math.min(150, Math.round(fl))) : null;
+    e.fill = ($('ms-stack-fill') || {}).value || null;
+    e.sparsePattern = ($('ms-stack-sparse') || {}).value || null;
+    e.solidPattern = ($('ms-stack-solid') || {}).value || null;
+    e.density = den > 0 ? Math.min(100, Math.round(den)) : null;
+    e.angleDeg = ang != null ? ((Math.round(ang) % 180) + 180) % 180 : null;
+    e.widthMm = wd > 0 ? Math.round(Math.max(0.2, Math.min(1.2, wd)) * 100) / 100 : null;
+    var sc = $('ms-stack-start');
+    e.startAt = sc && sc.checked && st.at ? st.at.slice() : null;
+    var any = !!(e.speedPct || e.flowPct || e.fill || e.sparsePattern || e.solidPattern || e.density || e.angleDeg != null || e.widthMm || e.startAt);
+    return { e: e, any: any };
+  }
+  function stSame(a, b) { return Math.abs(a.fromZ - b.fromZ) < 1e-3 && Math.abs(a.toZ - b.toZ) < 1e-3 && (a.feature || null) === (b.feature || null); }
+  /** Where in the plate's list this stack's own edit is (same layers, same line type), or -1. */
+  function stFind(list, e) { for (var k = list.length - 1; k >= 0; k--) if (stSame(list[k], e)) return k; return -1; }
+  /** The boxes take this stack's edit as the plate has it (empty when it has none) - unless something was typed. */
+  function stLoad() {
+    if (st.dirty) return;
+    var P = leditCard(), d = stDraft();
+    if (!P || !d) return;
+    var list = P.layerEdits(), k = stFind(list, d.e), x = k >= 0 ? list[k] : {};
+    stSet('ms-stack-speed', x.speedPct); stSet('ms-stack-speed-r', x.speedPct || 100);
+    stSet('ms-stack-flow', x.flowPct); stSet('ms-stack-flow-r', x.flowPct || 100);
+    stSet('ms-stack-fill', x.fill); stSet('ms-stack-sparse', x.sparsePattern); stSet('ms-stack-solid', x.solidPattern);
+    stSet('ms-stack-density', x.density); stSet('ms-stack-angle', x.angleDeg); stSet('ms-stack-width', x.widthMm);
+    var sc = $('ms-stack-start');
+    if (sc) sc.checked = false;
+  }
+  function stTouched() { st.dirty = true; stSync(); }
+  function stApply() {
+    var P = leditCard(), d = stDraft();
+    if (!P || !d || !stOk() || leditBusy) return;
+    var list = P.layerEdits(), k = stFind(list, d.e), said;
+    if (d.any) { if (k >= 0) list[k] = d.e; else list.push(d.e); said = (k >= 0 ? 'Changed: ' : 'Added: ') + leditWhat(d.e) + '. '; }
+    else if (k >= 0) { list.splice(k, 1); said = 'Removed. '; }
+    else return;
+    st.dirty = false;
+    P.setLayerEdits(list);
+    leditReslice(said);
+  }
+  function stSync() {
+    var row = $('ms-stack-row'), tg = $('ms-stack-toggle'), hint = $('ms-stack-hint'), el = $('ms-stack');
+    var ok = stOk();
+    if (row) row.style.display = onCardSlice() && !previewMode ? '' : 'none';
+    if (!ok && !leditBusy) { st.armed = false; st.open = false; }      /* (a slice being made again is between two documents: the window waits) */
+    if (tg) { tg.classList.toggle('active', st.armed); tg.setAttribute('aria-pressed', String(st.armed)); }
+    if (hint) hint.hidden = !st.armed;
+    if (el) el.hidden = !st.open;
+    if (!st.open || !el || !doc || doc.kind !== 'toolpath') return;
+    var G = window.NSOGcodeLines, sw = $('ms-stack-swatch'), P = leditCard();
+    if (sw && G) sw.style.background = '#' + ('000000' + (G.colorForFeature(st.feature) >>> 0).toString(16)).slice(-6);
+    var n = doc.zLevels.length, zi = Math.max(0, Math.min(n - 1, st.zi));
+    $('ms-stack-title').textContent = st.feature;
+    $('ms-stack-sub').textContent = 'Layer ' + (zi + 1) + ' of ' + n + ', Z ' + zAt(zi).toFixed(2) + (st.mmps > 0 ? ' - ' + (st.mmps >= 10 ? Math.round(st.mmps) : st.mmps.toFixed(1)) + ' mm/s' : '') + (st.w > 0 ? ', ' + st.w.toFixed(2) + ' mm wide' : '');
+    $('ms-stack-only-label').textContent = 'Only ' + st.feature + ' lines (off: every line of these layers)';
+    var r = stRange(), d = stDraft(), run = stRunOf(st.feature, zi);
+    var is = function (lo, hi) { return !!(r && r[0] === lo && r[1] === hi); };
+    [['ms-stack-this', is(zi, zi)], ['ms-stack-run', is(run[0], run[1])], ['ms-stack-slider', !!zr && is(zr.lo, zr.hi)]].forEach(function (b) { var x = $(b[0]); if (x) x.classList.toggle('active', b[1]); });
+    $('ms-stack-z').textContent = r ? (r[0] === r[1] ? '1 layer, Z ' + zAt(r[0]).toFixed(2) : (r[1] - r[0] + 1) + ' layers, Z ' + zAt(r[0]).toFixed(2) + ' - ' + zAt(r[1]).toFixed(2)) + ' mm' : 'Two layer numbers, 1 to ' + n + '.';
+    var sl = $('ms-stack-start-label');
+    if (sl) sl.textContent = st.at ? 'Fill starts where I clicked (X ' + st.at[0].toFixed(1) + ', Y ' + st.at[1].toFixed(1) + ')' : 'Fill starts where I clicked';
+    var list = P ? P.layerEdits() : [], k = d ? stFind(list, d.e) : -1;
+    setDisabled($('ms-stack-apply'), !(P && d && !leditBusy && st.dirty && (d.any || k >= 0)));
+    var ap = $('ms-stack-apply');
+    if (ap) ap.textContent = d && !d.any && k >= 0 ? 'Remove and slice' : k >= 0 ? 'Change and slice' : 'Apply and slice';
+    var ul = $('ms-stack-list');
+    if (ul) {
+      ul.textContent = '';
+      list.forEach(function (e, i) {
+        if (!r || e.toZ < zAt(r[0]) - 1e-3 || e.fromZ > zAt(r[1]) + 1e-3) return;        /* the plate's edits on these layers */
+        var it = document.createElement('div'); it.className = 'ms-stack-item' + (i === k ? ' mine' : '');
+        var t = document.createElement('span'); t.textContent = leditWhat(e);
+        var x = document.createElement('button'); x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Remove this edit and slice again'; x.setAttribute('aria-label', 'Remove: ' + leditWhat(e));
+        x.disabled = !!leditBusy;
+        x.addEventListener('click', function () { var l = P.layerEdits(); l.splice(i, 1); P.setLayerEdits(l); st.dirty = false; leditReslice('Removed. '); });
+        it.appendChild(t); it.appendChild(x); ul.appendChild(it);
+      });
+    }
+    var rd = $('ms-stack-read');
+    if (rd && !leditBusy && !/^(Not sliced|Sliced, but)/.test(rd.textContent)) rd.textContent = k >= 0 ? 'This stack has an edit: the boxes show it.' : 'Set what changes on these layers, then Apply and slice.';
+    /* (the window stays whole on the screen as its list grows) */
+    var over = el.offsetTop + el.offsetHeight - (window.innerHeight - 8);
+    if (over > 0) el.style.top = Math.max(8, el.offsetTop - over) + 'px';
+  }
+  /** The window's own controls, bound once (mount). */
+  function stBind() {
+    var sel = function (id, list) {
+      var s = $(id);
+      if (!s) return;
+      [''].concat(list).forEach(function (p) { var o = document.createElement('option'); o.value = p; o.textContent = p ? stPatName(p) : 'As sliced'; s.appendChild(o); });
+    };
+    sel('ms-stack-sparse', ST_SPARSE); sel('ms-stack-solid', ST_SOLID);
+    bind('ms-stack-toggle', 'click', function () { stArm(!st.armed); });
+    bind('ms-stack-close', 'click', stClose);
+    ['ms-stack-speed', 'ms-stack-flow', 'ms-stack-density', 'ms-stack-angle', 'ms-stack-width'].forEach(function (id) { bind(id, 'input', stTouched); });
+    ['ms-stack-fill', 'ms-stack-sparse', 'ms-stack-solid', 'ms-stack-start'].forEach(function (id) { bind(id, 'change', stTouched); });
+    [['ms-stack-speed-r', 'ms-stack-speed'], ['ms-stack-flow-r', 'ms-stack-flow']].forEach(function (p) {
+      bind(p[0], 'input', function () { stSet(p[1], $(p[0]).value); stTouched(); });
+      bind(p[1], 'input', function () { var v = stNum(p[1]); $(p[0]).value = v > 0 ? v : 100; });
+    });
+    /* the stack: its layers and its line type name the edit - another stack shows its own (unless something was typed) */
+    var moved = function () { stLoad(); stSync(); };
+    ['ms-stack-from', 'ms-stack-to'].forEach(function (id) { bind(id, 'input', moved); });
+    bind('ms-stack-only', 'change', moved);
+    bind('ms-stack-this', 'click', function () { stSetRange(st.zi, st.zi); moved(); });
+    bind('ms-stack-run', 'click', function () { var r = stRunOf(st.feature, st.zi); stSetRange(r[0], r[1]); moved(); });
+    bind('ms-stack-slider', 'click', function () { if (zr) { stSetRange(zr.lo, zr.hi); moved(); } });
+    bind('ms-stack-reset', 'click', function () { st.dirty = false; ['ms-stack-speed', 'ms-stack-flow', 'ms-stack-fill', 'ms-stack-sparse', 'ms-stack-solid', 'ms-stack-density', 'ms-stack-angle', 'ms-stack-width'].forEach(function (id) { stSet(id, null); });
+      stSet('ms-stack-speed-r', 100); stSet('ms-stack-flow-r', 100); var sc = $('ms-stack-start'); if (sc) sc.checked = false; stTouched(); });
+    bind('ms-stack-apply', 'click', stApply);
+    /* the window is dragged by its head */
+    var head = $('ms-stack-head'), el = $('ms-stack');
+    if (head && el) head.addEventListener('pointerdown', function (e) {
+      if (e.target && e.target.id === 'ms-stack-close') return;
+      var x0 = e.clientX - el.offsetLeft, y0 = e.clientY - el.offsetTop;
+      var mv = function (ev) { el.style.left = Math.max(0, Math.min(window.innerWidth - 60, ev.clientX - x0)) + 'px'; el.style.top = Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - y0)) + 'px'; };
+      var up = function () { window.removeEventListener('pointermove', mv, true); window.removeEventListener('pointerup', up, true); };
+      window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true);
+      e.preventDefault();
+    });
   }
 
   /* ============================================================================================================================
@@ -8626,6 +8840,7 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-xedit-undo', 'click', function () { xeUndo(); });
     bind('ms-xedit-revert', 'click', function () { xeRevert(); });
     bind('ms-xedit-download', 'click', xeDownload);
+    stBind();
     bind('ms-ledit-toggle', 'click', function () { leditOpen = !leditOpen; syncLayerEdit(); });
     bind('ms-ledit-range', 'click', function () { leditTop = false; syncLayerEdit(); });
     bind('ms-ledit-top', 'click', function () { leditTop = true; syncLayerEdit(); });
@@ -8800,6 +9015,9 @@ var NSO_MICROSCOPE = (function () {
     lineEditApply: xeApply, lineEditUndo: xeUndo, lineEditRevert: xeRevert,
     lineEditText: function () { return xe.text; },
     setLayerEditOpen: function (on) { leditOpen = !!on; syncLayerEdit(); return leditOpen; },
+    /** The stack editor (tests): its state, arming it, and opening it on the line at a screen point. */
+    stackEdit: function () { var d = st.open ? stDraft() : null; return { armed: st.armed, open: st.open, feature: st.feature, layer: st.zi + 1, range: st.open ? stRange() : null, draft: d && d.e, any: !!(d && d.any), dirty: st.dirty, busy: leditBusy }; },
+    setStackEditArmed: function (on) { stArm(on); return st.armed; },
     isSliced: function (arrayBuffer) {
       return threeMFHasToolpath(arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer));
     },

@@ -3602,6 +3602,41 @@ select:focus, input:focus {
 .ms-step-back:disabled { opacity: 0.4; cursor: default; }
 /* LAYER EDIT: closed until opened; a label beside each control, the plate's edits a line each with its remove. */
 #ms-ledit { margin-top: 6px; }
+/* THE STACK EDITOR: a small window by the line that was clicked (app-microscope.js, the st block) */
+.ms-main-card #ms-stack-toggle.active { background: rgba(59,130,246,0.25); border-color: var(--accent); }
+.ms-main-card #ms-stack-hint { margin: 4px 0 0; }
+.ms-stack { position: fixed; z-index: 60; width: 318px; max-height: calc(100vh - 24px); overflow: auto; padding: 10px 12px 10px; border-radius: 10px;
+  background: rgba(17, 24, 39, 0.97); border: 1px solid var(--accent); box-shadow: 0 12px 34px rgba(0,0,0,0.55); color: var(--text); font-size: 12px; }
+.ms-stack[hidden] { display: none; }
+.ms-stack-head { display: flex; align-items: center; gap: 8px; cursor: move; user-select: none; margin-bottom: 2px; }
+.ms-stack-head b { flex: 1 1 auto; font-size: 13px; }
+.ms-stack-swatch { width: 12px; height: 12px; border-radius: 3px; flex: 0 0 auto; }
+.ms-stack-sec { margin: 10px 0 4px; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; }
+.ms-stack-field { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 6px; margin: 4px 0; color: var(--muted); }
+.ms-stack-field > span:last-child { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.ms-stack input[type="number"], .ms-stack select { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; color: var(--text); font: inherit; padding: 3px 6px; }
+.ms-stack input[type="number"] { width: 62px; }
+.ms-stack select { max-width: 180px; }
+.ms-stack input[type="range"] { flex: 0 1 104px; width: 104px; min-width: 0; accent-color: var(--accent); }
+.ms-stack-check { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: var(--text); }
+.ms-stack button { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; cursor: pointer; }
+.ms-stack button:hover:not(:disabled) { border-color: var(--accent); }
+.ms-stack button:disabled { opacity: 0.4; cursor: default; }
+.ms-stack button.active { background: rgba(59,130,246,0.25); border-color: var(--accent); }
+.ms-stack-head button { padding: 0 8px; font-size: 16px; line-height: 22px; }
+.ms-stack-seg { display: flex; margin: 4px 0; }
+.ms-stack-seg button { flex: 1 1 0; border-radius: 0; padding: 4px 4px; }
+.ms-stack-seg button:first-child { border-radius: 6px 0 0 6px; }
+.ms-stack-seg button + button { margin-left: -1px; }
+.ms-stack-seg button:last-child { border-radius: 0 6px 6px 0; }
+.ms-stack-btns { display: flex; gap: 8px; margin: 10px 0 6px; }
+.ms-stack-btns #ms-stack-apply { flex: 1 1 auto; background: rgba(59,130,246,0.3); border-color: var(--accent); }
+.ms-stack-list { max-height: 120px; overflow: auto; }
+.ms-stack-item { display: flex; align-items: flex-start; gap: 6px; line-height: 1.4; padding: 2px 0; border-top: 1px solid rgba(255,255,255,0.06); }
+.ms-stack-item span { flex: 1 1 auto; }
+.ms-stack-item.mine span { color: var(--text); }
+.ms-stack-item button { flex: 0 0 auto; padding: 0 6px; }
+.ms-stack .ms-note { margin: 4px 0; }
 .ms-main-card .ms-ledit-field { display: grid; grid-template-columns: 100px max-content max-content max-content; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; color: var(--muted); }
 .ms-main-card .ms-ledit-field select { width: auto; max-width: 130px; }
 .ms-main-card .ms-ledit-field input[type="number"] { width: 64px; }
