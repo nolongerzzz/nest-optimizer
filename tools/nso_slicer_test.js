@@ -1219,6 +1219,15 @@ function frustum(n, r0, r1, z0, z1) {
       const d1 = Math.hypot(r.floors[0][0][0] - r.end[0], r.floors[0][0][1] - r.end[1]), f = r.floors.concat(z.floors).flat();
       check('3 walls round the wave: the innermost first, out to ' + out.map(v => v.toFixed(2)).join(', ') + ', no travel between them; the floor starts ' + d1.toFixed(2) + ' mm from where they end, every floor wall on the post, with no wave walls too',
         air.length === 3 && post.length >= 3 && Math.abs(out[1] - out[0] - 0.35) < 0.01 && Math.abs(out[2] - out[1] - 0.35) < 0.01 && out[2] < 19.8 && joined && d1 < 1 && f.length >= 6 && f.every(q => q[0] < 0.1) && z.walls.length === 0, JSON.stringify([out, post.length, joined, r.end, r.floors, z.floors, z.walls.length])); }
+    /* THE WAVE, ITS WALLS, THEN THE CASCADE (the owner, 2026-12-27: "the order allows the wave walls to go down after the wave, and before any
+       cascade begins stacking"): with a head start of the whole reach, that order and no other; with half of it the cascade is begun while the
+       wave grows, and there are no walls */
+    { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bx(-10, -12, 0, 0, 12, 6.4); bx(0, -12, 5, 20, 12, 6.4);
+      const order = (lead, over) => { const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, Object.assign({ layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: 2, waveBuildUp: true, waveBuildLayers: 6, waveBuildLeadMm: lead, waveWallLoops: 2, waveWallSpeedMm: 1 }, over)), wasm).objects[0].layers;
+        return wl.find(l => l.paths.some(pa => pa.wave)).paths.filter(pa => pa.wave || pa.waveLift > 0).map(pa => pa.waveLift > 0 ? 'cascade' : pa.waveWall ? 'walls' : 'wave').filter((k, i, a) => k !== a[i - 1]).join(' > '); };
+      const full = order(20), leaf = order(20, { waveInfillLeaf: true }), half = order(10), none = order(20, { waveWallLoops: 0 });
+      check('a cascade with a head start of the whole reach: ' + full + '; a lily pad too; with half of it no walls', full === 'wave > walls > cascade' && leaf === full && !/walls/.test(half) && /cascade > wave/.test(half) && none === 'wave > cascade', JSON.stringify([full, leaf, half, none])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);

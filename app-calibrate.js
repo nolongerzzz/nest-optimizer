@@ -1083,7 +1083,7 @@
       if (ph > 0) { var nPh = Math.ceil(Math.min(floors + cl, floors + above) / ph); lines.push('The cascade is ' + nPh + ' phase' + (nPh === 1 ? '' : 's') + ' of up to ' + ph + ' layers' + (nPh === 1 ? ': for a second, Cascade Layers over ' + Math.max(0, ph - floors) + (above + floors > ph ? '' : ' and a taller Build above') : '') + '.'); }
     }
     var ww = num0('cal-waves-waveWalls', 0), fl1 = $('cal-waves-floorList') ? String($('cal-waves-floorList').value) : '', tieOn = $('cal-waves-tie') && $('cal-waves-tie').checked;
-    if (ww > 0 && !waveWallLaid({ waveWalls: ww, tie: tieOn, floors: floors, floorList: fl1, build: build, above: above })) lines.push('Wave walls are not laid: with floors tied to the wave, or a cascade on it, the nozzle cannot get back down to its edge. For them, untick Tie as it grows and Cascade (or no Floor layers and no Build above).');
+    if (ww > 0 && !waveWallLaid({ waveWalls: ww, tie: tieOn, floors: floors, floorList: fl1, build: build, above: above, buildLead: num0('cal-waves-buildLead', 0), reach: num0('cal-waves-reach', 30) })) lines.push('Wave walls are not laid: with floors tied to the wave, or a cascade on it, the nozzle cannot get back down to its edge. For them, untick Tie as it grows, and Cascade too or give it a Head start of the whole Reach (' + num0('cal-waves-reach', 30) + ' mm).');
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
@@ -1118,8 +1118,8 @@
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
-  /* (walls round the wave: only while nothing is laid on the wave as it grows - no tied floor, no cascade; nso_slicer.js waveWallSpeedMm) */
-  function waveWallLaid(v) { return v.waveWalls > 0 && !(v.tie && v.floors > 0 && (!v.floorList || /^wave/.test(v.floorList))) && !(v.build && (v.floors > 0 || v.above > 0)); }
+  /* (walls round the wave: only while nothing is laid on the wave as it grows - no tied floor, no cascade but one whose Head start is the whole reach; nso_slicer.js waveWallSpeedMm) */
+  function waveWallLaid(v) { return v.waveWalls > 0 && !(v.tie && v.floors > 0 && (!v.floorList || /^wave/.test(v.floorList))) && !(v.build && (v.floors > 0 || v.above > 0) && !(v.buildLead >= v.reach)); }
   function waveLabel(v) {
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (waveWallLaid(v) ? ', ' + v.waveWalls + ' wave wall' + (v.waveWalls === 1 ? '' : 's') + (v.waveWall > 0 ? ' ' + v.waveWall + ' mm/s' : '') : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +

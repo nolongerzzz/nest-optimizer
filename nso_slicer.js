@@ -4438,8 +4438,25 @@
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
             if (o.waveTie) for (var ta = 1; ta <= (o._floorPats ? o._tieCount : Math.max(1, flT)) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
             var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
-            if (o.waveWallLoops > 0 && (tieAbove.length || (o.waveBuildUp && i + 1 < n))) oT = Object.assign({}, oT, { _waveWallOff: true });
-            var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, oT, { waveTie: false }), waveCap);
+            if (o.waveWallLoops > 0 && tieAbove.length) oT = Object.assign({}, oT, { _waveWallOff: true });
+            var layWave = function (oX) { return wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, tieAbove.length || !o.waveTie ? oX : Object.assign({}, oX, { waveTie: false }), waveCap); };
+            var wv = layWave(oT);
+            /* WALLS ROUND THE WAVE, THEN THE CASCADE (the owner, 2026-12-27: "if the wave has a full head start, and wave walls on..plus cascade
+               ticked.. the order allows the wave walls to go down after the wave, and before any cascade begins stacking"): only when the
+               cascade's Head start covers the whole wave, so that no strip is due before the last front (waveBuildUp's own count: each
+               front's nearest point, in the strips' shape). Else no walls: the wave edge to edge */
+            if (wv.wall && o.waveBuildUp && i + 1 < n) {
+              var wF = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o), wLeaf = o.waveInfillLeaf ? leafOf(wF, g.polys(waveZone), o, h) : o.waveInfillSpokes && o.waveInfillTeeth ? sawOf(wF, g.polys(waveZone), o, h) : null;
+              var wBelow = g.polys(below), wInZ = insideIndex(g.polys(waveZone)), wD = wLeaf ? wLeaf.D : function (x, y) { return wInZ(x, y) ? polysDist(wBelow, x, y) : 0; };
+              var wGrown = wv.paths.reduce(function (m, pa) {
+                if (pa.waveWall || pa.waveLift > 0) return m;
+                var dm = Infinity;
+                for (var wq = 1; wq < pa.pts.length; wq++) for (var wA = pa.pts[wq - 1], wB = pa.pts[wq], wn = Math.max(1, Math.ceil(Math.hypot(wB[0] - wA[0], wB[1] - wA[1]))), wm = 0; wm <= wn; wm++)
+                  dm = Math.min(dm, wD(wA[0] + (wB[0] - wA[0]) * wm / wn, wA[1] + (wB[1] - wA[1]) * wm / wn));
+                return dm < Infinity ? Math.max(m, dm) : m;
+              }, -Infinity);
+              if (!(o.waveBuildLeadMm > 0 && wGrown < o.waveBuildLeadMm - 1e-3)) wv = layWave(Object.assign({}, oT, { _waveWallOff: true }));
+            }
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
@@ -5983,7 +6000,7 @@
       }
       var frontMin = [], sufMin = [], fi = 0;
       L.paths.forEach(function (pa) {
-        if (!(pa.wave && !(pa.waveLift > 0)) || !pa.pts) return;
+        if (!(pa.wave && !(pa.waveLift > 0)) || pa.waveWall || !pa.pts) return;     /* (the wave's own walls are no front: laid when it is whole) */
         var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, dm = Infinity;
         for (var q = 0; q < pts.length; q++) {
           var n = q ? Math.max(1, Math.ceil(Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]))) : 1;
@@ -5993,7 +6010,7 @@
       });
       for (var fs = frontMin.length - 1, run = Infinity; fs >= 0; fs--) { run = Math.min(run, frontMin[fs]); sufMin[fs] = run; }
       L.paths.forEach(function (pa) {
-        var front = pa.wave && !(pa.waveLift > 0) && !!pa.pts;
+        var front = pa.wave && !(pa.waveLift > 0) && !pa.waveWall && !!pa.pts;
         /* before the next front: the strips the wave has grown past - by waveBuildLeadMm more, its head start (the owner, 2026-12-20: "the wave
            doesn't need immediate trailing to fly straight and flat") */
         if (front && grown > -Infinity) emit(Math.floor((Math.min(grown, sufMin[fi]) - lead + 1e-6) / step));
@@ -6052,7 +6069,7 @@
            wave_overhang_wall_speed; 0: the wave's; the owner, 2026-12-27: "printing a wave, with a super slow wall at the end", then "a number
            of walls option"). A wave spacing apart, the innermost first, beside the strands' ends - a quarter wall over them - and each next one
            beside the last, the outer wall at the edge. (The old outline, o.waveOutline, is laid over ends that reach the edge.) With something
-           standing on the wave (ties, a cascade) there is no way back down to its edge: none (o._waveWallOff) */
+           standing on the wave (ties, a cascade begun before the wave is whole) there is no way back down to its edge: none (o._waveWallOff) */
         wallN = o._waveWallOff ? 0 : Math.max(0, Math.round(o.waveWallLoops || 0)), wallSp = sp,
         roomIn = function (n) { return g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, n ? -(w / 2 + (n - 1) * wallSp + (1 - TIE_RIM_OVERLAP) * w) : -w / 2)); },
         room = roomIn(wallN);
@@ -6078,6 +6095,7 @@
           var pa = { feature: 'Overhang wall', width: w, closed: false, pts: p2, wave: true, waveArea: aPc > 0 ? aPc : o.waveFlowMm3 > 0 ? o.waveFlowMm3 : null,
                      waveSpeed: v2, waveFan: o.waveFanPct >= 0 ? o.waveFanPct : null };
           if (lift > 0) pa.waveLift = lift;
+          if (pick.plain) pa.waveWall = true;
           if (o.waveAccel > 0) pa.waveAccel = o.waveAccel;          /* the part's own wave acceleration, for the planner's M204 */
           if (coasting) { pa.waveArea = WAVE_COAST_AREA_MM2; pa.waveCoast = true; }
           out.push(pa);
