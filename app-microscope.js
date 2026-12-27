@@ -4270,7 +4270,72 @@ var NSO_MICROSCOPE = (function () {
   // order. inMainRange is every whole layer (what the overview and the isolation are
   // built from, rebuilt only when a layer is crossed); inZRange adds the part layer's
   // drawn moves (what the rest of G-scope counts as shown: Take band, Measure, hover).
-  function inMainRange(s) { return !zr || (s.zi >= zr.lo && (zr.part < 1 ? s.zi < zr.hi : s.zi <= zr.hi)); }
+  function inMainRange(s) { return !zr || (s.zi >= zr.lo && (zr.part < 1 ? s.zi < zr.hi : s.zi <= zr.hi) && subIn(s)); }
+
+  /* THE LEVELS INSIDE A LAYER (the owner, 2026-12-26: the wave and its floors, the cascade's phases - "they're all in one glued stack ...
+     they don't separate in play, or during scrubbing the bar at all. The only way I can see what's inside the brick is to press play and
+     catch a few strips of it"). A line laid above its own layer - a wave's tie, a floor, a cascade's strip - stays in that layer (zLevel:
+     the slider and Play go by it, so the climbing plays in the file's order), which is why the slider cannot part them. So the slider's top
+     layer, when it holds lines at more than one height, can be shown a level at a time: one level alone, or up to one. It is a filter on
+     what is drawn of that layer and nothing else - the bar and Play run what is left of it, in print order. */
+  var sub = null, subKept = null;      /* sub: { doc, zi, k, mode: 'only' | 'upto' } */
+  function subBin(z) { return Math.round(z * 50); }      /* 0.02 mm: a level's lines are at one height */
+  /** The heights the lines of layer `zi` are laid at, bottom up: [{ z, n, feature (the most of it, by length) }]. */
+  function subLevels(zi) {
+    if (!doc || doc.kind !== 'toolpath') return [];
+    if (subKept && subKept.segs === doc.segments && subKept.zi === zi) return subKept.levels;
+    var by = {};
+    layerSegs(zi).forEach(function (s) {
+      if (s.feature === 'Travel') return;
+      var b = subBin(s.z), e = by[b] || (by[b] = { z: s.z, n: 0, len: {} });
+      e.n++; e.len[s.feature] = (e.len[s.feature] || 0) + Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
+    });
+    var levels = Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (b, i) {
+      var e = by[b], f = Object.keys(e.len).sort(function (x, y) { return e.len[y] - e.len[x]; })[0];
+      return { bin: b, z: e.z, n: e.n, feature: f, i: i };
+    });
+    var at = {};
+    levels.forEach(function (l) { at[l.bin] = l.i; });
+    levels.at = at;
+    subKept = { segs: doc.segments, zi: zi, levels: levels };
+    return levels;
+  }
+  function subOn() { return !!(sub && doc && sub.doc === doc && zr && sub.zi === zr.hi); }
+  function subKey() { return subOn() ? sub.zi + ':' + sub.k + ':' + sub.mode : ''; }
+  /** Is this line of the level(s) shown? Every line is, off the slider's top layer or with every level shown. */
+  function subIn(s) {
+    if (!subOn() || s.zi !== sub.zi || s.feature === 'Travel') return true;
+    var i = subLevels(sub.zi).at[subBin(s.z)];
+    return sub.mode === 'only' ? i === sub.k : i <= sub.k;
+  }
+  /** Show level `k` (0: the lowest) of the slider's top layer - alone or up to it - or, with null, every level. */
+  function subSet(k, mode) {
+    if (!doc || doc.kind !== 'toolpath' || !zr) return;
+    var lv = subLevels(zr.hi);
+    if (k == null || lv.length < 2) sub = null;
+    else sub = { doc: doc, zi: zr.hi, k: Math.max(0, Math.min(lv.length - 1, Math.round(k))), mode: mode === 'upto' ? 'upto' : mode === 'only' ? 'only' : (sub && subOn() ? sub.mode : 'only') };
+    scrubKept = null;
+    viewChangedSoon();
+    syncBar();
+    subSync();
+  }
+  function subSync() {
+    var row = $('ms-lv');
+    if (!row) return;
+    var lv = doc && doc.kind === 'toolpath' && zr ? subLevels(zr.hi) : [];
+    row.hidden = lv.length < 2;
+    if (row.hidden) return;
+    var on = subOn(), k = on ? sub.k : -1, mode = on ? sub.mode : (sub && sub.mode) || 'only';
+    [['ms-lv-only', mode === 'only'], ['ms-lv-upto', mode === 'upto']].forEach(function (b) { var el = $(b[0]); if (el) el.setAttribute('aria-pressed', String(b[1])); });
+    var al = $('ms-lv-all');
+    if (al) al.setAttribute('aria-pressed', String(!on));
+    setDisabled($('ms-lv-prev'), on && k <= 0);
+    setDisabled($('ms-lv-next'), on && k >= lv.length - 1);
+    var rd = $('ms-lv-read'), L = on ? lv[k] : null;
+    if (rd) rd.textContent = !on ? 'Layer ' + (zr.hi + 1) + ' holds ' + lv.length + ' levels, Z ' + lv[0].z.toFixed(2) + ' - ' + lv[lv.length - 1].z.toFixed(2) + ': all shown'
+      : mode === 'only' ? 'Level ' + (k + 1) + ' of ' + lv.length + ' alone: Z ' + L.z.toFixed(2) + ', ' + L.feature
+      : 'Levels 1 - ' + (k + 1) + ' of ' + lv.length + ': up to Z ' + L.z.toFixed(2) + ', ' + L.feature;
+  }
 
   function inZRange(s) {
     if (inMainRange(s)) return true;
@@ -4299,7 +4364,7 @@ var NSO_MICROSCOPE = (function () {
       }
       inSel = selIdsKept.ids;
     }
-    return layerSegs(zi).filter(function (s) { return !CLEARED.has(s.id) && (!inSel || inSel.has(s.id)); });
+    return layerSegs(zi).filter(function (s) { return !CLEARED.has(s.id) && (!inSel || inSel.has(s.id)) && subIn(s); });
   }
 
   var scrubKept = null, EMPTY_SET = new Set();
@@ -4311,8 +4376,8 @@ var NSO_MICROSCOPE = (function () {
   function scrubTop() {
     if (!doc || doc.kind !== 'toolpath' || !zr || !(zr.part < 1)) return null;
     var sel = isolated ? currentSelection : null, selN = sel ? sel.length : 0, k = scrubKept;
-    if (!k || k.segs !== doc.segments || k.zi !== zr.hi || k.sel !== sel || k.selN !== selN || k.cleared !== CLEARED.size) {
-      k = scrubKept = { segs: doc.segments, zi: zr.hi, sel: sel, selN: selN, cleared: CLEARED.size, list: layerDrawn(zr.hi), cut: -1, ids: null };
+    if (!k || k.segs !== doc.segments || k.zi !== zr.hi || k.sel !== sel || k.selN !== selN || k.cleared !== CLEARED.size || k.sub !== subKey()) {
+      k = scrubKept = { segs: doc.segments, zi: zr.hi, sel: sel, selN: selN, cleared: CLEARED.size, sub: subKey(), list: layerDrawn(zr.hi), cut: -1, ids: null };
     }
     // the handle's place along the layer is a place in TIME: a long line takes the
     // track its print takes, travels and retractions too, so the nozzle never leaps
@@ -4363,7 +4428,7 @@ var NSO_MICROSCOPE = (function () {
    */
   var shownKept = null;
   function shownMemo() {
-    var key = [featureSig(), CLEARED.size, zr ? zr.lo + ':' + zr.hi + ':' + (zr.part < 1 ? 'p' + scrubTop().cut : '') : ''].join('/');
+    var key = [featureSig(), CLEARED.size, zr ? zr.lo + ':' + zr.hi + ':' + (zr.part < 1 ? 'p' + scrubTop().cut : '') : '', subKey()].join('/');
     if (!shownKept || shownKept.doc !== doc || shownKept.segs !== doc.segments || shownKept.cleared !== CLEARED || shownKept.key !== key) {
       shownKept = { doc: doc, segs: doc.segments, cleared: CLEARED, key: key, list: shownSegments(), byObj: new Map(), islands: new Map() };
     }
@@ -5140,6 +5205,7 @@ var NSO_MICROSCOPE = (function () {
   }
 
   function syncZRangeUI() {
+    subSync();
     var box = $('ms-zr');
     if (!box) return;
     var n = zr ? zr.n : 0;
@@ -6307,7 +6373,7 @@ var NSO_MICROSCOPE = (function () {
   function playLayerMoves() {
     if (!doc || doc.kind !== 'toolpath' || !zr) return { key: '', list: [], zi: -1 };
     var zi = zr.hi, list = layerDrawn(zi), last = list.length ? list[list.length - 1].id : '';
-    var key = plateName + ':' + zi + ':' + doc.segments.length + ':' + list.length + ':' + (list.length ? list[0].id : '') + ':' + last;
+    var key = plateName + ':' + zi + ':' + doc.segments.length + ':' + list.length + ':' + (list.length ? list[0].id : '') + ':' + last + ':' + subKey();
     if (playKey === key) return { key: key, list: playMoves, zi: zi, same: true };
     return { key: key, list: list, zi: zi, same: false };
   }
@@ -8939,6 +9005,12 @@ var NSO_MICROSCOPE = (function () {
     bind('ms-xedit-revert', 'click', function () { xeRevert(); });
     bind('ms-xedit-download', 'click', xeDownload);
     stBind();
+    /* the levels inside the slider's top layer: from every level, down starts at the top one and up at the bottom one */
+    bind('ms-lv-prev', 'click', function () { var n = subLevels(zr ? zr.hi : 0).length; subSet(subOn() ? sub.k - 1 : n - 1); });
+    bind('ms-lv-next', 'click', function () { subSet(subOn() ? sub.k + 1 : 0); });
+    bind('ms-lv-only', 'click', function () { subSet(subOn() ? sub.k : 0, 'only'); });
+    bind('ms-lv-upto', 'click', function () { subSet(subOn() ? sub.k : 0, 'upto'); });
+    bind('ms-lv-all', 'click', function () { subSet(null); });
     bind('ms-ledit-toggle', 'click', function () { leditOpen = !leditOpen; syncLayerEdit(); });
     bind('ms-ledit-range', 'click', function () { leditTop = false; syncLayerEdit(); });
     bind('ms-ledit-top', 'click', function () { leditTop = true; syncLayerEdit(); });
@@ -9113,6 +9185,9 @@ var NSO_MICROSCOPE = (function () {
     lineEditApply: xeApply, lineEditUndo: xeUndo, lineEditRevert: xeRevert,
     lineEditText: function () { return xe.text; },
     setLayerEditOpen: function (on) { leditOpen = !!on; syncLayerEdit(); return leditOpen; },
+    /** The levels inside the slider's top layer (tests): what they are, which are shown, and showing one. */
+    subLevels: function () { var lv = doc && zr ? subLevels(zr.hi) : []; return { levels: lv.map(function (l) { return { z: l.z, n: l.n, feature: l.feature }; }), on: subOn(), k: subOn() ? sub.k : null, mode: subOn() ? sub.mode : null, shown: doc && doc.kind === 'toolpath' && zr ? layerDrawn(zr.hi).length : 0 }; },
+    setSubLevel: function (k, mode) { subSet(k, mode); },
     /** The stack editor (tests): its state, arming it, and opening it on the line at a screen point. */
     stackEdit: function () { var d = st.open ? stDraft() : null; return { armed: st.armed, open: st.open, feature: st.feature, layer: st.zi + 1, range: st.open ? stRange() : null, draft: d && d.e, any: !!(d && d.any), dirty: st.dirty, busy: leditBusy || st.waveBusy, wave: st.open && !!stWave(), waveTab: st.waveTab, waveDirty: st.waveDirty }; },
     setStackEditArmed: function (on) { stArm(on); return st.armed; },

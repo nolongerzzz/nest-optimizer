@@ -36,6 +36,16 @@ was clicked: a front on Wave, a solid line on Floors, anything else on Above.
 A value changed here is changed in the Waves card's box (they are the same setting). **Rebuild and slice** makes the test again from
 them, slices it, and comes back to the same line. The stack's own rows below still work on a wave test, as on any slice.
 
+## The levels inside a layer
+
+A wave's ties, its floors and a cascade's strips are laid above the wave but stay in the wave's layer, so the slider and Play run them
+in the order they print. That also means the slider cannot part them: the wave and what is built with it are one layer.
+
+When the slider's top layer holds lines at more than one height, the bar has a level row under its readout: **down / up** step through
+the heights, **Only** shows that level alone (one sheet, its top and its underside), **Up to** that level and everything under it, **All**
+the whole layer again. The bar and Play then run what is shown, in print order. It is a filter on what is drawn of that one layer; the
+file is not touched. (`app-microscope.js`: `subLevels`, `subIn`, `subSet`.)
+
 ## Rules
 
 - Several edits can hold one layer: each setting comes from the last listed edit that sets it (until this, the last edit holding a layer

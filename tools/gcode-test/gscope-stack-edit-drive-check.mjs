@@ -15,6 +15,8 @@
  *   5  A WAVE TEST (the Calibrate card's Waves piece on the plate): a click on a wave front opens the window with the Wave test group -
  *      the Waves card's own boxes, mirrored. Spacing 0.35 -> 0.5 here is 0.5 on the card; Rebuild and slice makes the test again, the
  *      fronts are further apart (0.7 of the wave line), and the window is still open on the wave.
+ *   6  THE LEVELS INSIDE A LAYER: the wave's layer holds lines at more than one height (the wave, the floors tied over it). The bar's
+ *      level row shows one alone, then up to it, then all again; a layer of one height has no row.
  *
  * Usage: node tools/gcode-test/gscope-stack-edit-drive-check.mjs
  */
@@ -148,6 +150,25 @@ await page.waitForFunction(() => { const s = window.NSO_MICROSCOPE.stackEdit(); 
 await page.waitForTimeout(800);
 const [, n1] = await fronts(), w2 = await stack();
 check('rebuilt and sliced: the fronts further apart - about 0.35 / 0.5 of the wave line (' + n0 + ' -> ' + n1 + ' mm), the piece named for 0.5, the window still open on the wave', [Math.abs(n1 / n0 - 0.7) < 0.08, /0\.5 /.test(await page.evaluate(() => window.NSO_MICROSCOPE.getDoc().name)), w2.open, w2.feature, w2.wave], [true, true, true, 'Overhang wall', true]);
+
+console.log('\n--- 6. the levels inside the wave\'s layer ---');
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+const [wz2] = await fronts();
+await page.evaluate((z) => window.NSO_MICROSCOPE.setZRange(0, z), wz2); await page.waitForTimeout(600);
+const levels = () => page.evaluate(() => window.NSO_MICROSCOPE.subLevels());
+const l0 = await levels();
+check('the wave\'s layer holds more than one level (' + l0.levels.map((l) => l.z.toFixed(2)).join(', ') + '), the lowest the wave; the row is shown, every level drawn',
+  [l0.levels.length > 1, l0.levels[0].feature, l0.on, await shown('ms-lv')], [true, 'Overhang wall', false, true]);
+await page.click('#ms-lv-next'); await page.waitForTimeout(500);
+const l1 = await levels();
+check('up from All: the lowest level alone - only its lines drawn and played (' + l1.shown + ' of ' + l0.shown + ')', [l1.on, l1.k, l1.mode, l1.shown, /^Level 1 of /.test(await page.textContent('#ms-lv-read'))], [true, 0, 'only', l0.levels[0].n, true]);
+await page.click('#ms-lv-next'); await page.click('#ms-lv-upto'); await page.waitForTimeout(500);
+const l2 = await levels();
+check('the next level, Up to: the two lowest', [l2.k, l2.mode, l2.shown], [1, 'upto', l0.levels[0].n + l0.levels[1].n]);
+await page.click('#ms-lv-all'); await page.waitForTimeout(500);
+check('All: the whole layer again', [(await levels()).on, (await levels()).shown], [false, l0.shown]);
+await page.evaluate((z) => window.NSO_MICROSCOPE.setZRange(0, z - 2), wz2); await page.waitForTimeout(500);
+check('a layer laid at one height has no level row', [(await levels()).levels.length, await shown('ms-lv')], [1, false]);
 check('no page errors', errors, []);
 
 await browser.close();
