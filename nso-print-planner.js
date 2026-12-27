@@ -475,6 +475,7 @@
       waveBuildStepMm: Math.max(0.2, num(config, 'wave_overhang_build_step', 2) || 2),
       waveBuildBackMm: Math.max(0.1, num(config, 'wave_overhang_build_back', 0.6) || 0.6),
       waveBuildLeadMm: Math.max(0, num(config, 'wave_overhang_build_lead', 0) || 0),
+      waveWallSpeedMm: Math.max(0, num(config, 'wave_overhang_wall_speed', 0)),   /* a wall round the wave itself, laid last (0: none) */
       waveFloorLeads: String(raw(config, 'wave_overhang_floor_leads') || '').replace(/[^0-9., ]+/g, '').slice(0, 300),   /* Floor 2, 3 ... each this far behind the floor below it (the slicer's waveBehind) */
       waveCascadeLayers: Math.max(0, Math.round(num(config, 'wave_overhang_build_layers', 0))),   /* (layers after the floors; the slicer's waveCascadeLayers) */
       waveBuildTopLines: num(config, 'wave_overhang_build_top_lines', 1) === 1,

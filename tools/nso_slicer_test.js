@@ -1193,6 +1193,18 @@ function frustum(n, r0, r1, z0, z1) {
         if (pa.feature === 'Sparse infill') [pa.pts[0], pa.pts[pa.pts.length - 1]].forEach(q => { if (q[0] > 5 && q[0] < 25 && Math.abs(q[1]) > 9) ends.push(Math.abs(q[1])); }); }));
       const w = Math.max(...wallY), gap = ends.map(y => w - y).sort((a, b) => a - b);
       check('lily pad: the cascade\'s ribs end ' + (gap.length ? gap[gap.length >> 1].toFixed(2) : '-') + ' mm short of the inner wall\'s middle (0.35 at the usual overlap), none past the wall', gap.length > 20 && gap[gap.length - 1] < 0.18 && gap[0] > 0.05, JSON.stringify([w, gap.length, gap[0], gap[gap.length - 1]])); }
+    /* A WALL ROUND THE WAVE, LAID LAST (o.waveWallSpeedMm; the owner, 2026-12-27: "printing a wave, with a super slow wall at the end"): a one
+       layer lip 24 x 20 off a 10 mm post - the last stroke goes from the post round the three free edges and back at its own speed, the fronts
+       stop beside it, evenly spaced to it; none asked for, or floors tied to the wave: none */
+    { const lip = (T, over) => { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+        bx(-10, -12, 0, 0, 12, 5 + T); bx(0, -12, 5, 20, 12, 5 + T);
+        const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, Object.assign({ layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeedMm: 4, waveSpacingMm: 0.35 }, over)), wasm).objects[0].layers;
+        return wl.find(l => l.paths.some(pa => pa.wave)).paths.filter(pa => pa.wave && !(pa.waveLift > 0)); };
+      const on = lip(0.2, { waveWallSpeedMm: 1 }), off = lip(0.2, {}), tied = lip(0.6, { waveWallSpeedMm: 1, waveTie: true }), slow = (a) => a.filter(pa => pa.waveSpeed === 1).length;
+      const last = on[on.length - 1], len = last.pts.slice(1).reduce((s, q, i) => s + Math.hypot(q[0] - last.pts[i][0], q[1] - last.pts[i][1]), 0), a = last.pts[0], z = last.pts[last.pts.length - 1];
+      const fr = on.slice(0, -1).filter(pa => pa.pts[0][0] > 0.5), xs = fr.map(pa => pa.pts[0][0]).sort((p, q) => p - q), tip = Math.max(...last.pts.map(q => q[0])), side = Math.max(...fr.flatMap(pa => pa.pts.map(q => Math.abs(q[1])))), wy = Math.max(...last.pts.map(q => Math.abs(q[1]))), dx = xs.slice(1).map((x, i) => x - xs[i]);
+      check('a wall round the wave: last, ' + len.toFixed(1) + ' mm in one stroke at 1 mm/s, from the post back to the post; the fronts end ' + (wy - side).toFixed(2) + ' short of it, the last ' + (tip - xs[xs.length - 1]).toFixed(2) + ' off it, ' + Math.max(...dx).toFixed(3) + ' apart; none if not asked, or with floors tied on',
+        slow(on) === 1 && last.waveSpeed === 1 && len > 60 && a[0] < 0 && z[0] < 0 && Math.abs(wy - side - 0.315) < 0.02 && tip - xs[xs.length - 1] < 0.4 && Math.max(...dx) <= 0.351 && Math.min(...dx) > 0.33 && slow(off) === 0 && slow(tied) === 0, JSON.stringify([slow(on), len, a, z, side, wy, tip, xs.slice(-2), slow(off), slow(tied)])); }
     /* FISHBONE (the owner's sketch, 2026-12-24, against corners curling): a 24 x 30 lip growing along +Y - a spine up its middle, the ribs at 45
        degrees swept back, so at the two corners of the tip every line runs across the corner, none into it; layer on layer half a line along */
     { const s = 0.42, fb = (half) => SL.motifFill([[[0, 0], [24, 0], [24, 30], [0, 30]]], 'fishbone', s, 4, 0, [0, 0], 3 * s, [0, 0], half, 0, 12), A = fb(false), B = fb(true);

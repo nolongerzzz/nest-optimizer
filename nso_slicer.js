@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', waveWallSpeedMm: 0, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -4433,7 +4433,8 @@
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
             if (o.waveTie) for (var ta = 1; ta <= (o._floorPats ? o._tieCount : Math.max(1, flT)) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
             var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
-            var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, o, { waveTie: false }), waveCap);
+            if (o.waveWallSpeedMm > 0 && (tieAbove.length || (o.waveBuildUp && i + 1 < n))) oT = Object.assign({}, oT, { _waveWallOff: true });
+            var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, oT, { waveTie: false }), waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
@@ -6039,7 +6040,12 @@
         }
       }
     }
-    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), room = g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, -w / 2));
+    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), /* A WALL ROUND THE WAVE ITSELF, laid last and at its own speed (o.waveWallSpeedMm, NSO's wave_overhang_wall_speed; 0: none; the owner,
+           2026-12-27: "printing a wave, with a super slow wall at the end ... I'd like to have the lever"). The strands end where the tied
+           floors' do inside theirs, a quarter wall under it - the old outline (o.waveOutline) is laid over ends that reach the edge. With
+           something standing on the wave (ties, a cascade) there is no way back down to its edge: none (o._waveWallOff) */
+        wallV = o.waveWallSpeedMm > 0 && !o._waveWallOff ? o.waveWallSpeedMm : 0, wallIn = wallV ? w / 2 + (1 - TIE_RIM_OVERLAP) * w : w / 2,
+        room = g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, -wallIn));
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
@@ -6126,6 +6132,14 @@
           }
         }
       }
+    }
+    /* (a wall round it: the fronts a hair closer, so that the last lies on the room's far edge, not up to half a spacing short of the wall) */
+    if (wallV) {
+      var d0 = WAVE_FIRST * w, dLo = d0, dHi = d0 + sp, covers = function (d) { return g.isEmpty(g.offset(g.diff(room, g.offset(src, d)), -0.02)); };   /* (a sliver under 0.04 mm is none: a round edge's facets) */
+      while (!covers(dHi) && dHi < WAVE_MAX_FRONTS * sp) { dLo = dHi; dHi = d0 + 2 * (dHi - d0); }
+      for (var bs = 0; bs < 24 && dHi - dLo > 1e-3; bs++) { var dM = (dLo + dHi) / 2; if (covers(dM)) dHi = dM; else dLo = dM; }
+      var dEnd = dLo - 0.03, nSp = Math.ceil((dEnd - d0) / sp - 1e-6);
+      if (nSp >= 1) sp = (dEnd - d0) / nSp;
     }
     var frontPieces = [], frontD = [];
     for (var k = 0; k < WAVE_MAX_FRONTS; k++) {
@@ -6379,6 +6393,18 @@
     /* the fronts' own direction (their longest straight run): the floor's lines may follow it (FLOOR FILL ALONG THE WAVES) */
     var angle = null, longest = 0;
     out.slice(nCap).forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
+    if (wallV) {
+      /* (from the post, round the free edges, back to the post, in one stroke: a ring is begun at its point furthest back on the post) */
+      var zPolys = g.polys(zone), inZ = insideIndex(zPolys), wallRoom = g.polys(g.offset(cap ? g.union(zone, cap) : zone, 1e-3)), wall = [];
+      ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) {
+        var at = 0, best = 0;
+        r.forEach(function (q, j) { var dz = inZ(q[0], q[1]) ? 0 : polysDist(zPolys, q[0], q[1]); if (dz > best + 1e-6) { best = dz; at = j; } });
+        if (at) r = r.slice(at, -1).concat(r.slice(0, at + 1));
+        wall = wall.concat(clipLine(r, wallRoom).filter(function (pc) { return pathLenW(pc.pts) > w; }));
+      });
+      lay(wall, null, wallV);
+      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: true };
+    }
     if (o.waveOutline === false || tieRim) return { paths: out, fronts: fronts, angle: angle, tied: tied };
     var rim = [];
     ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) { rim = rim.concat(clipLine(r, g.polys(g.offset(zone, 1e-3)))); });

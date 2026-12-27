@@ -5670,7 +5670,7 @@ var NSO_MICROSCOPE = (function () {
      override). While such a piece is on the plate the window mirrors those boxes, in four groups; a change here is written into the box
      there (its own listeners run), and Rebuild makes the test again (NSO_Calibrate.card.putOnPlate), slices it and comes back. */
   var ST_WAVE = {
-    wave: ['speed', 'accel', 'fan', 'spacing', 'flow', 'temp', 'turnLen', 'turnSpeed', 'coast', 'returnRetract', 'capDepth', 'capSpeed', 'reach', 'width'],
+    wave: ['speed', 'waveWall', 'accel', 'fan', 'spacing', 'flow', 'temp', 'turnLen', 'turnSpeed', 'coast', 'returnRetract', 'capDepth', 'capSpeed', 'reach', 'width'],
     floors: ['floors', '#cal-waves-floorSel select', 'patternSize', 'floorFan', 'floorSpeed', 'floorWallSpeed', 'floorWalls', 'tie', 'perim', 'dash', 'gap'],
     cascade: ['build', 'buildStep', 'buildBack', 'buildLead', '#cal-waves-floorLeadSel input', 'buildLayers', 'buildPhase', 'floorPattern', 'topLines'],
     above: ['above', 'ease', 'easeSpeed', 'easeTo', 'layer', 'walls', 'topLayers', 'botLayers', 'density', 'infill', 'bridgePat']
