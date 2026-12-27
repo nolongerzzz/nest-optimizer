@@ -283,6 +283,7 @@
     { key: 'waveBuildStep', id: 'slice-set-wave-build-step', cfg: 'wave_overhang_build_step', kind: 'num', lo: 0.2, hi: 100, def: 2 },
     { key: 'waveBuildBack', id: 'slice-set-wave-build-back', cfg: 'wave_overhang_build_back', kind: 'num', lo: 0, hi: 20, def: 0.6 },
     { key: 'waveBuildLead', id: 'slice-set-wave-build-lead', cfg: 'wave_overhang_build_lead', kind: 'num', lo: 0, hi: 500, def: 0 },
+    { key: 'waveWalls', id: 'slice-set-wave-walls', cfg: 'wave_overhang_wall_loops', kind: 'num', lo: 0, hi: 10, def: 0 },   /* (the Waves card's, no row here) */
     { key: 'waveWallSpeed', id: 'slice-set-wave-wall-speed', cfg: 'wave_overhang_wall_speed', kind: 'num', lo: 0, hi: 50, def: 0 },   /* (the Waves card's, no row here) */
     { key: 'waveFloorLeads', id: 'slice-set-wave-floor-leads', cfg: 'wave_overhang_floor_leads', kind: 'nums', def: '' },   /* (the Waves card's, no row here) */
     { key: 'waveBuildLayers', id: 'slice-set-wave-build-layers', cfg: 'wave_overhang_build_layers', kind: 'num', lo: 0, hi: 1000, def: 0 },
@@ -1450,7 +1451,7 @@
    */
   var PART_KEYS = ['partFan', 'firstFan', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpeed', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
-                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveWallSpeed', 'waveFloorLeads', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
+                   'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveWalls', 'waveWallSpeed', 'waveFloorLeads', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast',
                    'waveFloorLayers', 'waveFloorPattern', 'waveFloorPatterns', 'waveFloorPatternSize', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
                    'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];

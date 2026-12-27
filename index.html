@@ -859,8 +859,10 @@
                           </select></label>
                         <label class="vp-bend-field" for="cal-waves-speed">Speed
                           <input type="number" id="cal-waves-speed" step="0.5" inputmode="decimal" autocomplete="off" title="The fronts' speed (Wave speed)."><span>mm/s</span></label>
-                        <label class="vp-bend-field" for="cal-waves-waveWall">Wave wall
-                          <input type="number" id="cal-waves-waveWall" step="0.5" inputmode="decimal" autocomplete="off" title="An outer wall round the wave itself, laid last in one stroke from the post round the free edges and back, at this speed. The wave lines stop just short of it. 0: no wall, the wave runs edge to edge. Only while nothing is laid on the wave as it grows: Tie as it grows and Cascade off, or no floors and nothing above."><span>mm/s</span></label>
+                        <label class="vp-bend-field" for="cal-waves-waveWalls">Wave walls
+                          <input type="number" id="cal-waves-waveWalls" step="1" inputmode="numeric" autocomplete="off" title="How many walls go round the wave itself, laid last: the innermost first, the outer wall at the edge, each in one stroke from the post round the free edges and back. The wave lines stop just short of them. 0: none, the wave runs edge to edge. Only while nothing is laid on the wave as it grows: Tie as it grows and Cascade off, or no floors and nothing above."><span>walls</span></label>
+                        <label class="vp-bend-field" for="cal-waves-waveWall">Wave wall speed
+                          <input type="number" id="cal-waves-waveWall" step="0.5" inputmode="decimal" autocomplete="off" title="How fast the Wave walls are laid. Empty (or 0): the wave's own Speed, shown in grey."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-fan">Fan
                           <input type="number" id="cal-waves-fan" step="5" inputmode="decimal" autocomplete="off" title="The part fan on the fronts (Wave fan)."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-waves-temp">Nozzle temp
@@ -5898,7 +5900,7 @@
   <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=cb5f39f4"></script>
+  <script src="nso_slicer.js?v=7ad32bba"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -6126,7 +6128,7 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=7b3a24b7"></script>
+  <script src="app-microscope.js?v=93d83ff1"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js
@@ -6152,15 +6154,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=87b6a97e"></script>
+  <script src="nso-print-planner.js?v=1bd98116"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=077eb1b3"></script>
+  <script src="app-print.js?v=6a4a34bd"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=16a1eff1"></script>
+  <script src="app-calibrate.js?v=5fa10eb2"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

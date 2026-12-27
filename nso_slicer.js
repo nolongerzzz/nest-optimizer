@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', waveWallSpeedMm: 0, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', waveWallLoops: 0, waveWallSpeedMm: 0, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -3641,6 +3641,10 @@
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
           var tieSeam = null;
           if (P._waveTied && P._waveTied.length) { var tL = P._waveTied.shift(); if (tL && !g.isEmpty(region)) { region = g.diff(region, tL); tieSeam = P._waveSeamAt || null; } }
+          /* A FLOOR'S WALLS START ON THE POST, WHERE THE WAVE ENDED (waveFloor.seamAt; the owner, 2026-12-27: "It could start where the tool is (back
+             side of pillar) but it jumps out into danger zone (tip of lip) to start the floor layer" - the aligned seam took the tip's corner).
+             A cascade lays its walls in strips, each begun in its own place */
+          var floorSeam = !tieSeam && !o.waveBuildUp && waveFloor && waveFloor.left > 0 && P.role === 'part' ? waveFloor.seamAt : null;
           /* ELEPHANT FOOT COMPENSATION (Studio's elefant_foot_compensation; the owner, 2026-12-08: "the first layer slightly smaller than the
              next"): a part's first layer pulled in all round - its outline in, its holes out - so the squash that spreads it lands on the wall
              above. Each part its own (Calibrate's elephant foot tiles) */
@@ -3769,6 +3773,7 @@
                    corner, where the wave layer's first strand starts too): its outer wall begins at the point of it nearest the middle of what holds
                    the wave - on solid wall, clear of the corners */
                 if (tieSeam && lp.depth === 0 && path.closed !== false) path.pts = startNear(path.pts, tieSeam);
+                if (floorSeam && path.closed !== false) path.pts = startNear(path.pts, floorSeam);
                 seamsNow.push(path.pts[0]);
               }
               /* A SUPPORT'S RINGS START ROUND THE RING, A NEW PLACE EVERY LAYER (o.supportSeamStagger). A tree's trunk is one wall: started at the
@@ -3835,7 +3840,7 @@
               var q = pa.pts;
               if (seamOn && pa.closed && q.length >= 4) { q = placeSeam(q, [q], thinPrev.concat(thinNow), oW.outerWallWidthMm, { mode: seamMode, reach: 45 }); thinNow.push(q[0]); }
               /* (the tied floor's perimeter is a ring a wall wide - a thin ring: begun over the post too, as above) */
-              if (tieSeam && pa.closed && q.length >= 3) q = startNear(q, tieSeam);
+              if ((tieSeam || floorSeam) && pa.closed && q.length >= 3) q = startNear(q, tieSeam || floorSeam);
               L.paths.push({ feature: 'Outer wall', width: oW.outerWallWidthMm, closed: pa.closed, pts: q, thinWall: true });
             });
             if (seamOn) P._thinSeams = thinNow;
@@ -4433,7 +4438,7 @@
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
             if (o.waveTie) for (var ta = 1; ta <= (o._floorPats ? o._tieCount : Math.max(1, flT)) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
             var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
-            if (o.waveWallSpeedMm > 0 && (tieAbove.length || (o.waveBuildUp && i + 1 < n))) oT = Object.assign({}, oT, { _waveWallOff: true });
+            if (o.waveWallLoops > 0 && (tieAbove.length || (o.waveBuildUp && i + 1 < n))) oT = Object.assign({}, oT, { _waveWallOff: true });
             var wv = tieAbove.length || !o.waveTie ? wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, oT, waveCap) : wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, Object.assign({}, oT, { waveTie: false }), waveCap);
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
             if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
@@ -4450,8 +4455,11 @@
               L._waveBuild = { zone: g.polys(waveZone), below: g.polys(below), ref: P._builtOver };
             }   /* for waveBuildUp, once every layer is laid out */
             var fl = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2;
-            var wAng = wv.angle;
-            waveFloor = fl > 0 || (o.waveBuildUp && o.waveEaseLayers > 0) ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), solidCs: g.offset(waveCap ? g.union(waveZone, waveCap) : waveZone, oW.outerWallWidthMm), seed: g.polys(below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
+            var wAng = wv.angle, wEnd = wv.paths.length ? wv.paths[wv.paths.length - 1].pts : null;
+            wEnd = wEnd ? wEnd[wEnd.length - 1] : null;
+            /* (a wall that never comes over the post, a disc's round a round one: where the wave ended all the same - no other place on it is safer) */
+            var onHeld = insideIndex(g.polys(below)), rimHeld = g.polys(g.offset(regionFull, -oW.outerWallWidthMm / 2)).some(function (pl) { return pl.some(function (q) { return onHeld(q[0], q[1]); }); });
+            waveFloor = fl > 0 || (o.waveBuildUp && o.waveEaseLayers > 0) ? { zoneIn: insideIndex(g.polys(g.offset(waveZone, oW.outerWallWidthMm))), zoneCs: g.offset(waveZone, oW.outerWallWidthMm), solidCs: g.offset(waveCap ? g.union(waveZone, waveCap) : waveZone, oW.outerWallWidthMm), seed: g.polys(below), seamAt: wEnd && (!rimHeld || onHeld(wEnd[0], wEnd[1])) ? wEnd : heldCentre(g, below), left: fl, ease: Math.max(0, Math.round(o.waveEaseLayers || 0)), angle: wAng } : null;
           }
           /* IRONING (Studio's ironing_type, _pattern, _spacing, _inset, _flow; Orca's ironing_angle, _angle_fixed): after the layer, the nozzle goes
              over its top surface again, close lines, a trickle of plastic, pressing the ridges flat. On a curved top (nonplanarPrep's stack) the
@@ -6040,12 +6048,15 @@
         }
       }
     }
-    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), /* A WALL ROUND THE WAVE ITSELF, laid last and at its own speed (o.waveWallSpeedMm, NSO's wave_overhang_wall_speed; 0: none; the owner,
-           2026-12-27: "printing a wave, with a super slow wall at the end ... I'd like to have the lever"). The strands end where the tied
-           floors' do inside theirs, a quarter wall under it - the old outline (o.waveOutline) is laid over ends that reach the edge. With
-           something standing on the wave (ties, a cascade) there is no way back down to its edge: none (o._waveWallOff) */
-        wallV = o.waveWallSpeedMm > 0 && !o._waveWallOff ? o.waveWallSpeedMm : 0, wallIn = wallV ? w / 2 + (1 - TIE_RIM_OVERLAP) * w : w / 2,
-        room = g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, -wallIn));
+    var sp = o.waveSpacingMm > 0 ? o.waveSpacingMm : spacingOf(w, h), /* WALLS ROUND THE WAVE ITSELF, laid last (o.waveWallLoops, NSO's wave_overhang_wall_loops; 0: none; at their own speed, o.waveWallSpeedMm,
+           wave_overhang_wall_speed; 0: the wave's; the owner, 2026-12-27: "printing a wave, with a super slow wall at the end", then "a number
+           of walls option"). A wave spacing apart, the innermost first, beside the strands' ends - a quarter wall over them - and each next one
+           beside the last, the outer wall at the edge. (The old outline, o.waveOutline, is laid over ends that reach the edge.) With something
+           standing on the wave (ties, a cascade) there is no way back down to its edge: none (o._waveWallOff) */
+        wallN = o._waveWallOff ? 0 : Math.max(0, Math.round(o.waveWallLoops || 0)), wallSp = sp,
+        roomIn = function (n) { return g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, n ? -(w / 2 + (n - 1) * wallSp + (1 - TIE_RIM_OVERLAP) * w) : -w / 2)); },
+        room = roomIn(wallN);
+    while (wallN && g.isEmpty(room)) room = roomIn(--wallN);     /* (no more of them than the shelf has room for) */
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
@@ -6075,7 +6086,7 @@
            in the nozzle runs out into the line's end. At full flow to the edge, a dead stop and the turn back, it pushed a pile out at the
            corner that the next front squeezed up (the owner watching, 2026-12-21: "squished up as the wave came to make the turn. Not from
            above") */
-        var coasting = false, Lc = o.waveCoastMm > 0 && !(lift > 0) ? o.waveCoastMm : 0;
+        var coasting = false, Lc = o.waveCoastMm > 0 && !(lift > 0) && !pick.plain ? o.waveCoastMm : 0;
         if (Lc && pathLenW(pts) > 4 * Lc + w) {
           var cc = cutAlong(pts, pathLenW(pts) - Lc), tailPts = cc.after;
           pts = cc.before;
@@ -6085,7 +6096,7 @@
            few mm laid slow, its middle at its own speed. The owner's speed test (2026-12-07): the band bonds fine at 6-8 mm/s, but its corners
            drooped and it bounced as it sped up - each strand's end, where the head turns back for the next, still soft when the next is
            pressed to it. "Let these things fly" between the turns */
-        var Lt = o.waveTurnMm > 0 && o.waveTurnSpeedMm > 0 && v > o.waveTurnSpeedMm ? o.waveTurnMm : 0, Ls = Lt ? pathLenW(pts) : 0;
+        var Lt = o.waveTurnMm > 0 && o.waveTurnSpeedMm > 0 && v > o.waveTurnSpeedMm && !pick.plain ? o.waveTurnMm : 0, Ls = Lt ? pathLenW(pts) : 0;
         if (Lt && Ls > 2 * Lt + w) {
           var a1 = cutAlong(pts, Lt), a2 = cutAlong(a1.after, Ls - 2 * Lt);
           strand(a1.before, o.waveTurnSpeedMm); strand(a2.before, v); strand(a2.after, o.waveTurnSpeedMm);
@@ -6133,8 +6144,8 @@
         }
       }
     }
-    /* (a wall round it: the fronts a hair closer, so that the last lies on the room's far edge, not up to half a spacing short of the wall) */
-    if (wallV) {
+    /* (walls round it: the fronts a hair closer, so that the last lies on the room's far edge, not up to half a spacing short of the wall) */
+    if (wallN) {
       var d0 = WAVE_FIRST * w, dLo = d0, dHi = d0 + sp, covers = function (d) { return g.isEmpty(g.offset(g.diff(room, g.offset(src, d)), -0.02)); };   /* (a sliver under 0.04 mm is none: a round edge's facets) */
       while (!covers(dHi) && dHi < WAVE_MAX_FRONTS * sp) { dLo = dHi; dHi = d0 + 2 * (dHi - d0); }
       for (var bs = 0; bs < 24 && dHi - dLo > 1e-3; bs++) { var dM = (dLo + dHi) / 2; if (covers(dM)) dHi = dM; else dLo = dM; }
@@ -6393,17 +6404,32 @@
     /* the fronts' own direction (their longest straight run): the floor's lines may follow it (FLOOR FILL ALONG THE WAVES) */
     var angle = null, longest = 0;
     out.slice(nCap).forEach(function (pa) { for (var q = 1; q < pa.pts.length; q++) { var dx = pa.pts[q][0] - pa.pts[q - 1][0], dy = pa.pts[q][1] - pa.pts[q - 1][1], ln = Math.hypot(dx, dy); if (ln > longest) { longest = ln; angle = Math.atan2(dy, dx); } } });
-    if (wallV) {
-      /* (from the post, round the free edges, back to the post, in one stroke: a ring is begun at its point furthest back on the post) */
-      var zPolys = g.polys(zone), inZ = insideIndex(zPolys), wallRoom = g.polys(g.offset(cap ? g.union(zone, cap) : zone, 1e-3)), wall = [];
-      ringsOf(g.offset(regionFull, -w / 2)).forEach(function (r) {
+    if (wallN) {
+      /* (each from the post, round the free edges, back to the post, in one stroke: a ring is begun at its point furthest back on the post. On the
+         post it fills a layer's gap, as the cap does; over the air it is a wave strand) */
+      var zPolys = g.polys(zone), inZ = insideIndex(zPolys), wallRoom = g.polys(g.offset(cap ? g.union(zone, cap) : zone, 1e-3));
+      var onPost = cap ? g.polys(g.diff(g.offset(g.union(zone, cap), 1e-3), zone)) : [];
+      for (var wn = wallN - 1; wn >= 0; wn--) ringsOf(g.offset(regionFull, -(w / 2 + wn * wallSp))).forEach(function (r) {
         var at = 0, best = 0;
         r.forEach(function (q, j) { var dz = inZ(q[0], q[1]) ? 0 : polysDist(zPolys, q[0], q[1]); if (dz > best + 1e-6) { best = dz; at = j; } });
         if (at) r = r.slice(at, -1).concat(r.slice(0, at + 1));
-        wall = wall.concat(clipLine(r, wallRoom).filter(function (pc) { return pathLenW(pc.pts) > w; }));
+        clipLine(r, wallRoom).filter(function (pc) { return pathLenW(pc.pts) > w; }).forEach(function (pc) {
+          var pts = pc.pts, zEnd = pts[pts.length - 1];
+          if (here && Math.hypot(zEnd[0] - here[0], zEnd[1] - here[1]) < Math.hypot(pts[0][0] - here[0], pts[0][1] - here[1])) pts = pts.slice().reverse();
+          var along = function (q) {      /* how far along it a point lies */
+            var bd = Infinity, bs = 0, run = 0;
+            for (var e = 1; e < pts.length; e++) { var dq = ptSeg(q, pts[e - 1], pts[e]); if (dq < bd - 1e-6) { bd = dq; bs = run + Math.hypot(q[0] - pts[e - 1][0], q[1] - pts[e - 1][1]); } run += Math.hypot(pts[e][0] - pts[e - 1][0], pts[e][1] - pts[e - 1][1]); }
+            return bs;
+          };
+          var parts = clipLine(pts, zPolys).map(function (p2) { return { pts: p2.pts, area: undefined, plain: true }; })
+            .concat(onPost.length ? clipLine(pts, onPost).map(function (p2) { return { pts: p2.pts, area: wallSp * h, plain: true }; }) : [])
+            .filter(function (p2) { return pathLenW(p2.pts) > 0.05; });
+          parts.forEach(function (p2) { p2.at = along(midAlong(p2.pts)); });
+          parts.sort(function (p, q) { return p.at - q.at; });
+          parts.forEach(function (p2) { here = p2.pts[0]; lay([p2], null, o.waveWallSpeedMm); });
+        });
       });
-      lay(wall, null, wallV);
-      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: true };
+      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: wallN };
     }
     if (o.waveOutline === false || tieRim) return { paths: out, fronts: fronts, angle: angle, tied: tied };
     var rim = [];

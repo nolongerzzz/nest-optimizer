@@ -978,7 +978,7 @@
         'All four are built together, a level at a time; after each level the nozzle comes down to the foot of each and runs along it at ' + speed + ' mm/s, ' + S.over + ' mm past each end, laying nothing.'
     };
   }
-  var WAVE_KEYS = { speed: 'waveSpeed', waveWall: 'waveWallSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed', coast: 'waveCoast',
+  var WAVE_KEYS = { speed: 'waveSpeed', waveWalls: 'waveWalls', waveWall: 'waveWallSpeed', accel: 'waveAccel', fan: 'waveFan', spacing: 'waveSpacing', flow: 'waveFlow', temp: 'waveTemp', turnLen: 'waveTurnLen', turnSpeed: 'waveTurnSpeed', coast: 'waveCoast',
                     floors: 'waveFloorLayers', floorSpeed: 'waveFloorSpeed', floorWallSpeed: 'waveFloorWallSpeed', floorFan: 'waveFloorFan', fillFirst: 'waveFloorFillFirst',
                     floorWalls: 'waveFloorWalls', along: 'waveFloorAlong', dash: 'waveFloorDash', gap: 'waveFloorGap', reach: 'waveReach',
                     /* tied above as it grows (the owner, 2026-12-18: "building the wave and stepping up to lay the floor in one sequence") */
@@ -1082,8 +1082,8 @@
       /* (phases that overlap need layers to overlap: Cascade Layers left at one phase's is one phase) */
       if (ph > 0) { var nPh = Math.ceil(Math.min(floors + cl, floors + above) / ph); lines.push('The cascade is ' + nPh + ' phase' + (nPh === 1 ? '' : 's') + ' of up to ' + ph + ' layers' + (nPh === 1 ? ': for a second, Cascade Layers over ' + Math.max(0, ph - floors) + (above + floors > ph ? '' : ' and a taller Build above') : '') + '.'); }
     }
-    var ww = num0('cal-waves-waveWall', 0), fl1 = $('cal-waves-floorList') ? String($('cal-waves-floorList').value) : '', tieOn = $('cal-waves-tie') && $('cal-waves-tie').checked;
-    if (ww > 0 && !waveWallLaid({ waveWall: ww, tie: tieOn, floors: floors, floorList: fl1, build: build, above: above })) lines.push('Wave wall is not laid: with floors tied to the wave, or a cascade on it, the nozzle cannot get back down to its edge. For it, untick Tie as it grows and Cascade (or no Floor layers and no Build above).');
+    var ww = num0('cal-waves-waveWalls', 0), fl1 = $('cal-waves-floorList') ? String($('cal-waves-floorList').value) : '', tieOn = $('cal-waves-tie') && $('cal-waves-tie').checked;
+    if (ww > 0 && !waveWallLaid({ waveWalls: ww, tie: tieOn, floors: floors, floorList: fl1, build: build, above: above })) lines.push('Wave walls are not laid: with floors tied to the wave, or a cascade on it, the nozzle cannot get back down to its edge. For them, untick Tie as it grows and Cascade (or no Floor layers and no Build above).');
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
@@ -1101,7 +1101,7 @@
     var tiedN = 0; while (b(p.tie) && tiedN < fl.length && fl[tiedN].split(' ')[0] === 'wave') tiedN++;
     var leads = String(p.floorLeads == null ? '' : p.floorLeads).split(',').slice(0, Math.max(0, fl.length - 1)).map(function (t, i) { return b(p.build) && i + 2 > tiedN ? r(parseFloat(t) || 0, 0, 0, 500, 1) : 0; });
     while (leads.length && !leads[leads.length - 1]) leads.pop();
-    var wv = { floorList: fl.join(', '), floorLeads: leads.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), waveWall: r(p.waveWall, 0, 0, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
+    var wv = { floorList: fl.join(', '), floorLeads: leads.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), waveWalls: r(p.waveWalls == null && +p.waveWall > 0 ? 1 : p.waveWalls, 0, 0, 10, 0), waveWall: r(p.waveWall, 0, 0, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
              fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
@@ -1118,11 +1118,11 @@
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
-  /* (a wall round the wave: only while nothing is laid on the wave as it grows - no tied floor, no cascade; nso_slicer.js waveWallSpeedMm) */
-  function waveWallLaid(v) { return v.waveWall > 0 && !(v.tie && v.floors > 0 && (!v.floorList || /^wave/.test(v.floorList))) && !(v.build && (v.floors > 0 || v.above > 0)); }
+  /* (walls round the wave: only while nothing is laid on the wave as it grows - no tied floor, no cascade; nso_slicer.js waveWallSpeedMm) */
+  function waveWallLaid(v) { return v.waveWalls > 0 && !(v.tie && v.floors > 0 && (!v.floorList || /^wave/.test(v.floorList))) && !(v.build && (v.floors > 0 || v.above > 0)); }
   function waveLabel(v) {
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
-      (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (waveWallLaid(v) ? ', wave wall ' + v.waveWall + ' mm/s' : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
+      (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (waveWallLaid(v) ? ', ' + v.waveWalls + ' wave wall' + (v.waveWalls === 1 ? '' : 's') + (v.waveWall > 0 ? ' ' + v.waveWall + ' mm/s' : '') : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +
       (v.capDepth > 0 ? ', cap ' + v.capDepth + ' mm' : '') + (v.capSpeed > 0 ? ', cap ' + v.capSpeed + ' mm/s at the back' : '') +
       (v.build ? ', cascade (every ' + v.buildStep + ' mm, ' + v.buildBack + ' back' + (v.buildLead > 0 ? ', ' + v.buildLead + ' mm head start' : '') + (v.floorLeads ? v.floorLeads.split(', ').map(function (t, i) { return +t > 0 ? ', floor ' + (i + 2) + ' ' + t + ' mm behind floor ' + (i + 1) : ''; }).join('') : '') + (v.returnRetract !== 0 ? ', return retract ' + v.returnRetract + ' mm' : '') + (v.buildLayers > 0 ? ', ' + v.buildLayers + ' layers after the floors' : ', the floors only') + (v.buildPhase > 0 ? ', in overlapping phases of ' + v.buildPhase : '') + (v.topLines ? '' : ', patterned top') + ')' : '');
     if (v.reach != null && v.reach !== 30) w += ', ' + v.reach + ' mm out';
@@ -2154,7 +2154,7 @@
     {
       id: 'waves', title: 'Waves', history: true, shapeKeeps: true, historyOff: true,   /* (historyOff: the "Printed so far" list, its ticks and Lock not shown - the owner, 2026-12-23: "unreadable and unmanageable at the length it's compiled in") */
       fixes: 'The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.',
-      fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'waveWall', unit: 'mm/s' }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
+      fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'waveWalls', unit: '' }, { k: 'waveWall', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
                { k: 'temp', unit: '°C', own: 0, prof: OWN.temp }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'coast', unit: 'mm' }, { k: 'reach', unit: 'mm' }, { k: 'width', unit: 'mm' },
                { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'floorList', text: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
                { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
@@ -2168,7 +2168,7 @@
            (2026-12-19: the first tied PLA bands, fan 60 then 100 - the edges came straighter and the hot corners settled at 100, as PLA's
            overhangs want it).
            The floor: two layers at the profile's speed and fan, as the card's rows start */
-        var d = { speed: 4, waveWall: 0, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
+        var d = { speed: 4, waveWalls: 0, waveWall: 0, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
                   reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', floorLeads: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0, topLines: 1, returnRetract: 0, layer: 0.2, walls: 2, topLayers: 5, botLayers: 3, density: 15, infill: 'grid', bridgePat: 'straight' };
         Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList' || k === 'floorLeads') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
         /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
@@ -2215,13 +2215,13 @@
             waveFloorLayers: Math.max(v.floors, 0), waveFloorSpeed: v.floorSpeed, waveFloorWallSpeed: v.floorWallSpeed, waveFloorFan: v.floorFan, waveFloorFillFirst: !!v.fillFirst,
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
-            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveWallSpeed: v.waveWall, waveFloorLeads: v.floorLeads, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls,
+            waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveWalls: v.waveWalls, waveWallSpeed: v.waveWall, waveFloorLeads: v.floorLeads, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls,
             /* (Infill 100 is solid all through, as its box says: every layer above the floors a top layer - at 100 % the slicer still laid them as
                sparse infill with a bridge layer over it, 2026-12-24) */
             topLayers: v.density >= 100 ? 100 : v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill === 'wavelines' || v.infill === 'spokes' || v.infill === 'sawspokes' || v.infill === 'lilypad' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines', waveInfillSpokes: v.infill === 'spokes' || v.infill === 'sawspokes', waveInfillTeeth: v.infill === 'sawspokes', waveInfillLeaf: v.infill === 'lilypad', waveReturnRetract: v.returnRetract, waveBridgePattern: v.bridgePat }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
-            '; from one side, cap on, ' + (waveWallLaid(v) ? 'a wall round the wave last, at ' + v.waveWall + ' mm/s' : 'outline off') + ', at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
+            '; from one side, cap on, ' + (waveWallLaid(v) ? v.waveWalls + ' wall' + (v.waveWalls === 1 ? '' : 's') + ' round the wave last, at ' + (v.waveWall > 0 ? v.waveWall : v.speed) + ' mm/s' : 'outline off') + ', at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +
             (v.build && v.buildPhase > 0 ? ' In phases: ' + v.buildPhase + ' layer' + (v.buildPhase === 1 ? '' : 's') + ' at a time, overlapping - the next phase starts at the pillar while the last still grows out, as far behind as the toolhead needs.' : '') +
             (v.tie && v.perim ? ' Floor perimeter: each tied floor stops a wall short of the edge, and its own layer lays an outer wall round it last, once the floor is done; the wave layer itself stays edge to edge, no outline.' : '') +
             (v.capDepth > 0 ? ' Cap depth: the cap only ' + v.capDepth + ' mm back from the ledge; the post behind it prints first as an ordinary layer, at the profile\'s speed.' : '') +
