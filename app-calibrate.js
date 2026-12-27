@@ -1068,6 +1068,7 @@
     if (above > 0) {
       var sparse = dens > 0 && dens < 100 ? Math.max(0, above - top) : 0, shell = above - sparse;
       var parts = [];
+      if (dens === 0 && above > top) { parts.push((above - top) + ' hollow (' + walls + ' wall' + (walls === 1 ? '' : 's') + ', nothing inside; the pillar under the wave is solid)'); shell = top; }
       if (sparse > 0) { parts.push(sparse + ' of ' + dens + ' % ' + txt('cal-waves-infill').toLowerCase() + ' infill'); parts.push('1 bridge layer over it (' + (txt('cal-waves-bridgePat') || 'Straight lines').toLowerCase() + ', Bridge layer pattern)'); shell--; }
       if (shell > 1) parts.push((shell - 1) + ' solid (' + (build ? txt('cal-waves-floorPattern') + ', Pattern above the floors' : txt('slice-set-solid-pattern') + ', the Print card\'s Internal solid infill') + ')');
       if (shell > 0) parts.push('the top (' + (build ? ($('cal-waves-topLines') && $('cal-waves-topLines').checked ? 'straight lines' : txt('cal-waves-floorPattern')) : txt('slice-set-top-pattern')) + ')');
@@ -1104,7 +1105,7 @@
     var wv = { floorList: fl.join(', '), floorLeads: leads.join(', '), speed: r(p.speed, 4, 0.5, 50, 1), waveWalls: r(p.waveWalls == null && +p.waveWall > 0 ? 1 : p.waveWalls, 0, 0, 10, 0), waveWall: r(p.waveWall, 0, 0, 50, 1), accel: r(p.accel, 300, 0, 20000, 0), fan: r(p.fan, 60, 0, 100, 0), spacing: r(p.spacing, 0.35, 0.1, 1, 2),
              flow: r(p.flow, 0.15, 0.02, 0.5, 3), temp: r(p.temp, 0, 0, 300, 0), turnLen: r(p.turnLen, 0, 0, 20, 1), turnSpeed: r(p.turnSpeed, 2, 0.5, 50, 1), coast: r(p.coast, 0, 0, 5, 2),
              floors: r(p.floors, 0, 0, 30, 0), floorSpeed: r(p.floorSpeed, 0, 0, 300, 0), floorWallSpeed: r(p.floorWallSpeed, 0, 0, 300, 0), floorFan: r(p.floorFan, -1, -1, 100, 0),
-             fillFirst: 0, floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
+             fillFirst: b(p.fillFirst), floorWalls: r(p.floorWalls, -1, -1, 10, 0), along: 0, dash: r(p.dash, 0, 0, 50, 1), gap: r(p.gap, 0, 0, 20, 1),
              reach: r(p.reach, 30, 5, 160, 0), width: r(p.width, 40, 10, 160, 0), tie: b(p.tie), perim: b(p.perim), above: r(p.above, 0, 0, 100, 1),
              capDepth: r(p.capDepth, 0, 0, 200, 1), capSpeed: r(p.capSpeed, 0, 0, 300, 0), ease: r(p.ease, 3, 0, 500, 0), easeSpeed: r(p.easeSpeed, 30, 0, 300, 0), easeTo: r(p.easeTo, 0, 0, 300, 0),
              floorPattern: FLOOR_PATTERNS[p.floorPattern] ? p.floorPattern : 'profile', patternSize: r(p.patternSize, 4, 1, 30, 1),
@@ -1137,7 +1138,7 @@
       var flAll = v.floorList && v.tie && v.floorList.split(', ').every(function (t) { return t === 'wave'; });
       if (v.floorList && !flAll) f.push('floors ' + v.floorList.split(', ').map(function (t) { var nme = t.split(' ')[0]; return (nme === 'wave' ? 'wave lines' : FLOOR_PATTERNS[nme] || nme) + t.slice(nme.length); }).join(' > '));
       if (v.floorPattern && v.floorPattern !== 'profile' && (v.build || !v.floorList) && !(v.floorList && v.floorPattern === 'zigzag')) f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie ? ' (untied only)' : ''));
-      if (v.fillFirst) f.push('fill first');
+      if (v.fillFirst) f.push('walls last');
       if (v.along) f.push('along');
       if (v.dash > 0 && v.gap > 0) f.push('dash ' + v.dash + '/' + v.gap);
       w += ' + ' + v.floors + (v.floors === 1 ? ' floor' : ' floors') + (f.length ? ' (' + f.join(', ') + ')' : '');
@@ -2157,7 +2158,7 @@
       fields: [{ k: 'speed', unit: 'mm/s' }, { k: 'waveWalls', unit: '' }, { k: 'waveWall', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }, { k: 'accel', unit: 'mm/s²' }, { k: 'fan', unit: '%' }, { k: 'spacing', unit: 'mm' }, { k: 'flow', unit: 'mm³/mm' },
                { k: 'temp', unit: '°C', own: 0, prof: OWN.temp }, { k: 'turnLen', unit: 'mm' }, { k: 'turnSpeed', unit: 'mm/s' }, { k: 'coast', unit: 'mm' }, { k: 'reach', unit: 'mm' }, { k: 'width', unit: 'mm' },
                { k: 'floors', unit: 'layers' }, { k: 'floorPattern', str: true }, { k: 'floorList', text: true }, { k: 'patternSize', unit: 'mm' }, { k: 'floorFan', unit: '%', own: -1, prof: OWN.fan }, { k: 'floorSpeed', unit: 'mm/s', own: 0, prof: OWN.solidSpeed },
-               { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls },
+               { k: 'floorWallSpeed', unit: 'mm/s', own: 0, prof: OWN.wallSpeed }, { k: 'floorWalls', unit: '', own: -1, prof: OWN.walls }, { k: 'fillFirst', bool: true },
                { k: 'dash', unit: 'mm' }, { k: 'gap', unit: 'mm' }, { k: 'tie', bool: true }, { k: 'perim', bool: true }, { k: 'above', unit: 'mm' }, { k: 'returnRetract', unit: 'mm' }, { k: 'layer', unit: 'mm' }, { k: 'walls', unit: '' }, { k: 'topLayers', unit: 'layers' }, { k: 'botLayers', unit: 'layers' }, { k: 'density', unit: '%' }, { k: 'infill', str: true }, { k: 'bridgePat', str: true }, { k: 'ease', unit: 'layers' }, { k: 'easeSpeed', unit: 'mm/s' }, { k: 'easeTo', unit: 'mm/s' },
                { k: 'build', bool: true }, { k: 'buildStep', unit: 'mm' }, { k: 'buildBack', unit: 'mm' }, { k: 'buildLead', unit: 'mm' }, { k: 'floorLeads', text: true }, { k: 'buildLayers', unit: 'layers' }, { k: 'buildPhase', unit: 'layers' }, { k: 'topLines', bool: true },
                { k: 'capDepth', unit: 'mm' }, { k: 'capSpeed', unit: 'mm/s', own: 0, prof: function (ctx, df) { var el = $('cal-waves-speed'), v = el ? parseFloat(el.value) : NaN; return isFinite(v) ? v : df.speed; } }],
@@ -2171,8 +2172,8 @@
         var d = { speed: 4, waveWalls: 0, waveWall: 0, accel: 300, fan: petg ? (ctx.printer !== 'p1s' ? 35 : 60) : 100, spacing: 0.35, flow: 0.15, temp: 0, turnLen: 0, turnSpeed: 2, coast: 0,
                   reach: 30, width: 40, floors: 2, floorFan: -1, floorSpeed: 0, floorWallSpeed: 0, floorWalls: -1, fillFirst: 0, along: 0, dash: 0, gap: 0, tie: 1, perim: 0, above: 0, capDepth: 0, capSpeed: 0, ease: 3, easeSpeed: 30, easeTo: 0, floorPattern: 'profile', floorList: '', floorLeads: '', patternSize: 4, build: 0, buildStep: 2, buildBack: 0.6, buildLead: 0, buildLayers: 0, buildPhase: 0, topLines: 1, returnRetract: 0, layer: 0.2, walls: 2, topLayers: 5, botLayers: 3, density: 15, infill: 'grid', bridgePat: 'straight' };
         Object.keys(WAVE_KEYS).forEach(function (k) { var v = rec[WAVE_KEYS[k]]; if (k === 'floorPattern') { if (FLOOR_PATTERNS[v]) d[k] = v; } else if (k === 'floorList' || k === 'floorLeads') { if (typeof v === 'string') d[k] = v; } else if (v != null && isFinite(+v)) d[k] = +v; });
-        /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; fill first and along are gone) */
-        d.tie = 1; d.perim = 1; d.fillFirst = 0; d.along = 0;
+        /* (tied above, with the floor's perimeter, is where every print starts, whatever a lock from before it said; along is gone. Fill first, gone since 2026-12-19, is back as Floor walls last: the owner, 2026-12-27) */
+        d.tie = 1; d.perim = 1; d.along = 0;
         return d;
       },
       plan: function (ctx, p) {
@@ -2216,9 +2217,11 @@
             waveFloorWalls: v.floorWalls, waveFloorAlong: !!v.along, waveFloorDash: v.dash, waveFloorGap: v.gap,
             waveCapDepth: v.capDepth, waveCapSpeed: v.capSpeed, waveEase: v.ease, waveEaseSpeed: v.easeSpeed, waveEaseTo: v.easeTo, waveFloorPattern: v.floorPattern, waveFloorPatterns: v.floorList, waveFloorPatternSize: v.patternSize,
             waveBuildUp: !!v.build, waveBuildStep: v.buildStep, waveBuildBack: v.buildBack, waveBuildLead: v.buildLead, waveWalls: v.waveWalls, waveWallSpeed: v.waveWall, waveFloorLeads: v.floorLeads, waveBuildLayers: v.buildLayers, waveBuildPhase: v.buildPhase, waveBuildTopLines: !!v.topLines }, { layer: v.layer, quality: null, walls: v.walls,
+            /* (Infill 0 is hollow: the floors, and walls alone over them - the post under the wave solid, and no bottom layers counted up from the wave,
+               which laid a solid layer over the floors, 2026-12-27) */
             /* (Infill 100 is solid all through, as its box says: every layer above the floors a top layer - at 100 % the slicer still laid them as
                sparse infill with a bridge layer over it, 2026-12-24) */
-            topLayers: v.density >= 100 ? 100 : v.topLayers, topThick: 0, botLayers: v.botLayers, botThick: 0, density: v.density, pattern: v.infill === 'wavelines' || v.infill === 'spokes' || v.infill === 'sawspokes' || v.infill === 'lilypad' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines', waveInfillSpokes: v.infill === 'spokes' || v.infill === 'sawspokes', waveInfillTeeth: v.infill === 'sawspokes', waveInfillLeaf: v.infill === 'lilypad', waveReturnRetract: v.returnRetract, waveBridgePattern: v.bridgePat }),
+            topLayers: v.density >= 100 ? 100 : v.topLayers, topThick: 0, botLayers: v.density > 0 ? v.botLayers : Math.min(v.botLayers, 1), botThick: 0, wavePostSolid: !(v.density > 0), density: v.density, pattern: v.infill === 'wavelines' || v.infill === 'spokes' || v.infill === 'sawspokes' || v.infill === 'lilypad' ? 'grid' : v.infill, waveInfillAll: v.infill === 'wavelines', waveInfillSpokes: v.infill === 'spokes' || v.infill === 'sawspokes', waveInfillTeeth: v.infill === 'sawspokes', waveInfillLeaf: v.infill === 'lilypad', waveReturnRetract: v.returnRetract, waveBridgePattern: v.bridgePat }),
           bands: [{ label: waveLabel(v), value: 0 }],
           words: shapeWords + (v.floors ? ', ' + v.floors + ' floor layer' + (v.floors === 1 ? '' : 's') + ' over it' : ', nothing over it') +
             '; from one side, cap on, ' + (waveWallLaid(v) ? v.waveWalls + ' wall' + (v.waveWalls === 1 ? '' : 's') + ' round the wave last, at ' + (v.waveWall > 0 ? v.waveWall : v.speed) + ' mm/s' : 'outline off') + ', at ' + waveLabel(v) + '.' + (v.tie ? ' Tied above: after each front the nozzle climbs a staircase - the first floor over the joint two fronts back, the next floor two fronts further back, one step a floor layer - and comes down for the next front, so every floor grows with the band instead of going down on it once it is done.' : '') +

@@ -5671,7 +5671,7 @@ var NSO_MICROSCOPE = (function () {
      there (its own listeners run), and Rebuild makes the test again (NSO_Calibrate.card.putOnPlate), slices it and comes back. */
   var ST_WAVE = {
     wave: ['speed', 'waveWalls', 'waveWall', 'accel', 'fan', 'spacing', 'flow', 'temp', 'turnLen', 'turnSpeed', 'coast', 'returnRetract', 'capDepth', 'capSpeed', 'reach', 'width'],
-    floors: ['floors', '#cal-waves-floorSel select', 'patternSize', 'floorFan', 'floorSpeed', 'floorWallSpeed', 'floorWalls', 'tie', 'perim', 'dash', 'gap'],
+    floors: ['floors', '#cal-waves-floorSel select', 'patternSize', 'floorFan', 'floorSpeed', 'floorWallSpeed', 'floorWalls', 'fillFirst', 'tie', 'perim', 'dash', 'gap'],
     cascade: ['build', 'buildStep', 'buildBack', 'buildLead', '#cal-waves-floorLeadSel input', 'buildLayers', 'buildPhase', 'floorPattern', 'topLines'],
     above: ['above', 'ease', 'easeSpeed', 'easeTo', 'layer', 'walls', 'topLayers', 'botLayers', 'density', 'infill', 'bridgePat']
   };

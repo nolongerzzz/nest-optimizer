@@ -505,6 +505,8 @@ async function main() {
       check('every row the Waves test plans has its Print card field (ROW_OF); Floor by floor "wave, hilbert, chevron": 3 floors, tied, the list in its row',
         miss.length === 0 && pl.rows.waveFloorPatterns === 'wave, hilbertcurve, chevron' && pl.rows.waveFloorLayers === 3 && pl.rows.waveTie === true, JSON.stringify([miss, pl.rows.waveFloorPatterns, pl.rows.waveFloorLayers, pl.rows.waveTie])); }
     /* A HEAD START FOR EACH FLOOR (the owner, 2026-12-25): Floor 2 and up behind the floor below - the cascade's alone, and never a tied floor's */
+    { const W = CAL.test('waves'), mk = (o) => W.plan(ctx, Object.assign(W.params(ctx), { above: 4, topLayers: 0, botLayers: 3 }, o)).direct, h = mk({ density: 0 }), f = mk({ density: 15 });
+      check('Waves: Infill 0 is hollow - the post under the wave solid, no solid layers counted up from the wave; with infill as it was', h.wavePostSolid === true && h.botLayers === 1 && h.density === 0 && f.wavePostSolid === false && f.botLayers === 3, JSON.stringify([h.wavePostSolid, h.botLayers, f.wavePostSolid, f.botLayers])); }
     { const W = CAL.test('waves'), mk = (o) => W.plan(ctx, Object.assign(W.params(ctx), { waveWalls: 2, waveWall: 1 }, o)), one = mk({ floors: 0, floorList: '', tie: 0 }), ti = mk({ floors: 2, floorList: 'wave, wave', tie: 1 }), no = mk({ waveWalls: 0 });
       { const cas = (lead) => /wave wall/.test(mk({ floors: 1, floorList: 'fishbone', tie: 0, build: 1, reach: 20, buildLead: lead }).pieces[0].name);
         check('Waves: with a cascade the Wave walls are named when its Head start is the whole Reach, not when it is less', cas(20) && !cas(19), JSON.stringify([cas(20), cas(19)])); }
@@ -586,7 +588,7 @@ async function main() {
       const up = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0 })), fp = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { fillFirst: 1, along: 1 }));
       check('the Waves Tie lever: on by default (the owner, 2026-12-19: "the default mode we need to build from") - the band ties each front in a layer up as it grows (wave_overhang_tie on), named "tied above"; unticked, off',
             tplan.rows.waveTie === true && /, tied above/.test(tplan.pieces[0].name) && dplan.rows.waveTie === true && CAL.test('waves').params(ctx).tie === 1 && up.rows.waveTie === false && !/tied above/.test(up.pieces[0].name), JSON.stringify([tplan.rows.waveTie, dplan.rows.waveTie, up.rows.waveTie]));
-      check('the Waves floor: fill first and along the waves gone - off whatever is asked', fp.rows.waveFloorFillFirst === false && fp.rows.waveFloorAlong === false && !/fill first|along/.test(fp.pieces[0].name), JSON.stringify([fp.rows.waveFloorFillFirst, fp.rows.waveFloorAlong])); }
+      check('the Waves floor: Floor walls last a lever again (2026-12-27), off by default, in the name; along the waves gone - off whatever is asked', fp.direct.waveFloorFillFirst === true && /walls last/.test(fp.pieces[0].name) && up.direct.waveFloorFillFirst === false && !/walls last/.test(up.pieces[0].name) && fp.rows.waveFloorAlong === false && !/along/.test(fp.pieces[0].name), JSON.stringify([fp.rows.waveFloorFillFirst, fp.rows.waveFloorAlong])); }
   }
 
   section('2h. The torture test: NSO\'s own modules, one closed solid each, and the symptoms that pick them');

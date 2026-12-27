@@ -612,8 +612,8 @@ async function main() {
   check('...fan 45 the next print: both kept to pick from', await chips('waves'), ['1: 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors', '2: 4 mm/s, accel 300, fan 45 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']);
   await tick('waves', [0]); await page.click('#cal-waves-lock');
   check('Lock the first print: the wave rows hold its values, saved with the filament', [await val('slice-set-wave-fan'), await text('cal-waves-done')], ['35', 'Locked: waves 4 mm/s, accel 300, fan 35 %, 0.35 / 0.15, tied above, floor perimeter + 2 floors']);
-  check('...after the lock "Tie above as it grows" still ticked (the owner, 2026-12-19: "the default mode we need to build from"), Floor fill before walls and Floor along the waves gone',
-        await page.evaluate(() => [document.getElementById('cal-waves-tie').checked, !!document.getElementById('cal-waves-fillFirst'), !!document.getElementById('cal-waves-along')]), [true, false, false]);
+  check('...after the lock "Tie above as it grows" still ticked (the owner, 2026-12-19: "the default mode we need to build from"), Floor walls last there and off, Floor along the waves gone',
+        await page.evaluate(() => [document.getElementById('cal-waves-tie').checked, document.getElementById('cal-waves-fillFirst').checked, !!document.getElementById('cal-waves-along')]), [true, false, false]);
   await page.uncheck('#cal-waves-tie'); await put('waves');
   check('Untick "Tie as it grows": the next print lays the band and then its floors - Wave lines still, as their boxes say, in their own layers - named for it', (await chips('waves')).join(' | '), '4 mm/s, accel 300, fan 45 %, 0.35 / 0.15 + 2 floors (floors wave lines > wave lines)');
   await page.check('#cal-waves-tie');
