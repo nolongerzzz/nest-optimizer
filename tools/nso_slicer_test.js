@@ -1238,6 +1238,14 @@ function frustum(n, r0, r1, z0, z1) {
       const df = third(null, 3), hb = third('hilbertcurve', 3), fb = third('fishbone', 3), no = third('hilbertcurve', 2);
       check('Bottom layers 3 over the wave and 1 floor: the third solid in the pattern above the floors - lines up to ' + long(df).toFixed(1) + ' mm by default, a Hilbert curve\'s ' + long(hb).toFixed(1) + ', a fishbone - from the post out; Bottom layers 2: none',
         long(df) > 15 && hb.length > 0 && long(hb) < 5 && hb[0].pts[0][0] < 3 && fb.some(pa => pa.motif) && fb[0].pts[0][0] < 3 && no.length === 0, JSON.stringify([df.length, long(df), hb.length, long(hb), hb[0] && hb[0].pts[0], fb.length, fb[0] && fb[0].pts[0], no.length])); }
+    /* ONE TOP LAYER ON SPARSE INFILL IS LAID ONCE (the owner, 2026-12-28): over a wave the bridge layer in its pattern, on a plain box the top surface */
+    { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bx(-10, -12, 0, 0, 12, 7); bx(0, -12, 5, 20, 12, 7);
+      const last = (o) => { const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, Object.assign({ layerMm: 0.2, topShellLayers: 1, topShellThicknessMm: 0, bottomShellLayers: 1, bottomShellThicknessMm: 0, sparseDensity: 0.15 }, o)), wasm).objects[0].layers; return wl[wl.length - 1].paths; };
+      const mm = (ps, f) => ps.filter(pa => pa.feature === f).reduce((s, pa) => s + pa.pts.slice(1).reduce((t, q, i) => t + Math.hypot(q[0] - pa.pts[i][0], q[1] - pa.pts[i][1]), 0), 0);
+      const wv = last({ waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: 1, waveFloorPatterns: 'wave', waveBridgePattern: 'fishbone' }), pl = last({});
+      check('Top layers 1 on sparse infill, one layer laid once: over a wave the bridge in its pattern (' + mm(wv, 'Bridge').toFixed(0) + ' mm, top surface ' + mm(wv, 'Top surface').toFixed(0) + '), on a plain part the top surface (' + mm(pl, 'Top surface').toFixed(0) + ' mm, bridge ' + mm(pl, 'Bridge').toFixed(0) + ')',
+        mm(wv, 'Bridge') > 1200 && mm(wv, 'Top surface') < 1 && wv.some(pa => pa.motif) && mm(pl, 'Top surface') > 1200 && mm(pl, 'Bridge') < 1); }
     /* THREE WALLS ROUND THE WAVE, AND THE FLOOR AFTER THEM (o.waveWallLoops; the owner, 2026-12-27: "a number of walls option"; "it jumps out into
        danger zone (tip of lip) to start the floor layer"): the innermost first, a spacing apart, a layer's gap on the post and a strand over
        the air; the floor's walls start on the post, where the wave ended - with no wave walls, on the post too */

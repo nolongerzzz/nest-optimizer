@@ -3941,14 +3941,26 @@
           // solid infill, over the 27 mm field under supportwithinsupport's
           // lid a bridge. Opened by one line width.
           if (!g.isEmpty(bridgeInner)) bridgeInner = g.offset(g.offset(bridgeInner, -wInfB), wInfB);
-          var topOnly = g.diff(top, bottomOpen);
+          var topOnly = g.diff(top, bottomOpen), ironTop = topOnly;
+          /* ONE LAYER, LAID ONCE (the owner, 2026-12-28, Top layers 1: "another layer of rectilinear sneaking in on the top layer"): with one top
+             layer the top lies straight on the sparse infill, so it was both the bridge over it and the top surface - 2402 mm of fishbone and
+             2720 mm of rectilinear at the same height. Over a wave it is the bridge layer, in its pattern, taking the whole of the top it is part
+             of (the rim over the walls below too); on any other part it is the top surface, as Studio's bridges are never its top */
+          if (P.role === 'part' && !g.isEmpty(bridgeInner) && g.area(g.inter(bridgeInner, topOnly)) > 1e-6) {
+            if (P._waveFrame && !waveZone) {
+              var asBridge = g.parts(topOnly).filter(function (pc) { return g.area(g.inter(pc, bridgeInner)) > 1e-6; });
+              asBridge = g.unionAll(asBridge);
+              bridgeInner = g.union(bridgeInner, asBridge);
+              topOnly = g.diff(topOnly, asBridge);
+            } else bridgeInner = g.diff(bridgeInner, topOnly);
+          }
           var internal = g.diff(g.diff(g.diff(solid, top), bottomOpen), bridgeInner);
           // Solid strips left between top surfaces narrower than the narrow
           // width (supportwithinsupport z 8.1: 0.875 mm under each rib) print
           // as part of the top surface, as they did in the real slice.
           if (!g.isEmpty(topOnly) && !g.isEmpty(internal) && narrowR > 0) {
             var intNarrow = g.diff(internal, g.offset(g.offset(internal, -narrowR), narrowR));
-            if (g.area(intNarrow) > 1e-6) { topOnly = g.union(topOnly, intNarrow); internal = g.diff(internal, intNarrow); }
+            if (g.area(intNarrow) > 1e-6) { topOnly = g.union(topOnly, intNarrow); ironTop = g.union(ironTop, intNarrow); internal = g.diff(internal, intNarrow); }
           }
           /* A BRIDGE REACHES ONTO WHAT HOLDS IT (the owner's TPU tower, 2026-11-15: the roof's lines dropped into the window). The open-air region
              is the layer's solid minus the layer below, so its lines stopped at the gap's edge - 12 of the roof's 40 line ends on nothing at all,
@@ -4496,7 +4508,7 @@
           if (P.role === 'part' && o.ironingType && o.ironingType !== 'no ironing') {
             var lastSolid = true;
             for (var ia = i + 1; ia < n; ia++) if (!g.isEmpty(SF[ia])) { lastSolid = false; break; }
-            var ironArea = o.ironingType === 'solid' ? g.union(topOnly, internal) : o.ironingType === 'topmost' ? (lastSolid ? topOnly : g.empty()) : topOnly;
+            var ironArea = o.ironingType === 'solid' ? g.union(ironTop, internal) : o.ironingType === 'topmost' ? (lastSolid ? ironTop : g.empty()) : ironTop;
             var ironSp = o.ironingSpacingMm > 0 ? o.ironingSpacingMm : 0.15;
             if (!g.isEmpty(ironArea) && o.ironingInsetMm > 0) ironArea = g.offset(ironArea, -o.ironingInsetMm);
             if (!g.isEmpty(ironArea) && g.area(ironArea) > ironSp * ironSp) {

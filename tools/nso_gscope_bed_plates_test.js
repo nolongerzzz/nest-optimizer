@@ -67,6 +67,20 @@ withApp(async (page, logs) => {
   await page.evaluate(() => { const M = NSO_MICROSCOPE, z = M.zRange(); M.setZRange(0, z.hi); }); await fr();
   check('the slider part-way on plate 1: its nozzle marker is not left in the scene on plate 2, and is back with plate 1', ph.on && !ph.away && ph.back, J(ph));
 
+  /* A NEW SLICE OPENS CLEAN, AND WHOLE PRINT PLAYS THE WHOLE PRINT (the owner, 2026-12-28) */
+  await page.evaluate(() => { const M = NSO_MICROSCOPE, z = M.zRange(); M.setZRange(0, z.hi, 0.5, 0.5); }); await fr();
+  const gh = { before: await page.evaluate(() => NSO_MICROSCOPE.headShown()) };
+  await close();
+  await preview(); await page.waitForFunction(() => { const d = NSO_MICROSCOPE.plateDoc('lens'); return d && d !== window.__lens1 && d.nsoPlateSlice; }, null, { timeout: 180000 }); await fr();
+  gh.after = await page.evaluate(() => NSO_MICROSCOPE.headShown());
+  check('a slice opened over one played part-way: the old nozzle and trail are gone', gh.before && !gh.after, J(gh));
+  await page.evaluate(() => { window.__lens1 = NSO_MICROSCOPE.plateDoc('lens'); });
+  /* (the box left at Whole print by the browser over a reload: its value set, no change event) */
+  await page.evaluate(() => { document.getElementById('ms-play-span').value = 'print'; document.getElementById('ms-play-run').click(); });
+  await page.waitForTimeout(700);
+  const wp = await page.evaluate(() => { const z = NSO_MICROSCOPE.zRange(), r = document.getElementById('ms-play-read').textContent; document.getElementById('ms-play-run').click(); NSO_MICROSCOPE.setPlaySpan('layer'); NSO_MICROSCOPE.setZRange(0, z.steps - 1); return { hi: z.hi, n: z.steps, r: r.split('\n')[0] }; });
+  check('the box already saying Whole print, Play starts at the first layer and climbs', wp.hi < wp.n - 1 && /^Whole print/.test(wp.r), J(wp));
+
   console.log('\n=== 2. bed 2 ===');
   await close();
   await page.evaluate(() => NSO_BEDS.add());

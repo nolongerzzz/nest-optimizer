@@ -6656,7 +6656,6 @@ var NSO_MICROSCOPE = (function () {
     if (playSpan === 'range' && zr) playSel = { lo: zr.lo, hi: zr.hi };   // the slider's range as it stands
     var sel = $('ms-play-span');
     if (sel && sel.value !== playSpan) sel.value = playSpan;
-    if (playRunning) playRunSet(false);
     var sp = $('ms-play-speed');
     if (sp && playSpan === 'print' && Number(sp.value) < 100) sp.value = '100';
     if (sp && playSpan === 'range' && Number(sp.value) < 10) sp.value = '10';
@@ -6740,6 +6739,10 @@ var NSO_MICROSCOPE = (function () {
     var box = $('ms-mv'), on = !!(doc && doc.kind === 'toolpath' && zr);
     if (box) box.hidden = !on;
     if (!on) { if (playRunning) playRunSet(false); playKey = ''; playMoves = []; playT = 0; playPos = 0; return; }
+    /* what the box says is what plays: a browser that keeps its forms over a reload showed Whole print while the bar was back on Layer
+       (the owner, 2026-12-28: "whole print play, only plays the top layers") */
+    var ss = $('ms-play-span');
+    if (ss && ss.value && ss.value !== playSpan) { setPlaySpan(ss.value); return; }
     var t = playLayerMoves();
     if (!t.same) { if (playRunning && (playSpan === 'layer' || !spanDriving)) playRunSet(false); playMoves = t.list; playKey = t.key; }
     var tl = playTimeline(playMoves);
@@ -7746,6 +7749,11 @@ var NSO_MICROSCOPE = (function () {
     // Loaded INTO THE ACTIVE PLATE, in place of what it held; the other plate is not touched.
     cancelPull();
     if (doc && doc.objects) doc.objects.forEach(dropPieceGeometry);
+    /* the last document's nozzle, its trail and Play's kept moves go with it (the owner, 2026-12-28: "a new slice has a ghost of the previous
+       slice play lines over the top on entry"): the trail sits in the scene, and nothing on the way in took it down */
+    if (playRunning) playRunSet(false);
+    playClear(); scrubClear();
+    playKey = ''; playMoves = []; scrubKept = null;
     doc = d;
     if (sizePlates()) placePlates();
     ensurePlates();
