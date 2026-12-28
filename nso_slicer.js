@@ -2093,21 +2093,164 @@
   // Lightning - only what holds the roofs up
   // ===========================================================================
 
-  /* LIGHTNING, on a real Bambu Studio 02.09 slice (Lightning_sparse.gcode.3mf: the plate's ten shapes, 35.8 - 43.6 mm tall, 15 %, 0.45 wide;
+  /* LIGHTNING, against a real Bambu Studio 02.09 slice (Lightning_sparse.gcode.3mf: the plate's ten shapes, 35.8 - 43.6 mm tall, 15 %, 0.45 wide;
      docs/SLICER.md "Lightning"). Bambu grows trees: the sparse layers are empty from the bottom shell up to 39 - 89 layers under the top shell,
      then branches rooted on the walls reach further in with every layer, until on the last layer under the top they lie about sqrt 2 spacings
      over the density apart (the length laid over the area inside the walls is 0.247 - 0.268 on all ten shapes; 0.261 = 1 / (sqrt 2 x 2.713)).
-     The trees themselves are grown by a procedure this slicer does not have, and a black-box reading cannot recover it. What is laid here is
-     what the trees are for, by their own measures:
-       - a roof - sparse infill with none over it - is carried by straight lines sqrt 2 spacings over the density apart, along the infill
-         direction, each running from wall to wall;
-       - a layer down, every line is two stubs, one from each wall, each ending one layer height short of where the stub above ended (45
-         degrees: the reference's square, 23 mm inside its walls, has its last branch 57 layers under the top - 11.4 mm for 11.5 mm of half
-         width); a stub is printed while it is longer than a line is wide;
-       - the lines keep to the same places on every layer (they are laid about the middle of the object's box), so each lies on the one below.
-     So the plastic is where Bambu's is and about as much (tools/nso_slicer_test.js), in combs where Bambu draws trees. */
-  var LIGHTNING_SPREAD = Math.SQRT2;  // the roof lines' spacing, in spacings over the density
+     Bambu's own procedure cannot be read off a slice; these trees are this slicer's (THE TREES, below), held to the reference's measures
+     (tools/nso_slicer_test.js): the first branch within a few layers of where Bambu's is, as dense under the top less what the walls hold
+     themselves, and 0.4 - 0.85 x the plastic over the whole object. (Until 2026-12-28 combs were laid in their place: straight stubs from
+     two walls along the infill direction, each a layer height shorter than the one over it.) */
+  var LIGHTNING_SPREAD = Math.SQRT2;  // the roof's branches' spacing, in spacings over the density (Bambu's measure)
+  var LIGHTNING_REACH = 0.55;                // a place under a roof is held when a branch or a wall is within this much of that spacing
+  var LIGHTNING_WALL = 0.3;           // ...a wall within this much (the top's lines end on a wall; they lie on a branch)
+  var LIGHTNING_LEAN = 0.5;           // a joint may move this much of a layer height a layer, straightening its branch
+  var LIGHTNING_ROOT = 2;             // a tree whose foot the wall has left is led back to it when that is within this many spacings
   function dirOf(o) { return o.infillDirectionDeg * Math.PI / 180; }
+
+  /* THE TREES (the owner, 2026-12-28, a wave band with 5 mm built above: "Can we build a better functioning Lightning infill than this?" - the
+     combs this slicer laid until then were eleven fins side by side, every one along the infill direction whichever wall was nearer, none
+     joined to another). A tree is nodes { x, y, kids }, its root on the wall. From the top of the object down, on every layer:
+       - PRUNE   each twig loses a layer height at its tip (45 degrees: the reference's square has its last branch 57 layers - 11.4 mm - under
+                 the top, for 11.5 mm from wall to middle); a twig used up takes the rest from the branch it grew on;
+       - LEAN    a joint moves towards the straight line between the joint before it and its longest branch, half a layer height at most;
+       - FIT     where the walls are not where they were, what the layer no longer holds is cut off, and a foot left standing clear of the
+                 wall is led back to it;
+       - GROW    under a roof - sparse infill with none over it - the place furthest from every wall and branch is joined to the nearest of
+                 them by a straight branch, again and again, until nowhere is further than LIGHTNING_REACH spacings from one. The deepest
+                 place goes first, so the first branch is a trunk to the nearest wall and the rest come off it: fewer feet, each tree braced
+                 by its own branches, every branch from the wall or the branch nearest it;
+       - LAID    a tree at a time: its trunk from the wall out to its furthest tip, then each branch from its joint outward. */
+  function lightningNode(x, y) { return { x: x, y: y, kids: [] }; }
+  /** Each node's far: the longest way on from it to a tip. */
+  function lightningFar(n) {
+    var f = 0;
+    for (var k = 0; k < n.kids.length; k++) { var c = n.kids[k], v = Math.hypot(c.x - n.x, c.y - n.y) + lightningFar(c); if (v > f) f = v; }
+    return (n.far = f);
+  }
+  /** cut mm off every tip of n's tree. -> -1 while n still has branches, else what is still to come off the branch n ends. */
+  function lightningPrune(n, cut) {
+    if (!n.kids.length) return cut;
+    var keep = [], left = Infinity;
+    n.kids.forEach(function (c) {
+      var r = lightningPrune(c, cut);
+      if (r < 0) { keep.push(c); return; }
+      var len = Math.hypot(c.x - n.x, c.y - n.y);
+      if (len > r + 1e-9) { var t = r / len; c.x += (n.x - c.x) * t; c.y += (n.y - c.y) * t; keep.push(c); }
+      else if (r - len < left) left = r - len;
+    });
+    n.kids = keep;
+    return keep.length ? -1 : left;
+  }
+  function lightningLean(n, a, move) {
+    if (a && n.kids.length) {
+      var c = n.kids[0];
+      n.kids.forEach(function (k) { if (Math.hypot(k.x - n.x, k.y - n.y) + k.far > Math.hypot(c.x - n.x, c.y - n.y) + c.far) c = k; });
+      var dx = c.x - a.x, dy = c.y - a.y, L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((n.x - a.x) * dx + (n.y - a.y) * dy) / L2)) : 0;
+      var tx = a.x + dx * t - n.x, ty = a.y + dy * t - n.y, d = Math.hypot(tx, ty);
+      if (d > 1e-9) { var f = Math.min(1, move / d); n.x += tx * f; n.y += ty * f; }
+    }
+    n.kids.forEach(function (k) { lightningLean(k, n, move); });
+  }
+  /** The nearest point of polys' outline to (x, y): { d, x, y }. */
+  function lightningWall(polys, x, y) {
+    var best = { d: Infinity, x: x, y: y };
+    for (var p = 0; p < polys.length; p++) for (var P = polys[p], i = 0, j = P.length - 1; i < P.length; j = i++) {
+      var ax = P[j][0], ay = P[j][1], dx = P[i][0] - ax, dy = P[i][1] - ay, L2 = dx * dx + dy * dy;
+      var t = L2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, qx = ax + dx * t, qy = ay + dy * t, d = Math.hypot(x - qx, y - qy);
+      if (d < best.d) best = { d: d, x: qx, y: qy };
+    }
+    return best;
+  }
+  /** The trees as this layer's region holds them: what lies outside cut off, a branch that comes back in a tree of its own from the wall. */
+  function lightningFit(trees, polys, rootMax) {
+    var isIn = insideIndex(polys), out = [];
+    var walk = function (a, na) {
+      a.kids.forEach(function (b) {
+        var nb = null;
+        if (na && isIn(b.x, b.y) && !crossesOutline(polys, [a.x, a.y], [b.x, b.y])) { nb = lightningNode(b.x, b.y); na.kids.push(nb); }
+        else clipLine([[a.x, a.y], [b.x, b.y]], polys).forEach(function (pc) {
+          var s = pc.pts[0], e = pc.pts[pc.pts.length - 1], fromA = !pc.a && na, toB = !pc.b;
+          if (fromA && toB) { nb = lightningNode(b.x, b.y); na.kids.push(nb); }
+          else if (fromA) na.kids.push(lightningNode(e[0], e[1]));
+          else { var r = lightningNode(s[0], s[1]), k = lightningNode(e[0], e[1]); r.kids.push(k); out.push(r); if (toB) nb = k; }
+        });
+        walk(b, nb);
+      });
+    };
+    trees.forEach(function (r) { var nr = isIn(r.x, r.y) ? lightningNode(r.x, r.y) : null; if (nr) out.push(nr); walk(r, nr); });
+    return out.filter(function (r) { return r.kids.length; }).map(function (r) {
+      var wl = lightningWall(polys, r.x, r.y);
+      if (wl.d < 0.02 || wl.d > rootMax || crossesOutline(polys, [r.x, r.y], [wl.x + (r.x - wl.x) * 1e-3, wl.y + (r.y - wl.y) * 1e-3])) return r;
+      var foot = lightningNode(wl.x, wl.y); foot.kids.push(r); return foot;
+    });
+  }
+  /** New branches under a roof (GROW, above): trees gains them. step: the places looked at lie this far apart, on the plate's own lattice. */
+  function lightningGrow(trees, polys, roof, step, reach, wallReach, c, sn, centre) {
+    var inRoof = insideIndex(roof), x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    var ox = centre[0] * c + centre[1] * sn, oy = -centre[0] * sn + centre[1] * c;
+    roof.forEach(function (P) { P.forEach(function (q) { var X = q[0] * c + q[1] * sn - ox, Y = -q[0] * sn + q[1] * c - oy; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }); });
+    if (!(x1 >= x0) || (x1 - x0) * (y1 - y0) / (step * step) > 4e6) return;
+    var segs = [];
+    var gather = function (n) { n.kids.forEach(function (k) { segs.push([n, k]); gather(k); }); };
+    trees.forEach(gather);
+    var toSeg = function (x, y, sg) {
+      var a = sg[0], b = sg[1], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy, t = L2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L2)) : 0;
+      return { d: Math.hypot(x - a.x - dx * t, y - a.y - dy * t), t: t, x: a.x + dx * t, y: a.y + dy * t };
+    };
+    var pts = [];
+    for (var iy = Math.ceil(y0 / step); iy * step <= y1; iy++) for (var ix = Math.ceil(x0 / step); ix * step <= x1; ix++) {
+      var X = ix * step + ox, Y = iy * step + oy, x = X * c - Y * sn, y = X * sn + Y * c;
+      if (!inRoof(x, y)) continue;
+      /* (a wall holds less far than a branch: its distance counts for reach / wallReach as much) */
+      var d = lightningWall(polys, x, y).d * reach / wallReach;
+      for (var k = 0; k < segs.length && d > 0; k++) { var ds = toSeg(x, y, segs[k]).d; if (ds < d) d = ds; }
+      if (d > reach) pts.push({ x: x, y: y, d: d });
+    }
+    while (pts.length) {
+      var bi = 0;
+      for (var q = 1; q < pts.length; q++) if (pts[q].d > pts[bi].d + 1e-9) bi = q;
+      var P = pts[bi];
+      if (!(P.d > reach)) break;
+      /* to the nearest branch, when the way there is clear - else to the nearest wall, which always is */
+      var wl = lightningWall(polys, P.x, P.y), best = null, bs = -1;
+      for (var s2 = 0; s2 < segs.length; s2++) { var hit = toSeg(P.x, P.y, segs[s2]); if (!best || hit.d < best.d) { best = hit; bs = s2; } }
+      var N = lightningNode(P.x, P.y), from;
+      if (best && best.d < wl.d && !crossesOutline(polys, [P.x, P.y], [best.x, best.y])) {
+        var a = segs[bs][0], b = segs[bs][1], len = Math.hypot(b.x - a.x, b.y - a.y);
+        if (best.t * len < 0.05) from = a;
+        else if ((1 - best.t) * len < 0.05) from = b;
+        else { from = lightningNode(best.x, best.y); a.kids[a.kids.indexOf(b)] = from; from.kids.push(b); segs[bs] = [a, from]; segs.push([from, b]); }
+      } else { from = lightningNode(wl.x, wl.y); trees.push(from); }
+      from.kids.push(N);
+      var sg = [from, N]; segs.push(sg);
+      pts = pts.filter(function (o2) { var dn = toSeg(o2.x, o2.y, sg).d; if (dn < o2.d) o2.d = dn; return o2.d > reach; });
+    }
+  }
+  /** The trees as paths, in laying order from `at`: each trunk from the wall to its furthest tip, then its branches from their joints. */
+  function lightningPaths(trees, w, at) {
+    var out = [], left = trees.slice(), cur = at;
+    left.forEach(lightningFar);
+    var lay = function (pts, n) {
+      var later = [];
+      while (n.kids.length) {
+        var m = n.kids[0];
+        n.kids.forEach(function (k) { if (Math.hypot(k.x - n.x, k.y - n.y) + k.far > Math.hypot(m.x - n.x, m.y - n.y) + m.far) m = k; });
+        n.kids.forEach(function (k) { if (k !== m) later.push([n, k]); });
+        pts.push([m.x, m.y]); n = m;
+      }
+      if (pathLength(pts, false) > w) out.push({ closed: false, pts: pts });
+      later.forEach(function (jk) { lay([[jk[0].x, jk[0].y], [jk[1].x, jk[1].y]], jk[1]); });
+    };
+    while (left.length) {
+      var bi = 0, bd = Infinity;
+      if (cur) left.forEach(function (r, k) { var d = (r.x - cur[0]) * (r.x - cur[0]) + (r.y - cur[1]) * (r.y - cur[1]); if (d < bd) { bd = d; bi = k; } });
+      var r = left.splice(bi, 1)[0], n0 = out.length;
+      lay([[r.x, r.y]], r);
+      if (out.length > n0) { var lp = out[out.length - 1].pts; cur = lp[lp.length - 1]; }
+    }
+    return out;
+  }
   /**
    * A layer's fill laid from `at` ([x, y]): its fill paths (sparse, solid, top, bottom - their slots in the layer's order kept, the walls
    * where they were) reordered nearest-first from the point, each open one laid from its nearer end. Returns where the first starts, or null.
@@ -2159,42 +2302,31 @@
    *   centre     the middle of the object's box: one scan line passes through it
    */
   function lightningFill(g, layers, sparseAt, PL, centre, angle, o) {
-    var c = Math.cos(angle), sn = Math.sin(angle), need = new Map();   /* scan line -> [[u0, u1]...] the layer above needs held, already drawn in */
-    var uOf = function (pt) { return pt[0] * c + pt[1] * sn; };
+    /* the lattice the roofs are looked over on: a quarter turn off the infill direction's diagonal, so the solid lines over the branches
+       (laid along the infill direction) cross the lattice's rows and columns at 45 degrees */
+    var th = angle - Math.PI / 4, c = Math.cos(th), sn = Math.sin(th), trees = [], lastPolys = null;
+    var same = function (A, B) {
+      if (!B || A.length !== B.length) return false;
+      for (var p = 0; p < A.length; p++) { if (A[p].length !== B[p].length) return false; for (var q = 0; q < A[p].length; q++) if (Math.abs(A[p][q][0] - B[p][q][0]) > 1e-7 || Math.abs(A[p][q][1] - B[p][q][1]) > 1e-7) return false; }
+      return true;
+    };
     for (var i = layers.length - 1; i >= 0; i--) {
       var sp = sparseAt[i];
-      if (!sp || g.isEmpty(sp)) { need = new Map(); continue; }
-      var h = PL[i].h, w = o.infillWidthMm, pitch = LIGHTNING_SPREAD * spacingOf(w, h) / Math.min(1, o.sparseDensity);
-      var phase = (-centre[0] * sn + centre[1] * c) % pitch;
+      if (!sp || g.isEmpty(sp)) { trees = []; lastPolys = null; continue; }
+      var h = PL[i].h, w = o.infillWidthMm, pitch = LIGHTNING_SPREAD * spacingOf(w, h) / Math.min(1, o.sparseDensity), polys = g.polys(sp);
+      if (trees.length) {
+        trees = trees.filter(function (r) { lightningPrune(r, h); return r.kids.length; });
+        trees.forEach(function (r) { lightningFar(r); lightningLean(r, null, LIGHTNING_LEAN * h); });
+        if (!same(polys, lastPolys)) trees = lightningFit(trees, polys, LIGHTNING_ROOT * pitch);
+      }
+      lastPolys = polys;
       /* the roof: this layer's sparse infill with no sparse infill over it */
-      var above = sparseAt[i + 1], roof = above && !g.isEmpty(above) ? g.diff(sp, above) : sp, roofBy = new Map();
-      if (!g.isEmpty(roof)) scanFill(g.polys(roof), angle, pitch, phase).forEach(function (sg) {
-        var l = roofBy.get(sg.line); if (!l) roofBy.set(sg.line, l = []);
-        l.push([Math.min(uOf(sg.a), uOf(sg.b)), Math.max(uOf(sg.a), uOf(sg.b))]);
+      var above = sparseAt[i + 1], roof = above && !g.isEmpty(above) ? g.diff(sp, above) : sp;
+      if (!g.isEmpty(roof)) lightningGrow(trees, polys, g.polys(roof), pitch / 4, LIGHTNING_REACH * pitch, LIGHTNING_WALL * pitch, c, sn, centre);
+      var L = layers[i], lastP = L.paths.length ? L.paths[L.paths.length - 1] : null;
+      lightningPaths(trees, w, lastP && lastP.pts && lastP.pts.length ? (lastP.closed ? lastP.pts[0] : lastP.pts[lastP.pts.length - 1]) : null).forEach(function (pa) {
+        L.paths.push({ feature: 'Sparse infill', width: w, closed: false, pts: pa.pts });
       });
-      var next = new Map(), L = layers[i];
-      scanFill(g.polys(sp), angle, pitch, phase).forEach(function (sg) {
-        var ua = uOf(sg.a), ub = uOf(sg.b), A = ua <= ub ? sg.a : sg.b, B = ua <= ub ? sg.b : sg.a, a = Math.min(ua, ub), b = Math.max(ua, ub), m = (a + b) / 2;
-        /* how far in the stub from each wall has to reach: the furthest thing to hold on its half of the line */
-        var xL = -Infinity, xR = Infinity;
-        (need.get(sg.line) || []).concat(roofBy.get(sg.line) || []).forEach(function (iv) {
-          var lo = Math.max(iv[0], a), hi = Math.min(iv[1], b);
-          if (hi <= lo) return;
-          if (lo < m) xL = Math.max(xL, Math.min(hi, m));
-          if (hi > m) xR = Math.min(xR, Math.max(lo, m));
-        });
-        var at = function (u) { var t = (u - a) / (b - a); return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]; };
-        var keep = next.get(sg.line); if (!keep) next.set(sg.line, keep = []);
-        if (xL >= m - 1e-9 && xR <= m + 1e-9) L.paths.push({ feature: 'Sparse infill', width: w, closed: false, pts: [A, B] });
-        else {
-          if (xL - a > w) L.paths.push({ feature: 'Sparse infill', width: w, closed: false, pts: [A, at(xL)] });
-          if (b - xR > w) L.paths.push({ feature: 'Sparse infill', width: w, closed: false, pts: [at(xR), B] });
-        }
-        /* what the layer below holds: each stub, a layer height shorter */
-        if (xL - h - a > w) keep.push([a, xL - h]);
-        if (b - xR - h > w) keep.push([xR + h, b]);
-      });
-      need = next;
     }
   }
 

@@ -735,32 +735,39 @@ twice round and layers 50 and 101) within 0.002 mm; the length laid within
 
 ### Lightning (`sparsePattern: 'lightning'`)
 
-**Not Bambu's trees - what they are for, by their measures.** In
-`Lightning_sparse.gcode.3mf` (the plate's shapes, 35.8 - 43.6 mm tall, 15 %)
-the sparse layers are empty from the bottom shell up to 39 - 89 layers under
-the top shell; from there branches rooted on the walls reach further in with
-every layer, and on the last layer under the top they lie as dense as lines
-sqrt 2 spacings over the density apart (0.247 - 0.268 mm of line a mm2 inside
-the walls on all ten shapes; 1 / (sqrt 2 x 2.713) = 0.261). The trees are grown
-by a procedure a black-box reading cannot recover, and this slicer does not
-grow them. `lightningFill` lays, from the top of the object down:
+**Trees, grown from the top down** (2026-12-28; until then combs - straight
+stubs from two walls along the infill direction, eleven unbraced fins on the
+owner's 5 mm wave band build: "Can we build a better functioning Lightning
+infill than this?"). In Bambu's `Lightning_sparse.gcode.3mf` (the plate's
+shapes, 35.8 - 43.6 mm tall, 15 %) the sparse layers are empty from the bottom
+shell up to 39 - 89 layers under the top shell; from there branches rooted on
+the walls reach further in with every layer, and on the last layer under the
+top they lie as dense as lines sqrt 2 spacings over the density apart (0.247 -
+0.268 mm of line a mm2 inside the walls). Bambu's own procedure cannot be read
+off a slice; `lightningFill` grows this slicer's trees to those measures. A
+tree is joints and branches, its foot on the wall. From the top of the object
+down, on every layer:
 
-- under every **roof** - sparse infill with none over it: the top shell, or
-  the floor of a pocket - straight lines sqrt 2 x spacing / density apart
-  along the infill direction, each from wall to wall;
-- a layer down, each line as two stubs, one from each wall, each one layer
-  height shorter than the stub over it (45 degrees: the reference's square,
-  11.5 mm from wall to middle, has its last branch 57 layers - 11.4 mm - under
-  the top), until a stub is no longer than a line is wide;
-- every line in the same place on every layer, so each stub lies on the one
-  below.
+| step | what happens | constant |
+|---|---|---|
+| prune | every twig loses a layer height at its tip (45 degrees); a twig used up takes the rest from the branch it grew on | - |
+| lean | a joint moves towards the straight line between the joint before it and its longest branch, half a layer height at most | `LIGHTNING_LEAN` 0.5 |
+| fit | where the walls are not where they were, what the layer no longer holds is cut off; a foot left clear of the wall is led back to it (within 2 spacings) | `LIGHTNING_ROOT` 2 |
+| grow | under a **roof** - sparse infill with none over it: the top shell, a pocket's floor - the place furthest from every wall and branch is joined to the nearest of them by a straight branch, again and again, until nowhere is further than 0.55 spacings from a branch or 0.3 from a wall (a spacing: sqrt 2 x the bead's / density) | `LIGHTNING_REACH` 0.55, `LIGHTNING_WALL` 0.3 |
+| laid | a tree at a time, nearest foot first: its trunk from the wall to its furthest tip, then each branch from its joint outward | - |
 
-Against the reference's measures (`fixtures/slicer-lightning-reference.json`,
-seven shapes): the length laid under the top 0.235 - 0.249 a mm2 against
-Bambu's 0.255 - 0.268; the whole object's sparse infill 0.68 - 1.29 x Bambu's
-a shape and 1.02 x over the seven together; nothing below layer 107 - 144
-where Bambu's first branch is at layer 90 - 159. The lines are combs, not
-trees: they do not branch and do not lean towards each other.
+The deepest place goes first, so the first branch is a trunk to the nearest
+wall and the rest come off it: branches from whichever wall or branch is
+nearest, each tree braced by its own branches, every stroke begun on the wall
+or on plastic already laid.
+
+Against the reference (`fixtures/slicer-lightning-reference.json`, seven
+shapes): the first branch at layer 91 - 153 where Bambu's is at 90 - 159
+(within 30 layers on each); under the top 0.17 - 0.25 mm of line a mm2 against
+Bambu's 0.26 - 0.27 (the walls hold their own edge of the roof); the whole
+object's sparse infill 0.43 - 0.83 x Bambu's. Under a 60 x 60 mm top the widest
+place between branches and walls is 4.5 mm across and 95 % of it under 3.2,
+where the combs' lines were 3.8 apart.
 
 ### Joining lines along the walls
 

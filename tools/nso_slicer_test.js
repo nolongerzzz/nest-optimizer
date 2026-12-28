@@ -1389,7 +1389,7 @@ function frustum(n, r0, r1, z0, z1) {
     check('the lists\' name for adaptive cubic', SL.patternLabel('adaptivecubic') === 'adaptive cubic' && SL.patternLabel('cubic') === 'cubic' && SL.patternLabel('honeycomb') === 'honeycomb');
   }
 
-  section('Lightning - what holds the roofs up, by the measures of a real Bambu slice (fixtures/slicer-lightning-reference.json, docs/SLICER.md "Lightning")');
+  section('Lightning - trees that hold the roofs up, against the measures of a real Bambu slice (fixtures/slicer-lightning-reference.json, docs/SLICER.md "Lightning")');
   {
     const fsx = require('fs');
     const OUT = JSON.parse(fsx.readFileSync(path.join(ROOT, 'fixtures', 'slicer-concentric-reference.json'), 'utf8')).shapes;
@@ -1399,32 +1399,61 @@ function frustum(n, r0, r1, z0, z1) {
     const res = SL.sliceObjects(REF.map(r => ({ name: r.name, soup: prism(OUT.find(sh => sh.name === r.name).outline, 0, r.tall * 0.2) })), o, wasm);
     const sp = (ob, li) => ob.layers[li].paths.filter(p => p.feature === 'Sparse infill'), lay = (ob, li) => sp(ob, li).reduce((a, p) => a + plen(p), 0);
     const dens = REF.map((r, k) => lay(res.objects[k], r.lastSparseLayer - 1) / r.areaInsideWalls), densRef = REF.map(r => r.lengthUnderTop[0][1] / r.areaInsideWalls);
-    check('under the top shell the lines are sqrt 2 spacings over the density apart: 0.23 - 0.27 mm of line a mm2 inside the walls on all seven shapes (Bambu\'s trees: 0.26 - 0.27)',
-          dens.every(d => d > 0.225 && d < 0.275) && densRef.every(d => d > 0.25 && d < 0.275), dens.map(d => d.toFixed(3)).join(' ') + ' | ' + densRef.map(d => d.toFixed(3)).join(' '));
+    check('under the top shell the branches lie as dense as Bambu\'s trees, less what the walls hold themselves: 0.16 - 0.27 mm of line a mm2 inside the walls on all seven shapes (Bambu\'s: 0.26 - 0.27)',
+          dens.every(d => d > 0.16 && d < 0.27) && densRef.every(d => d > 0.25 && d < 0.275), dens.map(d => d.toFixed(3)).join(' ') + ' | ' + densRef.map(d => d.toFixed(3)).join(' '));
     const tot = REF.map((r, k) => { let t = 0; for (let li = 3; li < r.lastSparseLayer; li++) t += lay(res.objects[k], li); return t / r.totalLength; });
-    check('the whole object\'s sparse infill is as much as Bambu\'s: 0.65 - 1.35 x on each shape, within 5 % over the seven together',
-          tot.every(t => t > 0.65 && t < 1.35) && Math.abs(REF.reduce((a, r, k) => a + tot[k] * r.totalLength, 0) / REF.reduce((a, r) => a + r.totalLength, 0) - 1) < 0.05,
-          tot.map(t => t.toFixed(2)).join(' ') + ' | together ' + (REF.reduce((a, r, k) => a + tot[k] * r.totalLength, 0) / REF.reduce((a, r) => a + r.totalLength, 0)).toFixed(3));
+    check('the whole object\'s sparse infill is no more than Bambu\'s: 0.4 - 0.9 x on each shape',
+          tot.every(t => t > 0.4 && t < 0.9), tot.map(t => t.toFixed(2)).join(' '));
     const at20 = REF.map((r, k) => lay(res.objects[k], r.lastSparseLayer - 21) / Math.max(1, r.lengthUnderTop[3][1]));
-    check('...and 20 layers under the top, 0.6 - 1.4 x Bambu\'s on each', at20.every(t => t > 0.6 && t < 1.4), at20.map(t => t.toFixed(2)).join(' '));
+    check('...and 20 layers under the top, 0.3 - 0.9 x Bambu\'s on each', at20.every(t => t > 0.3 && t < 0.9), at20.map(t => t.toFixed(2)).join(' '));
     const firsts = REF.map((r, k) => { for (let li = 3; li < r.lastSparseLayer; li++) if (lay(res.objects[k], li) > 0.5) return li + 1; return 0; });
-    check('nothing is laid in the lower layers: the first sparse line is over 100 layers up on every shape (Bambu\'s: layer ' + REF.map(r => r.firstLayerWithInfill).join(', ') + ')',
-          firsts.every(f => f > 100), firsts.join(', '));
-    const sq = res.objects[REF.findIndex(r => r.name === 'square')], rs = REF.find(r => r.name === 'square'), topLi = rs.lastSparseLayer - 1;
-    const stubs = (li) => sp(sq, li).map(p => plen(p)).sort((a, b) => b - a);
-    check('the roof lines run from wall to wall at 45 degrees; a layer down each is two stubs, every stub one layer height shorter than the one over it',
-          sp(sq, topLi).every(p => Math.abs((p.pts[1][0] - p.pts[0][0]) - (p.pts[1][1] - p.pts[0][1])) < 1e-6) && sp(sq, topLi - 1).length === 2 * sp(sq, topLi).length &&
-          Math.abs(stubs(topLi - 5)[0] - stubs(topLi - 6)[0] - 0.2) < 1e-6, stubs(topLi)[0].toFixed(2) + ' -> ' + stubs(topLi - 1)[0].toFixed(2) + ', ' + stubs(topLi - 5)[0].toFixed(2) + ' -> ' + stubs(topLi - 6)[0].toFixed(2));
-    /* every stub lies on a longer one below it, or on the wall's end of it: the layer below has a stub on the same line, at least as long */
-    const key = p => Math.round((p.pts[0][1] - p.pts[0][0]) * 1e3);
-    let held = 0, all = 0;
-    for (let li = topLi - 30; li <= topLi - 1; li++) { const below = sp(sq, li - 1); sp(sq, li).forEach(p => { all++; if (plen(p) <= 0.2 + 0.45 + 1e-6 || below.some(q => key(q) === key(p) && plen(q) >= plen(p) - 0.2 - 1e-6)) held++; }); }
-    check('every stub lies on the one below it (one layer height shorter at most), down to where it is no longer than a line is wide', held === all, held + ' of ' + all);
+    check('nothing is laid in the lower layers: the first branch is where Bambu\'s is, within 30 layers on every shape (Bambu\'s: layer ' + REF.map(r => r.firstLayerWithInfill).join(', ') + ')',
+          firsts.every((f, k) => Math.abs(f - REF[k].firstLayerWithInfill) <= 30), firsts.join(', '));
+    /* THE TREES (the owner, 2026-12-28: "a better functioning Lightning infill"; until then combs - fins side by side along the infill direction) */
+    const dseg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0; return Math.hypot(q[0] - a[0] - dx * u, q[1] - a[1] - dy * u); };
+    const toPaths = (q, ps) => { let d = Infinity; ps.forEach(p => { for (let i = 1; i < p.pts.length; i++) d = Math.min(d, dseg(q, p.pts[i - 1], p.pts[i])); }); return d; };
+    const toLoop = (q, pl) => { let d = Infinity; for (let i = 0; i < pl.length; i++) d = Math.min(d, dseg(q, pl[i], pl[(i + 1) % pl.length])); return d; };
+    const walls = (ob, li) => ob.layers[li].paths.filter(p => /wall/i.test(p.feature));
+    const sqK = REF.findIndex(r => r.name === 'square'), sq = res.objects[sqK], rs = REF[sqK], topLi = rs.lastSparseLayer - 1;
+    {
+      /* every stroke starts on the wall or on a stroke laid before it; the strokes go every way, not one */
+      const ps = sp(sq, topLi), wl = walls(sq, topLi); let rooted = 0, onWall = 0; const dirs = new Set();
+      ps.forEach((p, k) => { const dw = Math.min(...wl.map(w => toLoop(p.pts[0], w.pts))), dp = toPaths(p.pts[0], ps.slice(0, k)); if (dw < 0.6) onWall++; if (dw < 0.6 || dp < 1e-6) rooted++;
+        for (let i = 1; i < p.pts.length; i++) if (Math.hypot(p.pts[i][0] - p.pts[i - 1][0], p.pts[i][1] - p.pts[i - 1][1]) > 1) dirs.add(Math.round((((Math.atan2(p.pts[i][1] - p.pts[i - 1][1], p.pts[i][0] - p.pts[i - 1][0]) * 180 / Math.PI) % 180) + 180) % 180 / 30)); });
+      check('trees: under the square\'s top every stroke starts on the wall or on a stroke already laid - branches off trunks, fewer feet than strokes - and they run every way',
+            ps.length > 10 && rooted === ps.length && onWall > 2 && onWall < ps.length && dirs.size >= 4, ps.length + ' strokes, ' + onWall + ' from the wall, ' + dirs.size + ' of 6 directions');
+      /* nowhere under the top is further from a branch or the wall than a comb's lines left it, but for a few places a little further */
+      const w0 = walls(sq, topLi).reduce((a, w) => (Math.abs(w.pts.reduce((s, q, i2) => { const n2 = w.pts[(i2 + 1) % w.pts.length]; return s + q[0] * n2[1] - n2[0] * q[1]; }, 0)) < Math.abs(a.pts.reduce((s, q, i2) => { const n2 = a.pts[(i2 + 1) % a.pts.length]; return s + q[0] * n2[1] - n2[0] * q[1]; }, 0)) ? w : a));
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; w0.pts.forEach(q => { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+      const ds = []; for (let x = x0; x <= x1; x += 0.3) for (let y = y0; y <= y1; y += 0.3) ds.push(Math.min(toLoop([x, y], w0.pts), toPaths([x, y], ps)));
+      ds.sort((a, b) => a - b);
+      check('...and the top is held: the widest place between branches and walls under it is under 5 mm across, 95 % of it under 3.6 (a comb\'s lines: 3.8 apart)',
+            2 * ds[ds.length - 1] < 5 && 2 * ds[Math.floor(ds.length * 0.95)] < 3.6, (2 * ds[ds.length - 1]).toFixed(2) + ' / ' + (2 * ds[Math.floor(ds.length * 0.95)]).toFixed(2) + ' mm');
+      /* every branch lies on the one below: a tip a layer height out at most, a joint moved half of one, a twig too short to print left out */
+      /* (the last of a twig, under 0.7 mm, has the wall or its joint under its foot and nothing under its tip: as the combs' stubs had) */
+      let worst = 0, n = 0;
+      for (let li = topLi - 40; li <= topLi; li++) { const below = sp(sq, li - 1), wl2 = walls(sq, li - 1); sp(sq, li).filter(p => plen(p) > 0.7).forEach(p => p.pts.forEach(q => { n++; worst = Math.max(worst, Math.min(toPaths(q, below), ...wl2.map(w => toLoop(q, w.pts)))); })); }
+      check('every branch lies on the one below it: no point of a stroke further than a layer height and a line\'s width from the layer under it, 40 layers down', n > 500 && worst < 0.2 + 0.45 + 0.15, worst.toFixed(3) + ' mm over ' + n + ' points');
+      const lens = [topLi, topLi - 10, topLi - 20, topLi - 40].map(li => lay(sq, li));
+      check('...and thins out going down: less on every tenth layer', lens[0] > lens[1] && lens[1] > lens[2] && lens[2] > lens[3], lens.map(l => l.toFixed(0)).join(' > '));
+    }
+    /* walls that lean: a 30 mm cone frustum (wider at the foot) and one upside down - the trees keep inside the walls and on them */
+    {
+      const ring = (r, z, n) => Array.from({ length: n }, (_, k) => [r * Math.cos(2 * Math.PI * k / n), r * Math.sin(2 * Math.PI * k / n), z]);
+      const frustum = (r0, r1, H) => { const a = ring(r0, 0, 48), b = ring(r1, H, 48), out = [];
+        for (let k = 0; k < 48; k++) { const k2 = (k + 1) % 48; quad(out, a[k], a[k2], b[k2], b[k]); out.push(0, 0, 0, ...a[k2], ...a[k]); out.push(0, 0, H, ...b[k], ...b[k2]); } return out; };
+      [['wider at the foot', 18, 10], ['wider at the top', 10, 18]].forEach(([nm, r0, r1]) => {
+        const ob = SL.sliceObjects([{ name: 'cone', soup: frustum(r0, r1, 30) }], o, wasm).objects[0]; let outside = 0, n = 0, laid = 0, worst = 0;
+        ob.layers.forEach((L, li) => { const z = (li + 0.5) * 0.2, rIn = r0 + (r1 - r0) * z / 30 - 0.5, s = sp(ob, li), below = li ? sp(ob, li - 1) : [];
+          s.forEach(p => { laid += plen(p); p.pts.forEach(q => { n++; if (Math.hypot(q[0], q[1]) > rIn + 0.15) outside++; if (below.length) worst = Math.max(worst, Math.min(toPaths(q, below), Math.abs(Math.hypot(q[0], q[1]) - rIn))); }); }); });
+        check('a cone ' + nm + ': branches under its top, every point of them inside the walls', laid > 100 && n > 200 && outside === 0, laid.toFixed(0) + ' mm, ' + n + ' points, ' + outside + ' outside');
+      });
+    }
     /* a roof in the middle of a part: a 40 x 40 block with a 20 x 20 x 10 pocket in its top - the pocket's floor is a roof too */
     const pocket = prism(rect0(0, 40, 0, 40), 0, 20).concat(prism(rect0(0, 40, 0, 10), 20, 30), prism(rect0(0, 40, 30, 40), 20, 30), prism(rect0(0, 10, 10, 30), 20, 30), prism(rect0(30, 40, 10, 30), 20, 30));
-    const rp = SL.sliceObjects([{ name: 'pocket', soup: pocket }], o, wasm).objects[0], mid = (li) => sp(rp, li).filter(p => { const a = p.pts[0], b = p.pts[1];      /* does the line pass through the middle 12 x 12? */
-      for (let t = 0; t <= 1; t += 0.01) { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (x > 14 && x < 26 && y > 14 && y < 26) return true; } return false; }).length;
-    check('a pocket\'s floor inside a part is a roof too: lines under it (layer 95), none there higher up beside the pocket (layer 120)', mid(94) > 3 && mid(119) === 0 && sp(rp, 119).length > 0, mid(94) + ' / ' + mid(119));
+    const rp = SL.sliceObjects([{ name: 'pocket', soup: pocket }], o, wasm).objects[0], mid = (li) => sp(rp, li).filter(p => { for (let s = 1; s < p.pts.length; s++) { const a = p.pts[s - 1], b = p.pts[s];      /* does the stroke pass through the middle 12 x 12? */
+      for (let t = 0; t <= 1; t += 0.01) { const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t; if (x > 14 && x < 26 && y > 14 && y < 26) return true; } } return false; }).length;
+    check('a pocket\'s floor inside a part is a roof too: branches under it (layer 95), none there higher up beside the pocket (layer 120)', mid(94) > 2 && mid(119) === 0 && sp(rp, 119).length > 0, mid(94) + ' / ' + mid(119));
     check('the lists\' name', SL.patternLabel('lightning') === 'lightning');
   }
 
