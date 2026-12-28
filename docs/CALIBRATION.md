@@ -989,3 +989,8 @@ Sliced (A1 mini PLA, the band 30 out, 2 floors, 4 mm/s): cap depth 2 and cap spe
 the cap from 2 mm behind the ledge at 20, 17, 14, 12, 9, 7, 4 mm/s, the band at 4; the test 6 minutes shorter on its 6 mm post (more on a
 deeper pillar). The way to use it: step Cap depth down from the post's full depth a print at a time while the ledge holds, then raise Cap
 speed while it still holds.
+
+THE FRONT EDGE TIED AS IT GROWS (2026-12-28). With Wave walls and a tied floor, the floor's lines stopped about 1.1 mm short of the wall, and
+the fronts' ends at the plate's front hung loose until the wall came after the whole sweep: V-shaped pinches along that edge. Where the fronts
+cross a straight front edge, the first tied floor now runs out to it, the wave wall and that floor's inner walls stop at its corners, and only
+its outer wall runs along it. The other edges are as before. Tried as a hand-edited g-code of the owner's print: the edge printed clean.
