@@ -5145,7 +5145,7 @@
      laid as bricks - odd ones over the joints, half a row back, even ones over the rows - so an even floor stood 2.5 rows from the line being
      laid under it (0.88 mm at 0.35: the nozzle's flat tip and half a bead) where an odd one stands 3.5 (1.23 mm). Now each stands 3.5 */
   function tieLag(j) { return j * WAVE_TIE_LAG + Math.floor(j / 2); }
-  var WAVE_WALL_GAP = 0.235, WAVE_WALL_OVER = 0.2;   /* a wall round the wave: the fronts' room ends this far in from its middle (the last front lands about 0.3 off it), their ends run this far past its middle (wavePaths) */
+  var WAVE_WALL_GAP = 0.235, WAVE_WALL_OVER = 0.2;   /* a wall round the wave: the fronts' room ends this far in from its middle (the last front lands about 0.3 off it), with two walls or more their ends run this far past its middle, with one to its middle (wavePaths) */
   var TIE_RIM_OVERLAP = 0.25;      // the tied floor's lines run this much of a wall under the floor's own wall, laid last over their ends
   var WAVE_MIN_LINES = 2;          // a piece of air narrower than this many lines is a sloping wall's sliver: the overhang walls have it (Unlayered: 0.7 mm)
   var WAVE_BRIDGE_HOLD = 0.5;      // a piece a bridge holds at both ends for this share of its lines or more stays a bridge (unless o.waveInsteadOfBridges)
@@ -6075,12 +6075,15 @@
            of walls option"). A wave spacing apart, the innermost first, OVER THE STRANDS' ENDS, and each next one beside the last, the outer
            wall at the edge. The ends run on under the innermost, WAVE_WALL_OVER past its middle: stopped a quarter wall under its edge, as a
            floor's are, they missed it (the owner's two prints, 2026-12-27: "Both walls are completely missing the wave" - 0.3 mm of clear gap
-           in the photos; a strand hung in the air ends some 0.17 mm short of its path). The last front lies close beside the wall at the tip. With something
+           in the photos; a strand hung in the air ends some 0.17 mm short of its path). With one wall they stop at its middle, their round ends at
+           its face. ONE END LINE, on the post and over the air alike (the owner, 2026-12-28: "the wave itself jumps out beyond where the pillar
+           edge is"): on the post they stopped 0.33 mm further in, and stepped out at the ledge. The last front lies close beside the wall at the tip. With something
            standing on the wave (ties, a cascade begun before the wave is whole) there is no way back down to its edge: none (o._waveWallOff) */
         wallN = o._waveWallOff ? 0 : Math.max(0, Math.round(o.waveWallLoops || 0)), wallSp = sp,
         roomIn = function (n) { return g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, n ? -(w / 2 + (n - 1) * wallSp + WAVE_WALL_GAP) : -w / 2)); },
         room = roomIn(wallN);
     while (wallN && g.isEmpty(room)) room = roomIn(--wallN);     /* (no more of them than the shelf has room for) */
+    var endRun = WAVE_WALL_GAP + (wallN > 1 ? WAVE_WALL_OVER : 0);     /* how far past the room's border every strand's end runs, under the wall */
     if (g.isEmpty(room)) return { paths: [], fronts: 0 };
     var roomPolys = g.polys(room), out = [], here = null, fronts = 0;
     var ringsOf = function (cs) { return g.polys(cs).map(function (pl) { return pl.concat([pl[0]]); }); };
@@ -6194,7 +6197,7 @@
         return true;
       });
       /* (under the walls round the wave: every end at the room's border run on; a closed ring has none) */
-      if (wallN) pieces.forEach(function (pc) { var pa0 = pc.pts[0], paN = pc.pts[pc.pts.length - 1]; if (Math.hypot(pa0[0] - paN[0], pa0[1] - paN[1]) > 1e-6) pc.pts = leafIntoWall(pc.pts, roomPolys, WAVE_WALL_GAP + WAVE_WALL_OVER); });
+      if (wallN) pieces.forEach(function (pc) { var pa0 = pc.pts[0], paN = pc.pts[pc.pts.length - 1]; if (Math.hypot(pa0[0] - paN[0], pa0[1] - paN[1]) > 1e-6) pc.pts = leafIntoWall(pc.pts, roomPolys, endRun); });
       if (pieces.length) { frontPieces.push(pieces); frontD.push(d); }
       if (g.isEmpty(g.diff(room, g.offset(src, d + sp / 2)))) break;
     }
@@ -6319,8 +6322,7 @@
           var rowV = function (row) { return vC && dMax > 0 && near.length === 1 ? +(vW + (vC - vW) * Math.min(1, Math.abs(row.y - yF) / dMax)).toFixed(2) : null; };
           byY.forEach(function (row) {
             var vr = rowV(row);
-            /* (on the post, to the edge of the wall's bead: there both lie flat in a layer's gap) */
-            lay(row.pieces.map(function (ln) { return { pts: wallN ? leafIntoWall(ln.pts, roomPolys, WAVE_WALL_GAP / 2) : ln.pts, area: row.area }; }), capArea, vr);
+            lay(row.pieces.map(function (ln) { return { pts: wallN ? leafIntoWall(ln.pts, roomPolys, endRun) : ln.pts, area: row.area }; }), capArea, vr);
             if (tieA != null) rowDone(yRot(row.pieces[0].pts[0]), vr);
           });
         } else {
