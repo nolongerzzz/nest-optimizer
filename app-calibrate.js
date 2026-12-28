@@ -1067,7 +1067,8 @@
     var lines = [];
     if (above > 0) {
       var sparse = dens > 0 && dens < 100 ? Math.max(0, above - top) : 0, shell = above - sparse;
-      var parts = [];
+      var parts = [], extra = sparse > 0 ? Math.min(sparse, Math.max(0, Math.round(num0('cal-waves-botLayers', 3)) - 1 - floors)) : 0;
+      if (extra > 0) { sparse -= extra; parts.push(extra + ' solid (' + txt('cal-waves-floorPattern') + ', Pattern above the floors: Bottom layers counts the wave and the floors, and asks for ' + extra + ' more)'); }
       if (dens === 0 && above > top) { parts.push((above - top) + ' hollow (' + walls + ' wall' + (walls === 1 ? '' : 's') + ', nothing inside; the pillar under the wave is solid)'); shell = top; }
       if (sparse > 0) { parts.push(sparse + ' of ' + dens + ' % ' + txt('cal-waves-infill').toLowerCase() + ' infill'); parts.push('1 bridge layer over it (' + (txt('cal-waves-bridgePat') || 'Straight lines').toLowerCase() + ', Bridge layer pattern)'); shell--; }
       if (shell > 1) parts.push((shell - 1) + ' solid (' + (build ? txt('cal-waves-floorPattern') + ', Pattern above the floors' : txt('slice-set-solid-pattern') + ', the Print card\'s Internal solid infill') + ')');
@@ -1141,7 +1142,7 @@
       /* (floors all Wave lines, tied: the test as it always was - not named; the pattern above the floors is the built layers') */
       var flAll = v.floorList && v.tie && v.floorList.split(', ').every(function (t) { return t === 'wave'; });
       if (v.floorList && !flAll) f.push('floors ' + v.floorList.split(', ').map(function (t) { var nme = t.split(' ')[0]; return (nme === 'wave' ? 'wave lines' : FLOOR_PATTERNS[nme] || nme) + t.slice(nme.length); }).join(' > '));
-      if (v.floorPattern && v.floorPattern !== 'profile' && (v.build || !v.floorList) && !(v.floorList && v.floorPattern === 'zigzag')) f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie ? ' (untied only)' : ''));
+      if (v.floorPattern && v.floorPattern !== 'profile' && (v.build || !v.floorList || v.botLayers > 1 + v.floors && v.above > 0 && v.density > 0) && !(v.floorList && v.floorPattern === 'zigzag')) f.push(FLOOR_PATTERNS[v.floorPattern] + (MOTIF_FLOORS[v.floorPattern] ? ' ' + v.patternSize + ' mm' : '') + (v.build ? (v.tie ? ' over the ties' : '') : v.tie && !(v.botLayers > 1 + v.floors && v.above > 0 && v.density > 0) ? ' (untied only)' : ''));
       if (v.fillFirst) f.push('walls last');
       if (v.along) f.push('along');
       if (v.dash > 0 && v.gap > 0) f.push('dash ' + v.dash + '/' + v.gap);

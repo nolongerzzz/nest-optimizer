@@ -1228,6 +1228,16 @@ function frustum(n, r0, r1, z0, z1) {
       const rims = [1, 2].map(k => wl[i + k].paths.filter(pa => pa.pts.length > 3).map(pa => +far([pa]).toFixed(2))), only = [1, 2].every(k => wl[i + k].paths.every(pa => /wall/i.test(pa.feature)));
       check('a wall round the wave with 2 floors tied: last in the sweep, the floors\' lines ' + (wall - ends[0]).toFixed(2) + ' clear of it and the second\'s ' + (Math.min(...rims[0]) - ends[1]).toFixed(2) + ' of the first\'s walls; each floor then its walls, ' + rims.map(r => r.join(' > ')).join(' and '),
         first > 0 && wv.slice(first).every(pa => pa.waveWall) && lifts.length === 2 && wall - ends[0] >= 0.85 && Math.min(...rims[0]) - ends[1] >= 0.85 && only && rims[0].length === 3 && rims[1].length >= 5 && rims.every(r => r.every((v, j) => !j || v > r[j - 1])), JSON.stringify([first, wv.length, lifts, wall, ends, rims, only])); }
+    /* BOTTOM LAYERS PAST THE FLOORS, IN THE PATTERN ABOVE THE FLOORS (the owner, 2026-12-28): the wave, one tied floor, then a third solid layer
+       over the air in that pattern, begun at the post; the floors' count reaching Bottom layers, none */
+    { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bx(-10, -12, 0, 0, 12, 7); bx(0, -12, 5, 20, 12, 7);
+      const third = (pat, bot) => { const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: 1, waveFloorPatterns: 'wave', waveFloorPattern: pat, bottomShellLayers: bot, bottomShellThicknessMm: 0, topShellLayers: 1, topShellThicknessMm: 0, sparseDensity: 0.1 }), wasm).objects[0].layers;
+        return wl[wl.findIndex(l => l.paths.some(pa => pa.wave)) + 2].paths.filter(pa => pa.feature === 'Internal solid infill'); };
+      const long = (ps) => ps.reduce((m, pa) => Math.max(m, ...pa.pts.slice(1).map((q, i) => Math.hypot(q[0] - pa.pts[i][0], q[1] - pa.pts[i][1]))), 0);
+      const df = third(null, 3), hb = third('hilbertcurve', 3), fb = third('fishbone', 3), no = third('hilbertcurve', 2);
+      check('Bottom layers 3 over the wave and 1 floor: the third solid in the pattern above the floors - lines up to ' + long(df).toFixed(1) + ' mm by default, a Hilbert curve\'s ' + long(hb).toFixed(1) + ', a fishbone - from the post out; Bottom layers 2: none',
+        long(df) > 15 && hb.length > 0 && long(hb) < 5 && hb[0].pts[0][0] < 3 && fb.some(pa => pa.motif) && fb[0].pts[0][0] < 3 && no.length === 0, JSON.stringify([df.length, long(df), hb.length, long(hb), hb[0] && hb[0].pts[0], fb.length, fb[0] && fb[0].pts[0], no.length])); }
     /* THREE WALLS ROUND THE WAVE, AND THE FLOOR AFTER THEM (o.waveWallLoops; the owner, 2026-12-27: "a number of walls option"; "it jumps out into
        danger zone (tip of lip) to start the floor layer"): the innermost first, a spacing apart, a layer's gap on the post and a strand over
        the air; the floor's walls start on the post, where the wave ended - with no wave walls, on the post too */

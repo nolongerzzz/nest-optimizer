@@ -910,7 +910,7 @@
                         <label class="vp-check" for="cal-waves-build" title="Build as it goes? - Create a cascade of layered strips following close behind the wave/floors; for added support on cantilevers from above.">
                           <input type="checkbox" id="cal-waves-build" autocomplete="off"> Cascade</label>
                         <label class="vp-bend-field" for="cal-waves-floorPattern">Pattern above the floors
-                          <select id="cal-waves-floorPattern" class="vp-select" autocomplete="off" title="With Cascade: the solid fill of the layers built above the floors. Each floor has its own pattern, in the Floor 1, Floor 2 ... boxes.">
+                          <select id="cal-waves-floorPattern" class="vp-select" autocomplete="off" title="The solid layers just over the floors: those of Bottom layers the wave and floors do not fill, and with Cascade every solid layer built with it. Each floor has its own pattern, in the Floor 1, Floor 2 ... boxes.">
                             <option value="zigzag" selected>Rectilinear</option>
                             <option value="monotonic">Monotonic</option>
                             <option value="monotonicline">Monotonic line</option>
@@ -955,7 +955,7 @@
                         <label class="vp-bend-field" for="cal-waves-topLayers">Top layers
                           <input type="number" id="cal-waves-topLayers" step="1" inputmode="decimal" autocomplete="off" title="How many solid layers close the top of Build above, the top surface included. Exactly this many: no minimum thickness is added. Under them the first is laid as a bridge layer over the infill."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-botLayers">Bottom layers
-                          <input type="number" id="cal-waves-botLayers" step="1" inputmode="decimal" autocomplete="off" title="How many solid layers the post starts with on the plate."><span>layers</span></label>
+                          <input type="number" id="cal-waves-botLayers" step="1" inputmode="decimal" autocomplete="off" title="How many solid layers the post starts with on the plate - and, over the air, how many there are from the wave up: the wave and the floors count, and if they are fewer, the layers after them are solid too, in the Pattern above the floors."><span>layers</span></label>
                         <label class="vp-bend-field" for="cal-waves-density">Infill
                           <input type="number" id="cal-waves-density" step="5" inputmode="decimal" autocomplete="off" title="The infill of Build above under its top layers, %. 100: solid all through. 0: hollow - only the walls go up from the floors, and the pillar under the wave is printed solid. For an open top, Top layers 0 too."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-waves-infill">Infill pattern
@@ -5902,7 +5902,7 @@
   <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=76f2014c"></script>
+  <script src="nso_slicer.js?v=787769c0"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -6164,7 +6164,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=f698c247"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=cf529ee3"></script>
+  <script src="app-calibrate.js?v=abf008a9"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

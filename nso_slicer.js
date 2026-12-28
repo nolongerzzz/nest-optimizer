@@ -4296,6 +4296,10 @@
              floors and other patterns"): the floor layers over waves - untied; a tied floor is laid in the sweep, strands along the fronts - in
              their own pattern; null: the solid infill's */
           var floorPat = fpHere ? (fpHere === 'wave' ? 'zigzag' : fpHere === 'profile' ? null : fpHere) : waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorPattern && !o._floorPats ? o.waveFloorPattern : null;
+          /* BOTTOM LAYERS PAST THE FLOORS (the owner, 2026-12-28, a diagonal sheet over one tied floor: "I'd like it to default to whatever is
+             selected for pattern above floors if the bottom layers and wave/floor layers are less"): the bottom shell counts up from the wave,
+             and what of it the wave and its floors do not fill is solid - in the pattern above the floors, pointing the way the waves grow */
+          if (!floorPat && !builtPat && o.waveFloorPattern && overWave && !waveZone && overWave.k > 0 && overWave.k < BB && !(waveFloor && waveFloor.left > 0)) floorPat = o.waveFloorPattern;
           motifFrame = floorPat || builtPat ? overWave : null;
           solidFill(internal, 'Internal solid infill', floorPat || builtPat || o.solidPattern);
           motifFrame = null;
@@ -6653,6 +6657,8 @@
       }
       if (!long.length || pa.motif) {                        /* no straight line in it (a Hilbert curve), or a motif's stroke: left whole, at the eased speed */
         if (o.waveEaseSpeedMm > 0) { pa.floorSpeed = pa.floorSpeed > 0 ? Math.min(pa.floorSpeed, o.waveEaseSpeedMm) : o.waveEaseSpeedMm; pa.waveEase = true; }
+        /* (whole, but in its place in the order all the same, from its end nearer the post: a Hilbert layer began at the tip. A motif's are in order already) */
+        if (!pa.motif) { if (dSeed(pts[pts.length - 1]) < dSeed(pts[0])) pa.pts = pts = pts.slice().reverse(); lines.push({ src: pa, whole: true, ln: [pts[0], pts[pts.length - 1]] }); paths.splice(k, 1); slot = k; tmpl = tmpl || pa; }
         continue;
       }
       long.forEach(function (ln) { lines.push({ src: pa, ln: dSeed(ln[1]) < dSeed(ln[0]) ? [ln[1], ln[0]] : ln }); });
@@ -6668,7 +6674,8 @@
         if (bucket < bb || (bucket === bb && d < bd)) { best = m; bb = bucket; bd = d; }
       }
       var L1 = lines.splice(best, 1)[0];
-      out.push(Object.assign({}, L1.src, { pts: [L1.ln[0], L1.ln[1]], closed: false, waveEase: true, floorSpeed: o.waveEaseSpeedMm > 0 ? o.waveEaseSpeedMm : L1.src.floorSpeed }));
+      if (L1.whole) out.push(L1.src);
+      else out.push(Object.assign({}, L1.src, { pts: [L1.ln[0], L1.ln[1]], closed: false, waveEase: true, floorSpeed: o.waveEaseSpeedMm > 0 ? o.waveEaseSpeedMm : L1.src.floorSpeed }));
       cur = L1.ln[1];
     }
     paths.splice.apply(paths, [slot, 0].concat(out));
