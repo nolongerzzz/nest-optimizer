@@ -990,7 +990,7 @@ the cap from 2 mm behind the ledge at 20, 17, 14, 12, 9, 7, 4 mm/s, the band at 
 deeper pillar). The way to use it: step Cap depth down from the post's full depth a print at a time while the ledge holds, then raise Cap
 speed while it still holds.
 
-THE FRONT EDGE TIED AS IT GROWS (2026-12-28). With Wave walls and a tied floor, the floor's lines stopped about 1.1 mm short of the wall, and
-the fronts' ends at the plate's front hung loose until the wall came after the whole sweep: V-shaped pinches along that edge. Where the fronts
-cross a straight front edge, the first tied floor now runs out to it, the wave wall and that floor's inner walls stop at its corners, and only
-its outer wall runs along it. The other edges are as before. Tried as a hand-edited g-code of the owner's print: the edge printed clean.
+THE STRANDS' STARTS TIED AS IT GROWS (2026-12-28). With Wave walls and a tied floor, the floor's lines stopped about 1.1 mm short of the
+wall, and V-shaped pinches ran along one edge. With ties on the fronts are all laid the same way, and the pinched edge is where they start: a
+print turned 180 degrees on the plate took its pinches with it. On that side, if it is a straight edge, the first tied floor now runs out to it,
+the wave wall and that floor's inner walls stop at its corners, and only its outer wall runs along it. The other edges are as before.
