@@ -860,7 +860,7 @@
                         <label class="vp-bend-field" for="cal-waves-speed">Speed
                           <input type="number" id="cal-waves-speed" step="0.5" inputmode="decimal" autocomplete="off" title="The fronts' speed (Wave speed)."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-waveWalls">Wave walls
-                          <input type="number" id="cal-waves-waveWalls" step="1" inputmode="numeric" autocomplete="off" title="How many walls go round the wave itself, laid last: the innermost first, the outer wall at the edge, each in one stroke from the post round the free edges and back. The wave lines stop just short of them. 0: none, the wave runs edge to edge. Only while nothing is laid on the wave as it grows: Tie as it grows off, and Cascade off or with a Head start as long as Reach - then the wave, its walls, and only then the cascade."><span>walls</span></label>
+                          <input type="number" id="cal-waves-waveWalls" step="1" inputmode="numeric" autocomplete="off" title="How many walls go round the wave itself, laid last: the innermost first, the outer wall at the edge, each in one stroke from the post round the free edges and back. The wave's lines end under them. 0: none, the wave runs edge to edge. With Tie as it grows: the wave and its tied floors, then the wave's walls, then the floors' own, 3 or more each. With Cascade: only with a Head start as long as Reach - the wave, its walls, and only then the cascade."><span>walls</span></label>
                         <label class="vp-bend-field" for="cal-waves-waveWall">Wave wall speed
                           <input type="number" id="cal-waves-waveWall" step="0.5" inputmode="decimal" autocomplete="off" title="How fast the Wave walls are laid. Empty (or 0): the wave's own Speed, shown in grey."><span>mm/s</span></label>
                         <label class="vp-bend-field" for="cal-waves-fan">Fan
@@ -903,9 +903,9 @@
                         <label class="vp-check" for="cal-waves-fillFirst" title="Which goes down first on each floor. Unticked: its walls, then its fill. Ticked: its fill, from the post out, then its walls, the outer one last - as the Wave walls go round the wave. A tied floor's wall is always last, and a Cascade lays both in strips.">
                           <input type="checkbox" id="cal-waves-fillFirst" autocomplete="off"> Floor walls last</label>
                         <p class="hint cal-sub">How it is laid</p>
-                        <label class="vp-check" for="cal-waves-tie" title="The floors set to Wave lines, from Floor 1 up to the first floor of another pattern, are laid with the wave: after each wave line, a line of each tied floor behind it. Unticked: no floor is tied - a Wave lines floor is then straight lines along the fronts, laid in its own layer after the wave.">
+                        <label class="vp-check" for="cal-waves-tie" title="The floors set to Wave lines, from Floor 1 up to the first floor of another pattern, are laid with the wave: after each wave line, a line of each tied floor behind it. To tie one floor, set only Floor 1 to Wave lines; for two, Floor 1 and Floor 2. Wave walls go round the wave once it and its tied floors are down. Unticked: no floor is tied - a Wave lines floor is then straight lines along the fronts, laid in its own layer after the wave.">
                           <input type="checkbox" id="cal-waves-tie" autocomplete="off"> Tie as it grows</label>
-                        <label class="vp-check" for="cal-waves-perim" title="With the tie: each tied floor stops one wall short of the edge, and its layer lays an outer wall round it last, once the floor is done. The wave layer itself stays edge to edge, no outline.">
+                        <label class="vp-check" for="cal-waves-perim" title="With the tie: each tied floor stops one wall short of the edge, and its layer lays an outer wall round it last, once the floor is done. The wave layer itself stays edge to edge, no outline. With Wave walls a tied floor always gets its walls, 3 or more.">
                           <input type="checkbox" id="cal-waves-perim" autocomplete="off"> Floor perimeter</label>
                         <label class="vp-check" for="cal-waves-build" title="Build as it goes? - Create a cascade of layered strips following close behind the wave/floors; for added support on cantilevers from above.">
                           <input type="checkbox" id="cal-waves-build" autocomplete="off"> Cascade</label>
@@ -5902,7 +5902,7 @@
   <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=e9fd081c"></script>
+  <script src="nso_slicer.js?v=76f2014c"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -6164,7 +6164,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <script src="app-print.js?v=f698c247"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=8d35bb0c"></script>
+  <script src="app-calibrate.js?v=cf529ee3"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

@@ -1084,7 +1084,11 @@
       if (ph > 0) { var nPh = Math.ceil(Math.min(floors + cl, floors + above) / ph); lines.push('The cascade is ' + nPh + ' phase' + (nPh === 1 ? '' : 's') + ' of up to ' + ph + ' layers' + (nPh === 1 ? ': for a second, Cascade Layers over ' + Math.max(0, ph - floors) + (above + floors > ph ? '' : ' and a taller Build above') : '') + '.'); }
     }
     var ww = num0('cal-waves-waveWalls', 0), fl1 = $('cal-waves-floorList') ? String($('cal-waves-floorList').value) : '', tieOn = $('cal-waves-tie') && $('cal-waves-tie').checked;
-    if (ww > 0 && !waveWallLaid({ waveWalls: ww, tie: tieOn, floors: floors, floorList: fl1, build: build, above: above, buildLead: num0('cal-waves-buildLead', 0), reach: num0('cal-waves-reach', 30) })) lines.push('Wave walls are not laid: with floors tied to the wave, or a cascade on it, the nozzle cannot get back down to its edge. For them, untick Tie as it grows, and Cascade too or give it a Head start of the whole Reach (' + num0('cal-waves-reach', 30) + ' mm).');
+    if (ww > 0 && !waveWallLaid({ waveWalls: ww, tie: tieOn, floors: floors, floorList: fl1, build: build, above: above, buildLead: num0('cal-waves-buildLead', 0), reach: num0('cal-waves-reach', 30) })) lines.push('Wave walls are not laid: with a cascade on the wave, the nozzle cannot get back down to its edge. For them, untick Cascade or give it a Head start of the whole Reach (' + num0('cal-waves-reach', 30) + ' mm).');
+    /* (a tied floor and walls round the wave: the floor's own walls are as many as it takes to clear the nozzle, nso_slicer.js rimWalls) */
+    var tiedF = 0, flT = fl1.split(','); if (tieOn) while (tiedF < Math.min(floors, flT.length) && /^\s*wave/.test(flT[tiedF])) tiedF++;
+    if (ww > 0 && tiedF > 0 && waveWallLaid({ waveWalls: ww, build: build, floors: floors, above: above, buildLead: num0('cal-waves-buildLead', 0), reach: num0('cal-waves-reach', 30) }))
+      lines.push('Wave walls with ' + (tiedF === 1 ? 'a floor' : tiedF + ' floors') + ' tied: the wave and ' + (tiedF === 1 ? 'the floor' : 'the floors') + ' first, then the wave\'s walls, then each floor\'s, the outer one last. A tied floor stops short of the edge to let the nozzle back down, and gets at least 3 walls of its own to fill that, more on each floor up; Floor perimeter and Floor walls do not change them.');
     lines.push('Every setting of this test is on this card and goes straight to the slicer. From outside it: the filament and the printer only.');
     out.textContent = lines.join(' ');
   }
@@ -1119,8 +1123,8 @@
   }
   /* the Waves test's shapes, and how far out each goes on a 180 mm plate */
   var WAVE_SHAPES = { straight: { name: 'straight', reach: 160 }, round: { name: 'round', reach: 80 }, cornerOut: { name: 'outside corner', reach: 150 }, cornerIn: { name: 'inside corner', reach: 150 } };
-  /* (walls round the wave: only while nothing is laid on the wave as it grows - no tied floor, no cascade but one whose Head start is the whole reach; nso_slicer.js waveWallSpeedMm) */
-  function waveWallLaid(v) { return v.waveWalls > 0 && !(v.tie && v.floors > 0 && (!v.floorList || /^wave/.test(v.floorList))) && !(v.build && (v.floors > 0 || v.above > 0) && !(v.buildLead >= v.reach)); }
+  /* (walls round the wave: with floors tied to the wave too, which stop clear of its edge for them, 2026-12-28; no cascade but one whose Head start is the whole reach; nso_slicer.js waveWallSpeedMm) */
+  function waveWallLaid(v) { return v.waveWalls > 0 && !(v.build && (v.floors > 0 || v.above > 0) && !(v.buildLead >= v.reach)); }
   function waveLabel(v) {
     var w = v.speed + ' mm/s, accel ' + v.accel + ', fan ' + v.fan + ' %, ' + v.spacing + ' / ' + v.flow + (v.temp > 0 ? ', ' + v.temp + ' °C' : '') +
       (v.turnLen > 0 ? ', turns ' + v.turnLen + ' mm at ' + v.turnSpeed : '') + (v.coast > 0 ? ', coast ' + v.coast + ' mm' : '') + (waveWallLaid(v) ? ', ' + v.waveWalls + ' wave wall' + (v.waveWalls === 1 ? '' : 's') + (v.waveWall > 0 ? ' ' + v.waveWall + ' mm/s' : '') : '') + (v.tie ? ', tied above' : '') + (v.tie && v.perim ? ', floor perimeter' : '') +

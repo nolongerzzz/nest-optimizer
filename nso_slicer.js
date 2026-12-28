@@ -3639,8 +3639,12 @@
           var h = PL[i].h;
           var region = P.Snp ? P.Snp[i] : S[i];          /* under a curved top (nonplanarPrep): the flat layers stop where the curved ones begin */
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
-          var tieSeam = null;
-          if (P._waveTied && P._waveTied.length) { var tL = P._waveTied.shift(); if (tL && !g.isEmpty(region)) { region = g.diff(region, tL); tieSeam = P._waveSeamAt || null; } }
+          var tieSeam = null, rimTied = null, rimLoops = 0;
+          if (P._waveTied && P._waveTied.length) {
+            var tL = P._waveTied.shift(), rimN = P._waveRimWalls && P._waveRimWalls.length ? P._waveRimWalls.shift() : 0;
+            /* (a wave with its own walls: the strip its tied floors left round the edge is this layer's walls, that many, and its fill what the ties left) */
+            if (tL && !g.isEmpty(region)) { if (rimN) { rimTied = tL; rimLoops = rimN; } else region = g.diff(region, tL); tieSeam = P._waveSeamAt || null; }
+          }
           /* A FLOOR'S WALLS START ON THE POST, WHERE THE WAVE ENDED (waveFloor.seamAt; the owner, 2026-12-27: "It could start where the tool is (back
              side of pillar) but it jumps out into danger zone (tip of lip) to start the floor layer" - the aligned seam took the tip's corner).
              A cascade lays its walls in strips, each begun in its own place */
@@ -3724,11 +3728,12 @@
              free sheet shrinks along it and draws the sheet up (the owner's 30 mm PETG lip, 2026-12-04: with the outline gone, the floor's
              two loops still lifted it); 0: none, the fill out to the edge */
           if (waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorWallLoops >= 0 && P.role === 'part') oW = Object.assign({}, oW, { wallLoops: Math.round(o.waveFloorWallLoops) });
+          if (rimLoops) oW = Object.assign({}, oW, { wallLoops: rimLoops });
           var thin = P.thin && !arachne ? thinWalls(g, region, oW) : null;
           /* a support has one loop and no top shell: the one-wall-on-top rule has no loop to drop there, and left to run it kept the fill out from under
              whatever stands on the layer - a pad with a pocket between its trunks printed hollow under every trunk, their second layer over air */
-          var per = arachne ? arachneWalls(g, region, h, oW, oS.onlyOneWallTop ? above : null)
-            : perimeters(g, thin ? thin.rest : region, h, oW, oS.onlyOneWallTop && P.role !== 'support' ? above : null);
+          var per = arachne ? arachneWalls(g, region, h, oW, oS.onlyOneWallTop && !rimLoops ? above : null)
+            : perimeters(g, thin ? thin.rest : region, h, oW, oS.onlyOneWallTop && !rimLoops && P.role !== 'support' ? above : null);
           if (arachne) {
             L.variableBeads = per.variableBeads;
             per.extra.forEach(function (pa) { L.paths.push(pa); });     /* the middle beads first: inner walls first, outer last */
@@ -3772,7 +3777,7 @@
                 /* THE TIED FLOOR'S PERIMETER STARTS OVER THE POST (the owner, 2026-12-19: the pillar's corner "hanging off" - the aligned seam took the
                    corner, where the wave layer's first strand starts too): its outer wall begins at the point of it nearest the middle of what holds
                    the wave - on solid wall, clear of the corners */
-                if (tieSeam && lp.depth === 0 && path.closed !== false) path.pts = startNear(path.pts, tieSeam);
+                if (tieSeam && (lp.depth === 0 || rimLoops) && path.closed !== false) path.pts = startNear(path.pts, tieSeam);
                 if (floorSeam && path.closed !== false) path.pts = startNear(path.pts, floorSeam);
                 seamsNow.push(path.pts[0]);
               }
@@ -3850,6 +3855,7 @@
 
           // --- shells (top / bottom solid) and sparse
           var inner = per.infillRegion;
+          if (rimTied) inner = g.diff(inner, g.offset(rimTied, oW.outerWallWidthMm * (0.5 - TIE_RIM_OVERLAP)));
           var cover = null;
           for (var k = 1; k <= TT; k++) {
             var up = i + k < n ? SF[i + k] : g.empty();
@@ -4441,7 +4447,6 @@
             var flT = o.waveFloorLayers >= 0 ? Math.round(o.waveFloorLayers) : 2, tieAbove = [];
             if (o.waveTie) for (var ta = 1; ta <= (o._floorPats ? o._tieCount : Math.max(1, flT)) && i + ta < n; ta++) { var rA = P.Snp ? P.Snp[i + ta] : S[i + ta]; if (!rA || g.isEmpty(rA)) break; tieAbove.push(rA); }
             var oT = o.waveTie ? Object.assign({}, o, { _tieAbove: tieAbove }) : o;
-            if (o.waveWallLoops > 0 && tieAbove.length) oT = Object.assign({}, oT, { _waveWallOff: true });
             var layWave = function (oX) { return wavePaths(g, waveZone, regionFull, below, oW.outerWallWidthMm, h, tieAbove.length || !o.waveTie ? oX : Object.assign({}, oX, { waveTie: false }), waveCap); };
             var wv = layWave(oT);
             /* WALLS ROUND THE WAVE, THEN THE CASCADE (the owner, 2026-12-27: "if the wave has a full head start, and wave walls on..plus cascade
@@ -4461,7 +4466,7 @@
               if (!(o.waveBuildLeadMm > 0 && wGrown < o.waveBuildLeadMm - 1e-3)) wv = layWave(Object.assign({}, oT, { _waveWallOff: true }));
             }
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
-            if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); }
+            if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); P._waveRimWalls = (wv.rimWalls || []).slice(); }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             P._waveFrame = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
             if (o.waveInfillLeaf) P._waveFrame.leaf = leafOf(P._waveFrame, g.polys(waveZone), o, h);
@@ -5723,6 +5728,7 @@
     var within = function (loop, pa) { var inn = insideIndex([loop.pts]); return pa.pts.every(function (q) { return inn(q[0], q[1]); }); };
     layers.forEach(function (L, i) {
       if (!L.wave || !L.paths.some(function (pa) { return pa.wave && pa.waveLift > 0; })) return;
+      if (L.paths.some(function (pa) { return pa.waveWall; })) return;      /* (the wave's own walls are still to go round its edge, a layer down) */
       var top = 0, stay = [];                      /* (stay: the last floor's walls that were not moved) */
       L.paths.forEach(function (pa) { if (pa.wave && pa.waveLift > top) top = pa.waveLift; });
       for (var k = 1; i + k < layers.length; k++) {
@@ -6078,7 +6084,7 @@
            in the photos; a strand hung in the air ends some 0.17 mm short of its path). With one wall they stop at its middle, their round ends at
            its face. ONE END LINE, on the post and over the air alike (the owner, 2026-12-28: "the wave itself jumps out beyond where the pillar
            edge is"): on the post they stopped 0.33 mm further in, and stepped out at the ledge. The last front lies close beside the wall at the tip. With something
-           standing on the wave (ties, a cascade begun before the wave is whole) there is no way back down to its edge: none (o._waveWallOff) */
+           standing on the wave (a cascade begun before the wave is whole) there is no way back down to its edge: none (o._waveWallOff) */
         wallN = o._waveWallOff ? 0 : Math.max(0, Math.round(o.waveWallLoops || 0)), wallSp = sp,
         roomIn = function (n) { return g.inter(cap ? g.union(zone, cap) : zone, g.offset(regionFull, n ? -(w / 2 + (n - 1) * wallSp + WAVE_WALL_GAP) : -w / 2)); },
         room = roomIn(wallN);
@@ -6218,10 +6224,25 @@
        after the sweep - the strand ends boxed in, laid on a sheet already tied together. (Not the wave layer's outline: traced after the
        sweep it would run the nozzle into the ends of the floors over it) */
     var tieRim = o.waveOutline !== false && tieLevels.length && tieLevels[0] ? w : 0;
+    /* WALLS ROUND THE WAVE UNDER A TIED FLOOR (the owner, 2026-12-28: "a tie as it grows option to work with wave/floor walls last ... a single
+       wave band with a wall, or two wave bands with walls"): when the sweep is done the nozzle comes back down and goes round the wave's edge,
+       beside the floors a layer up. So they stop clear of it - TIED_WALL_NEAR_MM from the innermost wave wall to their lines' ends - and each
+       floor's own layer fills the strip left with as many walls as it holds, the outer one last. A second tied floor stops as far in from the
+       first one's innermost wall, for the same reason, and so on up: 3 walls, 5, 7 with one round the wave */
+    var rimWalls = [], tieRims = tieLevels.map(function () { return tieRim; });
+    if (wallN && tieLevels.length && tieLevels[0]) {
+      var rimSp = spacingOf(w, h), rimAt = w / 2 + (wallN - 1) * wallSp;      /* (the innermost wall of the layer below, in from the edge) */
+      tieRims = tieLevels.map(function () {
+        var rimK = Math.max(1, Math.ceil((rimAt + TIED_WALL_NEAR_MM - (1.5 - TIE_RIM_OVERLAP) * w) / rimSp - 1e-6));
+        rimWalls.push(rimK + 1); rimAt = w / 2 + rimK * rimSp;
+        return w + rimK * rimSp;
+      });
+      tieRim = tieRims[0];
+    }
     /* ...the floor's lines reach a quarter wall under it (the owner, 2026-12-19: "The perimeter also seemed to fall off in a few areas"): laid
        last, the wall overlaps their ends and is bonded to the floor, not set beside it (a wall's width less its overlap) */
-    var tieIn = tieRim ? w / 2 + tieRim - TIE_RIM_OVERLAP * w : w / 2;
-    var tieRoom = tieLevels.map(function (reg) { return reg ? g.polys(g.inter(room, g.offset(reg, -tieIn))) : roomPolys; });
+    var tieIn = function (j) { return tieRims[j] ? w / 2 + tieRims[j] - TIE_RIM_OVERLAP * w : w / 2; };
+    var tieRoom = tieLevels.map(function (reg, j) { return reg ? g.polys(g.inter(room, g.offset(reg, -tieIn(j)))) : roomPolys; });
     /* ONE SWEEP FROM THE BACK EDGE (the owner, 2026-12-18: "It's starting off with a gap at the back edge of the pillar. And now it's leaving
        another one ... Then dropping back to draw some infill, like it's no problem"): where the post's cap and the fronts are all straight and
        parallel - one band off one straight edge - the wave layer is one run of strands from the post's back edge to the tip, and the floors are
@@ -6395,7 +6416,7 @@
        spacing at a time, so the last lands up to a spacing short of the tip - the floor's wall, laid on the tip's line, hung its outer side past
        it (0.16 mm at 20 mm out, 0.26 at 30). One strand on the tip's own line, a wall's half in from the edge, filled to the gap it closes, as
        the back edge's - a row of the sweep, so the floors are tied over it too */
-    if (tieA != null && tieRim && frontPieces.length > 1) {
+    if (tieA != null && tieRim && !wallN && frontPieces.length > 1) {      /* (with walls round the wave, the innermost lies there) */
       var yF0 = yRot(frontPieces[0][0].pts[0]), yFL = yRot(frontPieces[frontPieces.length - 1][0].pts[0]), sgT = yFL > yF0 ? 1 : -1, yEdge = null;
       g.polys(zone).forEach(function (pl) { pl.forEach(function (q) { var yy = yRot(q); if (yEdge == null || sgT * yy > sgT * yEdge) yEdge = yy; }); });
       var yTip = yEdge != null ? yEdge - sgT * w / 2 : null, gapT = yTip != null ? sgT * (yTip - yFL) : 0;
@@ -6424,9 +6445,9 @@
        past it) - the next layer leaves it */
     var tied = o.waveTie && frontD.length ? g.inter(zone, g.diff(g.offset(src, frontD[frontD.length - 1] + sp + w), g.offset(src, Math.max(0, frontD[0] - sp)))) : null;
     if (tied && g.isEmpty(tied)) tied = null;
-    if (tied) tied = tieLevels.map(function (reg) { return tieRim && reg ? g.inter(tied, g.offset(reg, -tieRim)) : tied; });
+    if (tied) tied = tieLevels.map(function (reg, j) { return tieRims[j] && reg ? g.inter(tied, g.offset(reg, -tieRims[j])) : tied; });
     /* (one sweep: the levels cover the post's top too - each its whole layer over the cap and the band) */
-    if (tieA != null && tieYs.length) tied = tieLevels.map(function (reg) { var t = g.union(zone, cap || g.empty()); return reg ? g.inter(t, g.offset(reg, -tieRim)) : t; });
+    if (tieA != null && tieYs.length) tied = tieLevels.map(function (reg, j) { var t = g.union(zone, cap || g.empty()); return reg ? g.inter(t, g.offset(reg, -tieRims[j])) : t; });
 
     /* the outline round the fronts' ends: the part's own edge over the air. Optional (o.waveOutline false): one strand along a free edge, across
        every front's end, shrinks along its whole length as it cools - the owner's 30 mm PETG lip (2026-12-04) began to bow up as this trace ran
@@ -6459,7 +6480,7 @@
           parts.forEach(function (p2) { here = p2.pts[0]; lay([p2], null, o.waveWallSpeedMm); });
         });
       });
-      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: wallN };
+      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: wallN, rimWalls: rimWalls };
     }
     if (o.waveOutline === false || tieRim) return { paths: out, fronts: fronts, angle: angle, tied: tied };
     var rim = [];
