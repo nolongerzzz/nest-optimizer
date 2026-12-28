@@ -1399,16 +1399,21 @@ function frustum(n, r0, r1, z0, z1) {
     const res = SL.sliceObjects(REF.map(r => ({ name: r.name, soup: prism(OUT.find(sh => sh.name === r.name).outline, 0, r.tall * 0.2) })), o, wasm);
     const sp = (ob, li) => ob.layers[li].paths.filter(p => p.feature === 'Sparse infill'), lay = (ob, li) => sp(ob, li).reduce((a, p) => a + plen(p), 0);
     const dens = REF.map((r, k) => lay(res.objects[k], r.lastSparseLayer - 1) / r.areaInsideWalls), densRef = REF.map(r => r.lengthUnderTop[0][1] / r.areaInsideWalls);
-    check('under the top shell the branches lie as dense as Bambu\'s trees, less what the walls hold themselves: 0.16 - 0.27 mm of line a mm2 inside the walls on all seven shapes (Bambu\'s: 0.26 - 0.27)',
-          dens.every(d => d > 0.16 && d < 0.27) && densRef.every(d => d > 0.25 && d < 0.275), dens.map(d => d.toFixed(3)).join(' ') + ' | ' + densRef.map(d => d.toFixed(3)).join(' '));
+    check('under the top shell the web of branches and ties: 0.25 - 0.40 mm of line a mm2 inside the walls on all seven shapes (Bambu\'s trees: 0.26 - 0.27)',
+          dens.every(d => d > 0.25 && d < 0.40) && densRef.every(d => d > 0.25 && d < 0.275), dens.map(d => d.toFixed(3)).join(' ') + ' | ' + densRef.map(d => d.toFixed(3)).join(' '));
     const tot = REF.map((r, k) => { let t = 0; for (let li = 3; li < r.lastSparseLayer; li++) t += lay(res.objects[k], li); return t / r.totalLength; });
-    check('the whole object\'s sparse infill is no more than Bambu\'s: 0.4 - 0.9 x on each shape',
-          tot.every(t => t > 0.4 && t < 0.9), tot.map(t => t.toFixed(2)).join(' '));
+    check('the whole object\'s sparse infill, the ribs on the floor with it, is about Bambu\'s: 0.6 - 1.1 x on each shape',
+          tot.every(t => t > 0.6 && t < 1.1), tot.map(t => t.toFixed(2)).join(' '));
     const at20 = REF.map((r, k) => lay(res.objects[k], r.lastSparseLayer - 21) / Math.max(1, r.lengthUnderTop[3][1]));
     check('...and 20 layers under the top, 0.3 - 0.9 x Bambu\'s on each', at20.every(t => t > 0.3 && t < 0.9), at20.map(t => t.toFixed(2)).join(' '));
-    const firsts = REF.map((r, k) => { for (let li = 3; li < r.lastSparseLayer; li++) if (lay(res.objects[k], li) > 0.5) return li + 1; return 0; });
-    check('nothing is laid in the lower layers: the first branch is where Bambu\'s is, within 30 layers on every shape (Bambu\'s: layer ' + REF.map(r => r.firstLayerWithInfill).join(', ') + ')',
-          firsts.every((f, k) => Math.abs(f - REF[k].firstLayerWithInfill) <= 30), firsts.join(', '));
+    const firsts = REF.map((r, k) => { for (let li = 20; li < r.lastSparseLayer; li++) if (lay(res.objects[k], li) > 0.5) return li + 1; return 0; });
+    check('nothing is laid between the ribs and the trees: the trees\' first branch is where Bambu\'s is, within 40 layers on every shape (Bambu\'s: layer ' + REF.map(r => r.firstLayerWithInfill).join(', ') + ')',
+          firsts.every((f, k) => Math.abs(f - REF[k].firstLayerWithInfill) <= 40), firsts.join(', '));
+    /* BOTH SURFACES (the owner, 2026-12-28: "a Lightning that would serve both surfaces"): ribs on the floor - the first sparse layer, over the
+       bottom shell - a web as dense as the one under the top, thinner every layer and gone 2 mm up */
+    const ribs = REF.map((r, k) => [lay(res.objects[k], 3) / r.areaInsideWalls, lay(res.objects[k], 8) / Math.max(1, lay(res.objects[k], 3)), lay(res.objects[k], 3 + 11)]);
+    check('ribs on the floor: the first sparse layer a web (0.25 - 0.40 mm a mm2), under 60 % of it 1 mm up, nothing 2.2 mm up, on every shape',
+          ribs.every(v => v[0] > 0.25 && v[0] < 0.40 && v[1] < 0.6 && v[2] < 0.5), ribs.map(v => v[0].toFixed(3) + ' ' + v[1].toFixed(2) + ' ' + v[2].toFixed(0)).join(' | '));
     /* THE TREES (the owner, 2026-12-28: "a better functioning Lightning infill"; until then combs - fins side by side along the infill direction) */
     const dseg = (q, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, u = l2 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0; return Math.hypot(q[0] - a[0] - dx * u, q[1] - a[1] - dy * u); };
     const toPaths = (q, ps) => { let d = Infinity; ps.forEach(p => { for (let i = 1; i < p.pts.length; i++) d = Math.min(d, dseg(q, p.pts[i - 1], p.pts[i])); }); return d; };
@@ -1435,7 +1440,7 @@ function frustum(n, r0, r1, z0, z1) {
       for (let li = topLi - 40; li <= topLi; li++) { const below = sp(sq, li - 1), wl2 = walls(sq, li - 1); sp(sq, li).filter(p => plen(p) > 0.7).forEach(p => p.pts.forEach(q => { n++; worst = Math.max(worst, Math.min(toPaths(q, below), ...wl2.map(w => toLoop(q, w.pts)))); })); }
       check('every branch lies on the one below it: no point of a stroke further than a layer height and a line\'s width from the layer under it, 40 layers down', n > 500 && worst < 0.2 + 0.45 + 0.15, worst.toFixed(3) + ' mm over ' + n + ' points');
       const lens = [topLi, topLi - 10, topLi - 20, topLi - 40].map(li => lay(sq, li));
-      check('...and thins out going down: less on every tenth layer', lens[0] > lens[1] && lens[1] > lens[2] && lens[2] > lens[3], lens.map(l => l.toFixed(0)).join(' > '));
+      check('...and thins out going down: less on every tenth layer (the top one with its ties)', lens[0] > lens[1] && lens[1] > lens[2] && lens[2] > lens[3], lens.map(l => l.toFixed(0)).join(' > '));
     }
     /* walls that lean: a 30 mm cone frustum (wider at the foot) and one upside down - the trees keep inside the walls and on them */
     {

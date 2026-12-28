@@ -751,23 +751,34 @@ down, on every layer:
 | step | what happens | constant |
 |---|---|---|
 | prune | every twig loses a layer height at its tip (45 degrees); a twig used up takes the rest from the branch it grew on | - |
-| lean | a joint moves towards the straight line between the joint before it and its longest branch, half a layer height at most | `LIGHTNING_LEAN` 0.5 |
 | fit | where the walls are not where they were, what the layer no longer holds is cut off; a foot left clear of the wall is led back to it (within 2 spacings) | `LIGHTNING_ROOT` 2 |
-| grow | under a **roof** - sparse infill with none over it: the top shell, a pocket's floor - the place furthest from every wall and branch is joined to the nearest of them by a straight branch, again and again, until nowhere is further than 0.55 spacings from a branch or 0.3 from a wall (a spacing: sqrt 2 x the bead's / density) | `LIGHTNING_REACH` 0.55, `LIGHTNING_WALL` 0.3 |
-| laid | a tree at a time, nearest foot first: its trunk from the wall to its furthest tip, then each branch from its joint outward | - |
+| grow | under a **roof** - sparse infill with none over it: the top shell, a pocket's floor - the place furthest from every wall and branch is joined to the nearest of them by a straight branch, again and again, until nowhere is further than 0.55 spacings from a branch or 0.3 from a wall (a spacing: sqrt 2 x the bead's / density). A branch is taken sooner than a wall, while it is no more than 1.3 times as far: fewer lone stubs on the walls | `LIGHTNING_REACH` 0.55, `LIGHTNING_WALL` 0.3, `LIGHTNING_NEAR` 1.3 |
+| kink | a branch longer than a spacing and a half is laid in spacing-long legs, each joint 0.2 spacings to one side then the other: no trunk stands as a straight fin | `LIGHTNING_KINK` 0.2 |
+| tie | on the roof's own layer each tip is tied on, ahead of it, to the nearest of another tree or the wall within a spacing - that layer only, a short bridge: the top lies on a web | `LIGHTNING_TIE` 1 |
+| laid | a tree at a time, nearest foot first: its trunk from the wall to its furthest tip, then each branch from its joint outward; the ties last | - |
 
 The deepest place goes first, so the first branch is a trunk to the nearest
 wall and the rest come off it: branches from whichever wall or branch is
 nearest, each tree braced by its own branches, every stroke begun on the wall
 or on plastic already laid.
 
+**Both surfaces** (the owner, 2026-12-28: "a Lightning that would serve both
+surfaces ... upgrade the current Lightning to cover all the bases" - the goal
+a light wave that does not buckle). The same is done from the bottom up:
+**ribs** are grown on every **floor** - sparse infill with none under it: over
+the bottom shell, over a wave's floors - where the trees' own branches do not
+already lie on that layer, kinked and tied into a web the same way. Nothing
+overhangs going up, so a rib loses two layer heights a layer at its tips and is
+gone 2 mm up at the latest (`LIGHTNING_RIB` 2, `LIGHTNING_RIB_MM` 2).
+
 Against the reference (`fixtures/slicer-lightning-reference.json`, seven
-shapes): the first branch at layer 91 - 153 where Bambu's is at 90 - 159
-(within 30 layers on each); under the top 0.17 - 0.25 mm of line a mm2 against
-Bambu's 0.26 - 0.27 (the walls hold their own edge of the roof); the whole
-object's sparse infill 0.43 - 0.83 x Bambu's. Under a 60 x 60 mm top the widest
-place between branches and walls is 4.5 mm across and 95 % of it under 3.2,
-where the combs' lines were 3.8 apart.
+shapes): the trees' first branch at layer 69 - 153 where Bambu's is at 90 - 159
+(within 40 layers on each); under the top 0.27 - 0.38 mm of line a mm2, ties
+and all, against Bambu's 0.26 - 0.27; the floor's web as dense, under 15 % of
+it left 1 mm up and nothing 2.2 mm up; the whole object's sparse infill, ribs
+included, 0.67 - 1.03 x Bambu's. Under a 60 x 60 mm top the widest place
+between branches and walls is 4.5 mm across and 95 % of it under 3 mm, where
+the combs' lines were 3.8 apart.
 
 ### Joining lines along the walls
 
