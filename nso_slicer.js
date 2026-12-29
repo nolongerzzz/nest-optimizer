@@ -346,7 +346,7 @@
       fuzzySkin: 'none', fuzzySkinThicknessMm: 0.3, fuzzySkinPointDistMm: 0.8, fuzzySkinFirstLayer: false,
       fuzzySkinNoise: 'classic', fuzzySkinScale: 1, fuzzySkinOctaves: 4, fuzzySkinPersistence: 0.5,   // Studio's fuzzy_skin_noise_type and its noise's scale / octaves / persistence   // Studio's fuzzy skin (fuzzySkinPass): none / external / all / allwalls
       waveSpacingMm: 0.35, waveFlowMm3: 0.15, waveSpeedMm: 4, waveFanPct: 100,   // the fronts (the Unlayered Slicer's defaults, WAVE_MIN_LINES)
-      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', waveWallLoops: 0, waveWallSpeedMm: 0, wavePostSolid: false, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
+      stepSweepLevels: 0, stepSweepAtMm: 0, stepSweepSpeedMm: 20, stepSweepProbe: false, waveFloorLayers: 2, waveLinks: false, waveFloorPattern: null, waveFloorPatterns: '', waveFloorLeads: '', waveWallLoops: 0, waveWallSpeedMm: 0, wavePostSolid: false, patternSizeMm: 4, waveEaseLayers: 3, waveEaseSpeedMm: 30, waveEaseToMm: 0, waveBuildPhase: 0, waveClearMm: 75, waveClearLeftMm: 0, waveClearRodMm: 25, waveBuildTopLines: true, waveBridgePattern: null, waveInfillAll: false, waveInfillSpokes: false, waveInfillTeeth: false, waveInfillLeaf: false, waveFloorSpeedMm: 0, waveFloorWallSpeedMm: 0, waveFloorFanPct: -1, waveFloorFillFirst: false, waveOutline: true, waveFloorWallLoops: -1, waveFloorAlongWaves: false, waveFloorWallDashMm: 0, waveFloorWallGapMm: 0, waveCap: false, waveCapDepthMm: 0, waveCapSpeedMm: 0, waveBuildUp: false, waveBuildStepMm: 2, waveBuildBackMm: 0.6, waveBuildLeadMm: 0, waveBuildLayers: 0, waveFloorGridMm: 0, waveFloorRibPct: 100, waveFloorOuterDeg: 45, waveOneSide: true, waveSpeedStepMm: 0, waveSpeedEveryMm: 5, waveCoastMm: 0, waveTurnMm: 0, waveTurnSpeedMm: 2, waveTie: false,   // the layers over them (waveFloorPaths; 0 / -1: the profile's)
       ironingType: 'no ironing', ironingPattern: 'zig-zag', ironingSpacingMm: 0.15, ironingInsetMm: 0, ironingAngleDeg: -1, ironingAngleFixed: false, ironingDirectionDeg: null, ironingFlow: null, ironingSpeedMm: null,   // Studio's / Orca's ironing (IRONING)
       nonplanarLayers: false,              // a gently curved top printed as curved layers that follow it (nonplanarPrep; Unlayered's nonplanar_layers)
       nonplanarMaxAngleDeg: 12, nonplanarMaxHeightMm: 5, nonplanarLayerCount: 0,   // ...a top no steeper than this, rising no more than this; 0 layers: the top shell's
@@ -6668,8 +6668,42 @@
       if (tp.length) lay(tp, capArea, tieV(j, speedAt(k)), h * j);
     };
     var climb = function (k) { for (var j = 1; j <= tieLevels.length; j++) tieAfter(k - tieLag(j), j); };
+    /* WATCH BAND LINES (o.waveLinks, NSO's wave_overhang_links; the owner's sketch, 2026-12-29: "Something like a watch band ... a straight wave
+       line followed by another one that runs a short wall, then a wave line, and closes itself into the wall line, and repeat"): the fronts in
+       pairs. The first of a pair is a plain line, stopped a spacing short of the wave's edge at both ends; the second is one stroke round it -
+       a short wall out along the edge from the pair before, the line across, a short wall back down the far edge - so every plain line's ends
+       are boxed in, and the short walls, pair on pair, are one wall down each side of the band. Where every front is one straight line, all
+       parallel and over the air from end to end (a band off a straight edge); the last front, with none to box it in, is a plain line to the edge */
+    var linked = null;
+    if (o.waveLinks && frontPieces.length > 2) {
+      var lkA = null, lkOk = frontPieces.every(function (pcs) {
+        if (pcs.length !== 1) return false;
+        /* (and wholly over the air: a front that crosses held ground - a lid's far wall - is laid in stretches, each its own fill) */
+        if (belowPolys && clipLine(pcs[0].pts, belowPolys).some(function (pc) { return pathLenW(pc.pts) > w; })) return false;
+        var P0 = pcs[0].pts[0], P1 = pcs[0].pts[pcs[0].pts.length - 1], Lf = Math.hypot(P1[0] - P0[0], P1[1] - P0[1]);
+        if (Lf < 6 * sp || pcs[0].pts.some(function (q) { return Math.abs((q[0] - P0[0]) * (P1[1] - P0[1]) - (q[1] - P0[1]) * (P1[0] - P0[0])) / Lf > 0.05; })) return false;
+        var a = Math.atan2(P1[1] - P0[1], P1[0] - P0[0]);
+        if (lkA == null) lkA = a;
+        return Math.abs(Math.sin(a - lkA)) < 0.02;
+      });
+      if (lkOk) {
+        var lu = [Math.cos(lkA), Math.sin(lkA)], ends = frontPieces.map(function (pcs) {      /* each front's two ends, the same way round */
+          var A = pcs[0].pts[0], B = pcs[0].pts[pcs[0].pts.length - 1];
+          return (B[0] - A[0]) * lu[0] + (B[1] - A[1]) * lu[1] >= 0 ? [A, B] : [B, A];
+        });
+        var toward = function (p, q, d) { var l = Math.hypot(q[0] - p[0], q[1] - p[1]); return l > d ? [p[0] + (q[0] - p[0]) * d / l, p[1] + (q[1] - p[1]) * d / l] : q; };
+        linked = frontPieces.map(function (pcs, k) {
+          var A = ends[k][0], B = ends[k][1];
+          if (k % 2 === 0) return k === frontPieces.length - 1 ? pcs : [{ pts: [toward(A, B, sp), toward(B, A, sp)] }];
+          /* (its walls start on the corners of the pair before - half a spacing out from them, at their beads' faces; the first pair's beside
+             its own plain line's ends) */
+          var a0 = k >= 2 ? toward(ends[k - 2][0], A, sp / 2) : ends[k - 1][0], b0 = k >= 2 ? toward(ends[k - 2][1], B, sp / 2) : ends[k - 1][1];
+          return [{ pts: [a0, A, B, b0] }];
+        });
+      }
+    }
     frontPieces.forEach(function (pcs, k) {
-      if (!heldOut) { lay(pcs, null, speedAt(k)); if (tieA != null) rowDone(yRot(pcs[0].pts[0]), speedAt(k)); else climb(k); fronts++; return; }
+      if (!heldOut || linked) { lay(linked ? linked[k] : pcs, null, speedAt(k)); if (tieA != null) rowDone(yRot(pcs[0].pts[0]), speedAt(k)); else climb(k); fronts++; return; }
       var air = [], held = [];
       pcs.forEach(function (pc) { air = air.concat(clipLine(pc.pts, heldOut)); held = held.concat(clipLine(pc.pts, belowPolys)); });
       air = air.filter(function (pc) { return pathLenW(pc.pts) > w; }); held = held.filter(function (pc) { return pathLenW(pc.pts) > w; });

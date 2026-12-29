@@ -498,6 +498,9 @@ async function main() {
     { const fpw = CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { tie: 0, floorPattern: 'hilbertcurve' })), fpd = CAL.test('waves').plan(ctx, CAL.test('waves').params(ctx));
       check('the Waves Floor pattern: the profile\'s by default, Hilbert curve to the floor rows and the name', fpd.rows.waveFloorPattern === 'profile' && fpw.rows.waveFloorPattern === 'hilbertcurve' &&
             /hilbert curve/.test(fpw.pieces[0].name) && CAL.test('waves').plan(ctx, Object.assign(CAL.test('waves').params(ctx), { floorPattern: 'bogus' })).rows.waveFloorPattern === 'profile', JSON.stringify([fpw.rows.waveFloorPattern, fpw.pieces[0].name])); }
+    /* watch band lines (the owner's sketch, 2026-12-29): a tick box, off by default, to the row and the name */
+    { const W = CAL.test('waves'), wl = W.plan(ctx, Object.assign(W.params(ctx), { links: 1 })), w0 = W.plan(ctx, W.params(ctx));
+      check('the Waves Watch band lines box: off by default, on to the row (wave_overhang_links) and the name', w0.rows.waveLinks === false && wl.rows.waveLinks === true && /watch band lines/.test(wl.pieces[0].name) && !/watch band/.test(w0.pieces[0].name) && W.params(ctx).links === 0, wl.pieces[0].name.slice(0, 90)); }
     /* ...and NSO's own motifs (the owner, 2026-12-22: wave scales, herringbone, chevron), drawn Pattern size big */
     { const W = CAL.test('waves'), mk = (o) => W.plan(ctx, Object.assign(W.params(ctx), { tie: 0 }, o)), ms = mk({ floorPattern: 'wavescales', patternSize: 6 }), mh = mk({ floorPattern: 'herringbone' }), mc = mk({ floorPattern: 'chevron', patternSize: 99 });
       check('the Waves Floor pattern\'s motifs: wave scales, herringbone and chevron to the floor rows, Pattern size with them (4 mm unless typed, 30 at most) and in the name',

@@ -497,6 +497,7 @@
       waveTurnSpeedMm: num(config, 'wave_overhang_turn_speed', 2),
       waveCoastMm: num(config, 'wave_overhang_coast', 0),
       waveTie: num(config, 'wave_overhang_tie', 0) === 1,
+      waveLinks: num(config, 'wave_overhang_links', 0) === 1,     /* watch band lines (nso_slicer.js wavePaths) */
       /* LAYER EDITS (nso_layer_edits: G-scope's Layer edit, 2026-12-19): [{ fromZ, toZ, fill: 'solid'|'sparse'|null, density (0-1)|null,
          angleDeg|null }] - the layers in each Z range filled as it says (nso_slicer.js) */
       layerEdits: layerEditsOf(raw(config, 'nso_layer_edits')),

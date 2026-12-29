@@ -1365,6 +1365,20 @@ function frustum(n, r0, r1, z0, z1) {
       const hb = floors('herringbone'), rc = cv.map(reach), rh = hb.map(reach);
       check('...chevron and herringbone laid out along the growth too: over the band no chevron stroke reaches back more than a leg and a line, no plank more than its own length and a band',
         cv.length === 2 && hb.length === 2 && Math.max(...rc) < 4.7 && Math.max(...rh) < 8.5, 'chevron ' + rc.map(v => v.toFixed(2)).join(', ') + ' mm; herringbone ' + rh.map(v => v.toFixed(2)).join(', ') + ' mm');
+      /* WATCH BAND LINES (waveLinks; the owner's sketch, 2026-12-29): the band's fronts in pairs - a plain line a spacing short of the edge at
+         both ends, then one stroke round it: a short wall out along the edge, the line across, a short wall back down the far edge */
+      { const wsoup = []; bx(-6, -5, 0, -3, 5, 5.2, wsoup); bx(-3, -5, 5, 5, 5, 5.2, wsoup);
+        const wopt = (on) => SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveFloorLayers: 0, waveSpacingMm: 0.35, waveLinks: on });
+        const strands = (on) => SL.sliceObjects([{ name: 'band', soup: new Float32Array(wsoup) }], wopt(on), wasm).objects[0].layers.find(L => L.paths.some(pa => pa.wave)).paths.filter(pa => pa.wave && pa.pts.every(q => q[0] > -2.9));
+        const off = strands(false), on = strands(true), staples = on.filter(pa => pa.pts.length === 4), plains = on.filter(pa => pa.pts.length === 2);
+        const yEdge = Math.max(...off.map(pa => Math.abs(pa.pts[0][1])));
+        const boxed = staples.every(st => { const x = st.pts[1][0], inner = plains.find(pl => Math.abs(pl.pts[0][0] - (x - 0.35)) < 0.01);      /* the plain line just inside it */
+          return Math.abs(st.pts[2][0] - x) < 1e-6 && Math.abs(Math.abs(st.pts[1][1]) - yEdge) < 1e-6 && Math.abs(Math.abs(st.pts[2][1]) - yEdge) < 1e-6 && st.pts[0][0] < x - 0.3 && st.pts[3][0] < x - 0.3 &&
+            Math.abs(st.pts[0][1] - st.pts[1][1]) < 1e-6 && Math.abs(st.pts[3][1] - st.pts[2][1]) < 1e-6 && inner && Math.abs(Math.abs(inner.pts[0][1]) - (yEdge - 0.35)) < 0.01 && Math.abs(Math.abs(inner.pts[1][1]) - (yEdge - 0.35)) < 0.01; });
+        let alt = 0; for (let i = 1; i < on.length - 1; i++) if ((on[i].pts.length === 4) !== (on[i - 1].pts.length === 4)) alt++;
+        check('watch band lines: a band\'s fronts in pairs - a plain line a spacing short of the edge at both ends, then one stroke round it (a wall out along the edge, the line, a wall back) - one after the other all the way out; off, every front a plain line to the edge',
+          off.every(pa => pa.pts.length === 2) && staples.length >= 8 && Math.abs(staples.length - plains.length) <= 2 && boxed && alt >= on.length - 3 && on.length === off.length,
+          on.length + ' strokes: ' + plains.length + ' plain, ' + staples.length + ' round them'); }
       check('over a wave that grows along +X: two chevron floors, each line\'s corners on rows along the growth a leg apart, and wave scales\' rings bowed the way the waves go',
         cv.length === 2 && cols.every(c => c.length === 1) && arcs > 50 && fwd / arcs > 0.75, JSON.stringify(cols) + ', ' + fwd + ' of ' + arcs + ' rings'); }
     check('the lists\' name for the scales', SL.patternLabel('wavescales') === 'wave scales' && SL.patternLabel('herringbone') === 'herringbone');
