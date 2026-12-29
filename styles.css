@@ -6043,3 +6043,6 @@ select.ms-colour-by[hidden] { display: none; }
 
 /* Print locked, beside Unlock */
 .cal-done-row .cal-relock { margin-right: 6px; }
+
+/* rows kept in the page but not shown (the row's own display rule would beat [hidden]) */
+#cal-panel > label[hidden], #filament-own > label[hidden] { display: none !important; }

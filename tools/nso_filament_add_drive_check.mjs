@@ -62,7 +62,7 @@ await page.evaluate(() => { document.getElementById('filament-own-lo').value = '
 await page.waitForTimeout(150);
 check('the spool\'s own range (220 - 250, the owner\'s JAYO\'s label) goes into the slice', await sliceCfg(), ['PETG', '220', '250', '245']);
 await page.evaluate(() => window.NSO_Calibrate.card.store.put(window.NSO_Calibrate.card.context(), { firstFlow: 115 }));
-await page.selectOption('#filament-own-base', 'bambu-petg-basic');
+await page.evaluate(() => { const s = document.getElementById('filament-own-base'); s.value = 'bambu-petg-basic'; s.dispatchEvent(new Event('change', { bubbles: true })); });   /* (its row is not shown) */
 await page.waitForTimeout(150);
 check('...starts as Bambu PETG Basic instead: its id and what was dialed in stay, its range is the new base\'s', [await val('slice-set-filament'), await page.evaluate(() => (window.NSO_Calibrate.card.store.get(window.NSO_Calibrate.card.context()) || {}).firstFlow), await val('filament-own-lo')],
   ['custom-petg-overture-petg', 115, '230']);
