@@ -972,7 +972,7 @@
       coolWait: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(60, v) * 10) / 10; })(s.coolWait),   /* 0: none */
       speedPct: (function (v) { v = parseFloat(v); return !isFinite(v) || v <= 0 ? 100 : Math.round(Math.max(10, Math.min(300, v))); })(s.speedPct),
       speedRamp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(100, Math.max(1, v))); })(s.speedRamp),   /* 0: none */
-      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFan: opt(s.firstFan, 0, 100, 0), fanOff: opt(s.fanOff, 0, 20, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
+      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFan: opt(s.firstFan, 0, 100, 0), fanOff: opt(s.fanOff, 0, 20, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), firstFlowRatio: opt(s.firstFlowRatio, 0.8, 1.2, 3), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
       plateType: Object.prototype.hasOwnProperty.call(BED_KEYS, s.plateType) ? s.plateType : null,
       fanTest: bandTriple(s.fanTest, 0, 100, 0, -50, 50, 0),
       paTest: bandTriple(s.paTest, 0, 2, 4, -0.5, 0.5, 4),
@@ -1091,7 +1091,7 @@
     /* FIRST LAYER and TOP SURFACE FLOW as Studio names them (its dev-mode Initial layer / Top surface flow ratio), so the file reads as
        Studio's would; the planner applies them either way */
     if (s.firstFlow != null && config.initial_layer_flow_ratio !== undefined) {
-      var ifr = String(+(s.firstFlow / 100).toFixed(4));
+      var ifr = String(firstLayerK(config, s, s.firstFlow));
       if (cfgRaw(config, 'initial_layer_flow_ratio') !== ifr) out.initial_layer_flow_ratio = ifr;
     }
     if (s.topFlow != null && config.top_solid_infill_flow_ratio !== undefined) {
@@ -1309,6 +1309,22 @@
     return out;
   }
 
+  /** The flow ratio a slice prints at: the row's, else the filament's. */
+  function ratioNow(config, settings) {
+    if (settings && settings.flowRatio != null) return +settings.flowRatio;
+    var fb = settings ? filamentBase(config, settings.filament) : null;
+    return fb && fb.flowRatio > 0 ? +fb.flowRatio : 1;
+  }
+  /**
+   * The first layer's multiplier for a first layer flow of `pct` %. One locked in Calibrate carries the flow ratio it was tuned at
+   * (settings.firstFlowRatio): the first layer keeps that amount of filament when the flow ratio is set afterwards.
+   */
+  function firstLayerK(config, settings, pct) {
+    var k = pct / 100, at = settings.firstFlowRatio;
+    if (at > 0 && settings.firstFlow != null) { var r = ratioNow(config, settings); if (r > 0 && Math.abs(at - r) > 1e-6) k = k * at / r; }
+    return +k.toFixed(4);
+  }
+
   /** What the planner is told beside the config: the filament's cooling (the profile's own filament: the template's, profileCooling), its start G-code, the temperature steps. */
   function plannerExtras(config, settings) {
     if (!settings) return { cooling: profileCooling(config), filamentStart: undefined, tempSteps: undefined, bridgeTemp: undefined, bridgeTempFrom: undefined, hangSpeed: undefined, coolWait: undefined, pauseAt: undefined, flowTest: undefined, interfaceWait: undefined, fanTest: undefined, paTest: undefined, retractTest: undefined, outerSpeedTest: undefined, innerSpeedTest: undefined, pressureAdvance: undefined };
@@ -1326,7 +1342,7 @@
       outerSpeedTest: settings.outerSpeedTest ? { start: settings.outerSpeedTest[0], step: settings.outerSpeedTest[1], bandMm: settings.outerSpeedTest[2] } : undefined,
       innerSpeedTest: settings.innerSpeedTest ? { start: settings.innerSpeedTest[0], step: settings.innerSpeedTest[1], bandMm: settings.innerSpeedTest[2] } : undefined,
       pressureAdvance: pa != null ? pa : undefined,
-      firstLayerFlow: firstFlow != null && firstFlow !== 100 ? firstFlow / 100 : undefined,
+      firstLayerFlow: firstFlow != null && firstLayerK(config, settings, firstFlow) !== 1 ? firstLayerK(config, settings, firstFlow) : undefined,
       topSurfaceFlow: topFlow != null && Math.abs(topFlow - 1) > 1e-9 ? topFlow : undefined,
       filamentStart: f.start ? f.start(Math.max(S.temp.bed, S.temp.bedInitial), config) : undefined,
       tempSteps: settings.tempStep ? { stepC: settings.tempStep, bandMm: settings.tempBand } : undefined,
@@ -1366,13 +1382,27 @@
   var CAL_PA_LINE_NAME = /^PA line K([\d.]+)/;     /* Calibrate's PA line test: each line its own K (objectPA) */
   /** The same for the top-surface squares ("Top surface flow test +5 % (1.05)"): their top surface alone at the multiplier. */
   var CAL_TOP_NAME = /^Top surface flow test ([+-]?\d+(?:\.\d+)?) ?%/;
-  function objectTopFlowOf(resObjects) {
+  /*
+   * THE TAG IS WHAT PRINTS: a square's name ends in the value on its tag - "(110)" first layer flow %, "(0.96)" flow ratio or top surface.
+   * With `ref` (what the slice itself prints at) the multiplier is worked out from that value, so a plate sliced again after a Lock, or with
+   * a row changed, still prints its tags (measured: after locking 115 the squares tagged 90-135 printed at 104-155). Without it: the share
+   * in the name, as before.
+   */
+  var CAL_TAG_VALUE = /\((\d+(?:\.\d+)?)\)\s*$/;
+  function tagged(name, fallback, value) {
+    var t = CAL_TAG_VALUE.exec(name);
+    var m = t && value > 0 ? parseFloat(t[1]) / value : 1 + parseFloat(fallback) / 100;
+    return t && value > 0 ? Math.max(0.3, Math.min(3, m)) : Math.max(0.5, Math.min(1.5, m));
+  }
+  function objectTopFlowOf(resObjects, ref) {
     var any = false;
     var out = (resObjects || []).map(function (ob) {
-      var m = CAL_TOP_NAME.exec(ob && ob.name || '');
+      var name = ob && ob.name || '', m = CAL_TOP_NAME.exec(name);
+      /* the flow ratio squares are read by their tops: a top surface flow locked earlier is taken off them */
+      if (!m && ref && ref.top > 0 && ref.top !== 1 && /^Flow ratio test /.test(name)) { any = true; return 1 / ref.top; }
       if (!m) return 1;
       any = true;
-      return Math.max(0.5, Math.min(1.5, 1 + parseFloat(m[1]) / 100));
+      return tagged(name, m[1], ref && ref.top);
     });
     return any ? out : null;
   }
@@ -1431,13 +1461,15 @@
     });
     return any ? out : null;
   }
-  function objectFlowOf(resObjects) {
+  function objectFlowOf(resObjects, ref) {
     var any = false;
     var out = (resObjects || []).map(function (ob) {
-      var m = CAL_FLOW_NAME.exec(ob && ob.name || '');
+      var name = ob && ob.name || '', m = CAL_FLOW_NAME.exec(name);
       if (!m) return 1;
       any = true;
-      return Math.max(0.5, Math.min(1.5, 1 + parseFloat(m[1]) / 100));
+      /* first layer squares: the tag is % of the flow ratio on that layer; flow ratio squares: the tag is the ratio */
+      var by = !ref ? 0 : /^First layer flow test /.test(name) ? ref.first * 100 : /^Flow ratio test /.test(name) ? ref.ratio : 0;
+      return tagged(name, m[1], by);
     });
     return any ? out : null;
   }
@@ -1925,9 +1957,12 @@
       /* THE LAYER HOOK BLOCKS: off unless the card's row is ticked (the owner, 2026-12-07: still in that day's wave bands, the row left on -
          the mini stopping after the wave layer's first strand). A file without the key is Studio's, with them: off goes to the planner as
          nso_layer_hook_blocks = 0, not among the changes from the profile */
+      /* what this slice prints at, for the test squares' tags (objectFlowOf) */
+      var cfgK = function (k) { var v = over[k] != null ? over[k] : config[k]; v = parseFloat(Array.isArray(v) ? v[0] : v); return v > 0 ? v : 1; };
+      var tagRef = { first: ex.firstLayerFlow || cfgK('initial_layer_flow_ratio'), top: ex.topSurfaceFlow || cfgK('top_solid_infill_flow_ratio'), ratio: settings ? ratioNow(config, settings) : cfgK('filament_flow_ratio') };
       var hookConfig = settings && !settings.timelapse ? withOverlay(config, { nso_layer_hook_blocks: '0' }) : config;
       return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: hookConfig, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
-                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, outerSpeedTest: ex.outerSpeedTest, innerSpeedTest: ex.innerSpeedTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects) || undefined, objectFlow: objectFlowOf(res.objects) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined, objectSmallPerim: objectSmallPerimOf(res.objects, objects) || undefined }).then(function (out) {
+                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, outerSpeedTest: ex.outerSpeedTest, innerSpeedTest: ex.innerSpeedTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects, tagRef) || undefined, objectFlow: objectFlowOf(res.objects, tagRef) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined, objectSmallPerim: objectSmallPerimOf(res.objects, objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */
         out.plan.layers.forEach(function (l) { l.features.forEach(function (f) { seen[f] = 1; }); });
@@ -2426,7 +2461,7 @@
       bedTemp: v('slice-set-bed-temp'), maxFlow: v('slice-set-max-flow'), tempStep: v('slice-set-temp-step'), tempBand: v('slice-set-temp-band'),
       bridgeSpeed: v('slice-set-bridge-speed'), bridgeFlow: v('slice-set-bridge-flow'), hangSpeed: v('slice-set-hang-speed'), bridgeTemp: v('slice-set-bridge-temp'), bridgeTempFrom: v('slice-set-bridge-temp-from'), coolWait: v('slice-set-cool-wait'), coolPillar: v('slice-set-cool-pillar'), pauseAt: v('slice-set-pause-at'), braceEvery: v('slice-set-brace'), flowTest: v('slice-set-flow-test'), supExactGap: v('slice-set-sup-exact'), ifaceWait: v('slice-set-sup-iface-wait'), speedPct: v('slice-set-speed-pct'), speedRamp: v('slice-set-speed-ramp'),
       nozzleMat: v('cal-nozzle-material'), plateType: v('slice-set-plate') || null,
-      pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFan: v('slice-set-first-fan'), fanOff: v('slice-set-fan-off'), firstFlow: v('slice-set-first-flow'), topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'), outerSpeedTest: v('slice-set-outer-speed-test'), innerSpeedTest: v('slice-set-inner-speed-test'),
+      pa: v('slice-set-pa'), fanMax: v('slice-set-fan-max'), firstFan: v('slice-set-first-fan'), fanOff: v('slice-set-fan-off'), firstFlow: v('slice-set-first-flow'), firstFlowRatio: typeof root.nsoFirstFlowRatio === 'function' ? root.nsoFirstFlowRatio(v('slice-set-first-flow')) : null, topFlow: v('slice-set-top-flow'), fanTest: v('slice-set-fan-test'), paTest: v('slice-set-pa-test'), retractTest: v('slice-set-retract-test'), outerSpeedTest: v('slice-set-outer-speed-test'), innerSpeedTest: v('slice-set-inner-speed-test'),
       colour1: v('slice-set-colour1'), extraFil: readFilRows(),
       flowRatio: v('slice-set-flow-ratio'), retractLen: v('slice-set-retract-len'), retractSpeed: v('slice-set-retract-speed'), retractBefore: v('slice-set-retract-before'), zHop: v('slice-set-zhop'),
       project: S.project, studioSupports: false

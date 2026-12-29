@@ -94,6 +94,16 @@ info's footprint gives it back, as Studio's does.
 
 The times are the slicer's own estimates (the A1 mini's start is about 6 of them).
 
+### First layer flow, flow ratio, top surface flow: once each (the owner, 2026-12-29)
+
+Lock them in that order; none needs doing again.
+
+- A first layer lock keeps the flow ratio it was printed at (`firstFlowRatioByPlate`). Set the flow ratio afterwards and the first layer
+  gets the same filament as before (`firstLayerK` in `app-print.js`).
+- A test square prints the value on its tag, whatever the rows hold when it is sliced; the flow ratio squares ignore a top surface flow
+  locked earlier.
+- Lock needs a printed plate (bed, first layer, flow, top), and saves a bed or first layer value to the plate the test was put on.
+
 ### First layer flow, and the tags (the owner, 2026-12-02)
 
 *"Make this a first-layer flow test, with tagged markings that match the flow input settings so there's no confusion, and can be referenced

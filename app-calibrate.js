@@ -3347,7 +3347,11 @@
       hist = ((was && was.history) || []).filter(function (h) { return JSON.stringify(h) !== key; }).concat([p]).slice(-12);
     }
     /* (the locked value's own print: not a round - the test's rounds, its ticks and its plate stay as they were) */
-    if (!p.lockedOnly) keepProgress(ctx, test, hist ? { round: 1, params: p, history: hist, at: new Date().toISOString() } : { round: r, params: p, at: new Date().toISOString() });
+    if (!p.lockedOnly) {
+      /* the plate and the flow ratio it prints with: what Lock saves against, whatever the card says by then */
+      var was0 = { plate: ctx.plateType, ratio: curr(context(), 'flowRatio', 1) };
+      keepProgress(ctx, test, Object.assign(hist ? { round: 1, params: p, history: hist, at: new Date().toISOString() } : { round: r, params: p, at: new Date().toISOString() }, was0));
+    }
     render();
     var said = (p.lockedOnly ? 'The locked value on the plate, for a last look: ' : r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
@@ -3513,7 +3517,10 @@
    * from. The dial-in moves on to the next setting; with all four locked the combination is a verified default.
    */
   function lockWinner(test, value) {
-    var ctx = context(), p = picks(test), good = null;
+    var ctx = context(), p = picks(test), good = null, on = progressOf(ctx, test), ticked = value == null;
+    var cat0 = catOf(test);
+    if (ticked && !on && /^(bed|first|flow|top)$/.test(cat0)) { say('Put the test on the plate and print it first: there is nothing printed to lock from.', true); return { ok: false, reason: 'not printed' }; }
+    if (on && on.plate && (cat0 === 'bed' || cat0 === 'first')) ctx = Object.assign({}, ctx, { plateType: on.plate });
     if (value == null && test.multiLock && p.length) {
       /* every one ticked kept as good, with those kept before on this plate; the middle in the row */
       var had = ((store.get(ctx) || {}).bedOkByPlate || {})[ctx.plateType] || [];
@@ -3538,6 +3545,9 @@
       var fbp = Object.assign({}, prev.firstFlowByPlate || (prev.firstFlow != null ? (function (o) { o[ANY_PLATE] = prev.firstFlow; return o; })({}) : {}));
       fbp[patch.firstPlate] = patch.firstFlow;
       patch.firstFlowByPlate = fbp;
+      var rbp = Object.assign({}, prev.firstFlowRatioByPlate || {});
+      rbp[patch.firstPlate] = (pg && pg.ratio) || curr(ctx, 'flowRatio', 1);
+      patch.firstFlowRatioByPlate = rbp;
     }
     var locked = Object.assign({}, prev.locked || {});
     locked[cat] = { value: v, label: choice ? choice.label : String(value), words: test.resultWords(patch), round: (pg && pg.round) || 1, test: test.id, at: new Date().toISOString() };
@@ -3570,6 +3580,9 @@
       if (fbp[ctx.plateType] != null) delete fbp[ctx.plateType]; else delete fbp[ANY_PLATE];
       var anyLeft = Object.keys(fbp).length > 0;
       if (!anyLeft) delete locked.first;
+      var rbp = Object.assign({}, prev.firstFlowRatioByPlate || {});
+      if (prev.firstFlowByPlate[ctx.plateType] != null) delete rbp[ctx.plateType];
+      store.put(ctx, { firstFlowRatioByPlate: Object.keys(rbp).length ? rbp : null });
       store.put(ctx, { locked: locked, verified: null, firstFlowByPlate: anyLeft ? fbp : null, firstFlow: anyLeft ? prev.firstFlow : null, firstPlate: null });
       render();
       say(test.title + ' unlocked on the ' + plateWords(ctx.plateType) + ': its value stays in the rows until another is locked; the other plates keep theirs.', false);
@@ -3623,6 +3636,13 @@
     var filaments = CF ? CF.list().filter(function (c) { return used[c.id]; }) : [];
     return { kind: CAL_KIND, version: 1, saved: new Date().toISOString(), records: records, spools: spools, nozzles: nozzles, filaments: filaments };
   }
+  /** The flow ratio the first layer flow in the row was locked at, on this plate; null when the row holds anything else. */
+  root.nsoFirstFlowRatio = function (row) {
+    var printer = printerId(), fil = rowVal('slice-set-filament') || NEW_PLA, pl = rowVal('slice-set-plate') || '';
+    var rec = store.get({ printer: printer, nozzle: num(rowVal('slice-set-nozzle'), 0.4), nozzleMaterial: prefs(MAT_KEY)[printer || '-'] || 'stainless', filament: fil, spool: prefs(SPOOL_KEY)[fil] || '' });
+    if (!rec || !rec.firstFlowByPlate || rec.firstFlowByPlate[pl] == null || +rec.firstFlowByPlate[pl] !== parseFloat(row)) return null;
+    return (rec.firstFlowRatioByPlate || {})[pl] || null;
+  };
   /** What a slice made now is calibrated with: the one record, or null. */
   root.nsoCalibrationNow = function () {
     var ctx = context(), rec = store.get(ctx);
@@ -3695,8 +3715,9 @@
       if (dup >= 0) { if ((r.updated || '') < (out[dup].updated || '')) return; out.splice(dup, 1); notes = notes.filter(function (n) { return n.indexOf(name + ':') !== 0; }); }
       out.push({ name: name, json: json, updated: r.updated });
       var left = [];
+      var asStudio = function (f, pl) { var at = r.firstFlowRatioByPlate && r.firstFlowRatioByPlate[pl]; return f / 100 * (at > 0 && r.flowRatio > 0 ? at / r.flowRatio : 1); };
       if (r.firstFlowByPlate) Object.keys(r.firstFlowByPlate).forEach(function (pl) { var f = r.firstFlowByPlate[pl];
-        if (f !== 100) left.push('first layer flow ' + f + ' %' + (pl === ANY_PLATE ? ' (other plates)' : ' on the ' + plateWords(pl)) + ' (initial_layer_flow_ratio ' + (f / 100).toFixed(2) + ', where your slicer has it)'); });
+        if (f !== 100) left.push('first layer flow ' + f + ' %' + (pl === ANY_PLATE ? ' (other plates)' : ' on the ' + plateWords(pl)) + ' (initial_layer_flow_ratio ' + asStudio(f, pl).toFixed(2) + ', where your slicer has it)'); });
       else if (r.firstFlow != null && r.firstFlow !== 100) left.push('first layer flow ' + r.firstFlow + ' % (initial_layer_flow_ratio ' + (r.firstFlow / 100).toFixed(2) + ', where your slicer has it)');
       if (r.topFlow != null && r.topFlow !== 1) left.push('top surface flow ' + r.topFlow + ' (top_solid_infill_flow_ratio, where your slicer has it)');
       if (r.outerSpeed != null) left.push('outer wall speed ' + r.outerSpeed + ' mm/s (outer_wall_speed)');

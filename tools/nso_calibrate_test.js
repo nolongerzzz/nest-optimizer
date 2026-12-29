@@ -296,6 +296,11 @@ async function main() {
     const f2c = Object.assign({}, fctx, { rows: Object.assign({}, fctx.rows, { firstFlow: 105 }) }), f2 = F.plan(f2c, F.params(f2c));
     check('...around a first layer flow already set (105): 95 ... 140, the share against it', JSON.stringify(f2.bands.map(b => b.value)) === '[95,100,105,110,115,120,125,130,135,140]' &&
       PRINT.objectFlowOf(f2.pieces).every((m, i) => Math.abs(105 * m - f2.bands[i].value) < 1e-2), JSON.stringify(f2.bands.map(b => b.value)));
+    check('...sliced with 110 % now in the row, each square still prints its tag', PRINT.objectFlowOf(f.pieces, { first: 1.1, ratio: 0.98, top: 1 }).every((m, i) => Math.abs(110 * m - f.bands[i].value) < 1e-6));
+    const sq5 = [{ name: 'Flow ratio test +0 % (0.98)' }];
+    check('...a flow ratio square prints its tag at any row ratio, its top free of a locked top surface flow', Math.abs(0.9 * PRINT.objectFlowOf(sq5, { first: 1, ratio: 0.9, top: 0.95 })[0] - 0.98) < 1e-9 &&
+      Math.abs(0.95 * PRINT.objectTopFlowOf(sq5, { first: 1, ratio: 0.9, top: 0.95 })[0] - 1) < 1e-9);
+    check('...a top surface square prints its tag with a top surface flow already in the row', Math.abs(0.95 * PRINT.objectTopFlowOf([{ name: 'Top surface flow test +5 % (1.05)' }], { top: 0.95 })[0] - 1.05) < 1e-9);
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
     check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '', outerSpeedTest: '', innerSpeedTest: '' }));
     const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
