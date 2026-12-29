@@ -1259,6 +1259,17 @@ function frustum(n, r0, r1, z0, z1) {
       const two = run(2), three = run(3);
       check('2 tied floors: the ties out to ' + two.ties.map(v => v.toFixed(2)).join(' and ') + ', no wave wall along either side, one floor wall on each; 3 tied floors start on one side again',
         two.ties.every(v => v > 11.4) && two.wave.join() === '0,0' && two.floor.join() === '1,1' && Math.abs(three.ties[0] - three.ties[1]) > 0.6, JSON.stringify([two, three])); }
+    /* THE CASCADE NEVER BREAKS OFF PART WAY ALONG A LINE (the owner's print, 2026-12-29: blobs 2 mm in, where a front slowed at its turns was
+       left for a strip and taken up again) */
+    { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bx(-6, -20, 0, 0, 20, 10); bx(0, -20, 5, 30, 20, 10);
+      const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: true, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: 2, waveTurnMm: 2, waveTurnSpeedMm: 2, waveBuildUp: true }), wasm).objects[0].layers;
+      const ps = wl.find(l => l.paths.some(pa => pa.wave)).paths; let prev = -1, broke = 0, joins = 0, climbs = 0;
+      ps.forEach((pa, i) => { if (pa.waveBuild) { climbs++; return; } if (!pa.wave || pa.waveLift > 0 || pa.waveWall) return;
+        const q = prev >= 0 && ps[prev].pts[ps[prev].pts.length - 1];
+        if (q && Math.hypot(pa.pts[0][0] - q[0], pa.pts[0][1] - q[1]) < 0.01) { joins++; if (i !== prev + 1) broke++; }
+        prev = i; });
+      check('the cascade over fronts slowed at their turns: ' + climbs + ' built pieces, ' + joins + ' joins along the lines, none broken off', climbs > 0 && joins > 50 && broke === 0, JSON.stringify([climbs, joins, broke])); }
     /* BOTTOM LAYERS PAST THE FLOORS, IN THE PATTERN ABOVE THE FLOORS (the owner, 2026-12-28): the wave, one tied floor, then a third solid layer
        over the air in that pattern, begun at the post; the floors' count reaching Bottom layers, none */
     { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };

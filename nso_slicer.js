@@ -6282,11 +6282,17 @@
         frontMin.push(dm);
       });
       for (var fs = frontMin.length - 1, run = Infinity; fs >= 0; fs--) { run = Math.min(run, frontMin[fs]); sufMin[fs] = run; }
+      var frontEndAt = null;
       L.paths.forEach(function (pa) {
         var front = pa.wave && !(pa.waveLift > 0) && !pa.waveWall && !!pa.pts;
+        /* NEVER PART WAY ALONG A LINE (the owner's print, 2026-12-29: a row of blobs 2 mm in from the edge): a front slowed at its turns is
+           several pieces end to end, and a climb between them left the line half laid, the nozzle back at that spot with a blob of primed
+           filament */
+        var goesOn = front && !!frontEndAt && Math.hypot(pa.pts[0][0] - frontEndAt[0], pa.pts[0][1] - frontEndAt[1]) < 0.01;
+        if (front) frontEndAt = pa.pts[pa.pts.length - 1];
         /* before the next front: the strips the wave has grown past - by waveBuildLeadMm more, its head start (the owner, 2026-12-20: "the wave
            doesn't need immediate trailing to fly straight and flat") */
-        if (front && grown > -Infinity) emit(Math.floor((Math.min(grown, sufMin[fi]) - lead + 1e-6) / step));
+        if (front && !goesOn && grown > -Infinity) emit(Math.floor((Math.min(grown, sufMin[fi]) - lead + 1e-6) / step));
         out.push(pa);
         if (pa.pts && pa.pts.length) here = pa.closed ? pa.pts[0] : pa.pts[pa.pts.length - 1];
         if (front) { if (frontMin[fi] > grown) grown = frontMin[fi]; fi++; }
