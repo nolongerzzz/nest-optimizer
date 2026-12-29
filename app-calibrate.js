@@ -1752,8 +1752,11 @@
       read: 'Pick the coolest band whose bridge is flat, whose posts have no strings between them, and whose layers do not split when you bend the posts. Hotter bonds better; cooler bridges and strings less.',
       unit: '°C', step: 5,
       result: function (ctx, v) {
-        var b = ctx.base || {}, t = Math.round(v), lift = num(b.firstTemp, t) - num(b.nozzleTemp, t);
-        return { nozzleTemp: t, firstTemp: t + Math.max(0, lift) };
+        /* the first layer as much hotter as the filament's preset has it, never past the filament's stated top. A filament of the owner's
+           takes none: the preset under it is another filament's (2026-12-29: a TPU Air locked at 270 printed its first layer at 290, CR-TPU's
+           235 over 215 added on, over its stated 270) */
+        var b = ctx.base || {}, t = Math.round(v), lift = /^custom-/.test(ctx.filament || '') ? 0 : num(b.firstTemp, t) - num(b.nozzleTemp, t);
+        return { nozzleTemp: t, firstTemp: Math.max(t, Math.min(t + lift, num(b.rangeHigh, HOTEND_MAX))) };
       },
       resultWords: function (r) { return 'nozzle ' + r.nozzleTemp + ' °C' + (r.firstTemp != null ? ', first layer ' + r.firstTemp + ' °C' : ''); }
     },

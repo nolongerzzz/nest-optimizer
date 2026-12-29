@@ -302,6 +302,9 @@ async function main() {
       Math.abs(0.95 * PRINT.objectTopFlowOf(sq5, { first: 1, ratio: 0.9, top: 0.95 })[0] - 1) < 1e-9);
     check('...a top surface square prints its tag with a top surface flow already in the row', Math.abs(0.95 * PRINT.objectTopFlowOf([{ name: 'Top surface flow test +5 % (1.05)' }], { top: 0.95 })[0] - 1.05) < 1e-9);
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
+    const tb = { nozzleTemp: 215, firstTemp: 235, rangeHigh: 270 }, firstAt = (fil, t) => CAL.test('qtemp').result({ filament: fil, base: tb }, t).firstTemp;
+    check('a locked temperature: the preset\'s hotter first layer stops at the stated top, a filament of the owner\'s takes none', firstAt('cr-tpu', 240) === 260 && firstAt('cr-tpu', 260) === 270 &&
+      firstAt('custom-tpu-x', 270) === 270 && firstAt('custom-tpu-x', 240) === 240 && firstAt('cr-tpu', 280) === 280);
     check('...no test rows on', JSON.stringify(f.rows) === JSON.stringify({ tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '', outerSpeedTest: '', innerSpeedTest: '' }));
     const tag = CAL.glyphs('+10', 0, 0, 0, 1, 1.2);
     check('a tag: stroke digits in the 3 x 5 unit box, 1.2 mm a unit - "+10" is 13.2 mm wide, its lines 0.86 mm, one tag group of closed shells', Math.abs(tag.width - 13.2) < 1e-9 &&
