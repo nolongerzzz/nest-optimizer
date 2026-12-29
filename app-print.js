@@ -955,7 +955,7 @@
       maxFlow: opt(s.maxFlow, 0.5, 40, 2),
       tempStep: Math.round(n(s.tempStep, D.tempStep, -25, 25)), tempBand: Math.round(n(s.tempBand, D.tempBand, 1, 100) * 10) / 10,
       bridgeSpeed: opt(s.bridgeSpeed, 1, 300, 1), bridgeFlow: opt(s.bridgeFlow, 0.5, 1.5, 2), hangSpeed: opt(s.hangSpeed, 1, 300, 1), bridgeFirst: s.bridgeFirst === true || s.bridgeFirst === 'on' ? true : s.bridgeFirst === false || s.bridgeFirst === 'off' ? false : null,
-      flowRatio: opt(s.flowRatio, 0.8, 1.2, 3), retractLen: opt(s.retractLen, 0, 3, 2), retractSpeed: opt(s.retractSpeed, 5, 80, 0), retractBefore: opt(s.retractBefore, 0, 100, 0), zHop: opt(s.zHop, 0, 2, 2),
+      flowRatio: opt(s.flowRatio, 0.4, 1.2, 3), retractLen: opt(s.retractLen, 0, 3, 2), retractSpeed: opt(s.retractSpeed, 5, 80, 0), retractBefore: opt(s.retractBefore, 0, 100, 0), zHop: opt(s.zHop, 0, 2, 2),
       bridgeTemp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.max(170, Math.min(300, v))); })(s.bridgeTemp),   /* 0: none */
       bridgeTempFrom: (function (v) { v = parseFloat(v); return !isFinite(v) || v < 2 ? null : Math.round(Math.min(100000, v)); })(s.bridgeTempFrom),   /* under 2: none */
       layerEdits: cleanLayerEdits(s.layerEdits),
@@ -974,7 +974,7 @@
       coolWait: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(60, v) * 10) / 10; })(s.coolWait),   /* 0: none */
       speedPct: (function (v) { v = parseFloat(v); return !isFinite(v) || v <= 0 ? 100 : Math.round(Math.max(10, Math.min(300, v))); })(s.speedPct),
       speedRamp: (function (v) { v = parseFloat(v); return !isFinite(v) ? null : v <= 0 ? 0 : Math.round(Math.min(100, Math.max(1, v))); })(s.speedRamp),   /* 0: none */
-      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFan: opt(s.firstFan, 0, 100, 0), fanOff: opt(s.fanOff, 0, 20, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), firstFlowRatio: opt(s.firstFlowRatio, 0.8, 1.2, 3), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
+      pa: opt(s.pa, 0, 2, 4), fanMax: opt(s.fanMax, 0, 100, 0), firstFan: opt(s.firstFan, 0, 100, 0), fanOff: opt(s.fanOff, 0, 20, 0), firstFlow: opt(s.firstFlow, 50, 150, 0), firstFlowRatio: opt(s.firstFlowRatio, 0.4, 1.2, 3), topFlow: opt(s.topFlow, 0.5, 1.5, 3), nozzleMat: s.nozzleMat === 'hardened' || s.nozzleMat === 'stainless' ? s.nozzleMat : null,
       plateType: Object.prototype.hasOwnProperty.call(BED_KEYS, s.plateType) ? s.plateType : null,
       fanTest: bandTriple(s.fanTest, 0, 100, 0, -50, 50, 0),
       paTest: bandTriple(s.paTest, 0, 2, 4, -0.5, 0.5, 4),

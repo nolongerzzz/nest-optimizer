@@ -2599,7 +2599,7 @@
     /* ...the opts' value, else Studio's own key (initial_layer_flow_ratio: a dev-mode setting in Bambu Studio, 1 in every template) */
     var cfgNum = function (k) { var v = opts.config[k]; if (Array.isArray(v)) v = v[0]; v = parseFloat(v); return isFinite(v) && v > 0 ? v : 1; };
     var firstK = opts.firstLayerFlow > 0 ? +opts.firstLayerFlow : cfgNum('initial_layer_flow_ratio');
-    firstK = Math.abs(firstK - 1) > 1e-9 ? Math.max(0.5, Math.min(1.5, firstK)) : 1;
+    firstK = Math.abs(firstK - 1) > 1e-9 ? Math.max(0.3, Math.min(3, firstK)) : 1;      /* (wide: a first layer locked at ratio 1 is 1.9 of a 0.52 one) */
     /* TOP SURFACE FLOW (opts.topSurfaceFlow, else Studio's top_solid_infill_flow_ratio): the top surface's extrusion only, on top of the flow
        ratio - the topmost layer's finish without touching the walls and infill (the owner, 2026-12-02: Studio's dev mode shows it) */
     var topK = opts.topSurfaceFlow > 0 ? +opts.topSurfaceFlow : cfgNum('top_solid_infill_flow_ratio');

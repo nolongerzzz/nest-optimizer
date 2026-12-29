@@ -1498,7 +1498,7 @@
                     <input type="number" id="slice-set-bed-temp" min="0" max="110" step="5" placeholder="auto" inputmode="numeric"
                              title="Bed temperature, °C. Empty: the filament's own for this plate." autocomplete="off"><span>&deg;C</span></label>
                   <label class="vp-bend-field" for="slice-set-flow-ratio">Flow ratio
-                    <input type="number" id="slice-set-flow-ratio" min="0.8" max="1.2" step="0.01" placeholder="auto" inputmode="decimal"
+                    <input type="number" id="slice-set-flow-ratio" min="0.4" max="1.2" step="0.01" placeholder="auto" inputmode="decimal"
                              title="How much of the computed filament is extruded (1 = all of it). A little under 1 thins every line: less ooze, fewer blobs and strings. Empty: the filament's own." autocomplete="off"></label>
                   <label class="vp-bend-field" for="slice-set-first-flow">First layer flow
                     <input type="number" id="slice-set-first-flow" min="50" max="150" step="1" placeholder="100" inputmode="numeric"
@@ -6160,15 +6160,15 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=5a662e33"></script>
+  <script src="nso-print-planner.js?v=19f1e2a1"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=b5538967"></script>
+  <script src="app-print.js?v=62737f46"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=95c8fe1f"></script>
+  <script src="app-calibrate.js?v=35430669"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

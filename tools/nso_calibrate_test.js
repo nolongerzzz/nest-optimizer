@@ -302,6 +302,9 @@ async function main() {
       Math.abs(0.95 * PRINT.objectTopFlowOf(sq5, { first: 1, ratio: 0.9, top: 0.95 })[0] - 1) < 1e-9);
     check('...a top surface square prints its tag with a top surface flow already in the row', Math.abs(0.95 * PRINT.objectTopFlowOf([{ name: 'Top surface flow test +5 % (1.05)' }], { top: 0.95 })[0] - 1.05) < 1e-9);
     check('...the value picked is the one saved', JSON.stringify(F.result(fctx, 95)) === '{"firstFlow":95}');
+    const fq = CAL.test('flow'), foam = { rows: { flowRatio: 0.52 }, base: {} };
+    check('a flow ratio as low as a foaming filament\'s: squared about 0.52 and locked, never under 0.4', fq.plan(foam, fq.params(foam)).bands.some(b => b.value === 0.52) && fq.result(foam, 0.52).flowRatio === 0.52 && fq.result(foam, 0.2).flowRatio === 0.4,
+      JSON.stringify(fq.plan(foam, fq.params(foam)).bands.map(b => b.value)));
     const tb = { nozzleTemp: 215, firstTemp: 235, rangeHigh: 270 }, firstAt = (fil, t) => CAL.test('qtemp').result({ filament: fil, base: tb }, t).firstTemp;
     check('a locked temperature: the preset\'s hotter first layer stops at the stated top, a filament of the owner\'s takes none', firstAt('cr-tpu', 240) === 260 && firstAt('cr-tpu', 260) === 270 &&
       firstAt('custom-tpu-x', 270) === 270 && firstAt('custom-tpu-x', 240) === 240 && firstAt('cr-tpu', 280) === 280);
@@ -686,7 +689,7 @@ async function main() {
     check('...its default: 10 under to 10 over the ratio now (0.98: 0.88 ... 1.08)', T('flow').plan(Object.assign({}, glow, { rows: Object.assign({}, glow.rows, { flowRatio: 0.98 }) }), T('flow').params(Object.assign({}, glow, { rows: Object.assign({}, glow.rows, { flowRatio: 0.98 }) }))).bands.map(b => b.value).join() === '0.88,0.93,0.98,1.03,1.08');
     check('...first layer flow 100 to 120 by 5: five squares, one row', rng('first', 100, 5, 120, fctx) === '100,105,110,115,120');
     check('...top surface 95 to 105 by 5, and Stop below Start steps down', rng('qtop', 95, 5, 105) === '0.95,1,1.05' && rng('qtop', 105, 5, 95) === '1.05,1,0.95');
-    check('...ten squares at most, held to the setting\'s range (flow ratio 0.80 ... 1.20)', rng('qflow', 70, 1, 130).split(',').length === 10 && rng('qflow', 70, 1, 130).split(',')[0] === '0.8');
+    check('...ten squares at most, held to the setting\'s range (flow ratio 0.40 ... 1.20)', rng('qflow', 30, 1, 130).split(',').length === 10 && rng('qflow', 30, 1, 130).split(',')[0] === '0.4');
     const nr = CAL.narrow(T('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.95, 1]);
     check('...a narrowed round still prints its own values, not Start to Stop', JSON.stringify(plate('qflow', glow, nr.params)) === JSON.stringify(nr.values), JSON.stringify([nr.values, plate('qflow', glow, nr.params)]));
     /* FIRST LAYERS FAN: TWO LAYERS (the owner, 2026-12-10: "make the first layer cooling test only throw down 2 layers. The third layer is

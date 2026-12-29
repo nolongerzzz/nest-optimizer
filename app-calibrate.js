@@ -1725,6 +1725,8 @@
     return (ctx.filamentLabel || 'This filament') + ': ' + b.rangeLow + ' to ' + b.rangeHigh + ' °C stated' + (b.nozzleTemp != null ? ', ' + b.nozzleTemp + ' °C its own' : '') +
       '. A test can go past the top to the hotend\'s ' + HOTEND_MAX + ' °C, not under the bottom.';
   }
+  /* a flow ratio's range: down to 0.4 for a foaming filament (a TPU Air at 270 C prints at 0.52 - 2026-12-29) */
+  var FLOW_MIN = 0.4, FLOW_MAX = 1.2;
   var TESTS = [
     {
       id: 'temp', title: 'Nozzle temperature: full tower',
@@ -1924,9 +1926,9 @@
         var ratio = num(ctx.rows && ctx.rows.flowRatio, num(ctx.base && ctx.base.flowRatio, 1));
         /* each square at a flow ratio of two decimals - the number on its tag and in the Flow ratio row - its share of the ratio in its name */
         var targets = [];
-        for (var k = 0; k < n; k++) targets.push(round(clamp(ratio * (1 + (p.start + k * p.step) / 100), 0.8, 1.2), 2));
-        if (p.pct) { targets = pctValues(p, 100, 80, 120, 2); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
-        if (p.values && p.values.length) { targets = p.values.map(function (v) { return round(clamp(v, 0.8, 1.2), 2); }).slice(0, 10); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
+        for (var k = 0; k < n; k++) targets.push(round(clamp(ratio * (1 + (p.start + k * p.step) / 100), FLOW_MIN, FLOW_MAX), 2));
+        if (p.pct) { targets = pctValues(p, 100, FLOW_MIN * 100, FLOW_MAX * 100, 2); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
+        if (p.values && p.values.length) { targets = p.values.map(function (v) { return round(clamp(v, FLOW_MIN, FLOW_MAX), 2); }).slice(0, 10); n = targets.length; perRow = n > 5 ? Math.ceil(n / 2) : n; }
         targets.forEach(function (t, k) {
           var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
           var x = (c - (cols - 1) / 2) * (S + G), y = n > perRow ? (r === 0 ? (S + T + G) / 2 : -(S + T + G) / 2) : 0;
@@ -1942,7 +1944,7 @@
       },
       read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.',
       unit: '', step: 0.01,
-      result: function (ctx, v) { return { flowRatio: round(clamp(v, 0.8, 1.2), 3) }; },
+      result: function (ctx, v) { return { flowRatio: round(clamp(v, FLOW_MIN, FLOW_MAX), 3) }; },
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
     },
     {
@@ -2483,7 +2485,7 @@
       },
       read: 'Hold each block over printed text, then up to a light, in the same spot. Lines or bubbles you can see into: too little flow. A milky haze, lines you cannot pick out but cannot see through either: too much. Pick the block the text reads clearest through. Moisture fogs every block alike - dry the spool first.',
       unit: '%', step: 1,
-      result: function (ctx, v) { return { flowRatio: round(clamp(curr(ctx, 'flowRatio', 1) * (1 + v / 100), 0.5, 1.5), 3) }; },
+      result: function (ctx, v) { return { flowRatio: round(clamp(curr(ctx, 'flowRatio', 1) * (1 + v / 100), FLOW_MIN, 1.5), 3) }; },
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio + ' (clarity)'; }
     },
     {
@@ -2653,7 +2655,7 @@
     temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), Math.min(HOTEND_MAX, num(b.rangeHigh, 290) + TEMP_OVER)]; } },
     /* flow ratio and top surface: a narrowed round is five squares at most (the owner, 2026-12-04: ".9 and 1.1 ... makes me print 8 squares
        instead of 5"), evenly between the finalists, each to the hundredth */
-    flow: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.8, 1.2]; } },
+    flow: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [FLOW_MIN, FLOW_MAX]; } },
     fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
     maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
     pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
