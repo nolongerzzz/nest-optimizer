@@ -4543,7 +4543,11 @@
               lineFill = [];
             } else if (o.sparsePattern === 'honeycomb') lineFill = honeycombFill(g.polys(sparse), P.boxCentre, dirA, i % 3, sInf / dens, sInf, o.sparseAnchorMaxMm);
           }
-          /* BUILT ABOVE A WAVE AS IT GOES: the sparse infill straight lines ALONG the waves' fronts, one family, every layer on the same lines
+          /* THE CASCADE FOLLOWS THE PATTERN PICKED (the owner, 2026-12-29, curved spokes over four layers of bars: "I don't want bars as my only
+             cascade option" ... "Follow my pattern"): the lines below only where they are what was picked (o.waveInfillAll); any other pattern
+             is cut at the strips, its pieces laid side by side with a bare step between (waveBuildUp's WAVE_BUILD_STEP_OVER_MM), no
+             retraction and no hop - the "mini stroke jumping" that brought the lines in.
+             BUILT ABOVE A WAVE AS IT GOES: the sparse infill straight lines ALONG the waves' fronts, one family, every layer on the same lines
              (a global grid from the ledge) - each line lies whole in one strip. The profile's pattern crosses the strips, and they cut it into
              pieces a strip wide: 2 mm strokes, a retraction and a hop at each (the owner, 2026-12-20: "this little mini stroke jumping that's
              causing the remaining issues"). The same density: the lines sInf / density apart. */
@@ -4561,12 +4565,12 @@
           } else if (o.waveBuildUp && P._builtOver && P._builtOver.leaf && P._builtOver.leaf.saw && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
             /* SAWTOOTH: the cascade's own teeth, across it (sawOf); the layers after it are the teeth out along it, over them */
             lineFill = waveSawFill(g.polys(sparse), P._builtOver, i - P._builtOver.i);
-          else if (o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
+          else if (o.waveInfillAll && o.waveBuildUp && P._builtOver && P._builtOver.a != null && inCascade && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
             /* ...on a ROUND wave, rings that follow it (the owner, 2026-12-24, a 40 mm disc: "as opposed to the lines all going horizontal across
                one plane ... add the rings inside the cascade"): straight lines crossed every ring-shaped strip and were cut to stubs */
             lineFill = P._builtOver.round ? waveRingFill(g, g.polys(sparse), P._builtOver, sInf / dens, i - P._builtOver.i, o)
               : connect(scanFill(g.polys(sparse), P._builtOver.a, sInf / dens, P._builtOver.ledgeY + 0.123), 0, hull);
-          /* SPOKES over a wave (o.waveInfillSpokes), in the layers laid whole */
+          /* SPOKES over a wave (o.waveInfillSpokes): curved ones in the cascade too, a strip's length at a time */
           else if (o.waveInfillSpokes && P._waveFrame && P._waveFrame.a != null && !waveZone && P.role === 'part' && !g.isEmpty(sparse) && dens > 0)
             lineFill = waveSpokeFill(g.polys(sparse), P._waveFrame, sInf / dens, wInf, !!o.waveInfillTeeth);
           if (lineFill) {
@@ -6036,6 +6040,7 @@
     });
   }
   var WAVE_PHASE_STRIP_MM = 10;   /* a later phase's strips, about (waveBuildUp; 20 until 2026-12-26: the shelf between two phases long and thin) */
+  var WAVE_BUILD_STEP_OVER_MM = 4;   /* two pieces of sparse infill in one strip no further apart: a step at the layer's height, nothing retracted */
   function waveBuildUp(layers, o) {
     var backMm = o.waveBuildBackMm > 0 ? o.waveBuildBackMm : 0.6, back = backMm;
     var maxK = o.waveBuildLayers > 0 ? Math.round(o.waveBuildLayers) : Infinity;
@@ -6090,7 +6095,7 @@
         var bandOf = function (d) { return d < backEdge ? -1 : Math.max(0, Math.ceil((d + behind) / (step * wide) - 1e-9)) * wide; };
         U.paths.forEach(function (pa, qi) {
           if (pa.zs || pa.iron || pa.wave || !pa.pts || pa.pts.length < 2) { kept.push(pa); return; }
-          var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, runs = [], cur = null;
+          var pts = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts, runs = [], cur = null, cutUp = !ph && !leaf && !o.waveInfillAll && pa.feature === 'Sparse infill';
           for (var q = 1; q < pts.length; q++) {
             var A = pts[q - 1], Bp = pts[q], len = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]);
             if (!(len > 1e-9)) continue;
@@ -6115,7 +6120,10 @@
             for (var ri = 0; ri < runs.length; ri++) {
               if (lenOf(runs[ri]) >= WAVE_BUILD_CRUMB_MM) continue;
               var pv = ri > 0 ? runs[ri - 1] : null, nx = ri + 1 < runs.length ? runs[ri + 1] : null;
-              var into = pv && nx ? ((nx.band >= pv.band) === !ph ? nx : pv) : (pv || nx);   /* (a later phase's strips are long: by the later one the layer above is down already - there the earlier) */
+              /* (a pattern cut at the strips: its scraps go with the earlier strip, on the layer below, which reaches further out - or stay in their
+                 own. With the later one they were laid back beside what stands two layers higher: the nozzle 0.4 mm into it) */
+              var into = pv && nx ? ((nx.band >= pv.band) === !(ph || cutUp) ? nx : pv) : (pv || nx);   /* (a later phase's strips are long: by the later one the layer above is down already - there the earlier) */
+              if (cutUp && into && into.band > runs[ri].band) continue;
               if (!into || (into.band < 0) !== (runs[ri].band < 0)) continue;       /* (never across the built / not built line) */
               if (into === pv) pv.pts = pv.pts.concat(runs[ri].pts.slice(1)); else nx.pts = runs[ri].pts.concat(nx.pts.slice(1));
               runs.splice(ri, 1); merged = true; break;
@@ -6195,7 +6203,7 @@
           if (upTo === Infinity) while (next < bands.length) grp = grp.concat(groups[bands[next++]]);
           grp.forEach(function (it) { (byK[it.k] = byK[it.k] || []).push(it.pa); });
           Object.keys(byK).map(Number).sort(function (a, b2) { return a - b2; }).forEach(function (kk) {
-            var left = byK[kk];
+            var left = byK[kk], lastSparse = false;
             while (left.length) {
               /* THE WALL PIECES BESIDE THE NOZZLE FIRST, then the fill - which carries it across the lip to the wall pieces at the other
                  side edge: not the fill first and both edges' walls after it, a travel across the lip between them at every layer (the
@@ -6239,6 +6247,9 @@
               }
               var pk = left.splice(bi, 1)[0];
               if (rev) pk.pts.reverse();
+              /* (a sparse pattern cut at the strip: from one piece to the next beside it a bare step) */
+              if (!o.waveInfillAll && !leaf && lastSparse && pk.feature === 'Sparse infill' && !pk.closed && here && Math.hypot(pk.pts[0][0] - here[0], pk.pts[0][1] - here[1]) <= WAVE_BUILD_STEP_OVER_MM) pk.glide = true;
+              lastSparse = pk.feature === 'Sparse infill' && !pk.closed;
               here = pk.closed ? pk.pts[0] : pk.pts[pk.pts.length - 1];
               out.push(pk);
             }

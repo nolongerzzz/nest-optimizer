@@ -959,7 +959,7 @@
                         <label class="vp-bend-field" for="cal-waves-density">Infill
                           <input type="number" id="cal-waves-density" step="5" inputmode="decimal" autocomplete="off" title="The infill of Build above under its top layers, %. 100: solid all through. 0: hollow - only the walls go up from the floors, and the pillar under the wave is printed solid. For an open top, Top layers 0 too."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-waves-infill">Infill pattern
-                          <select id="cal-waves-infill" class="vp-select" autocomplete="off" title="The infill\'s pattern in Build above. With Cascade, the layers the cascade builds (the floors and Cascade Layers after them) get lines along the wave fronts (rings on a round piece), so each line lies whole in one strip; the layers after them get the pattern chosen here. Lines along the wave: those lines on every layer.">
+                          <select id="cal-waves-infill" class="vp-select" autocomplete="off" title="The infill\'s pattern in Build above. With Cascade, the cascade's layers get it too, cut where one strip meets the next: a longer Build step, longer pieces. Lily pad, Spokes: sawtooth and Lines along the wave lie whole in the strips, uncut.">
                             <option value="grid" selected>Grid</option>
                             <option value="zigzag">Rectilinear</option>
                             <option value="alignedrectilinear">Aligned rectilinear</option>
@@ -973,7 +973,7 @@
                             <option value="adaptivecubic">Adaptive cubic</option>
                             <option value="lightning">Lightning</option>
                             <option value="wavelines" title="Lines along the wave fronts on every layer above the wave, all the way up, at the Infill spacing: straight on a straight piece, rings on a round one.">Lines along the wave</option>
-                            <option value="spokes" title="Lines out from the post to the rim. On a round piece each curves a little and forks in two as the way round grows, so the gaps stay even; on a straight one they run side by side in a slow S. In the layers after the cascade's - the cascade's own get lines along the wave.">Spokes: curved</option>
+                            <option value="spokes" title="Lines out from the post to the rim. On a round piece each curves a little and forks in two as the way round grows, so the gaps stay even; on a straight one they run side by side in a slow S. With Cascade each grows out a strip at a time, its pieces end to end.">Spokes: curved</option>
                             <option value="sawspokes" title="Spokes folded into 3 mm teeth at 45 degrees: a line that can fold at its corners as it shrinks, not pull straight. Round and straight pieces alike. In the cascade the teeth run across the wave, side to side or round the post, each line whole; in the layers after it they run out to the rim, over them.">Spokes: sawtooth</option>
                             <option value="lilypad" title="A leaf's structure: a stem from the post to the tip, thickest at the post, and veins curving off both its sides - eight stems round a round post. With Cascade everything over the wave grows in the veins' shape, the sides ahead of the middle, vein after vein out to the tip. In the layers after the cascade's, every other one ties the veins together: lines along the wave, or rings.">Lily pad</option>
                           </select></label>
@@ -5902,7 +5902,7 @@
   <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=0b96c6c8"></script>
+  <script src="nso_slicer.js?v=f6ea93b5"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the

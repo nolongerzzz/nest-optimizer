@@ -1505,7 +1505,7 @@ async function main() {
             {
               const lead = async (mm) => {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
-                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
+                  { settings: Object.assign({}, base, { waveOverhangs: true, waveCap: true, waveTie: false, waveOutline: false, waveSpeed: 4, waveFloorLayers: 0, waveInfillAll: true, waveBuildUp: true, waveBuildLayers: 200, waveBuildStep: 2, waveBuildBack: 0.6, waveBuildLead: mm, waveFloorPattern: 'hilbertcurve' }) });
                 const gl = r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')).split('\n') : [];
                 let lay = 0, zc = 0, ft = '', px = 0, py = 0, wx = -1e9, gap = 1e9, pend = 1e9, retr = false, bare = 0, bareP = false, was = false, sl = null, lastEx = false, plunge = 0; const sls = [];
                 gl.forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)$/.exec(l))) lay = +m[1]; if (Math.abs(lay - 5.2) > 1e-6) return;
@@ -1598,7 +1598,7 @@ async function main() {
             }
             /* ...THE INFILL'S LINES ALONG THE WAVE ARE THE CASCADE'S LAYERS' ONLY (the owner, 2026-12-24: "limit it to the cascade only layers ...
                make it a choice in the infill patterns in case I decide to use it all the way up"): two floors and one layer after them
-               cascaded - that layer's infill lines along the fronts; the layers over it the grid; waveInfillAll: the lines there too */
+               cascaded - since 2026-12-29 ("Follow my pattern") that layer the grid too, as the layers over it; waveInfillAll: the lines on both */
             {
               const one = async (all) => {
                 const r = await PRINT.build(PRINT.pieceObjects([{ name: 'capd', soup, sourceId: 99 }], a1.bed), { config: tpl, printer: a1 },
@@ -1618,8 +1618,8 @@ async function main() {
                 return { ok: r.ok, cascade: share('5.8'), over: share('6.2'), back };
               };
               const off = await one(false), on = await one(true);
-              check('...the infill\'s lines along the wave: on the cascade\'s layer ' + off.cascade + ' of its length, on a layer over the cascade ' + off.over + ' (the grid); with Lines along the wave chosen ' + on.over,
-                off.ok && on.ok && off.cascade > 0.95 && off.over !== null && off.over < 0.2 && on.over > 0.95, JSON.stringify([off, on]));
+              check('...the infill\'s lines along the wave, the grid chosen: on the cascade\'s layer ' + off.cascade + ' of its length, on a layer over the cascade ' + off.over + '; with Lines along the wave chosen ' + on.cascade + ' and ' + on.over,
+                off.ok && on.ok && off.cascade !== null && off.cascade < 0.2 && off.over !== null && off.over < 0.2 && on.cascade > 0.95 && on.over > 0.95, JSON.stringify([off, on]));
               check('...Return retract 0.4 mm (the owner, 2026-12-24: "it comes shooting out fast on that return"): ' + on.back + ' returns to the wave each pull 0.4 mm more and push back the retraction alone; none without it (' + off.back + ')', on.back > 3 && off.back === 0, JSON.stringify([off.back, on.back]));
             }
             /* ...A PATTERN FOR EACH FLOOR (waveFloorPatterns; the owner, 2026-12-22: "wave-wave hilbert"): "wave, hilbert" - one floor tied in the
