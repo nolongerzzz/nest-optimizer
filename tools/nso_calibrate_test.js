@@ -1212,9 +1212,17 @@ async function main() {
       check('...sliced: the 25 % swatch\'s pins and holes at a quarter of the walls\' speeds (outer ' + ow / 4 + ', inner ' + iw / 4 + ' mm/s), the rest faster',
         rs.ok && by['Outer wall'] && by['Outer wall'].has(ow / 4) && by['Inner wall'] && by['Inner wall'].has(iw / 4) && Math.max(...by['Outer wall']) > ow / 2,
         rs.ok ? JSON.stringify(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, [...v]]))) : rs.reason);
+      const free = Object.assign({}, spc, { rows: { maxFlow: 30, outerSpeed: 200 } }), held = Object.assign({}, spc, { rows: { maxFlow: 3.2, outerSpeed: 200 } });
       check('...the swatches: 6 of them, 25 - 100 %, pins and holes 2 - 8 mm, locking writes the speed and the threshold',
-        sp.plan(spc, sp.params(spc)).pieces.length === 6 && JSON.stringify(sp.plan(spc, sp.params(spc)).bands.map(b => b.value)) === '[25,40,55,70,85,100]' &&
-        JSON.stringify(sp.result(spc, 55)) === '{"smallPerimSpeed":55,"smallPerimR":5}' && CAL.RECORD_ROWS.smallPerimSpeed === 'slice-set-small-perim-speed' && CAL.RECORD_ROWS.smallPerimR === 'slice-set-small-perim-r');
+        sp.plan(free, sp.params(free)).pieces.length === 6 && JSON.stringify(sp.plan(free, sp.params(free)).bands.map(b => b.value)) === '[25,40,55,70,85,100]' &&
+        JSON.stringify(sp.result(free, 55)) === '{"smallPerimSpeed":55,"smallPerimR":5}' && CAL.RECORD_ROWS.smallPerimSpeed === 'slice-set-small-perim-speed' && CAL.RECORD_ROWS.smallPerimR === 'slice-set-small-perim-r');
+      /* at 3.2 mm³/s 200 mm/s walls reach 42: shares that print, and one past them refused (every swatch of 25 - 100 % printed alike) */
+      const hp = sp.plan(held, sp.params(held)), hv = hp.bands.map(b => b.value);
+      check('...held by the max flow: shares that all print differently (' + hv.join() + ' %), one past the reach refused',
+        !hp.refused && hv.length === 6 && hv[5] <= 21 && new Set(hv.map(v => 200 * v / 100)).size === 6 && /Max flow/.test(sp.plan(held, { start: 25, step: 15, bands: 6 }).refused || ''), JSON.stringify(hv));
+      const qf = CAL.test('qflow'), at = r => qf.params({ rows: { flowRatio: r }, base: {} }).start, tp = CAL.test('temp').params({ base: { rangeLow: 235, rangeHigh: 270, nozzleTemp: 215 } });
+      check('...quick flow ratio starts around a foaming filament\'s own (0.52: 40 %), else 90; a temperature tower never goes under the filament\'s lowest',
+        at(0.52) === 40 && at(0.98) === 90 && tp.start + (tp.bands - 1) * tp.step >= 235, JSON.stringify([at(0.52), tp]));
     }
     /* THE 0.2 MM NOZZLE'S TRACK, SMOOTH ROUND (the owner, 2026-12-13, the A1 mini on a 0.2 nozzle: "The max flow racetrack has a few bumps in
        the track in the back, that act like a second seam"): its wall 0.225 mm, three raster pixels across - the centreline's points that

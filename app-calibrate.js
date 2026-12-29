@@ -1471,13 +1471,23 @@
     });
     return { soup: out, W: W, D: D };
   }
+  /** The largest share of the wall speed that still changes what prints: past it the filament's max flow holds the wall. */
+  function smallReach(ctx) { return clamp(Math.floor(100 * wallSpeedTop(ctx, 'outer', 'round').v / curr(ctx, 'outerSpeed', 200) + 1e-6), 5, 100); }
   function smallPerimTest() {
     return {
       id: 'smallperim', title: 'Small perimeters', brim: 'none',
       fixes: 'Pins and holes 2 to 8 mm across, a swatch at each small-perimeter speed (a share of the wall speed for every loop under 10 mm across): which speed keeps small round features round and smooth.',
-      params: function () { return { start: 25, step: 15, bands: 6 }; },
+      /* SHARES THAT PRINT (2026-12-29: at 200 mm/s walls and 3.2 mm³/s every swatch of 25 to 100 % printed at 42 mm/s): the share is of the
+         wall speed, so past what the filament's max flow reaches it changes nothing */
+      params: function (ctx) {
+        var reach = smallReach(ctx);
+        if (reach >= 100) return { start: 25, step: 15, bands: 6 };
+        var step = Math.max(1, Math.floor((reach - 5) / 5));
+        return { start: Math.max(5, reach - 5 * step), step: step, bands: 6 };
+      },
       plan: function (ctx, p) {
         var n = clamp(Math.round(p.bands), 2, 10), vals = [];
+        var reach = smallReach(ctx), wall = curr(ctx, 'outerSpeed', 200);
         for (var k = 0; k < n; k++) { var v = clamp(Math.round(p.start + k * p.step), 5, 100); if (vals.indexOf(v) < 0) vals.push(v); }
         if (p.values && p.values.length) vals = p.values.map(function (v) { return clamp(Math.round(v), 5, 100); }).slice(0, 10);
         var m = vals.length, sw = smallPerimSwatch('0', 'raised'), G = SMALLP.apart, Dt = sw.D + TAG.depth;
@@ -1489,7 +1499,8 @@
                      at: [(c - (cols - 1) / 2) * (sw.W + G), (r - (rows - 1) / 2) * (Dt + G)] };
           }),
           rows: Object.assign({}, TEST_ROWS),
-          bands: vals.map(function (v) { return { label: v + ' %', value: v }; }),
+          bands: vals.map(function (v) { return { label: v + ' % · ' + Math.round(wall * v / 100) + ' mm/s', value: v }; }),
+          refused: vals.some(function (v) { return v > reach; }) ? 'Over ' + reach + ' % of the ' + wall + ' mm/s wall speed this filament\'s max flow holds every swatch at the same speed: set Stop to ' + reach + ' % or less, or raise Max flow.' : undefined,
           words: m + ' swatches, each five pins and five holes (' + SMALLP.dia.join(', ') + ' mm across), ' + SMALLP.h + ' mm tall, every loop under ' + 2 * SMALLP.r +
             ' mm across at its swatch\'s share of the wall speed: ' + vals.join(', ') + ' %. Each tab says its speed. The blocks\' outsides print at the wall speed on all of them.'
         };
@@ -1668,7 +1679,9 @@
         var top = size.top, over = vs.filter(function (v) { return v > top.v + 0.5; });
         var rows = Object.assign({}, TEST_ROWS); rows[row] = [p.start, p.step, B].join(', ');
         return {
-          pieces: [{ name: Which + ' wall speed ' + (round_ ? 'cylinder ' : 'tower ') + vs[0] + '-' + vs[n - 1] + ' mm/s', soup: soup, at: [0, 0] }],
+          /* two bands or more past the reach would print alike: said before the slice, not found on the part */
+          refused: over.length > 1 ? over.length + ' bands would all print at ' + Math.round(top.v) + ' mm/s, ' + top.why + ': set Stop to ' + Math.floor(top.v) + ' or less, or raise Max flow.' : undefined,
+          pieces: [{ name: Which + ' wall speed ' + (round_ ? 'cylinder ' : 'tower ') + vs[0] + '-' + Math.min(vs[n - 1], Math.round(top.v)) + ' mm/s', soup: soup, at: [0, 0] }],
           rows: rows,
           bands: vs.map(function (v, k) { return { label: (k + 1) + ' \u00b7 ' + v + ' mm/s' + (v > top.v + 0.5 ? ' (held at ' + Math.round(top.v) + ')' : ''), value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
           words: n + ' bands of ' + B + ' mm, the ' + which + ' wall' + (which === 'inner' ? 's' : '') + ' at ' + vs[0] + ' to ' + vs[n - 1] + ' mm/s, the wall four lines (' + T + ' mm: an outer and an inner each side), ' +
@@ -1735,6 +1748,7 @@
         var b = ctx.base || {}, lo = num(b.rangeLow, 190), hi = num(b.rangeHigh, 260), mid = num(b.nozzleTemp, 220);
         /* hardened steel moves heat into the filament more slowly: start the tower 10 C hotter */
         var start = clamp(Math.round((mid + 10 + (hardened(ctx) ? 10 : 0)) / 5) * 5, lo, hi);
+        start = Math.max(start, Math.min(hi, round5(lo + 30)));   /* room for a tower above the filament's lowest: no band under it */
         var bands = clamp(Math.floor((start - lo) / 5) + 1, 2, 7);
         return { start: start, step: -5, bands: bands };
       },
@@ -2553,11 +2567,15 @@
     }),
     quick('qflow', 'flow', {
       title: 'Flow ratio: quick', minutes: 14,
-      fixes: '20 mm squares at flow ratio 0.90 to 1.10, 0.05 apart, or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.',
+      fixes: '20 mm squares at five flow ratios 0.05 apart - 0.90 to 1.10, or around the filament\'s own where that is under 0.90 or over 1.10 (a foaming TPU at 0.52) - or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.',
       /* the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1" - the same five on any filament, one row; Start and
          Stop since 2026-12-10 */
       ranged: true,
-      params: function () { return { start: 90, step: 5, bands: 5, h: 2, pct: 1 }; },
+      params: function (ctx) {
+        var r = num(ctx && ctx.rows && ctx.rows.flowRatio, num(ctx && ctx.base && ctx.base.flowRatio, 1)) * 100;
+        var start = r >= 90 && r <= 110 ? 90 : clamp(round5(r - 10), FLOW_MIN * 100, FLOW_MAX * 100 - 20);
+        return { start: start, step: 5, bands: 5, h: 2, pct: 1 };
+      },
       read: 'Pick the square whose top is smooth and closed: no ridges, no gaps between lines.'
     }),
     {
@@ -4044,7 +4062,7 @@
     if (rec && recordWords(rec)) { applyRows(recordRows(rec)); say('Dialed in for ' + who(context()) + ': ' + recordWords(rec) + '. The rows hold it.', false); }
   }
 
-  api.card = { context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); }, printLocked: function (id) { return printLocked(TEST_BY_ID[id]); },
+  api.card = { bands: function (id, p) { var t = TEST_BY_ID[id], ctx = context(); return t.plan(ctx, p || t.params(ctx)).bands; }, context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); }, printLocked: function (id) { return printLocked(TEST_BY_ID[id]); },
                narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id, dir) { return widenRound(TEST_BY_ID[id], dir); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
                unlock: function (id) { return unlock(TEST_BY_ID[id]); }, useGoodBed: function (t) { return useGoodBed(t); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
                busy: function () { return !!C.placing; } };

@@ -568,6 +568,8 @@
   function registerCustom(c) {
     if (!c || !FILAMENTS[c.base] || FILAMENTS[c.base].custom) return false;
     var B = FILAMENTS[c.base], f = Object.assign({}, B, { id: c.id, label: c.label, custom: true, base: c.base });
+    /* FROM A PRESET FILE (presetFromStudio): its own keys and process rows stand instead of the base's - the base lends only the start G-code */
+    if (c.keys) { B = { printerKeys: null }; Object.assign(f, { keys: c.keys, process: c.process || null, printerKeys: undefined, cooling: undefined, tune: undefined, bambu: false }); }
     /* ITS OWN TEMPERATURE RANGE (the owner's JAYO PETG, 2026-12-04: the spool says 220 - 250 C; it had its base's, a PLA's 190 - 240, and its
        tower would not slice): written as the filament's nozzle_temperature_range_low / _high, which is what the tests and the planner hold to */
     if (c.range && isFinite(+c.range[0]) && isFinite(+c.range[1]) && +c.range[1] > +c.range[0]) {
@@ -595,6 +597,57 @@
     return true;
   }
   customList().forEach(registerCustom);
+  /* THE OWNER'S PRESETS, SHIPPED (nso-owner-presets.js: Siraya Tech TPU Air 65A / 70A / 75A for the A1 mini): in the list from the start */
+  var SHIPPED = (root.NSO_OWNER_PRESETS || []).filter(function (c) { return registerCustom(c); });
+  SHIPPED.forEach(function (c) { FILAMENTS[c.id].custom = false; FILAMENTS[c.id].shipped = true; });
+
+  /*
+   * A STUDIO PRESET AS A FILAMENT (the owner, 2026-12-29: "I tried importing the zip straight to studio, but nothing imported"): from a
+   * project's project_settings.config (a .3mf), or a filament preset .json. { label, type, keys (the filament's), process (the preset's
+   * changes from its system print profile) }, or null where it names no filament.
+   */
+  var PRESET_KEY = /^(filament_(?!settings_id|map|self_index|extruder_variant|colour|multi_colour|ids|prime|ramming)|nozzle_temperature|(cool|eng|hot|textured|supertack)_plate_temp|fan_(min|max)_speed|fan_cooling_layer_time|slow_down_|close_fan_the_first|first_x_layer_fan|full_fan_speed_layer|additional_cooling_fan|overhang_fan_|enable_overhang_bridge_fan|reduce_fan_stop|temperature_vitrification|(enable_)?pressure_advance|required_nozzle_HRC)/;
+  function presetFromStudio(j, fileName) {
+    if (!j || typeof j !== 'object') return null;
+    var one = function (v) { return Array.isArray(v) ? v[0] : v; }, keys = {}, process = {};
+    Object.keys(j).forEach(function (k) { var v = one(j[k]); if (PRESET_KEY.test(k) && typeof v === 'string' && v !== 'nil' && v !== '') keys[k] = v; });
+    if (!keys.filament_type || !keys.nozzle_temperature) return null;
+    String(one(j.different_settings_to_system) || '').split(';').forEach(function (k) {
+      var v = one(j[k]);
+      if (k && !PRESET_KEY.test(k) && typeof v === 'string' && v !== 'nil') process[k] = v;
+    });
+    var name = String(one(j.filament_settings_id) || j.name || fileName || 'Imported preset').split('@')[0];
+    name = name.replace(/\bA1\s?mini\b/i, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Imported preset';
+    return { label: name, type: keys.filament_type, keys: keys, process: process };
+  }
+  /** A preset added to the list (or, under its name already there, replaced - what was dialed in for it stays): its id. */
+  function addPresetFilament(pr) {
+    /* one already shipped, unchanged: that one */
+    var had = SHIPPED.filter(function (c) { return c.label === pr.label && JSON.stringify([c.keys, c.process]) === JSON.stringify([pr.keys, pr.process]); })[0];
+    if (had) return had.id;
+    var base = /TPU/i.test(pr.type) ? 'cr-tpu' : /PET/i.test(pr.type) ? 'bambu-petg-basic' : 'bambu-pla-basic';
+    var list = customList(), same = list.filter(function (c) { return c.keys && c.label.toLowerCase() === pr.label.toLowerCase(); })[0];
+    var id = same ? same.id : 'custom-' + pr.type.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + (pr.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'preset');
+    var c = { id: id, label: pr.label, base: base, keys: pr.keys, process: pr.process };
+    saveCustomList(list.filter(function (x) { return x.id !== id; }).concat(c)); delete FILAMENTS[id]; registerCustom(c);
+    renderFilamentOptions();
+    return id;
+  }
+  /** Every preset in a file's bytes (.json, .3mf, or a .zip of them): a promise of the filaments added, their ids. */
+  function importPresetFile(bytes, fileName) {
+    var R = root.NSO3MFRead, text = function (b) { return new TextDecoder().decode(b); };
+    var fromJson = function (b, name) { var j = null; try { j = JSON.parse(text(b)); } catch (e) { /* not a preset */ } var pr = presetFromStudio(j, name.replace(/^.*\//, '').replace(/\.[^.]+$/, '')); return pr ? [pr] : []; };
+    var fromBytes = function (b, name, depth) {
+      if (!(b[0] === 0x50 && b[1] === 0x4B)) return Promise.resolve(fromJson(b, name));
+      var zip = R.openZip(b);
+      if (zip.has('Metadata/project_settings.config')) return zip.read('Metadata/project_settings.config').then(function (d) { return fromJson(d, name); });
+      if (depth > 0) return Promise.resolve([]);
+      return Promise.all(zip.names().filter(function (n) { return /\.(3mf|json)$/i.test(n) && !/(^|\/)\./.test(n); }).slice(0, 40).map(function (n) {
+        return zip.read(n).then(function (d) { return fromBytes(d, n, depth + 1); });
+      })).then(function (a) { return [].concat.apply([], a); });
+    };
+    return Promise.resolve().then(function () { return fromBytes(bytes, fileName || '', 0); }).then(function (list) { return list.map(addPresetFilament); });
+  }
   /** A filament added: its id (an existing one's when the same name and base is there already), or null with no name or base. */
   function addCustomFilament(label, base, id, range) {
     label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -629,12 +682,12 @@
       if (!sel) return;
       var was = sel.value;
       Array.prototype.slice.call(sel.querySelectorAll('option[data-custom], option[value="' + ADD_VALUE + '"]')).forEach(function (o) { o.remove(); });
-      customList().forEach(function (c) { if (!FILAMENTS[c.id]) return; var o = document.createElement('option'); o.value = c.id; o.textContent = c.label; o.dataset.custom = '1'; sel.appendChild(o); });
+      SHIPPED.concat(customList()).forEach(function (c) { if (!FILAMENTS[c.id]) return; var o = document.createElement('option'); o.value = c.id; o.textContent = c.label; o.dataset.custom = '1'; sel.appendChild(o); });
       var add = document.createElement('option'); add.value = ADD_VALUE; add.textContent = '+ Add filament\u2026'; sel.appendChild(add);
       if (was && was !== ADD_VALUE && sel.querySelector('option[value="' + was.replace(/"/g, '') + '"]')) sel.value = was;
     });
   }
-  root.nsoCustomFilaments = { list: customList, add: addCustomFilament, update: updateCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions,
+  root.nsoCustomFilaments = { importFile: importPresetFile, fromStudio: presetFromStudio, list: customList, add: addCustomFilament, update: updateCustomFilament, remove: removeCustomFilament, type: filamentType, render: renderFilamentOptions,
     label: function (id) { return FILAMENTS[id] ? FILAMENTS[id].label : null; } };
 
   /* the rows that are a filament's: each the config key the planner reads (the bed's is its plate's, bedKeyOf) */
@@ -655,6 +708,7 @@
     var f = filamentOf(id), out = {};
     if (!f.keys) return out;
     var keys = Object.assign({}, f.keys, f.printerKeys ? f.printerKeys(config) : {});
+    if (f.process && f.process.bridge_speed != null) keys.bridge_speed = f.process.bridge_speed;
     Object.keys(keys).forEach(function (k) { if (config[k] !== undefined) out[k] = keys[k]; });
     if (config.filament_settings_id !== undefined) out.filament_settings_id = f.studioId(config);
     return out;
@@ -1116,6 +1170,8 @@
     /* the filament: its own keys, then the rows that differ from its own values */
     var fk = filamentKeys(config, s.filament);
     Object.keys(fk).forEach(function (k) { if (cfgRaw(config, k) !== fk[k]) out[k] = fk[k]; });
+    var rowless = presetParts(config, s.filament).rowless;
+    Object.keys(rowless).forEach(function (k) { if (out[k] === undefined) out[k] = rowless[k]; });
     /* ...and its colour (the card's swatch): the file names it, Studio and the printer show it */
     if (s.colour1 && config.filament_colour !== undefined && cfgRaw(config, 'filament_colour') !== s.colour1) out.filament_colour = s.colour1;
     var fb = filamentBase(config, s.filament);
@@ -2315,10 +2371,39 @@
     showFilamentRows();
   }
 
+  /** A preset's process settings, split: `rows` { row id: value } for those the card has a row for (shown there, and a number typed wins),
+   *  `rowless` { key: value } for the rest (written with the filament, and named in the line under it). */
+  function presetParts(config, id) {
+    var f = filamentOf(id), out = { rows: {}, rowless: {} };
+    if (!f.process || !config) return out;
+    var ids = { walls: 'slice-set-walls', density: 'slice-set-density', pattern: 'slice-set-pattern', angle: 'slice-set-angle' };
+    EXTRA_ROWS.forEach(function (R) { ids[R.key] = R.id; });
+    SUP_ROWS.concat(WALL_ROWS).forEach(function (r) { ids[r[1]] = r[0]; });
+    var plain = settingsFromConfig(config);
+    Object.keys(f.process).forEach(function (k) {
+      if (config[k] === undefined || k === 'bridge_speed') return;
+      var o = {}; o[k] = f.process[k];
+      var st = settingsFromConfig(withOverlay(config, o)), shown = false;
+      Object.keys(ids).forEach(function (key) { if (JSON.stringify(st[key]) !== JSON.stringify(plain[key])) { out.rows[ids[key]] = st[key]; shown = true; } });
+      if (!shown && cfgRaw(config, k) !== f.process[k]) out.rowless[k] = f.process[k];
+    });
+    return out;
+  }
+  var presetWas = {};   /* row id -> what it showed before a preset filled it */
+
   /** The four filament rows at the picked filament's own values (a filament just picked, or the template just fetched). */
   function showFilamentRows() {
     var sel = $('slice-set-filament'), base = filamentBase(knownConfig(), sel ? sel.value : LIST_PLA);
     FILAMENT_ROWS.forEach(function (r) { var el = $(r[0]), v = rowBase(base, r[1]); if (el) el.value = v != null ? String(v) : ''; });
+    /* a preset's process rows: the last preset's put back, then this one's */
+    Object.keys(presetWas).forEach(function (id) { var el = $(id); if (el) { if (el.type === 'checkbox') el.checked = presetWas[id]; else el.value = presetWas[id]; } });
+    presetWas = {};
+    var parts = presetParts(templateConfig() || knownConfig(), sel ? sel.value : LIST_PLA);
+    Object.keys(parts.rows).forEach(function (id) {
+      var el = $(id); if (!el) return;
+      presetWas[id] = el.type === 'checkbox' ? el.checked : el.value;
+      if (el.type === 'checkbox') el.checked = !!parts.rows[id]; else el.value = String(parts.rows[id]);
+    });
     /* the support rows a filament holds (its tune): picking it puts its value in the row - a number typed there afterwards wins */
     FILAMENT_SUP_ROWS.forEach(function (r) { var el = $(r[0]); if (el && base && base[r[1]] != null) el.value = String(base[r[1]]); });
     /* WHAT WAS DIALED IN (app-calibrate.js, docs/CALIBRATION.md): the Calibrate section's saved values for this printer, nozzle, filament and
@@ -2332,6 +2417,8 @@
     var el = $('slice-filament-note');
     if (!el) return;
     var st = readSettings(), f = filamentOf(st.filament), base = filamentBase(knownConfig(), st.filament), parts = [];
+    var rowless = f.process ? Object.keys(presetParts(templateConfig() || knownConfig(), st.filament).rowless) : [];
+    if (rowless.length) parts.push('Its preset also sets, with no row here: ' + rowless.map(function (k) { return k.replace(/_/g, ' ') + ' ' + f.process[k]; }).join(', ') + '.');
     if (f.external) parts.push(f.label + ': external spool only, not the AMS. When sending, untick the AMS and flow dynamics calibration.');
     /* an abrasive filament on a nozzle set as stainless: Studio and the printer would say so - say it here first */
     var hrc = parseFloat((filamentKeys(knownConfig() || {}, st.filament) || {}).required_nozzle_HRC);
@@ -2508,8 +2595,13 @@
     set('slice-set-sup-exact', !!st.supExactGap);
     set('slice-set-sup-iface-wait', st.ifaceWait ? st.ifaceWait : '');
     set('slice-set-speed-pct', st.speedPct > 0 ? st.speedPct : 100);
+    presetWas = {};
     showFilamentRows();
     FILAMENT_ROWS.forEach(function (r) { if (st[r[1]] != null) set(r[0], st[r[1]]); });
+    if (tc && Object.keys(presetWas).length) {
+      var dflt = settingsFromConfig(tc);
+      EXTRA_ROWS.forEach(function (R) { if (presetWas[R.id] !== undefined && JSON.stringify(full[R.key]) !== JSON.stringify(dflt[R.key])) set(R.id, full[R.key]); });
+    }
     set('slice-set-colour1', full.colour1 || (tc && colourOf(cfgRaw(tc, 'filament_colour'))) || '#FFFFFF');
     fillRows(full.extraFil);
     filamentNote(); bridgeNote();
@@ -3574,6 +3666,17 @@
       say('Added ' + FILAMENTS[id].label + ' - it prints as ' + FILAMENTS[FILAMENTS[id].base].label + ' until Calibrate dials it in.');
     };
     var ok = $('filament-add-ok'), no = $('filament-add-cancel'), rm = $('filament-remove');
+    var file = $('filament-preset-file'), pickFile = $('filament-preset-pick');
+    if (pickFile && file) pickFile.addEventListener('click', function () { file.value = ''; file.click(); });
+    if (file) file.addEventListener('change', function () {
+      var one = file.files && file.files[0];
+      if (!one) return;
+      one.arrayBuffer().then(function (buf) { return importPresetFile(new Uint8Array(buf), one.name); }).then(function (ids) {
+        if (!ids.length) { say(one.name + ' holds no filament preset.'); return; }
+        form.hidden = true; pick(ids[0]);
+        say('Imported ' + ids.map(function (i) { return FILAMENTS[i].label; }).join(', ') + '.');
+      }).catch(function (err) { say('That file did not import: ' + (err && err.message || err)); });
+    });
     if (ok) ok.addEventListener('click', go);
     if (name) name.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); go(); } if (ev.key === 'Escape') form.hidden = true; });
     if (no) no.addEventListener('click', function () { form.hidden = true; });

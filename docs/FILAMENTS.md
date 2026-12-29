@@ -518,3 +518,9 @@ profile's own. Every job now carries the owner's filaments to the worker (`runAw
 And an added filament has its own **temperature range** (the spool's label: written as its nozzle_temperature_range_low / _high), and what
 it **starts as** can be changed afterwards - both under the list while it is picked (`#filament-own`), its id and what was dialed in for it
 kept. The tests that differ for PETG and TPU read the filament's type (its base's), not its id (app-calibrate.js `kindOf`).
+
+## Preset files
+
+"Add filament" takes a Bambu Studio or Orca preset (`.zip`, `.3mf` or filament `.json`; app-print.js `presetFromStudio`). Its filament keys
+stand instead of the base filament's; its process changes fill the card's rows where there is one (a typed number wins), and the rest are
+written with the filament and named under it. Shipped the same way: `nso-owner-presets.js`, Siraya Tech TPU Air 65A / 70A / 75A (A1 mini 0.4).

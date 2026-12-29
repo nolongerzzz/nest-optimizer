@@ -412,7 +412,7 @@
                       <summary class="cal-sec-head" title="How much plastic: the ratio, the most the hotend melts, the first layer and the top.">Flow</summary>
                       <div class="cal-test" id="cal-test-qflow">
                         <p class="cal-test-head"><span class="cal-n">7</span> Flow ratio: quick <span class="cal-min">about 14 min</span></p>
-                        <p class="hint cal-fixes">20 mm squares at flow ratio 0.90 to 1.10, 0.05 apart, or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.</p>
+                        <p class="hint cal-fixes">20 mm squares at five flow ratios 0.05 apart - 0.90 to 1.10, or around the filament's own where that is under 0.90 or over 1.10 (a foaming TPU at 0.52) - or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.</p>
                         <label class="vp-bend-field" for="cal-qflow-start">Start
                           <input type="number" id="cal-qflow-start" step="1" inputmode="decimal" autocomplete="off" title="The first square's flow ratio, in per cent: 90 is 0.90."><span>%</span></label>
                         <label class="vp-bend-field" for="cal-qflow-step">Step
@@ -1422,6 +1422,8 @@
                   <button id="filament-add-ok" class="btn btn-secondary" type="button">Add</button>
                   <button id="filament-add-cancel" class="btn btn-secondary" type="button">Cancel</button>
                 </div>
+                <button id="filament-preset-pick" class="btn btn-secondary" type="button" title="A Bambu Studio or Orca preset: a .zip, .3mf or filament .json. Its temperatures, flow, fans and speeds come with it.">Import a preset file&hellip;</button>
+                <input type="file" id="filament-preset-file" accept=".zip,.3mf,.json" hidden>
               </div>
               <!-- one of the owner's filaments picked: what it starts as, its range, Remove (app-print.js filamentAdder showRemove) -->
               <div id="filament-own" class="filament-add" hidden>
@@ -6167,9 +6169,11 @@
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
   <!-- Bambu Studio's own filament presets (app-print.js bambuFilament; docs/FILAMENTS.md "Bambu's own filaments") -->
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
-  <script src="app-print.js?v=62737f46"></script>
+  <!-- the owner's shipped filament presets (app-print.js presetFromStudio) -->
+  <script src="nso-owner-presets.js?v=9c369b2c"></script>
+  <script src="app-print.js?v=0694633e"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=35430669"></script>
+  <script src="app-calibrate.js?v=7409888e"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

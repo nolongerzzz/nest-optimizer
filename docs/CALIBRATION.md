@@ -1009,3 +1009,14 @@ the wave wall and that floor's inner walls stop at its corners, and only its out
 
 THE CASCADE NEVER BREAKS OFF PART WAY ALONG A LINE (2026-12-29). A front slowed at its turns is several pieces end to end; a strip was
 built between two of them, and the line was taken up again with a blob 2 mm in from the edge (the owner's print).
+
+## A test prints what it says
+
+The rule (2026-12-29): a test's labels are what its G-code does, or the card says why before the slice. `npm run print:calibrate-labels`
+slices the tests in the real page with a foaming-TPU preset and reads every band and piece back. Not read by it: fuzzy skin, clarity,
+ironing, waves, wave stair, step-back limit, nonplanar domes, torture.
+
+- Small perimeters: the shares offered are those the filament's max flow lets print apart.
+- Flow ratio, quick: around the filament's own ratio where that is under 0.90 or over 1.10.
+- Temperature tower: no band under the filament's lowest.
+- Wall speed: two bands or more past the reach are refused.
