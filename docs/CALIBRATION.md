@@ -992,5 +992,5 @@ speed while it still holds.
 
 THE STRANDS' STARTS TIED AS IT GROWS (2026-12-28). With Wave walls and a tied floor, the floor's lines stopped about 1.1 mm short of the
 wall, and V-shaped pinches ran along one edge. With ties on the fronts are all laid the same way, and the pinched edge is where they start: a
-print turned 180 degrees on the plate took its pinches with it. On that side, if it is a straight edge, the first tied floor now runs out to it,
+print turned 180 degrees on the plate took its pinches with it. On that side (both sides with two tied floors, whose fronts are laid to and fro), if it is a straight edge, the first tied floor now runs out to it,
 the wave wall and that floor's inner walls stop at its corners, and only its outer wall runs along it. The other edges are as before.

@@ -3826,7 +3826,7 @@
           /* (the layer over waves tied above: what the ties laid is this layer's already - o.waveTie) */
           var tieSeam = null, rimTied = null, rimLoops = 0, atStarts = null;
           if (P._waveTied && P._waveTied.length) {
-            atStarts = P._waveOpenSide || null; P._waveOpenSide = null;          /* (the first tied floor's layer only) */
+            atStarts = P._waveOpenSides || null; P._waveOpenSides = null;          /* (the first tied floor's layer only) */
             var tL = P._waveTied.shift(), rimN = P._waveRimWalls && P._waveRimWalls.length ? P._waveRimWalls.shift() : 0;
             /* (a wave with its own walls: the strip its tied floors left round the edge is this layer's walls, that many, and its fill what the ties left) */
             if (tL && !g.isEmpty(region)) { if (rimN) { rimTied = tL; rimLoops = rimN; } else region = g.diff(region, tL); tieSeam = P._waveSeamAt || null; }
@@ -3954,10 +3954,22 @@
             var feat = lp.depth === 0 ? 'Outer wall' : 'Inner wall';
             var w = lp.width || (lp.depth === 0 ? oW.outerWallWidthMm : oW.innerWallWidthMm);
             var lpPolys = seamOn || P.role === 'part' ? g.polys(lp.cs) : null;
-            loopsOf(g, lp.cs).forEach(function (path) {
+            var loopPaths = loopsOf(g, lp.cs);
+            /* (over ties run out to the strands' starts: the inner walls stop at its corners, each begun at the end nearer where the last left off) */
+            if (rimTied && atStarts && lp.depth > 0) loopPaths = loopPaths.reduce(function (all, loop) {
+              var pieces = openAtSides(loop.pts, 5, atStarts);
+              if (!pieces) return all.concat([loop]);
+              return all.concat(pieces.map(function (pts) {
+                var far = function (q) { return Math.hypot(q[0] - frontEnd[0], q[1] - frontEnd[1]); };
+                if (frontEnd && far(pts[pts.length - 1]) < far(pts[0])) pts = pts.slice().reverse();
+                frontEnd = pts[pts.length - 1];
+                return { closed: false, pts: pts };
+              }));
+            }, []);
+            loopPaths.forEach(function (path) {
               /* a loop round a hole (the scarf joint's Contour / Contour and hole: the planner reads path.hole) */
               var isHole = P.role === 'part' && lpPolys ? loopIsHole(path.pts, lpPolys, w) : false;
-              if (seamOn) {
+              if (seamOn && path.closed !== false) {
                 var prevFor = seamMode === 'aligned' ? seamsPrev : seamMode === 'nearest' ? seamsNow.slice(-1) : [];
                 path.pts = placeSeam(path.pts, lpPolys, prevFor, w, { mode: seamMode, held: seamHeld, salt: i * 131 + (loopNo++),
                   hidden: lp.depth === 0 ? seamHidden : null, headroom: o.seamEmbeddedHeadroomMm });
@@ -3972,15 +3984,6 @@
                  same point every layer, each ring's thin beginning (the nozzle has just travelled; TPU most of all) stacks into a slit up the
                  trunk - the owner's TPU trunks printed split open. Nothing of a support is seen, so its seam is spread, not hidden. */
               else if (P.role === 'support' && o.supportSeamStagger !== false && path.closed !== false) path.pts = staggerStart(path.pts, i);
-              /* (over ties run out to the strands' starts: the inner walls stop at its corners, each begun at the end the last one left off) */
-              if (rimTied && atStarts && lp.depth > 0 && path.closed !== false) {
-                var cut2 = openAtSide(path.pts, 5, atStarts);
-                if (cut2) {
-                  var far = function (q) { return Math.hypot(q[0] - frontEnd[0], q[1] - frontEnd[1]); };
-                  if (frontEnd && far(cut2[cut2.length - 1]) < far(cut2[0])) cut2.reverse();
-                  path.pts = cut2; path.closed = false; frontEnd = cut2[cut2.length - 1];
-                }
-              }
               var seq = [];
               /* (a wall cut open for the ties stays open: splitOverhang takes a loop, and would close it across the ties) */
               if (path.closed === false) seq.push({ feature: feat, width: w, closed: false, pts: path.pts });
@@ -4680,7 +4683,7 @@
               if (!(o.waveBuildLeadMm > 0 && wGrown < o.waveBuildLeadMm - 1e-3)) wv = layWave(Object.assign({}, oT, { _waveWallOff: true }));
             }
             wv.paths.forEach(function (pa) { L.paths.push(pa); });
-            if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); P._waveRimWalls = (wv.rimWalls || []).slice(); P._waveOpenSide = wv.openSide || null; }
+            if (wv.tied) { P._waveTied = wv.tied.slice(); P._waveSeamAt = heldCentre(g, below); P._waveRimWalls = (wv.rimWalls || []).slice(); P._waveOpenSides = wv.openSides || null; }
             L.wave = { mm2: +g.area(waveZone).toFixed(2), fronts: wv.fronts, paths: wv.paths.length };
             P._waveFrame = waveBuildFrame(g.polys(waveZone), g.polys(below), i, o);
             if (o.waveInfillLeaf) P._waveFrame.leaf = leafOf(P._waveFrame, g.polys(waveZone), o, h);
@@ -5804,29 +5807,34 @@
   /* THE STRANDS' STARTS TIED AS IT GROWS (the owner, 2026-12-28, "focus fixing just this one edge": under a wave wall the ties stopped 1.1 mm
      short of the wall, and the fronts dragged each other into V-shaped pinches along one edge until the wall came after the whole sweep. With ties
      on, the fronts are all laid the same way, a tie bringing the nozzle back between them, and the pinched edge is where they START: turned
-     180 degrees on the plate, "Pinch followed to the back"). On that side, if it is a straight edge: the first tied floor's ties run out to it, a
+     180 degrees on the plate, "Pinch followed to the back"). On that side (both, where they are laid to and fro - two tied floors), if it is a straight edge: the first tied floor's ties run out to it, a
      wave wall and that floor's inner walls stop at its corners, and only its outer wall runs along it. A second tied floor is as before: it
      stands a layer higher, clear of the first one's wall */
   var OPEN_SIDE_MM = 0.03;
-  /** A closed loop with its run along the edge furthest towards `side` cut out -> one open polyline, corner round to corner; null: no straight
-   *  edge there. */
-  function openAtSide(ring, minRun, side) {
+  /** A closed loop with its runs along the edges furthest towards each of `sides` cut out -> the open polylines left, corner to corner; null: no
+   *  straight edge on any of them. */
+  function openAtSides(ring, minRun, sides) {
     var p = ring.slice(), n = p.length;
     if (n > 1 && Math.hypot(p[0][0] - p[n - 1][0], p[0][1] - p[n - 1][1]) < 1e-6) { p.pop(); n--; }
     if (n < 3) return null;
-    var at = function (q) { return q[0] * side[0] + q[1] * side[1]; };
-    var top = Math.max.apply(null, p.map(at));
-    var on = p.map(function (a, i) { return at(a) > top - OPEN_SIDE_MM && at(p[(i + 1) % n]) > top - OPEN_SIDE_MM; });
-    var run = 0, start = -1;
-    for (var i = 0; i < n; i++) {
-      if (!on[i]) continue;
-      var b = p[(i + 1) % n];
-      run += Math.hypot(b[0] - p[i][0], b[1] - p[i][1]);
-      if (!on[(i + 1) % n]) start = (i + 1) % n;
+    var on = p.map(function () { return false; }), any = false;
+    sides.forEach(function (side) {
+      var at = function (q) { return q[0] * side[0] + q[1] * side[1]; };
+      var top = Math.max.apply(null, p.map(at)), mine = [], run = 0;
+      p.forEach(function (a, i) {
+        var b = p[(i + 1) % n];
+        if (at(a) > top - OPEN_SIDE_MM && at(b) > top - OPEN_SIDE_MM) { mine.push(i); run += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+      });
+      if (run >= minRun) { any = true; mine.forEach(function (i) { on[i] = true; }); }
+    });
+    if (!any) return null;
+    var out = [], cur = null, first = on.indexOf(true);
+    for (var k = 1; k <= n; k++) {
+      var i = (first + k) % n;
+      if (on[i]) { cur = null; continue; }
+      if (!cur) out.push(cur = [p[i]]);
+      cur.push(p[(i + 1) % n]);
     }
-    if (start < 0 || run < minRun) return null;
-    var out = [p[start]];
-    for (var k = 0; k < n && !on[(start + k) % n]; k++) out.push(p[(start + k + 1) % n]);
     return out;
   }
 
@@ -6693,8 +6701,8 @@
     if (tieA != null && tieYs.length) tied = tieLevels.map(function (reg, j) { var t = g.union(zone, cap || g.empty()); return reg ? g.inter(t, g.offset(reg, -tieRims[j])) : t; });
 
     /* (the strands' starts tied: see openAtSide. Which side they start on is read off what was laid, from the first tie on; strands laid to and
-       fro have none. The first floor's ties there run out to where a floor's own wall laps them) */
-    var openSide = null;
+       fro - two tied floors, the nozzle left at the other end - start on both. The first floor's ties there run out to where a floor's own wall laps them) */
+    var openSides = null;
     if (wallN && o.waveTieFront !== false && tieA != null && tieLevels[0]) {
       var alongA = function (q) { return q[0] * tcs + q[1] * tsn; }, votes = 0, strands = 0, tying = false;
       out.forEach(function (pa) {
@@ -6702,21 +6710,25 @@
         var d = alongA(pa.pts[pa.pts.length - 1]) - alongA(pa.pts[0]);
         if (tying && Math.abs(d) > 2) { strands++; votes += d > 0 ? 1 : -1; }
       });
-      if (strands && Math.abs(votes) > 0.6 * strands) {
-        var sg = votes > 0 ? -1 : 1, side = [tcs * sg, tsn * sg];
-        if (ringsOf(regionFull).some(function (r) { return openAtSide(r, 5, side); })) openSide = side;
+      if (strands) {
+        var sides = (Math.abs(votes) > 0.6 * strands ? [votes > 0 ? -1 : 1] : [-1, 1]).map(function (sg) { return [tcs * sg, tsn * sg]; })
+          .filter(function (side) { return ringsOf(regionFull).some(function (r) { return openAtSides(r, 5, [side]); }); });
+        if (sides.length) openSides = sides;
       }
     }
-    if (openSide) {
-      var lapIn = w / 2 + w - TIE_RIM_OVERLAP * w, by = tieIn(0) - lapIn, sAt = function (q) { return q[0] * openSide[0] + q[1] * openSide[1]; };
-      var ties = out.filter(function (pa) { return pa.waveLift > 0 && Math.abs(pa.waveLift - h) < 1e-6; }), reach = -Infinity;
-      ties.forEach(function (pa) { pa.pts.forEach(function (q) { reach = Math.max(reach, sAt(q)); }); });
+    if (openSides) {
+      var lapIn = w / 2 + w - TIE_RIM_OVERLAP * w, by = tieIn(0) - lapIn;
+      var ties = out.filter(function (pa) { return pa.waveLift > 0 && Math.abs(pa.waveLift - h) < 1e-6; });
       var inLap = insideIndex(g.polys(g.offset(tieLevels[0], -lapIn + 0.01)));
-      ties.forEach(function (pa) {
-        pa.pts = pa.pts.map(function (q, k) {
-          if ((k && k < pa.pts.length - 1) || sAt(q) < reach - 0.05) return q;
-          var m = [q[0] + openSide[0] * by, q[1] + openSide[1] * by];
-          return inLap(m[0], m[1]) ? m : q;
+      openSides.forEach(function (side) {
+        var sAt = function (q) { return q[0] * side[0] + q[1] * side[1]; }, reach = -Infinity;
+        ties.forEach(function (pa) { pa.pts.forEach(function (q) { reach = Math.max(reach, sAt(q)); }); });
+        ties.forEach(function (pa) {
+          pa.pts = pa.pts.map(function (q, k) {
+            if ((k && k < pa.pts.length - 1) || sAt(q) < reach - 0.05) return q;
+            var m = [q[0] + side[0] * by, q[1] + side[1] * by];
+            return inLap(m[0], m[1]) ? m : q;
+          });
         });
       });
     }
@@ -6736,8 +6748,8 @@
         var at = 0, best = 0;
         r.forEach(function (q, j) { var dz = inZ(q[0], q[1]) ? 0 : polysDist(zPolys, q[0], q[1]); if (dz > best + 1e-6) { best = dz; at = j; } });
         if (at) r = r.slice(at, -1).concat(r.slice(0, at + 1));
-        if (openSide) r = openAtSide(r, 5, openSide) || r;
-        clipLine(r, wallRoom).filter(function (pc) { return pathLenW(pc.pts) > w; }).forEach(function (pc) {
+        ((openSides && openAtSides(r, 5, openSides)) || [r]).reduce(function (all, piece) { return all.concat(clipLine(piece, wallRoom)); }, [])
+          .filter(function (pc) { return pathLenW(pc.pts) > w; }).forEach(function (pc) {
           var pts = pc.pts, zEnd = pts[pts.length - 1];
           if (here && Math.hypot(zEnd[0] - here[0], zEnd[1] - here[1]) < Math.hypot(pts[0][0] - here[0], pts[0][1] - here[1])) pts = pts.slice().reverse();
           var along = function (q) {      /* how far along it a point lies */
@@ -6753,7 +6765,7 @@
           parts.forEach(function (p2) { here = p2.pts[0]; lay([p2], null, o.waveWallSpeedMm); });
         });
       });
-      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: wallN, rimWalls: rimWalls, openSide: openSide };
+      return { paths: out, fronts: fronts, angle: angle, tied: tied, wall: wallN, rimWalls: rimWalls, openSides: openSides };
     }
     if (o.waveOutline === false || tieRim) return { paths: out, fronts: fronts, angle: angle, tied: tied };
     var rim = [];

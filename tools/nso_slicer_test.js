@@ -1205,7 +1205,7 @@ function frustum(n, r0, r1, z0, z1) {
        .reduce((s, q, i) => s + Math.hypot(q[0] - last.pts[i][0], q[1] - last.pts[i][1]), 0), a = last.pts[0], z = last.pts[last.pts.length - 1];
       const fr = on.slice(0, -3).filter(pa => pa.pts[0][0] > 0.5), xs = fr.map(pa => pa.pts[0][0]).sort((p, q) => p - q), tip = Math.max(...last.pts.map(q => q[0])), side = Math.max(...fr.flatMap(pa => pa.pts.map(q => Math.abs(q[1])))), wy = Math.max(...last.pts.map(q => Math.abs(q[1]))), dx = xs.slice(1).map((x, i) => x - xs[i]);
       check('a wall round the wave: last, ' + len.toFixed(1) + ' mm in one stroke at 1 mm/s, from the post back to the post; the fronts\' ends ' + (side - wy).toFixed(2) + ' off its middle, the last ' + (tip - xs[xs.length - 1]).toFixed(2) + ' off it, ' + Math.max(...dx).toFixed(3) + ' apart; none if not asked; with floors tied on too',
-        slow(on) === 3 && last.waveSpeed === 1 && len > 60 && len < 107 && a[0] < 0 && z[0] < 0 && Math.abs(side - wy) < 0.03 && tip - xs[xs.length - 1] < 0.34 && tip - xs[xs.length - 1] > 0.25 && Math.max(...dx) <= 0.351 && Math.min(...dx) > 0.33 && slow(off) === 0 && slow(tied) === 3, JSON.stringify([slow(on), len, a, z, side, wy, tip, xs.slice(-2), slow(off), slow(tied)])); }
+        slow(on) === 3 && last.waveSpeed === 1 && len > 60 && len < 107 && a[0] < 0 && z[0] < 0 && Math.abs(side - wy) < 0.03 && tip - xs[xs.length - 1] < 0.34 && tip - xs[xs.length - 1] > 0.25 && Math.max(...dx) <= 0.351 && Math.min(...dx) > 0.33 && slow(off) === 0 && slow(tied) === 2   /* (two tied floors: open along both sides) */, JSON.stringify([slow(on), len, a, z, side, wy, tip, xs.slice(-2), slow(off), slow(tied)])); }
     /* ONE END LINE FOR THE WHOLE WAVE (the owner, 2026-12-28: "the wave itself jumps out beyond where the pillar edge is"): the strands on the post
        and over the air stop on the same line, with one wall at its middle, with two 0.2 past the inner one's - inside the outer one's */
     { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
@@ -1222,7 +1222,7 @@ function frustum(n, r0, r1, z0, z1) {
        goes round a layer down: 0.85 mm, a second floor as far again from the first one's innermost wall */
     { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
       bx(-10, -12, 0, 0, 12, 5.6); bx(0, -12, 5, 20, 12, 5.6);
-      const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: 2, waveWallLoops: 1, waveWallSpeedMm: 1 }), wasm).objects[0].layers;
+      const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: 2, waveWallLoops: 1, waveWallSpeedMm: 1, waveTieFront: false }), wasm)   /* (the pulled-back ties and whole walls; the open sides are below) */.objects[0].layers;
       const i = wl.findIndex(l => l.paths.some(pa => pa.wave)), wv = wl[i].paths.filter(pa => pa.wave), first = wv.findIndex(pa => pa.waveWall), far = (ps) => Math.max(...ps.flatMap(pa => pa.pts.map(q => q[1])));   /* (the back edge: the front is tied out, below) */
       const lifts = [...new Set(wv.filter(pa => pa.waveLift > 0).map(pa => +pa.waveLift.toFixed(2)))].sort(), wall = far(wv.filter(pa => pa.waveWall)), ends = lifts.map(z => far(wv.filter(pa => pa.waveLift > 0 && Math.abs(pa.waveLift - z) < 0.01)));
       const rims = [1, 2].map(k => wl[i + k].paths.filter(pa => pa.pts.length > 3).map(pa => +far([pa]).toFixed(2))), only = [1, 2].every(k => wl[i + k].paths.every(pa => /wall/i.test(pa.feature)));
@@ -1246,6 +1246,19 @@ function frustum(n, r0, r1, z0, z1) {
       const on = run({}), off = run({ waveTieFront: false });
       check('the strands\' starts tied as it grows: ' + Math.round(100 * on.share) + ' % of the fronts start on one side, the ties out to ' + on.at.toFixed(2) + ' there (' + on.far.toFixed(2) + ' the other), no wave wall along it and one floor wall, three on the other; off, as before',
         on.share > 0.8 && on.at - on.far > 0.6 && on.wave[0] === 0 && on.wave[1] > 0 && on.floor[0] === 1 && on.floor[1] === 3 && Math.abs(off.at - off.far) < 0.05 && off.wave[0] > 0 && off.floor[0] === 3, JSON.stringify([on, off])); }
+    /* TWO TIED FLOORS LAY THE FRONTS TO AND FRO (the owner, 2026-12-29: "make sure this will work with more floors tied"): both sides tied out,
+       no wave wall along either */
+    { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
+      bx(-10, -12, 0, 0, 12, 6.4); bx(0, -12, 5, 20, 12, 6.4);
+      const run = (n) => { const wl = SL.sliceObjects([{ name: 'lip', soup: new Float32Array(st) }], SL.defaultsFor(0.4, { layerMm: 0.2, waveOverhangs: true, waveCap: true, waveTie: true, waveOutline: true, waveSpeedMm: 4, waveSpacingMm: 0.35, waveFloorLayers: n, waveWallLoops: 1, waveWallSpeedMm: 1 }), wasm).objects[0].layers;
+        const i = wl.findIndex(l => l.paths.some(pa => pa.wave)), wv = wl[i].paths.filter(pa => pa.wave);
+        const ys = wv.filter(pa => Math.abs(pa.waveLift - 0.2) < 0.01).flatMap(pa => pa.pts.map(q => q[1]));
+        const along = (ps, sg) => ps.filter(pa => { const q = pa.closed ? pa.pts.concat([pa.pts[0]]) : pa.pts; return q.slice(1).some((b, k) => sg * b[1] > 10 && Math.abs(b[1] - q[k][1]) < 0.03 && Math.abs(b[0] - q[k][0]) > 2); }).length;
+        const walls = wv.filter(pa => pa.waveWall), floor = wl[i + 1].paths.filter(pa => /wall/i.test(pa.feature));
+        return { ties: [-Math.min(...ys), Math.max(...ys)], wave: [along(walls, -1), along(walls, 1)], floor: [along(floor, -1), along(floor, 1)] }; };
+      const two = run(2), three = run(3);
+      check('2 tied floors: the ties out to ' + two.ties.map(v => v.toFixed(2)).join(' and ') + ', no wave wall along either side, one floor wall on each; 3 tied floors start on one side again',
+        two.ties.every(v => v > 11.4) && two.wave.join() === '0,0' && two.floor.join() === '1,1' && Math.abs(three.ties[0] - three.ties[1]) > 0.6, JSON.stringify([two, three])); }
     /* BOTTOM LAYERS PAST THE FLOORS, IN THE PATTERN ABOVE THE FLOORS (the owner, 2026-12-28): the wave, one tied floor, then a third solid layer
        over the air in that pattern, begun at the post; the floors' count reaching Bottom layers, none */
     { const st = [], bx = (x0, y0, z0, x1, y1, z1) => { const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]; [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].forEach(f => quad(st, p[f[0]], p[f[1]], p[f[2]], p[f[3]])); };
