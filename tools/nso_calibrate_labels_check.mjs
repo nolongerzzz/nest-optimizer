@@ -116,6 +116,26 @@ for (const id of TESTS) {
   const rows = read(id, bands || [], out.g), bad = rows.filter((r) => !r[2]);
   check(id + ': ' + rows.length + ' labels, each as the G-code prints it', rows.length > 0 && !bad.length, JSON.stringify(bad.map((r) => ({ label: r[0], printed: r[1] }))) );
 }
+/* A PRESET IS IN THE FILE, not only in the rows: a shipped one and an imported one, sliced (2026-12-29: the slice worker did not load the
+   shipped presets, and a preset's slice said Generic PLA with PLA's fan and speeds) */
+const imported = await page.evaluate(async () => (await window.nsoCustomFilaments.importFile(new TextEncoder().encode(JSON.stringify({
+  filament_settings_id: ['Check TPU'], filament_type: ['TPU'], nozzle_temperature: ['250'], fan_max_speed: ['60'], fan_min_speed: ['60'],
+  initial_layer_speed: ['45'], outer_wall_speed: ['60'], different_settings_to_system: ['initial_layer_speed;outer_wall_speed'] })), 'check.json'))[0]);
+for (const [fil, name] of [[FIL, 'Siraya Tech TPU Air 270C 65A'], [imported, 'Check TPU']]) {
+  await page.evaluate((f) => { const e = document.getElementById('cal-filament'); e.value = f; e.dispatchEvent(new Event('change', { bubbles: true })); }, fil);
+  await page.waitForTimeout(800);
+  await page.evaluate(async () => window.NSO_Calibrate.card.putOnPlate('flow'));
+  await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
+  await page.click('#btn-sup-all'); await page.waitForTimeout(500);
+  await page.waitForFunction(() => !window.NSO_Print.card.state().busy, null, { timeout: 300000 });
+  const got = await page.evaluate(async () => {
+    if (!window.NSO_Print.card.fresh()) return { readout: document.getElementById('slice-readout').textContent };
+    const d = await window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/project_settings.config'), j = JSON.parse(new TextDecoder().decode(d));
+    return Object.fromEntries(['filament_settings_id', 'filament_type', 'fan_max_speed', 'initial_layer_speed', 'outer_wall_speed'].map((k) => [k, String([].concat(j[k])[0])]));
+  });
+  check(name + ': the file says the preset, its fan and its speeds', got.filament_settings_id === name && got.filament_type === 'TPU' && got.fan_max_speed === '60' &&
+    got.initial_layer_speed === '45' && got.outer_wall_speed === '60', JSON.stringify(got));
+}
 await browser.close();
 await served.close?.();
 console.log(passed + ' passed, ' + failed + ' failed');

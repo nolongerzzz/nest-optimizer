@@ -98,7 +98,7 @@
   // The files the slice worker loads, in order: the page's own <script> tags
   // (a ?v= bump is picked up), so each must be one of them.
   var ENGINE = ['nso-cooling-profiles.js', 'nso-3mf.js', 'nso-3mf-read.js', 'nso_paint.js', 'nso_paint_segment.js', 'nso_csg.js', 'nso_slicer.js',
-                'nso-print-planner.js', 'nso-gcode3mf-write.js', 'nso-bambu-presets.js', 'nso-bambu-filaments.js', 'app-print.js'];
+                'nso-print-planner.js', 'nso-gcode3mf-write.js', 'nso-bambu-presets.js', 'nso-bambu-filaments.js', 'nso-owner-presets.js', 'app-print.js'];
 
   // ---- the card's Slice settings ---------------------------------------------
   //
@@ -192,6 +192,18 @@
      what it is, its range and Bambu's default. Each starts at the profile's value and is written only when moved off it (configOverlay).
        surface  a pattern of the top, the bottom or the solid infill (SURFACE_TO_CONFIG)
        pct      a percentage (written 'N%')        int   a count        mm   a line width, 0 = the profile's Default (line_width), as Studio's */
+  /* the walls' and supports' rows [row id, settings key]: here, above the page half, for the slice worker too (presetParts) */
+  var WALL_ROWS = [['slice-set-wall-gen', 'wallGen'], ['slice-set-wall-angle', 'wallAngle'], ['slice-set-wall-filter', 'wallFilter'], ['slice-set-wall-translen', 'wallTransLen'],
+                   ['slice-set-wall-dist', 'wallDist'], ['slice-set-min-wall', 'minWall'], ['slice-set-min-feature', 'minFeature'],
+                   /* ...and the shells' four rows, read and shown the same way */
+                   ['slice-set-top-layers', 'topLayers'], ['slice-set-top-thick', 'topThick'], ['slice-set-bot-layers', 'botLayers'], ['slice-set-bot-thick', 'botThick'],
+                   /* ...and Vase mode (Strength) */
+                   ['slice-set-vase', 'vase']];
+  var SUP_ROWS = [['slice-set-sup-density', 'supDensity'], ['slice-set-sup-expand', 'supExpand'], ['slice-set-sup-walls', 'supWalls'], ['slice-set-sup-topz', 'supTopZ'],
+                  ['slice-set-sup-bottomz', 'supBottomZ'], ['slice-set-sup-base', 'supBase'], ['slice-set-sup-base-spacing', 'supBaseSpacing'], ['slice-set-sup-angle', 'supAngle'],
+                  ['slice-set-sup-iface-pattern', 'supIfacePattern'], ['slice-set-sup-iface-spacing', 'supIfaceSpacing'], ['slice-set-sup-expansion', 'supExpansion'],
+                  ['slice-set-sup-xy', 'supXy'], ['slice-set-sup-zover', 'supZOverXy'], ['slice-set-sup-first-gap', 'supFirstGap'], ['slice-set-sup-bridge', 'supBridge'],
+                  ['slice-set-sup-indep', 'supIndep']];
   var EXTRA_ROWS = [
     { key: 'topSurf', id: 'slice-set-top-pattern', cfg: 'top_surface_pattern', kind: 'surface', def: 'monotonicline' },
     { key: 'topDens', id: 'slice-set-top-density', cfg: 'top_surface_density', kind: 'pct', lo: 10, hi: 100, def: 100 },
@@ -2250,12 +2262,6 @@
                  /* the top / bottom shells (Strength) */
                  'slice-set-top-layers', 'slice-set-top-thick', 'slice-set-bot-layers', 'slice-set-bot-thick', 'slice-set-vase']);
   /* the wall generator's rows: the row, and its name in the settings */
-  var WALL_ROWS = [['slice-set-wall-gen', 'wallGen'], ['slice-set-wall-angle', 'wallAngle'], ['slice-set-wall-filter', 'wallFilter'], ['slice-set-wall-translen', 'wallTransLen'],
-                   ['slice-set-wall-dist', 'wallDist'], ['slice-set-min-wall', 'minWall'], ['slice-set-min-feature', 'minFeature'],
-                   /* ...and the shells' four rows, read and shown the same way */
-                   ['slice-set-top-layers', 'topLayers'], ['slice-set-top-thick', 'topThick'], ['slice-set-bot-layers', 'botLayers'], ['slice-set-bot-thick', 'botThick'],
-                   /* ...and Vase mode (Strength) */
-                   ['slice-set-vase', 'vase']];
   /** Arachne's six levers show under the generator only when it is Arachne (Classic has none of them). */
   function wallRows() {
     var sel = $('slice-set-wall-gen'), box = $('slice-arachne-rows');
@@ -2275,11 +2281,6 @@
       '. Tick Override to set one here.';
     note.hidden = on;
   }
-  var SUP_ROWS = [['slice-set-sup-density', 'supDensity'], ['slice-set-sup-expand', 'supExpand'], ['slice-set-sup-walls', 'supWalls'], ['slice-set-sup-topz', 'supTopZ'],
-                  ['slice-set-sup-bottomz', 'supBottomZ'], ['slice-set-sup-base', 'supBase'], ['slice-set-sup-base-spacing', 'supBaseSpacing'], ['slice-set-sup-angle', 'supAngle'],
-                  ['slice-set-sup-iface-pattern', 'supIfacePattern'], ['slice-set-sup-iface-spacing', 'supIfaceSpacing'], ['slice-set-sup-expansion', 'supExpansion'],
-                  ['slice-set-sup-xy', 'supXy'], ['slice-set-sup-zover', 'supZOverXy'], ['slice-set-sup-first-gap', 'supFirstGap'], ['slice-set-sup-bridge', 'supBridge'],
-                  ['slice-set-sup-indep', 'supIndep']];
   /* the four rows that are a filament's own numbers: the row, and its name in the settings */
   var FILAMENT_SUP_ROWS = [['slice-set-sup-topz', 'supTopZ']];
   /* a row's value from the filament's own: the Bed row on a plate its preset gives 0 (PETG on the Cool Plate) gets its Smooth PEI temperature,

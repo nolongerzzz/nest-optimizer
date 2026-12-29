@@ -370,6 +370,7 @@
     "support:onetrunk": {"weight":150000,"note":"~1.5 min locally x 1.7, rounded up: the reference read, the six real parts built twice (box off, one trunk) and the one-trunk builds sliced and measured; supports-one-trunk"},
     "print:filament-add": {"weight":15000,"note":"a browser: the page, Add filament... on both lists, a reload, a calibration file, Remove"},
     "import:plates-drive": {"weight":15000,"note":"a browser: the page, 240 cubes over six plates, the Print card opened"},
+    "print:calibrate-labels": {"weight":300000,"note":"a browser: each banded calibration test put on and sliced, its labels read back from the G-code, and two preset slices; about 4 min on the cloud box"},
     "print:calibrate-drive": {"weight":60000,"note":"a browser: the page, the Calibrate section, two slices in the worker (a 24 mm temperature tower and three flow squares), about 30 s on the cloud box"},
     "support:settings-drive": {"weight":120000,"note":"estimate (supports-advanced): a browser; the page loaded twice, the owner's Supporttest built once in the worker (27 s on the cloud box)"},
     "print:card": {"weight":60000,"note":"estimate (print-card): Node only; the shelter built eight times through the headless card"},
