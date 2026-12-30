@@ -23,7 +23,12 @@ env:
 
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    # The owner's own runners when the repo variable CI_RUNNER is "self-hosted"
+    # (Settings -> Secrets and variables -> Actions -> Variables; the switch
+    # test.yml uses), GitHub's otherwise. Only a push to claude-wip or a manual
+    # run starts this, never a pull request. The steps are plain git, tar, find
+    # and sed, the same on macOS.
+    runs-on: ${{ fromJSON(vars.CI_RUNNER == 'self-hosted' && '["self-hosted","nso"]' || '"ubuntu-latest"') }}
     permissions:
       contents: read
     steps:

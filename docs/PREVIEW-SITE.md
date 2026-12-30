@@ -126,3 +126,11 @@ creates the Pages site; later ones are faster. The site is then live at
   under the `/nest-wip/` path prefix.
 - To rename the preview repo, change `PREVIEW_REPO` in
   `.github/workflows/mirror-wip-pages.yml` and re-scope the token.
+
+## Which machine builds it
+
+The mirror job runs on GitHub's runner unless the repo variable `CI_RUNNER` is `self-hosted`
+(Settings -> Secrets and variables -> Actions -> Variables), the switch `test.yml` uses: then it
+runs on the owner's runners (`[self-hosted, nso]`). With the variable set and no runner online,
+the job waits. The Pages build that follows runs in the preview repository, on GitHub's runner
+either way.
