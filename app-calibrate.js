@@ -906,7 +906,7 @@
    */
   /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
      this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Ironing (card|tile|dome))\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome))\b/;
   var STEP_MAX_LEVELS = 20;
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
@@ -1616,7 +1616,7 @@
   }
   function fuzzyTest() {
     return {
-      id: 'fuzzy', title: 'Fuzzy skin wall', brim: 'none',
+      id: 'fuzzy', title: 'Fuzzy skin wall', brim: 'none', noPick: true,   /* (a reference: nothing ticked or locked - the owner, 2026-12-30: "Fuzzy skin doesn't need any of the locks it has") */
       fixes: 'Which fuzzy skin to print with: a standing wall of tiles, a column each noise type (Billow, Perlin, Ridged, Voronoi, Classic), each row thicker and coarser than the one under it, read side by side.',
       extra: ['dstart', 'dstep'],
       params: function (ctx) { return { start: 0.1, step: 0.1, bands: 6, dstart: 3.6, dstep: curr(ctx, 'fuzzyDist', 0.8) }; },
@@ -1634,9 +1634,42 @@
         };
       },
       read: 'Look across the tiles in raking light and run a finger over them. Pick the texture you want: its column is the noise type (BIL Billow, PER Perlin, RID Ridged, VOR Voronoi, CLA Classic, over it), its row the feature size and thickness (F and T, under the row). Too thick and the walls go ragged or blobby.',
-      unit: '', step: 0.05,
-      result: function (ctx, v) { var f = fuzzyOf(v); return { fuzzyNoise: f.type, fuzzyScale: f.s, fuzzyThick: f.t }; },
-      resultWords: function (r) { return 'fuzzy skin ' + (fuzzyTypeWord(r.fuzzyNoise)) + ', ' + r.fuzzyThick + ' mm thick' + (r.fuzzyNoise === 'classic' ? '' : ', feature size ' + r.fuzzyScale + ' mm'); }
+      unit: '', step: 0.05
+    };
+  }
+  /*
+   * THE WALLS AND INFILL GRID (the owner, 2026-12-30, a sketch - wall loops 1 to 5 down the side, infill density 10 to 50 across the top, a
+   * square each - "for testing different TPU Shores"): one block a pair, each a part of its own (printOver: its walls and density, gyroid,
+   * the tops asked for - none, so the infill shows and no skin stiffens the squeeze), tagged walls/density. A reference: printed once a
+   * filament and squeezed by hand, nothing ticked or locked.
+   */
+  var WFGRID = { walls: [1, 2, 3, 4, 5], cols: 5, gapX: 6, gapY: 4 };
+  function wallFillTest() {
+    return {
+      id: 'wallfill', title: 'Walls and infill grid', noPick: true,
+      fixes: 'How firm a part is: 25 blocks, a row each wall loops 1 to 5, a column each infill density, gyroid, open on top unless asked - one grid a filament, to squeeze side by side. A reference: nothing is locked.',
+      fields: [{ k: 'from', unit: '%' }, { k: 'to', unit: '%' }, { k: 'size', unit: 'mm' }, { k: 'height', unit: 'mm' }, { k: 'tops', unit: '' }],
+      params: function () { return { from: 10, to: 50, size: 20, height: 20, tops: 0 }; },
+      plan: function (ctx, p) {
+        var G = WFGRID, d0 = clamp(Math.round(num(p.from, 10)), 0, 99), d1 = clamp(Math.round(num(p.to, 50)), 0, 99)   /* (99: a tab holds four characters) */, dens = [];
+        for (var c = 0; c < G.cols; c++) { var d = Math.round(d0 + (d1 - d0) * c / (G.cols - 1)); if (dens.indexOf(d) < 0) dens.push(d); }
+        /* (as big as five rows of block and tab leave room for on the bed) */
+        var room = Math.floor(((ctx.bedMm || 180) - 12 + G.gapY) / G.walls.length - G.gapY - TAG.depth);
+        var S = clamp(round(num(p.size, 20), 1), 10, Math.max(10, Math.min(40, room))), H = clamp(round(num(p.height, 20), 1), 2, 60), tops = clamp(Math.round(num(p.tops, 0)), 0, 20);
+        var nr = G.walls.length, nc = dens.length, pieces = [];
+        G.walls.forEach(function (w, r) { dens.forEach(function (d, c) {
+          pieces.push({ name: 'Walls and infill block ' + w + (w === 1 ? ' wall ' : ' walls ') + d + ' %', soup: tagged(S, S, H, w + '/' + d, 0.6, 0.4, ctx.tagStyle),
+                        printOver: { walls: w, density: d, pattern: 'gyroid', topLayers: tops, topThick: 0 },
+                        at: [(c - (nc - 1) / 2) * (S + G.gapX), ((nr - 1) / 2 - r) * (S + TAG.depth + G.gapY)] });   /* (1 wall at the back, as the sketch has it on top) */
+        }); });
+        return {
+          pieces: pieces, rows: Object.assign({}, TEST_ROWS), bands: [],
+          words: pieces.length + ' blocks, ' + S + ' mm square and ' + H + ' mm tall: wall loops ' + G.walls.join(', ') + ' from the back row to the front, infill ' + dens.join(', ') +
+            ' % from left to right, gyroid, ' + (tops ? tops + ' top layer' + (tops === 1 ? '' : 's') : 'open on top') + '. Each tab says walls/density (3/30: 3 walls, 30 %). The bottom layers are the card\'s.'
+        };
+      },
+      read: 'Off the plate, squeeze the blocks between finger and thumb, across the sides without the tab. Along a row the infill does the work, down a column the walls. Find the one that feels right for the part and print the part with its tab\'s numbers: walls/density. Keep the grid, and print one a filament to compare them.',
+      unit: '', step: 1
     };
   }
   function fuzzyTypeWord(t) { return ({ classic: 'Classic', perlin: 'Perlin', billow: 'Billow', ridgedmulti: 'Ridged', voronoi: 'Voronoi' })[t] || String(t); }
@@ -1930,6 +1963,7 @@
     smallPerimTest(),
     /* THE FUZZY SKIN CARD (fuzzyTest; the owner, 2026-12-17) */
     fuzzyTest(),
+    wallFillTest(),
     {
       id: 'flow', title: 'Flow ratio: full', brim: 'none',                /* 2 mm squares (and the quick one's) */
       fixes: 'Rough, ridged tops (too much) or gaps between top lines (too little). Run it after max flow, or the fast lines will be short whatever the ratio.',

@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,wallfill,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -143,11 +143,21 @@ async function main() {
         check('...standing, facing -x (the A1 mini\'s bed swings it edge on): the wall 84 mm along y, the tiles out of its -x face, Billow at +y, the rows going up',
           Math.round(wb[4] - wb[1]) === 84 && wb[5] > 100 && sw[0].at[1] > sw[4].at[1] && Math.abs(sw[0].at[0] + tb[0] + 2) < 0.01 && Math.abs(sw[0].at[0] + tb[3] - 3.2) < 0.01 && tb5[2] > tb[2] + 10,
           JSON.stringify([wb, sw[0].at, tb]));
-        check('...a pick a tile: its type, thickness and feature size; locking writes the three rows',
-          fpl.bands.length === 30 && fpl.bands[7].label === 'Ridged \u00b7 F0.4 T0.2' && JSON.stringify(fz.result(pla, fpl.bands[7].value)) === '{"fuzzyNoise":"ridgedmulti","fuzzyScale":0.4,"fuzzyThick":0.2}' &&
-          JSON.stringify(fz.result(pla, fpl.bands[29].value)) === '{"fuzzyNoise":"classic","fuzzyScale":3.6,"fuzzyThick":0.6}' &&
+        check('...a reference since 2026-12-30 ("Fuzzy skin doesn\'t need any of the locks it has"): a tile a label, nothing to pick or lock; a record locked before still reads into the rows',
+          fpl.bands.length === 30 && fpl.bands[7].label === 'Ridged \u00b7 F0.4 T0.2' && fz.noPick === true && !fz.result && !fz.resultWords &&
           CAL.RECORD_ROWS.fuzzyNoise === 'slice-set-fuzzy-noise' && CAL.RECORD_ROWS.fuzzyScale === 'slice-set-fuzzy-scale' && CAL.RECORD_ROWS.fuzzyThick === 'slice-set-fuzzy-thick',
           JSON.stringify(fpl.bands.slice(5, 8)));
+        /* THE WALLS AND INFILL GRID (the owner's sketch, 2026-12-30: wall loops 1 - 5 down the side, infill 10 - 50 across, "for testing different TPU Shores") */
+        { const wf = T('wallfill'), wp = wf.params(pla), wpl = wf.plan(pla, wp), ov = wpl.pieces.map(p => p.printOver);
+          const ext = (pl) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z = 0; pl.pieces.forEach(pc => { for (let i = 0; i < pc.soup.length; i += 3) { x0 = Math.min(x0, pc.soup[i] + pc.at[0]); x1 = Math.max(x1, pc.soup[i] + pc.at[0]); y0 = Math.min(y0, pc.soup[i + 1] + pc.at[1]); y1 = Math.max(y1, pc.soup[i + 1] + pc.at[1]); z = Math.max(z, pc.soup[i + 2]); } }); return [x1 - x0, y1 - y0, z].map(v => +v.toFixed(1)); };
+          check('the walls and infill grid: 25 blocks 20 x 20 x 20, walls 1 - 5 from the back row forward, infill 10 - 50 % left to right, each its own - gyroid, no top; ' + ext(wpl).join(' x ') + ' mm on the plate; nothing to pick or lock',
+            wpl.pieces.length === 25 && JSON.stringify(wp) === '{"from":10,"to":50,"size":20,"height":20,"tops":0}' && wf.noPick === true && !wf.result && wpl.bands.length === 0 &&
+            JSON.stringify(ov.slice(0, 5).map(o => [o.walls, o.density])) === '[[1,10],[1,20],[1,30],[1,40],[1,50]]' && JSON.stringify(ov.filter((o, k) => k % 5 === 0).map(o => o.walls)) === '[1,2,3,4,5]' &&
+            ov.every(o => o.pattern === 'gyroid' && o.topLayers === 0 && o.topThick === 0) && wpl.pieces[0].at[1] > wpl.pieces[20].at[1] && wpl.pieces[0].at[0] < wpl.pieces[4].at[0] &&
+            wpl.pieces[12].name === 'Walls and infill block 3 walls 30 %' && CAL.isTestPiece(wpl.pieces[12].name) && ext(wpl)[0] === 124 && ext(wpl)[1] <= 170 && ext(wpl)[2] === 20, JSON.stringify([wp, ov[0], ext(wpl)]));
+          const w2 = wf.plan(pla, { from: 20, to: 150, size: 60, height: 8, tops: 3 });
+          check('...Infill from and to, Block size and height, Top layers: 20 - 99 % in five, 3 tops, 8 mm tall, no bigger than the bed has room for (' + ext(w2).join(' x ') + ')',
+            JSON.stringify(w2.pieces.slice(0, 5).map(p => p.printOver.density)) === '[20,40,60,79,99]' && w2.pieces.every(p => p.printOver.topLayers === 3) && ext(w2)[2] === 8 && ext(w2)[1] <= 170 && ext(w2)[0] <= 170, JSON.stringify(ext(w2))); }
         const big = fz.plan(pla, { start: 0.05, step: 0.05, bands: 12, dstart: 2, dstep: 0.5 });
         check('...eight rows at most; the point distance the field\'s', big.pieces.length === 41 && big.pieces[1].printOver.fuzzyDist === 0.5, big.pieces.length);
       }
@@ -1443,6 +1453,7 @@ async function main() {
     const sA = html.indexOf('<script src="app-print.js'), sC = html.indexOf('<script src="app-calibrate.js');
     check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
     const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"');
+    const refAt = html.indexOf('id="cal-sec-reference"');
     const secAt = ['temp', 'flow', 'pa', 'retract', 'special'].map(k => html.indexOf('id="cal-sec-' + k + '"'));
     const within = (id, k) => { const a = html.indexOf('id="cal-test-' + id + '"'), i = ['temp', 'flow', 'pa', 'retract', 'special'].indexOf(k); return a > secAt[i] && (i === 4 || a < secAt[i + 1]); };
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
@@ -1450,6 +1461,9 @@ async function main() {
         within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
         within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special') && within('clarity', 'special'));
+    check('Reference tests, the last section: the fuzzy skin wall and the walls and infill grid, neither with a pick or a lock on the page (the owner, 2026-12-30)',
+      refAt > secAt[4] && refAt < wrongAt && html.indexOf('id="cal-test-clarity"') < refAt && html.indexOf('id="cal-test-fuzzy"') > refAt && html.indexOf('id="cal-test-wallfill"') > refAt && html.indexOf('id="cal-test-wallfill"') < wrongAt &&
+        html.indexOf('cal-sec-surface') < 0 && !/id="cal-(fuzzy|wallfill)-(pick|lock|narrow|unlock|relock)"/.test(html));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
     const keep = (html.match(/class="cal-keep /g) || []).length;

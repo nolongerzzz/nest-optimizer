@@ -69,7 +69,7 @@ async function main() {
         await nowOf(['temp', 'bed', 'flow', 'clarity', 'pa', 'retract', 'wallout', 'fan', 'firstfan', 'fuzzy', 'waves', 'torture']),
         ['Profile now: nozzle 220 °C, first layer 220 °C.', 'Profile now: bed 65 °C on the Textured PEI Plate.', 'Profile now: flow ratio 0.98.', 'Profile now: flow ratio 0.98.',
          'Profile now: pressure advance K 0.02.', 'Profile now: retraction 0.8 mm.', 'Profile now: outer wall speed 200 mm/s.', 'Profile now: no fan cap - the filament\'s fan, up to 100 %.',
-         'Profile now: first layers fan 0 % (the first layer).', 'Profile now: fuzzy skin off (Classic, 0.3 mm thick when on).', null, null]);
+         'Profile now: first layers fan 0 % (the first layer).', null, null, null]);
   check('it says what it is for: the A1 mini, its 0.4 stainless nozzle, Bambu PLA Basic (Profile (PLA) is off the list)', await text('cal-for'), 'For A1 mini, 0.4 mm stainless, Bambu PLA Basic.');
   check('Dial in is open; What\'s wrong? and the notes are shut',
     await page.evaluate(() => ['quick', 'wrong', 'notes'].map((g) => document.getElementById('cal-group-' + g).open)), [true, false, false]);
@@ -817,10 +817,24 @@ async function main() {
     const fRead = await sliceNow(), fg = await gcodeOf();
     let ft = '', ow = 0; fg.split('\n').forEach((l) => { const m = /^; FEATURE: (.*)/.exec(l); if (m) ft = m[1]; else if (ft === 'Outer wall' && /^G1 X[\d.]+ Y[\d.]+ E/.test(l)) ow++; });
     check('...it slices, the tiles\' walls rough: tens of thousands of outer wall moves', [/layers/i.test(fRead), ow > 20000], [true, true]);
-    const fc = await chips('fuzzy');
-    await tick('fuzzy', [await page.evaluate(() => document.querySelectorAll('#cal-fuzzy-pick input')[7].value)]); await page.click('#cal-fuzzy-lock');
-    check('Lock the Ridged F0.4 T0.2 tile: the Fuzzy skin noise type, thickness and feature size rows hold it',
-      [fc[7], await val('slice-set-fuzzy-noise'), await val('slice-set-fuzzy-thick'), await val('slice-set-fuzzy-scale')], ['Ridged \u00b7 F0.4 T0.2', 'ridgedmulti', '0.2', '0.4']);
+    check('a reference (2026-12-30): in Reference tests, nothing to tick or lock',
+      await page.evaluate(() => [!!document.getElementById('cal-test-fuzzy').closest('#cal-sec-reference'), !!document.getElementById('cal-fuzzy-pick'), !!document.getElementById('cal-fuzzy-lock')]), [true, false, false]);
+  }
+
+  console.log('-- the walls and infill grid (the owner, 2026-12-30): 25 blocks, each its own wall loops and infill density, open on top');
+  {
+    await put('wallfill');
+    const wf = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => [p.name, p.printOver ? [p.printOver.walls, p.printOver.density, p.printOver.pattern, p.printOver.topLayers].join('/') : '']));
+    check('Put on plate: 25 blocks, each its own walls and density, gyroid, no top', [wf.length, wf.filter((x) => x[1]).length, wf.some((x) => x[1] === '1/10/gyroid/0'), wf.some((x) => x[1] === '5/50/gyroid/0'), wf.some((x) => x[0] === 'Walls and infill block 3 walls 30 %')],
+      [25, 25, true, true, true]);
+    const wRead = await sliceNow(), wg = await gcodeOf();
+    /* per block (M624 ... M625): its inner wall and sparse infill lengths at one layer, 10 mm up; no top surface anywhere over the first layers */
+    let ft = '', ob = '', z = 0, x = 0, y = 0, tops = 0; const per = {};
+    wg.split('\n').forEach((l) => { let m; if ((m = /^M624 (\S+)/.exec(l))) ob = m[1]; else if (/^M625/.test(l)) ob = ''; else if ((m = /^; FEATURE: (.*)/.exec(l))) ft = m[1].trim(); else if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1];
+      else if ((m = /^G1 X([-\d.]+) Y([-\d.]+)(.*)$/.exec(l))) { const nx = +m[1], ny = +m[2]; if (/ E[\d.]/.test(m[3])) { if (ft === 'Top surface' && z > 2) tops++; if (ob && Math.abs(z - 10) < 0.01) { const p = per[ob] || (per[ob] = { wall: 0, fill: 0 }); const d = Math.hypot(nx - x, ny - y); if (/wall/i.test(ft)) p.wall += d; else if (ft === 'Sparse infill') p.fill += d; } } x = nx; y = ny; } });
+    const blocks = Object.values(per), walls = blocks.map((b) => b.wall).sort((a, b) => a - b), fills = blocks.map((b) => b.fill).sort((a, b) => a - b);
+    check('...it slices: 25 blocks at 10 mm up, the walls laid from one loop\'s length to about five times it, the infill from the thinnest to several times it, no top surface',
+      [/layers/i.test(wRead), blocks.length, walls[24] / walls[0] > 3.5 && walls[24] / walls[0] < 5.2, fills[24] / fills[0] > 2.5, tops], [true, 25, true, true, 0]);
   }
 
   check('no page error', errors, []);
