@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the tests after the short ones: max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -1429,10 +1429,17 @@ async function main() {
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Wall speed, Retraction, Overhangs, Reference, Special in that order, every test in its own, then What\'s wrong?',
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAll.every((a, i) => a > quickAt && (i === 0 || a > secAll[i - 1])) && wrongAt > secAll[7] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && html.indexOf('id="cal-test-temp"') < 0 && html.indexOf('id="cal-test-qfan"') < 0 && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
-        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
+        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && html.indexOf('id="cal-test-paline"') < 0 && html.indexOf('id="cal-pa-shape"') > 0 && within('retract', 'retract') && within('retcone', 'retract') &&
         within('wallout', 'speed') && within('wallin', 'speed') && within('smallperim', 'speed') &&
         within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'overhangs') && within('stair', 'overhangs') && html.indexOf('id="cal-test-waves"') < html.indexOf('id="cal-test-stair"') &&
         within('wavestep', 'special') && within('npdome', 'special') && within('ironflat', 'special') && within('ironcurve', 'special') && within('torture', 'special') && within('clarity', 'special'));
+    { /* ONE PRESSURE ADVANCE TEST (the owner, 2026-12-30: "Toggle option of tower or lines") */
+      const P = CAL.test('pa'), pc = ctxFor('bambu-petg-basic'), tw = P.plan(pc, Object.assign(P.params(pc), { shape: 'tower' })), ln = P.plan(pc, Object.assign({}, CAL.test('paline').params(pc), { shape: 'lines' }));
+      check('one pressure advance test, Tower or Lines by its Shape: the tower by default, the lines the same plan the lines test had, one lock (K) for both, the lines test off the card',
+        P.title === 'Pressure advance' && P.shapeResets === true && /^PA tower K/.test(tw.pieces[0].name) && tw.rows.paTest !== '' && /^PA line K/.test(ln.pieces[0].name) && ln.pieces[ln.pieces.length - 1].name === 'PA line numbers' &&
+          JSON.stringify(ln.bands) === JSON.stringify(CAL.test('paline').plan(pc, CAL.test('paline').params(pc)).bands) && !CAL.ALL.some(t => t.id === 'paline') && CAL.catOf(CAL.test('paline')) === 'pa' &&
+          JSON.stringify(P.result(pc, 0.04)) === '{"pa":0.04}' && P.brim({ shape: 'lines' }) === 'none' && P.brim({ shape: 'tower' }) === null);
+    }
     check('the Temp section in the owner\'s order (2026-12-30): Nozzle temperature, Cooling: first layers, Cooling: full part, Bed temperature (optional)',
       ['qtemp', 'firstfan', 'fan', 'bed'].map(i => html.indexOf('id="cal-test-' + i + '"')).every((a, i, arr) => a > secAt[0] && a < secAt[1] && (i === 0 || a > arr[i - 1])) &&
         ['sparse', 'solid', 'repeats', 'gap', 'start', 'step', 'stop'].every(k => html.indexOf('id="cal-fan-' + k + '"') > 0) && html.indexOf('id="cal-fan-shape"') < 0);

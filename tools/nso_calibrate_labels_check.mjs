@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
 
 const FIL = 'preset-tpu-siraya-tech-tpu-air-270c-65a', RATIO = 0.52, LINE = 0.0754, FIRST_LINE = 0.0914, FIL_AREA = 2.405;
-const TESTS = ['bed', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'paline', 'efoot'];
+const TESTS = ['bed', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'pa:lines', 'efoot'];
 /* Cooling: full part's layers from the third up, as its defaults lay them (3 solid at the bottom, then 5 sparse and 3 solid, 3 times):
    S solid, s sparse, B a bridge over sparse */
 const COOL_LAYERS = 'S' + ('sssssBSS').repeat(3);
@@ -108,8 +108,11 @@ await page.evaluate((f) => { const e = document.getElementById('cal-filament'); 
 await page.waitForTimeout(800);
 await page.evaluate(() => document.querySelectorAll('details.cal-sec').forEach((d) => { d.open = true; }));
 
-for (const id of TESTS) {
-  const put = await page.evaluate(async (i) => { const r = await window.NSO_Calibrate.card.putOnPlate(i); return r && { ok: r.ok, reason: r.reason }; }, id);
+for (const entry of TESTS) {
+  /* 'pa:lines': the test with its Shape set (and put back after) */
+  const [tid, shape] = entry.split(':'), id = shape === 'lines' ? 'paline' : tid;
+  if (shape) await page.evaluate(([t, v]) => { const e = document.getElementById('cal-' + t + '-shape'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, [tid, shape]);
+  const put = await page.evaluate(async (i) => { const r = await window.NSO_Calibrate.card.putOnPlate(i); return r && { ok: r.ok, reason: r.reason }; }, tid);
   await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
   if (!put || !put.ok) { check(id + ': goes on the plate as it comes', false, put && put.reason); continue; }
   await page.click('#btn-sup-all'); await page.waitForTimeout(500);
@@ -120,11 +123,12 @@ for (const id of TESTS) {
     const st = Object.values(JSON.parse(localStorage.getItem('nso.calibration.v1') || '{}'));
     const p = st.map((r) => r.progress && r.progress[i] && r.progress[i].params).filter(Boolean)[0] || null;
     return { g: new TextDecoder().decode(d), p };
-  }, id);
+  }, tid);
   /* the bands as the card planned them */
-  const bands = await page.evaluate(([i, p]) => window.NSO_Calibrate.card.bands(i, p), [id, out.p]);
+  const bands = await page.evaluate(([i, p]) => window.NSO_Calibrate.card.bands(i, p), [tid, out.p]);
   const rows = read(id, bands || [], out.g), bad = rows.filter((r) => !r[2]);
   check(id + ': ' + rows.length + ' labels, each as the G-code prints it', rows.length > 0 && !bad.length, JSON.stringify(bad.map((r) => ({ label: r[0], printed: r[1] }))) );
+  if (shape) await page.evaluate((t) => { const e = document.getElementById('cal-' + t + '-shape'); e.selectedIndex = 0; e.dispatchEvent(new Event('change', { bubbles: true })); }, tid);
 }
 /* A PRESET IS IN THE FILE, not only in the rows: a shipped one and an imported one, sliced (2026-12-29: the slice worker did not load the
    shipped presets, and a preset's slice said Generic PLA with PLA's fan and speeds) */

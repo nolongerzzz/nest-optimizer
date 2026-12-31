@@ -1883,11 +1883,15 @@
       resultWords: function (r) { return 'max flow ' + r.maxFlow + ' mm³/s'; }
     },
     {
-      id: 'pa', title: 'Pressure advance: tower',
-      fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Each band has its own K.',
+      /* ONE TEST, TOWER OR LINES (the owner, 2026-12-30: "1- Pressure Advance Test. Toggle option of tower or lines"): the Shape picks the
+         piece; the lines are the test that was Pressure advance: lines (TEST_BY_ID.paline, off the card), with their own range */
+      id: 'pa', title: 'Pressure advance', shapeResets: true,
+      brim: function (p) { return p && p.shape === 'lines' ? 'none' : null; },
+      fixes: 'Bulging corners, gaps just after a corner, and seams that look different at different speeds. Tower: a band for each K, read at its corners. Lines: one line for each K on a pad, slow then fast then slow, read where it speeds up and slows down - for when the corners are hard to call.',
       params: function (ctx) {
+        if (shapeIn('pa', 'tower') === 'lines') return Object.assign({}, TEST_BY_ID.paline.params(ctx), { band: PA_TOWER.band, shape: 'lines' });
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
-        var o = { band: PA_TOWER.band };
+        var o = { band: PA_TOWER.band, shape: 'tower' };
         return Object.assign(tpu ? { start: 0, step: 0.02, bands: 10 } : petg ? { start: 0, step: 0.01, bands: 10 } : { start: 0, step: 0.006, bands: 10 }, o);
       },
       /* THE CARD'S BAND (the owner, 2026-12-10, PLA and a clear PETG tower: "maybe 1-2 of the 4 corners on levels looking good. Spin more
@@ -1895,6 +1899,7 @@
          If it's still convoluted, the answer is longer stretches between tallies") - taller bands, the tower run straight through */
       extra: ['band'],
       plan: function (ctx, p) {
+        if (p.shape === 'lines') return TEST_BY_ID.paline.plan(ctx, p);
         /* 5 mm a band (the owner, 2026-12-09, two PETG towers of 2 mm bands: "more space between steps, so the changes are more clear") - 25
            layers a K, the corners settled before the next; ten bands 50 mm, MakerWorld's tower's height. Band on the card since 2026-12-10 */
         var B = clamp(num(p.band, PA_TOWER.band), 2, 20), n = clamp(Math.round(p.bands), 2, 20), ks = [], H = n * B;
@@ -1913,7 +1918,7 @@
           words: n + ' bands of ' + B + ' mm, K ' + ks[0] + ' to ' + ks[n - 1] + ', the wall two lines (' + T + ' mm). Every line at 90 % of the filament\'s max flow - the same speed in every band, no slowing for the layer\'s time - so lock Max flow first. When sending, turn off the printer\'s own flow dynamics calibration.'
         };
       },
-      read: 'Look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners.',
+      read: 'Tower: look at the four corners (the seam is on the rib at the back, out of the way): too little K bulges them and leaves a thin patch after; too much rounds them off and leaves a gap before. Pick the band with the sharpest, fullest corners. Lines: look along each line a quarter of the way in from each end, where it speeds up and slows down. Too little K: the line swells there. Too much: it thins or breaks just before the slow-down. Pick the line that keeps one even width all the way across; the pad numbers every other line. The two read at different speeds, so they need not agree to the last digit: lock the one whose piece is like what you print.',
       unit: 'K', step: 0.005,
       result: function (ctx, v) { return { pa: round(clamp(v, 0, 2), 4) }; },
       resultWords: function (r) { return 'pressure advance K ' + r.pa; }
@@ -2689,7 +2694,7 @@
   /* ONE TEST A SETTING (the owner, 2026-12-30: "Flow ratio test. Get rid of the \"full\" version. The quick is sufficient ... same thing with
      Temp section.. 1 nozzle temp test"): a setting's one test on the card is the short one. The long one it was made from stays here as
      what it is built on (TEST_BY_ID) - its plan, its lock and the records kept under its name - and is no longer a test of its own. */
-  var RETIRED = { flow: 1, temp: 1 };
+  var RETIRED = { flow: 1, temp: 1, paline: 1 };
   TESTS = TESTS.filter(function (t) { return !RETIRED[t.id]; });
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
@@ -3867,6 +3872,9 @@
       if (rlb) rlb.addEventListener('click', function () { printLocked(t); });
       var sl = $('cal-' + t.id + '-slice');
       if (sl) sl.addEventListener('click', function () { sliceTest(t); });
+      /* (a Shape that changes what the test's numbers mean - Pressure advance: tower or lines - puts the new shape's own back in the boxes) */
+      var shr = !t.fields && t.shapeResets ? $('cal-' + t.id + '-shape') : null;
+      if (shr) shr.addEventListener('change', function () { ['start', 'step', 'stop'].concat(t.extra || []).forEach(function (k) { var el = $('cal-' + t.id + '-' + k); if (el) delete el.dataset.touched; }); render(); });
       var shp = t.fields ? $('cal-' + t.id + '-shape') : null;
       /* (the Waves test's shape is one more lever: the other fields stay as typed - t.shapeKeeps) */
       if (shp) shp.addEventListener('change', function () { if (!t.shapeKeeps) t.fields.forEach(function (f) { var el = $('cal-' + t.id + '-' + f.k); if (el) delete el.dataset.touched; }); render(); });

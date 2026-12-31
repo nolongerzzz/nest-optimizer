@@ -1080,3 +1080,10 @@ The owner: *"I want to make an Overhangs section to put waves in ... Thinking Ju
 below the new Reference Tests."* The card's sections, top to bottom: Temp, Flow, Pressure advance, Wall speed, Retraction, Overhangs (Waves,
 Wave stair), Reference tests, Special tests (Step-back limit, Nonplanar domes, the two Ironing tests, Torture test, Clarity). The printer's
 own overhang-limit and support Z-gap tests are still to be designed into Overhangs.
+
+## One pressure advance test: Tower or Lines (2026-12-30)
+
+The owner: *"1- Pressure Advance Test. Toggle option of tower or lines."* `pa` is titled Pressure advance and has a Shape box (Tower,
+Lines). Lines is the plan of the test that was Pressure advance: lines (`paline`, now `RETIRED`: off the card, still in `TEST_BY_ID`), with
+its own default range; changing the Shape puts that shape's own Start, Step and Stop in the boxes (`shapeResets`). Band is the tower's
+alone. Both lock the same K, as they did; the reading text says they are read at different speeds and need not agree to the last digit.

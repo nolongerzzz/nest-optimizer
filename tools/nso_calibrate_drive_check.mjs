@@ -775,6 +775,24 @@ async function main() {
   check('"Strings and blobs": the spikes, then Retraction', [await val('cal-torture-shape'), await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id).sort())],
     ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-torture']]);
 
+  console.log('-- pressure advance: one test, Tower or Lines (the owner, 2026-12-30)');
+  {
+    await page.evaluate(() => { document.getElementById('cal-sec-pa').open = true; });
+    const boxes = () => Promise.all(['start', 'step', 'stop'].map((k) => val('cal-pa-' + k)));
+    const tw = await boxes();
+    await set('cal-pa-shape', 'lines');
+    const ln = await boxes();
+    await page.evaluate(() => { clearPlaced && clearPlaced(); return window.NSO_Calibrate.card.putOnPlate('pa'); }); await settle();
+    const lnNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name));
+    await set('cal-pa-shape', 'tower');
+    const back = await boxes();
+    await page.evaluate(() => { clearPlaced && clearPlaced(); return window.NSO_Calibrate.card.putOnPlate('pa'); }); await settle();
+    const twNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name));
+    check('no lines test of its own; Shape Lines puts the lines\' own range in the boxes and the lines on the plate, Tower puts the tower\'s back',
+      [await page.evaluate(() => !!document.getElementById('cal-test-paline')), ln.join() !== tw.join(), back, lnNames.length > 3 && lnNames.every((n) => /^PA line/.test(n)), twNames.length === 1 && /^PA tower/.test(twNames[0])],
+      [false, true, tw, true, true]);
+    console.log('   tower ' + tw.join(' / ') + ', lines ' + ln.join(' / '));
+  }
   console.log('-- the wall speed towers (the owner, 2026-12-16): square and round, each its own row, the lock in the Print card\'s Speed rows');
   {
     await set('cal-wallout-shape', 'round'); await put('wallout');
