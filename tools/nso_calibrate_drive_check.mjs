@@ -549,12 +549,14 @@ async function main() {
     ['60', 'TMYPN cool plate (the A1 mini\'s Cool Plate), its maker says: PLA 30–50 °C · PETG 50–70 °C. With none locked on it, this PETG starts in the middle, 60 °C.']);
   await page.selectOption('#cal-filament', coolFilWas); await page.waitForTimeout(100);
   await set('cal-plate', 'Textured PEI Plate');
-  console.log('-- retraction cones: the pillars\' follow-up, the layout from its Shape');
-  await page.evaluate(() => { const el = document.getElementById('cal-retcone-shape'); el.value = 'needles'; el.dispatchEvent(new Event('change', { bubbles: true })); });
-  await put('retcone');
+  console.log('-- retraction: one test, the piece from its Shape (the owner, 2026-12-30)');
+  check('no cones test of its own: Pillars, Cones, Needles, Cluster in Retraction\'s Shape', await page.evaluate(() => [!!document.getElementById('cal-test-retcone'), [...document.getElementById('cal-retract-shape').options].map((o) => o.value)]), [false, ['pillars', 'cones', 'needles', 'cluster']]);
+  await page.evaluate(() => { const el = document.getElementById('cal-retract-shape'); el.value = 'needles'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await put('retract');
   const rcNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
   const rcRow = await val('slice-set-retract-test'), rcRead = await sliceNow(), rcG = await gcodeOf();
   const rcBands = (rcG.match(/; NSO retraction test: [\d.]+ mm/g) || []).length;
+  await page.evaluate(() => { const el = document.getElementById('cal-retract-shape'); el.value = 'pillars'; el.dispatchEvent(new Event('change', { bubbles: true })); });
   check('Needles on the plate, alone, the Retraction test row set (it never was, 2026-12-10: the pillars printed one length), and its bands in the file',
     [rcNames.length, /^Retraction needles [\d.]+-[\d.]+ mm$/.test(rcNames[0]), /^[\d.]+, [\d.]+, 4$/.test(rcRow), /layers/i.test(rcRead), rcBands >= 5], [1, true, true, true, true]);
   console.log('-- quick temperature: Start / Stop and the cluster (2026-12-10: "Tower or cluster covers both bases")');

@@ -1087,3 +1087,14 @@ The owner: *"1- Pressure Advance Test. Toggle option of tower or lines."* `pa` i
 Lines). Lines is the plan of the test that was Pressure advance: lines (`paline`, now `RETIRED`: off the card, still in `TEST_BY_ID`), with
 its own default range; changing the Shape puts that shape's own Start, Step and Stop in the boxes (`shapeResets`). Band is the tower's
 alone. Both lock the same K, as they did; the reading text says they are read at different speeds and need not agree to the last digit.
+
+## One retraction test: Pillars, Cones, Needles, Cluster (2026-12-30)
+
+The owner: *"1- Retraction test. Put the pillars into the dropdown of the cones test so any version can be put on the plate from the one
+test."* `retract` is titled Retraction and has a Shape box; the three cone layouts are the plan of the test that was Retraction: cones
+(`retcone`, now `RETIRED`). One default range for every shape, the filament's own (PLA 0.2 to 1.6, PETG 0.4 to 1.8, TPU 0 to 0.7): the
+cones' old default, 0.2 mm either side of the row's length, could show five bad lengths and lock one.
+
+**Still open (2026-12-31):** on the three cone shapes each length is a band of height, and the cone is slimmer the higher it goes, so
+length and slimness are mixed. The reading text says so. The fix under discussion: one set of cones for each length, side by side, which
+needs a retraction length a piece can carry.

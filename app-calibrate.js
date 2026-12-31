@@ -2041,14 +2041,19 @@
       resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
     },
     {
-      id: 'retract', title: 'Retraction: pillars',
-      fixes: 'Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.',
+      /* ONE TEST (the owner, 2026-12-30: "1- Retraction test. Put the pillars into the dropdown of the cones test so any version can be put
+         on the plate from the one test"): the Shape picks the piece - Pillars, or the cones test's three (TEST_BY_ID.retcone, off the card).
+         One default range for every shape, the filament's: the cones' own (0.2 mm either side of the row's length) could show five bad
+         lengths and lock one */
+      id: 'retract', title: 'Retraction',
+      fixes: 'Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length. Pillars for most parts; Cones, Needles and Cluster for filament that strings only on slim parts.',
       /* the owner, 2026-12-04: the P1S's rough spots were all where it lifts and moves - a nonplanar dome's rim, the wave's starts */
       params: function (ctx) {
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
-        return tpu ? { start: 0, step: 0.1, bands: 8 } : petg ? { start: 0.4, step: 0.2, bands: 8 } : { start: 0.2, step: 0.2, bands: 8 };
+        return Object.assign(tpu ? { start: 0, step: 0.1, bands: 8 } : petg ? { start: 0.4, step: 0.2, bands: 8 } : { start: 0.2, step: 0.2, bands: 8 }, { shape: shapeIn('retract', 'pillars') });
       },
       plan: function (ctx, p) {
+        if (RETCONE[p.shape]) return TEST_BY_ID.retcone.plan(ctx, p);
         var B = p.bandMm || 4, n = clamp(Math.round(p.bands), 2, 15), lens = [];
         for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
         /* TWO ROUND PINS (the owner, 2026-12-06, a MakerWorld stringing test: "something like this instead of the dual towers ... a clearer
@@ -2070,7 +2075,7 @@
           words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 34 mm of air between the pins.'
         };
       },
-      read: 'Look between the pins, against a dark background, and at the pins where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin\'s marks count the band.',
+      read: 'Look between the pins or cones, against a dark background, and where the nozzle arrives on each: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin\'s marks count the band. On Cones, Needles and Cluster the piece gets slimmer as it goes up, and slimmer strings more: a band near the top has the harder job, so strings there may be the slim tip and not the length.',
       unit: 'mm', step: 0.1,
       result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
       resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
@@ -2694,7 +2699,7 @@
   /* ONE TEST A SETTING (the owner, 2026-12-30: "Flow ratio test. Get rid of the \"full\" version. The quick is sufficient ... same thing with
      Temp section.. 1 nozzle temp test"): a setting's one test on the card is the short one. The long one it was made from stays here as
      what it is built on (TEST_BY_ID) - its plan, its lock and the records kept under its name - and is no longer a test of its own. */
-  var RETIRED = { flow: 1, temp: 1, paline: 1 };
+  var RETIRED = { flow: 1, temp: 1, paline: 1, retcone: 1 };
   TESTS = TESTS.filter(function (t) { return !RETIRED[t.id]; });
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });

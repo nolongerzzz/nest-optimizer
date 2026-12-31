@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
 
 const FIL = 'preset-tpu-siraya-tech-tpu-air-270c-65a', RATIO = 0.52, LINE = 0.0754, FIRST_LINE = 0.0914, FIL_AREA = 2.405;
-const TESTS = ['bed', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'pa:lines', 'efoot'];
+const TESTS = ['bed', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retract:cones', 'pa', 'pa:lines', 'efoot'];
 /* Cooling: full part's layers from the third up, as its defaults lay them (3 solid at the bottom, then 5 sparse and 3 solid, 3 times):
    S solid, s sparse, B a bridge over sparse */
 const COOL_LAYERS = 'S' + ('sssssBSS').repeat(3);
@@ -110,7 +110,7 @@ await page.evaluate(() => document.querySelectorAll('details.cal-sec').forEach((
 
 for (const entry of TESTS) {
   /* 'pa:lines': the test with its Shape set (and put back after) */
-  const [tid, shape] = entry.split(':'), id = shape === 'lines' ? 'paline' : tid;
+  const [tid, shape] = entry.split(':'), id = shape === 'lines' ? 'paline' : shape === 'cones' ? 'retcone' : tid;
   if (shape) await page.evaluate(([t, v]) => { const e = document.getElementById('cal-' + t + '-shape'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, [tid, shape]);
   const put = await page.evaluate(async (i) => { const r = await window.NSO_Calibrate.card.putOnPlate(i); return r && { ok: r.ok, reason: r.reason }; }, tid);
   await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });

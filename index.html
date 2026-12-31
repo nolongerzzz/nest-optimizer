@@ -609,8 +609,15 @@
                     <details class="cal-sec" id="cal-sec-retract">
                       <summary class="cal-sec-head" title="Starts and stops: strings, blobs and gaps after a travel.">Retraction</summary>
                       <div class="cal-test" id="cal-test-retract">
-                        <p class="cal-test-head"><span class="cal-n">14</span> Retraction: pillars</p>
-                        <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length.</p>
+                        <p class="cal-test-head"><span class="cal-n">14</span> Retraction</p>
+                        <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length. Pillars for most parts; Cones, Needles and Cluster for filament that strings only on slim parts.</p>
+                        <label class="vp-bend-field" for="cal-retract-shape">Shape
+                          <select id="cal-retract-shape" class="vp-select" autocomplete="off" title="Pillars: two 6 mm pins 34 mm apart, the same width all the way up - most parts. Cones: two 10 mm cones 34 mm apart, 2 mm tips - parts that end in points. Needles: two 4 mm spikes 15 mm apart, 1 mm tips - fine details. Cluster: five 8 mm cones in a ring, short hops every way - many small parts on one plate.">
+                            <option value="pillars" selected>Pillars</option>
+                            <option value="cones">Cones</option>
+                            <option value="needles">Needles</option>
+                            <option value="cluster">Cluster</option>
+                          </select></label>
                         <label class="vp-bend-field" for="cal-retract-start">Start
                           <input type="number" id="cal-retract-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
                         <label class="vp-bend-field" for="cal-retract-step">Step
@@ -622,7 +629,7 @@
                           <button id="cal-retract-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-retract-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look between the pins, against a dark background, and at the pins where the nozzle arrives: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin's marks count the band.</p>
+                        <p class="hint cal-read">Look between the pins or cones, against a dark background, and where the nozzle arrives on each: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin's marks count the band. On Cones, Needles and Cluster the piece gets slimmer as it goes up, and slimmer strings more: a band near the top has the harder job, so strings there may be the slim tip and not the length.</p>
                         <p id="cal-retract-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-retract-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
                         <p id="cal-retract-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -633,42 +640,11 @@
                           <button id="cal-retract-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-retract-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
-                      <div class="cal-test" id="cal-test-retcone">
-                        <p class="cal-test-head"><span class="cal-n">15</span> Retraction: cones</p>
-                        <p class="hint cal-fixes">The pillars' follow-up, for filament that strings only on slim parts: cones a travel apart, each band its own retraction length about the one the pillars locked. Cones for parts that end in points, Needles for fine details, Cluster for many small parts.</p>
-                        <label class="vp-bend-field" for="cal-retcone-start">Start
-                          <input type="number" id="cal-retcone-start" step="0.05" inputmode="decimal" autocomplete="off" title="The first band's value."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-retcone-step">Step
-                          <input type="number" id="cal-retcone-step" step="0.05" inputmode="decimal" autocomplete="off" title="How much each band changes from the one before."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-retcone-stop">Stop
-                          <input type="number" id="cal-retcone-stop" step="0.05" inputmode="decimal" autocomplete="off" title="The last band's value: the test runs from Start to Stop, a band every Step (below Start steps down)."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-retcone-shape">Shape
-                          <select id="cal-retcone-shape" class="vp-select" autocomplete="off" title="Cones: two 10 mm cones 34 mm apart, 2 mm tips - parts that end in points. Needles: two 4 mm spikes 15 mm apart, 1 mm tips - fine details. Cluster: five 8 mm cones in a ring, short hops every way - many small parts on one plate.">
-                            <option value="cones" selected>Cones</option>
-                            <option value="needles">Needles</option>
-                            <option value="cluster">Cluster</option>
-                          </select></label>
-                        <div class="cal-put-row">
-                          <button id="cal-retcone-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-retcone-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-retcone-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look between the cones against a dark background, from the tips down: the slimmer the cone, the more it strings, so the top bands are the hard ones. Too little retraction leaves strings or hairs between them; too much leaves a thin or missing start on the cone where the nozzle arrives. Pick the shortest band with no strings at the height you care about; the fin's marks count the band.</p>
-                        <p id="cal-retcone-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-retcone-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
-                        <p id="cal-retcone-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-retcone-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-retcone-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-retcone-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
-                          <button id="cal-retcone-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-overhangs">
                       <summary class="cal-sec-head" title="What the printer lays over open air: waves out from a pillar, and the stair they climb.">Overhangs</summary>
                       <div class="cal-test" id="cal-test-waves">
-                        <p class="cal-test-head"><span class="cal-n">16</span> Waves</p>
+                        <p class="cal-test-head"><span class="cal-n">15</span> Waves</p>
                         <p class="hint cal-fixes">The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
                         <label class="vp-bend-field" for="cal-waves-shape">Shape
                           <select id="cal-waves-shape" class="vp-select" autocomplete="off" title="Straight: a post and the band straight out from it, Reach out and Width wide. Round: a 12 mm round post, the band a disc Reach out all round - the fronts as rings. Outside corner: a 10 mm square post, the band Reach out on two sides and round the corner between. Inside corner: an L-shaped post, the square between its arms (Reach a side) filled - fronts from both arms meeting in the corner. Width is the straight band's alone.">
@@ -854,7 +830,7 @@
                           <button id="cal-waves-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-stair">
-                        <p class="cal-test-head"><span class="cal-n">17</span> Wave stair</p>
+                        <p class="cal-test-head"><span class="cal-n">16</span> Wave stair</p>
                         <p class="hint cal-fixes">A floating staircase at the card's wave settings - the Waves test's winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.</p>
                         <label class="vp-bend-field" for="cal-stair-shape">Shape
                           <select id="cal-stair-shape" class="vp-select" autocomplete="off" title="Straight: steps out from a post on pillars. Round: rings round a round post, each on a ring wall. Spiral: treads round a column, each held by the column alone. Open treads: two saw-tooth stringers stood up, the treads across between them, each laid as waves from one to the other.">
@@ -882,7 +858,7 @@
                     <details class="cal-sec" id="cal-sec-reference">
                       <summary class="cal-sec-head" title="Charts to print once and keep: nothing in them is ticked or locked.">Reference tests</summary>
                       <div class="cal-test" id="cal-test-fuzzy">
-                        <p class="cal-test-head"><span class="cal-n">18</span> Fuzzy skin wall</p>
+                        <p class="cal-test-head"><span class="cal-n">17</span> Fuzzy skin wall</p>
                         <p class="hint cal-fixes">Which fuzzy skin to print with: a standing wall of tiles, a column each noise type (Billow, Perlin, Ridged, Voronoi, Classic), each row thicker and coarser than the one under it, read side by side.</p>
                         <label class="vp-bend-field" for="cal-fuzzy-start">Thickness from
                           <input type="number" id="cal-fuzzy-start" step="0.05" inputmode="decimal" autocomplete="off" title="The bottom row's fuzzy skin thickness."><span>mm</span></label>
@@ -904,7 +880,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-wallfill">
-                        <p class="cal-test-head"><span class="cal-n">19</span> Walls and infill grid</p>
+                        <p class="cal-test-head"><span class="cal-n">18</span> Walls and infill grid</p>
                         <p class="hint cal-fixes">How firm a part is: a grid of blocks, a row each wall loops 1 to 5, a column each infill density from From to To a Step apart, gyroid, open on top unless asked - one grid a filament, to squeeze side by side. A reference: nothing is locked.</p>
                         <label class="vp-bend-field" for="cal-wallfill-from">Infill from
                           <input type="number" id="cal-wallfill-from" step="5" inputmode="decimal" autocomplete="off" title="The left column's infill density, 0 to 99."><span>%</span></label>
@@ -931,7 +907,7 @@
                     <details class="cal-sec" id="cal-sec-special">
                       <summary class="cal-sec-head" title="The NSO-only tests: the step-back limit, nonplanar domes, ironing, the torture test and clarity.">Special tests</summary>
                       <div class="cal-test" id="cal-test-wavestep">
-                        <p class="cal-test-head"><span class="cal-n">20</span> Step-back limit</p>
+                        <p class="cal-test-head"><span class="cal-n">19</span> Step-back limit</p>
                         <p class="hint cal-fixes">How many levels the nozzle can climb behind a fresh line before something on the toolhead touches what it laid - on solid ground, no waves. Stairs: four small stairs, one toward each side of the nozzle, built a level at a time; after each level the nozzle comes back down to the foot and runs along it, dry. Each stair is strips side by side, each stopping at its own number of levels: a strip the toolhead touched is marked. Slabs: the sweep itself, a slab for each number of levels - slow; for a last look at the number.</p>
                         <label class="vp-bend-field" for="cal-wavestep-shape">Method
                           <select id="cal-wavestep-shape" class="vp-select" autocomplete="off" title="Stairs: four small stairs, one toward each side of the nozzle, built a level at a time with a dry run along the foot after each - about 20 minutes for 2 to 20 levels, every side. Slabs: the sweep itself, a slab for each number of levels, one side only - about an hour for five; for a last look at the number the stairs gave.">
@@ -963,7 +939,7 @@
                           <button id="cal-wavestep-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-npdome">
-                        <p class="cal-test-head"><span class="cal-n">21</span> Nonplanar domes</p>
+                        <p class="cal-test-head"><span class="cal-n">20</span> Nonplanar domes</p>
                         <p class="hint cal-fixes">How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start's slope alone, so the print never leaves it - for a last look at one slope, the locked one say. The slopes, patterns, curved layers and speed are this card's; layer height, walls and infill are the Print card's.</p>
                         <label class="vp-bend-field" for="cal-npdome-shape">Print
                           <select id="cal-npdome-shape" class="vp-select" autocomplete="off" title="Row of domes: one for each slope from Start to Stop - the printer goes from dome to dome at every layer. One dome: Start's slope alone, printed without leaving it - to check one slope, the locked one say.">
@@ -1025,7 +1001,7 @@
                           <button id="cal-npdome-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-ironflat">
-                        <p class="cal-test-head"><span class="cal-n">22</span> Ironing: flat</p>
+                        <p class="cal-test-head"><span class="cal-n">21</span> Ironing: flat</p>
                         <p class="hint cal-fixes">Ironing on a flat top: a card of tiles, each ironed with its own settings. A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.</p>
                         <label class="vp-bend-field" for="cal-ironflat-start">Flow from
                           <input type="number" id="cal-ironflat-start" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The left column's ironing flow, % of a full line's plastic."><span>%</span></label>
@@ -1084,7 +1060,7 @@
                           <button id="cal-ironflat-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-ironcurve">
-                        <p class="cal-test-head"><span class="cal-n">23</span> Ironing: curved</p>
+                        <p class="cal-test-head"><span class="cal-n">22</span> Ironing: curved</p>
                         <p class="hint cal-fixes">Ironing on a curved top: a card of small domes, printed with nonplanar layers and ironed along the curve, each with its own settings. A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.</p>
                         <label class="vp-bend-field" for="cal-ironcurve-start">Flow from
                           <input type="number" id="cal-ironcurve-start" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The left column's ironing flow, % of a full line's plastic."><span>%</span></label>
@@ -1160,7 +1136,7 @@
                           <button id="cal-ironcurve-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-torture">
-                        <p class="cal-test-head"><span class="cal-n">24</span> Torture test</p>
+                        <p class="cal-test-head"><span class="cal-n">23</span> Torture test</p>
                         <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
                         <label class="vp-bend-field" for="cal-torture-shape">Print
                           <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
@@ -1182,7 +1158,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
-                        <p class="cal-test-head"><span class="cal-n">25</span> Clarity: glass</p>
+                        <p class="cal-test-head"><span class="cal-n">24</span> Clarity: glass</p>
                         <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -6035,7 +6011,7 @@
   <script src="nso-owner-presets.js?v=9c369b2c"></script>
   <script src="app-print.js?v=a9a314ab"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=6e92f52d"></script>
+  <script src="app-calibrate.js?v=9836e71a"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

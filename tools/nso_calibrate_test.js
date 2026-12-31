@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -1429,10 +1429,17 @@ async function main() {
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Wall speed, Retraction, Overhangs, Reference, Special in that order, every test in its own, then What\'s wrong?',
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAll.every((a, i) => a > quickAt && (i === 0 || a > secAll[i - 1])) && wrongAt > secAll[7] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && html.indexOf('id="cal-test-temp"') < 0 && html.indexOf('id="cal-test-qfan"') < 0 && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
-        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && html.indexOf('id="cal-test-paline"') < 0 && html.indexOf('id="cal-pa-shape"') > 0 && within('retract', 'retract') && within('retcone', 'retract') &&
+        within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && html.indexOf('id="cal-test-paline"') < 0 && html.indexOf('id="cal-pa-shape"') > 0 && within('retract', 'retract') && html.indexOf('id="cal-test-retcone"') < 0 && html.indexOf('id="cal-retract-shape"') > 0 &&
         within('wallout', 'speed') && within('wallin', 'speed') && within('smallperim', 'speed') &&
         within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'overhangs') && within('stair', 'overhangs') && html.indexOf('id="cal-test-waves"') < html.indexOf('id="cal-test-stair"') &&
         within('wavestep', 'special') && within('npdome', 'special') && within('ironflat', 'special') && within('ironcurve', 'special') && within('torture', 'special') && within('clarity', 'special'));
+    { /* ONE RETRACTION TEST (the owner, 2026-12-30: "Put the pillars into the dropdown of the cones test so any version can be put on the plate from the one test") */
+      const R = CAL.test('retract'), rc = ctxFor('bambu-petg-basic'), d = R.params(Object.assign({}, rc, { rows: Object.assign({}, rc.rows, { retractLen: 0.45 }) }));
+      const names = ['pillars', 'cones', 'needles', 'cluster'].map(shape => R.plan(rc, Object.assign({}, d, { shape })).pieces[0].name);
+      check('one retraction test, Pillars, Cones, Needles or Cluster by its Shape: the filament\'s whole range whatever the row holds (not 0.2 mm either side of it), every shape banded by the same row, one lock, the cones test off the card',
+        R.title === 'Retraction' && d.start === 0.4 && d.step === 0.2 && d.bands === 8 && d.shape === 'pillars' && !CAL.ALL.some(t => t.id === 'retcone') && CAL.catOf(CAL.test('retcone')) === 'retract' &&
+          names.join('|') === 'Retraction pins 0.4-1.8 mm|Retraction cones 0.4-1.8 mm|Retraction needles 0.4-1.8 mm|Retraction cluster 0.4-1.8 mm', JSON.stringify([d, names]));
+    }
     { /* ONE PRESSURE ADVANCE TEST (the owner, 2026-12-30: "Toggle option of tower or lines") */
       const P = CAL.test('pa'), pc = ctxFor('bambu-petg-basic'), tw = P.plan(pc, Object.assign(P.params(pc), { shape: 'tower' })), ln = P.plan(pc, Object.assign({}, CAL.test('paline').params(pc), { shape: 'lines' }));
       check('one pressure advance test, Tower or Lines by its Shape: the tower by default, the lines the same plan the lines test had, one lock (K) for both, the lines test off the card',
