@@ -1184,15 +1184,28 @@
     function find(x) { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
     function union(a, b) { a = find(a); b = find(b); if (a !== b) parent[b] = a; }
 
-    var inv = 1 / weldTol, map = new Map();
+    /* The corners are welded by their place rounded to weldTol. It was a Map
+       keyed by a string a corner - three strings a flagged triangle, and a
+       figure of millions has a million flagged. Now an open-addressed table
+       of the corner first seen at each place (its flagged triangle and which
+       of its three corners), compared by the same rounded numbers. */
+    var inv = 1 / weldTol, size = 16;
+    while (size < flagged.length * 6) size *= 2;
+    var mask = size - 1, tab = new Int32Array(size).fill(-1);
+    function same(u, v) { return u === v || (u !== u && v !== v); }
     for (var f = 0; f < flagged.length; f++) {
       var o = flagged[f] * 9;
       for (var v = 0; v < 3; v++) {
-        var key = Math.round(soup[o + v * 3] * inv) + '|' +
-                  Math.round(soup[o + v * 3 + 1] * inv) + '|' +
-                  Math.round(soup[o + v * 3 + 2] * inv);
-        var prev = map.get(key);
-        if (prev === undefined) map.set(key, f); else union(prev, f);
+        var qx = Math.round(soup[o + v * 3] * inv), qy = Math.round(soup[o + v * 3 + 1] * inv), qz = Math.round(soup[o + v * 3 + 2] * inv);
+        var h = (Math.imul(qx | 0, 73856093) ^ Math.imul(qy | 0, 19349663) ^ Math.imul(qz | 0, 83492791)) & mask, prev = -1;
+        for (;;) {
+          var c = tab[h];
+          if (c < 0) break;
+          var co = flagged[(c / 3) | 0] * 9 + (c % 3) * 3;
+          if (same(Math.round(soup[co] * inv), qx) && same(Math.round(soup[co + 1] * inv), qy) && same(Math.round(soup[co + 2] * inv), qz)) { prev = (c / 3) | 0; break; }
+          h = (h + 1) & mask;
+        }
+        if (prev < 0) tab[h] = f * 3 + v; else union(prev, f);
       }
     }
     var groups = new Map();

@@ -178,6 +178,7 @@
   var FOOT_STEP_MM = 0.25;           /* the footprint's sample step (a cell is pitch / round(pitch / step) of it) */
   var SAME_Z_MM = 1e-4;              /* two hits this close on one ray are one crossing */
   var HIT_EPS_MM = 1e-3;
+  var PROBE_PAD_MM = 0.05;           /* probeDir: the buckets it reads reach this far past the ray's own segment */
   var FAN_AZIMUTHS = 16;             /* exposed-only fan: headings round a blocked spot's normal... */
   var FAN_ELEVATIONS_DEG = [0.5, 5, 15, 30, 50, 70];   /* ...each at these angles above the face's own plane */
 
@@ -224,57 +225,100 @@
     return false;
   }
 
+  /* ---- THE TRIANGLES, as arrays (the mesh `M`). A figure of five million
+     triangles cannot have an object a triangle - three small arrays each, and
+     the heap is gone before a ray is cast. So a triangle is a number `g`: the
+     piece's own first (g < M.nOwn), then the occluders', each in its soup's
+     order, the ones with no area left out. Its box is six numbers in M.lo /
+     M.hi, its soup and place in it M.triS / M.triT. The object the rest of
+     this file reads (T.n, T.lo, T.own, T.idx, T.painted ...) is made the
+     first time a ray HITS the triangle and kept (M.T(g)), so there are as
+     many as there are hits, not as there are triangles, and two hits on one
+     triangle still hold the same object. ---- */
+
   /* ---- an index for rays along one cardinal axis. Every triangle is filed
      by its extent in the two coordinates across the axis, so a ray along
      the axis only ever tests the handful in its own bucket. Built once per
-     axis (z for the columns, x and y for the bridge and ridge probes). ---- */
-  function buildAxisIndex(tris, axis) {
-    var a = (axis + 1) % 3, b = (axis + 2) % 3;
+     axis (z for the columns, x and y for the bridge and ridge probes).
+     The buckets are one Int32Array (`list`), bucket c being
+     list[start[c] .. start[c + 1]), each in the triangles' own order - the
+     order the old per-bucket arrays were pushed in.
+     HOW FINE. A line tests the triangles of the one bucket it is in whose box
+     holds it, whatever the grid: the grid's pitch changes the work, never the
+     answer. It was sqrt(n) a side up to 256; past 65,536 triangles that left
+     n / 65,536 and more to a bucket, every one of them tested by every line.
+     It now goes on to 1024 a side, and steps back down (halving, no lower
+     than 256) while the filing would take more than 8 entries a triangle - a
+     few very long triangles across a fine grid. ---- */
+  var AXIS_SIDE_MAX = 1024, AXIS_SIDE_OLD = 256, AXIS_FILL_MAX = 8;
+  /* The exposure grid (rayOut): it stopped at 128 a side, 320 triangles and
+     more to a cell on a figure of five million, and a sideways ray reads a
+     whole row of cells. A ray's answer is "did it meet the piece before the
+     box wall", which no grid pitch decides; 512 a side for the pieces big
+     enough to want it (262,144 triangles and up), sqrt(n) below as before. */
+  var XG_SIDE_MAX = 512;
+  function cellAt(v, mn, w, side) {
+    return Math.max(0, Math.min(side - 1, Math.floor((v - mn) / w)));
+  }
+  function fileTris(n, lo, hi, a, b, mna, mnb, wa, wb, side, countOnly) {
+    var start = new Int32Array(side * side + 1), g, i, j, total = 0;
+    for (g = 0; g < n; g++) {
+      var i0 = cellAt(lo[g * 3 + a], mna, wa, side), i1 = cellAt(hi[g * 3 + a], mna, wa, side);
+      var j0 = cellAt(lo[g * 3 + b], mnb, wb, side), j1 = cellAt(hi[g * 3 + b], mnb, wb, side);
+      for (j = j0; j <= j1; j++) for (i = i0; i <= i1; i++) start[j * side + i + 1]++;
+      total += (i1 - i0 + 1) * (j1 - j0 + 1);
+    }
+    if (countOnly) return total;
+    for (i = 0; i < side * side; i++) start[i + 1] += start[i];
+    var list = new Int32Array(total), at = start.slice(0, side * side);
+    for (g = 0; g < n; g++) {
+      var p0 = cellAt(lo[g * 3 + a], mna, wa, side), p1 = cellAt(hi[g * 3 + a], mna, wa, side);
+      var q0 = cellAt(lo[g * 3 + b], mnb, wb, side), q1 = cellAt(hi[g * 3 + b], mnb, wb, side);
+      for (i = p0; i <= p1; i++) for (j = q0; j <= q1; j++) list[at[j * side + i]++] = g;
+    }
+    return { start: start, list: list };
+  }
+  function buildAxisIndex(M, axis) {
+    var a = (axis + 1) % 3, b = (axis + 2) % 3, n = M.n, lo = M.lo, hi = M.hi;
     var mna = Infinity, mxa = -Infinity, mnb = Infinity, mxb = -Infinity, k;
-    for (k = 0; k < tris.length; k++) {
-      var T = tris[k];
-      if (T.lo[a] < mna) mna = T.lo[a];
-      if (T.hi[a] > mxa) mxa = T.hi[a];
-      if (T.lo[b] < mnb) mnb = T.lo[b];
-      if (T.hi[b] > mxb) mxb = T.hi[b];
+    for (k = 0; k < n; k++) {
+      if (lo[k * 3 + a] < mna) mna = lo[k * 3 + a];
+      if (hi[k * 3 + a] > mxa) mxa = hi[k * 3 + a];
+      if (lo[k * 3 + b] < mnb) mnb = lo[k * 3 + b];
+      if (hi[k * 3 + b] > mxb) mxb = hi[k * 3 + b];
     }
-    var side = Math.max(1, Math.min(256, Math.round(Math.sqrt(tris.length))));
-    var wa = Math.max(mxa - mna, 1e-6) / side, wb = Math.max(mxb - mnb, 1e-6) / side;
-    var cells = new Array(side * side);
-    for (k = 0; k < tris.length; k++) {
-      var t = tris[k];
-      var i0 = Math.max(0, Math.min(side - 1, Math.floor((t.lo[a] - mna) / wa)));
-      var i1 = Math.max(0, Math.min(side - 1, Math.floor((t.hi[a] - mna) / wa)));
-      var j0 = Math.max(0, Math.min(side - 1, Math.floor((t.lo[b] - mnb) / wb)));
-      var j1 = Math.max(0, Math.min(side - 1, Math.floor((t.hi[b] - mnb) / wb)));
-      for (var i = i0; i <= i1; i++) for (var j = j0; j <= j1; j++) {
-        var c = j * side + i;
-        if (!cells[c]) cells[c] = [];
-        cells[c].push(t);
-      }
+    var side = Math.max(1, Math.min(AXIS_SIDE_MAX, Math.round(Math.sqrt(n))));
+    var wa, wb;
+    for (;;) {
+      wa = Math.max(mxa - mna, 1e-6) / side; wb = Math.max(mxb - mnb, 1e-6) / side;
+      if (side <= AXIS_SIDE_OLD) break;
+      if (fileTris(n, lo, hi, a, b, mna, mnb, wa, wb, side, true) <= AXIS_FILL_MAX * n) break;
+      side = Math.max(AXIS_SIDE_OLD, side >> 1);
     }
-    return { axis: axis, a: a, b: b, side: side, mna: mna, mnb: mnb, wa: wa, wb: wb, cells: cells };
+    var F = fileTris(n, lo, hi, a, b, mna, mnb, wa, wb, side, false);
+    return { axis: axis, a: a, b: b, side: side, mna: mna, mnb: mnb, wa: wa, wb: wb, start: F.start, list: F.list };
   }
 
   /* Every crossing of the whole line through p along the index's axis, as
      { s: coordinate along the axis, T }, sorted by s. The ray starts below
      everything (origin = sMin - 1) so one pass sees both directions. */
-  function lineHits(ix, p, sMin) {
-    var a = ix.a, b = ix.b, ax = ix.axis;
-    var i = Math.max(0, Math.min(ix.side - 1, Math.floor((p[a] - ix.mna) / ix.wa)));
-    var j = Math.max(0, Math.min(ix.side - 1, Math.floor((p[b] - ix.mnb) / ix.wb)));
-    var list = ix.cells[j * ix.side + i];
+  function lineHits(M, ix, p, sMin) {
+    var a = ix.a, b = ix.b, ax = ix.axis, lo = M.lo, hi = M.hi;
+    var i = cellAt(p[a], ix.mna, ix.wa, ix.side);
+    var j = cellAt(p[b], ix.mnb, ix.wb, ix.side);
+    var c = j * ix.side + i, k0 = ix.start[c], k1 = ix.start[c + 1];
     var out = [];
-    if (!list) return out;
+    if (k1 === k0) return out;
     var o = [p[0], p[1], p[2]];
     o[ax] = sMin - 1;
     var d = [0, 0, 0];
     d[ax] = 1;
-    for (var k = 0; k < list.length; k++) {
-      var T = list[k];
-      if (p[a] < T.lo[a] || p[a] > T.hi[a] || p[b] < T.lo[b] || p[b] > T.hi[b]) continue;
-      var tt = rayTri(o[0], o[1], o[2], d[0], d[1], d[2], T.soup, T.o);
-      if (tt > 0) out.push({ s: o[ax] + tt, T: T });
+    var pa = p[a], pb = p[b];
+    for (var k = k0; k < k1; k++) {
+      var g = ix.list[k], g3 = g * 3;
+      if (pa < lo[g3 + a] || pa > hi[g3 + a] || pb < lo[g3 + b] || pb > hi[g3 + b]) continue;
+      var tt = rayTri(o[0], o[1], o[2], d[0], d[1], d[2], M.soups[M.triS[g]], M.triT[g] * 9);
+      if (tt > 0) out.push({ s: o[ax] + tt, T: M.T(g) });
     }
     out.sort(function (u, v) { return u.s - v.s; });
     return out;
@@ -294,6 +338,98 @@
       if (!dup) out.push(h);
     }
     return out;
+  }
+
+  /* ---- creases and tips: the downward-facing triangles of the piece, welded.
+     What detect()'s crease pass reads, built once a piece:
+
+       vpos            a welded vertex's place: the first corner seen there
+       eA, eB          an edge's two vertices, in the order its first triangle
+                       gave them; edges in the order they were first met
+       eCnt            how many triangles meet on it (3 = three or more)
+       eT0, eO0 / eT1, eO1   its first two triangles (g) and each one's corner
+                       opposite the edge
+       vTip            1 where a vertex is the lowest of every vertex it shares
+                       an edge with, and every one of those edges has exactly
+                       two triangles: a tip
+
+     It was a Map of strings to vertices, a Set a vertex and a Map of strings
+     to edge objects - gigabytes on a figure of millions of triangles. The
+     same welding (a corner's place rounded to 1e-4 mm), the same numbering
+     (first met, first numbered), in arrays with two open-addressed tables. ---- */
+  function weldDownward(M) {
+    var soup = M.soups[0], nd = 0, g;
+    for (g = 0; g < M.nOwn; g++) if (M.nz[g] < 0) nd++;
+    var size = 16;
+    while (size < nd * 6) size *= 2;                 /* at most 3 corners and 3 edges a triangle: half full at worst */
+    var mask = size - 1;
+    var vTab = new Int32Array(size).fill(-1), eTab = new Int32Array(size).fill(-1);
+    var vCap = Math.max(16, nd), nV = 0, vpos = new Float64Array(vCap * 3);
+    var eCap = Math.max(16, nd * 2), nE = 0;
+    var eA = new Int32Array(eCap), eB = new Int32Array(eCap), eCnt = new Uint8Array(eCap);
+    var eT0 = new Int32Array(eCap), eO0 = new Int32Array(eCap), eT1 = new Int32Array(eCap), eO1 = new Int32Array(eCap);
+    function grown(arr, n) { var out = new arr.constructor(n); out.set(arr); return out; }
+    function same(u, v) { return u === v || (u !== u && v !== v); }
+    function vkey(x, y, z) {
+      var qx = Math.round(x * 1e4), qy = Math.round(y * 1e4), qz = Math.round(z * 1e4);
+      var h = (Math.imul(qx | 0, 73856093) ^ Math.imul(qy | 0, 19349663) ^ Math.imul(qz | 0, 83492791)) & mask;
+      for (;;) {
+        var id = vTab[h];
+        if (id < 0) break;
+        if (same(Math.round(vpos[id * 3] * 1e4), qx) && same(Math.round(vpos[id * 3 + 1] * 1e4), qy) &&
+            same(Math.round(vpos[id * 3 + 2] * 1e4), qz)) return id;
+        h = (h + 1) & mask;
+      }
+      if (nV === vCap) { vCap *= 2; vpos = grown(vpos, vCap * 3); }
+      vTab[h] = nV;
+      vpos[nV * 3] = x; vpos[nV * 3 + 1] = y; vpos[nV * 3 + 2] = z;
+      return nV++;
+    }
+    function edge(a, b, tg, opp) {
+      var u = a < b ? a : b, v = a < b ? b : a;
+      var h = (Math.imul(u, 73856093) ^ Math.imul(v, 19349663)) & mask, e;
+      for (;;) {
+        e = eTab[h];
+        if (e < 0) break;
+        if ((eA[e] === a && eB[e] === b) || (eA[e] === b && eB[e] === a)) break;
+        h = (h + 1) & mask;
+      }
+      if (e < 0) {
+        if (nE === eCap) {
+          eCap *= 2;
+          eA = grown(eA, eCap); eB = grown(eB, eCap); eCnt = grown(eCnt, eCap);
+          eT0 = grown(eT0, eCap); eO0 = grown(eO0, eCap); eT1 = grown(eT1, eCap); eO1 = grown(eO1, eCap);
+        }
+        e = eTab[h] = nE++;
+        eA[e] = a; eB[e] = b;
+      }
+      if (eCnt[e] === 0) { eT0[e] = tg; eO0[e] = opp; }
+      else if (eCnt[e] === 1) { eT1[e] = tg; eO1[e] = opp; }
+      if (eCnt[e] < 3) eCnt[e]++;
+    }
+    var ids = [0, 0, 0];
+    for (g = 0; g < M.nOwn; g++) {
+      if (!(M.nz[g] < 0)) continue;
+      var o = M.triT[g] * 9;
+      for (var vv = 0; vv < 3; vv++) ids[vv] = vkey(soup[o + vv * 3], soup[o + vv * 3 + 1], soup[o + vv * 3 + 2]);
+      for (var ee = 0; ee < 3; ee++) {
+        var a = ids[ee], b = ids[(ee + 1) % 3];
+        if (a === b) continue;
+        edge(a, b, g, ids[(ee + 2) % 3]);
+      }
+    }
+    /* a tip: a vertex with an edge, every edge of it two-faced and rising */
+    var vTip = new Uint8Array(nV), has = new Uint8Array(nV);
+    vTip.fill(1);
+    for (var e2 = 0; e2 < nE; e2++) {
+      var p = eA[e2], q = eB[e2];
+      has[p] = 1; has[q] = 1;
+      if (eCnt[e2] !== 2) { vTip[p] = 0; vTip[q] = 0; continue; }
+      if (!(vpos[q * 3 + 2] > vpos[p * 3 + 2] + 1e-6)) vTip[p] = 0;
+      if (!(vpos[p * 3 + 2] > vpos[q * 3 + 2] + 1e-6)) vTip[q] = 0;
+    }
+    for (var v2 = 0; v2 < nV; v2++) if (!has[v2]) vTip[v2] = 0;
+    return { nVerts: nV, vpos: vpos, nEdges: nE, eA: eA, eB: eB, eCnt: eCnt, eT0: eT0, eO0: eO0, eT1: eT1, eO1: eO1, vTip: vTip };
   }
 
   /* ===================================================================== */
@@ -328,45 +464,82 @@
     var occluders = opts.occluders || [];
 
     /* ---- every triangle, the piece's own and the occluders', once ---- */
-    var tris = [], own = [], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    /* The mesh as arrays, its ray indexes and its welded creases are the
+       piece's, not the pitch's: the finer look (seedPitchMm, below) is this
+       same function called again on the same piece, and is handed them
+       (opts._shared) instead of building a second copy of each. */
+    var SH = opts._shared || {};
+    var lo = SH.lo || [Infinity, Infinity, Infinity], hi = SH.hi || [-Infinity, -Infinity, -Infinity];
+    var M = SH.M;
+    if (!M) {
     var all = [{ soup: rawTris, own: true }];
     for (var q = 0; q < occluders.length; q++) {
       if (occluders[q] && occluders[q].length >= 9) all.push({ soup: occluders[q], own: false });
     }
+    /* the mesh, as arrays (see THE TRIANGLES above). A box is kept in single
+       precision when every soup is - it is then the soup's own numbers, to
+       the bit - and in double otherwise. */
+    var cap = 0, f32 = true, soups = [];
+    for (var s0 = 0; s0 < all.length; s0++) {
+      cap += (all[s0].soup.length / 9) | 0;
+      soups.push(all[s0].soup);
+      if (!(all[s0].soup instanceof Float32Array)) f32 = false;
+    }
+    M = {
+      n: 0, nOwn: 0, soups: soups,
+      triS: new Uint16Array(cap), triT: new Int32Array(cap), nz: new Float64Array(cap),
+      lo: f32 ? new Float32Array(cap * 3) : new Float64Array(cap * 3),
+      hi: f32 ? new Float32Array(cap * 3) : new Float64Array(cap * 3),
+      made: new Map(),
+      T: function (g) {
+        var T = M.made.get(g);
+        if (T) return T;
+        var sp = M.soups[M.triS[g]], o = M.triT[g] * 9, n = triNormal(sp, o), isOwn = g < M.nOwn;
+        T = {
+          soup: sp, o: o, n: n, own: isOwn, idx: isOwn ? M.triT[g] : -1, g: g,
+          lo: [M.lo[g * 3], M.lo[g * 3 + 1], M.lo[g * 3 + 2]],
+          hi: [M.hi[g * 3], M.hi[g * 3 + 1], M.hi[g * 3 + 2]],
+          painted: false
+        };
+        if (isOwn && skipList.length) T.painted = onSkippedFace(n, o, sp, skipList, planeTol);
+        M.made.set(g, T);
+        return T;
+      }
+    };
     for (var s = 0; s < all.length; s++) {
       var soup = all[s].soup, nt = (soup.length / 9) | 0;
       for (var t = 0; t < nt; t++) {
         var o = t * 9, n = triNormal(soup, o);
         if (!n) continue;
-        var T = {
-          soup: soup, o: o, n: n, own: all[s].own, idx: all[s].own ? t : -1,
-          lo: [Math.min(soup[o], soup[o + 3], soup[o + 6]), Math.min(soup[o + 1], soup[o + 4], soup[o + 7]),
-               Math.min(soup[o + 2], soup[o + 5], soup[o + 8])],
-          hi: [Math.max(soup[o], soup[o + 3], soup[o + 6]), Math.max(soup[o + 1], soup[o + 4], soup[o + 7]),
-               Math.max(soup[o + 2], soup[o + 5], soup[o + 8])],
-          painted: false
-        };
-        if (T.own && skipList.length) T.painted = onSkippedFace(n, o, soup, skipList, planeTol);
-        tris.push(T);
-        if (T.own) {
-          own.push(T);
-          for (var k = 0; k < 3; k++) {
-            if (T.lo[k] < lo[k]) lo[k] = T.lo[k];
-            if (T.hi[k] > hi[k]) hi[k] = T.hi[k];
+        var g = M.n++, g3 = g * 3;
+        M.triS[g] = s; M.triT[g] = t; M.nz[g] = n[2];
+        for (var k = 0; k < 3; k++) {
+          var l = Math.min(soup[o + k], soup[o + 3 + k], soup[o + 6 + k]);
+          var h = Math.max(soup[o + k], soup[o + 3 + k], soup[o + 6 + k]);
+          M.lo[g3 + k] = l; M.hi[g3 + k] = h;
+          if (all[s].own) {
+            if (l < lo[k]) lo[k] = l;
+            if (h > hi[k]) hi[k] = h;
           }
         }
+        if (all[s].own) M.nOwn++;
       }
     }
-    if (!own.length) { out.reason = 'the soup has no triangle with any area'; return out; }
-    var gmin = [Infinity, Infinity, Infinity];
-    for (var g0 = 0; g0 < tris.length; g0++) for (var g1 = 0; g1 < 3; g1++) {
-      if (tris[g0].lo[g1] < gmin[g1]) gmin[g1] = tris[g0].lo[g1];
+    SH.M = M; SH.lo = lo; SH.hi = hi;
+    }
+    if (!M.nOwn) { out.reason = 'the soup has no triangle with any area'; return out; }
+    var gmin = SH.gmin;
+    if (!gmin) {
+      gmin = SH.gmin = [Infinity, Infinity, Infinity];
+      for (var g0 = 0; g0 < M.n; g0++) for (var g1 = 0; g1 < 3; g1++) {
+        if (M.lo[g0 * 3 + g1] < gmin[g1]) gmin[g1] = M.lo[g0 * 3 + g1];
+      }
     }
     var plateZ = (opts.plateZ == null) ? lo[2] : +opts.plateZ;
     /* z for the columns, always; x and y only once a bridge or ridge probe
        asks, since most pieces never do */
-    var IX = [null, null, buildAxisIndex(tris, 2)];
-    function ix(axis) { return IX[axis] || (IX[axis] = buildAxisIndex(tris, axis)); }
+    var IX = SH.IX || (SH.IX = [null, null, buildAxisIndex(M, 2)]);
+    function ix(axis) { return IX[axis] || (IX[axis] = buildAxisIndex(M, axis)); }
 
     /* ---- the plan grid: whole cells, centred on the footprint ---- */
     var w = hi[0] - lo[0], h = hi[1] - lo[1];
@@ -385,7 +558,7 @@
        flush on another (a pillar under an arm) reads as touching, gap 0. ---- */
     function column(x, y) {
       counts.rays++;
-      var hits = dedupe(lineHits(IX[2], [x, y, 0], gmin[2]), 2);
+      var hits = dedupe(lineHits(M, IX[2], [x, y, 0], gmin[2]), 2);
       hits.sort(function (u, v) {
         if (Math.abs(u.s - v.s) < SAME_Z_MM) return (v.T.n[2] > 0 ? 1 : 0) - (u.T.n[2] > 0 ? 1 : 0);
         return u.s - v.s;
@@ -409,7 +582,7 @@
     /* Nearest hit forward (+1) or backward (-1) along a cardinal horizontal
        axis from p, strictly beyond HIT_EPS_MM. Returns {d, T} or null. */
     function probe(p, axis, sign) {
-      var hits = lineHits(ix(axis), p, gmin[axis]), best = null;
+      var hits = lineHits(M, ix(axis), p, gmin[axis]), best = null;
       for (var k = 0; k < hits.length; k++) {
         var d = (hits[k].s - p[axis]) * sign;
         if (d > HIT_EPS_MM && (!best || d < best.d)) best = { d: d, T: hits[k].T };
@@ -417,15 +590,27 @@
       return best;
     }
 
-    /* Nearest hit along an arbitrary horizontal direction, brute force with a
-       bbox reject. Only the ridge openness test calls it. */
+    /* Nearest hit along an arbitrary horizontal direction, within maxD. Only
+       the ridge openness test calls it. It was every triangle of the piece,
+       for every rib: now the triangles filed (by x and y, the columns' index)
+       in the buckets the ray's own reach lies over. A hit within maxD is on
+       the ray's segment, so its triangle's box is over that segment and it is
+       in one of those buckets; the others cannot answer. PROBE_PAD_MM is room
+       for the hit a rounding puts a hair outside its triangle's box. */
     function probeDir(p, dir, maxD) {
-      var best = -1;
-      for (var k = 0; k < tris.length; k++) {
-        var T = tris[k];
-        if (p[2] < T.lo[2] || p[2] > T.hi[2]) continue;
-        var tt = rayTri(p[0], p[1], p[2], dir[0], dir[1], 0, T.soup, T.o);
-        if (tt > HIT_EPS_MM && tt < maxD && (best < 0 || tt < best)) best = tt;
+      var best = -1, Z = IX[2], lo3 = M.lo, hi3 = M.hi;
+      var x0 = Math.min(p[0], p[0] + dir[0] * maxD) - PROBE_PAD_MM, x1 = Math.max(p[0], p[0] + dir[0] * maxD) + PROBE_PAD_MM;
+      var y0 = Math.min(p[1], p[1] + dir[1] * maxD) - PROBE_PAD_MM, y1 = Math.max(p[1], p[1] + dir[1] * maxD) + PROBE_PAD_MM;
+      var i0 = cellAt(x0, Z.mna, Z.wa, Z.side), i1 = cellAt(x1, Z.mna, Z.wa, Z.side);
+      var j0 = cellAt(y0, Z.mnb, Z.wb, Z.side), j1 = cellAt(y1, Z.mnb, Z.wb, Z.side);
+      for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) {
+        var c = j * Z.side + i;
+        for (var k = Z.start[c], k1 = Z.start[c + 1]; k < k1; k++) {
+          var g = Z.list[k];
+          if (p[2] < lo3[g * 3 + 2] || p[2] > hi3[g * 3 + 2]) continue;
+          var tt = rayTri(p[0], p[1], p[2], dir[0], dir[1], 0, M.soups[M.triS[g]], M.triT[g] * 9);
+          if (tt > HIT_EPS_MM && tt < maxD && (best < 0 || tt < best)) best = tt;
+        }
       }
       return best;
     }
@@ -535,24 +720,14 @@
        vertical ray visits one cell, a sideways one a row. A hit is anything
        beyond HIT_EPS_MM; the face the spot sits on and its coplanar
        neighbours are never in front of it. ---- */
-    var XG = (function () {
-      var side = Math.max(1, Math.min(128, Math.round(Math.sqrt(own.length))));
+    var XG = SH.XG || (SH.XG = (function () {
+      var side = Math.max(1, Math.min(XG_SIDE_MAX, Math.round(Math.sqrt(M.nOwn))));
       var wx = Math.max(hi[0] - lo[0], 1e-6) / side, wy = Math.max(hi[1] - lo[1], 1e-6) / side;
-      var cells = new Array(side * side);
-      for (var k = 0; k < own.length; k++) {
-        var T = own[k];
-        T.seen = -1;
-        var i0 = Math.max(0, Math.min(side - 1, Math.floor((T.lo[0] - lo[0]) / wx)));
-        var i1 = Math.max(0, Math.min(side - 1, Math.floor((T.hi[0] - lo[0]) / wx)));
-        var j0 = Math.max(0, Math.min(side - 1, Math.floor((T.lo[1] - lo[1]) / wy)));
-        var j1 = Math.max(0, Math.min(side - 1, Math.floor((T.hi[1] - lo[1]) / wy)));
-        for (var i = i0; i <= i1; i++) for (var j = j0; j <= j1; j++) {
-          var c = j * side + i;
-          (cells[c] || (cells[c] = [])).push(T);
-        }
-      }
-      return { side: side, wx: wx, wy: wy, cells: cells, stamp: 0 };
-    })();
+      var F = fileTris(M.nOwn, M.lo, M.hi, 0, 1, lo[0], lo[1], wx, wy, side, false);
+      var seen = new Int32Array(M.nOwn);
+      seen.fill(-1);
+      return { side: side, wx: wx, wy: wy, start: F.start, list: F.list, seen: seen, stamp: 0 };
+    })());
     /* Does the ray from o along unit d leave the piece's bounding box without
        meeting the piece? */
     function rayOut(o, d) {
@@ -578,12 +753,12 @@
         ty = ((sy > 0 ? lo[1] + (cj + 1) * g.wy : lo[1] + cj * g.wy) - o[1]) / d[1];
       }
       for (;;) {
-        var list = g.cells[cj * g.side + ci];
-        if (list) for (var k = 0; k < list.length; k++) {
-          var T = list[k];
-          if (T.seen === stamp) continue;
-          T.seen = stamp;
-          var tt = rayTri(o[0], o[1], o[2], d[0], d[1], d[2], T.soup, T.o);
+        var cc = cj * g.side + ci;
+        for (var k = g.start[cc], k1 = g.start[cc + 1]; k < k1; k++) {
+          var tg = g.list[k];
+          if (g.seen[tg] === stamp) continue;
+          g.seen[tg] = stamp;
+          var tt = rayTri(o[0], o[1], o[2], d[0], d[1], d[2], rawTris, M.triT[tg] * 9);
           if (tt > HIT_EPS_MM && tt < tEnd) return false;
         }
         var tNext = Math.min(tx, ty);
@@ -696,27 +871,8 @@
     /* ---- creases and tips: downward features with no face of their own.
        Both sit only where every face meeting them faces down, so only the
        downward-facing triangles are welded. ---- */
-    var weld = new Map(), vid = 0, vpos = [], vnbr = [], edges = new Map();
-    function vkey(p) {
-      var key = Math.round(p[0] * 1e4) + '|' + Math.round(p[1] * 1e4) + '|' + Math.round(p[2] * 1e4);
-      var id = weld.get(key);
-      if (id === undefined) { id = vid++; weld.set(key, id); vpos.push(p); vnbr.push(new Set()); }
-      return id;
-    }
-    for (var e0 = 0; e0 < own.length; e0++) {
-      var TT = own[e0], so = TT.soup, oo = TT.o, ids = [];
-      if (!(TT.n[2] < 0)) continue;
-      for (var vv = 0; vv < 3; vv++) ids.push(vkey([so[oo + vv * 3], so[oo + vv * 3 + 1], so[oo + vv * 3 + 2]]));
-      for (var ee = 0; ee < 3; ee++) {
-        var a = ids[ee], b = ids[(ee + 1) % 3], c3 = ids[(ee + 2) % 3];
-        if (a === b) continue;
-        vnbr[a].add(b); vnbr[b].add(a);
-        var ek = a < b ? a + '_' + b : b + '_' + a;
-        var rec = edges.get(ek);
-        if (!rec) edges.set(ek, rec = { a: a, b: b, faces: [] });
-        rec.faces.push({ T: TT, opp: c3 });
-      }
-    }
+    var CR = SH.crease || (SH.crease = weldDownward(M));
+    function vposOf(id) { return [CR.vpos[id * 3], CR.vpos[id * 3 + 1], CR.vpos[id * 3 + 2]]; }
     function cellOf(x, y) {
       var ci = Math.floor((x - origin[0]) / pitch), cj = Math.floor((y - origin[1]) / pitch);
       if (ci < 0 || cj < 0 || ci >= nx || cj >= ny) return null;
@@ -731,28 +887,31 @@
          the crease's own. Another face of the piece within 0.01 mm of the
          crease point means the crease is flush on, or buried in, that face
          (a lid's edge sunk into the box wall it sits on): not a knife edge. */
-      if (ownFaces && ownFaces.indexOf(sn.T) < 0) return;
+      if (ownFaces && ownFaces.indexOf(sn.T.g) < 0) return;
       addBeacon({ x: p[0], y: p[1], z: p[2], T: sn.T, normal: nrm,
                   need: { angle: angle, gapBelow: sn.gap, below: sn.below, kind: kind } },
                 cell[0], cell[1]);
     }
     var sinMax = Math.sin(angleDeg * Math.PI / 180);
-    edges.forEach(function (E) {
-      if (E.faces.length !== 2) return;
-      var n1 = E.faces[0].T.n, n2 = E.faces[1].T.n;
-      if (!(n1[2] < 0 && n2[2] < 0)) return;
-      if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] > creaseMin) return;
-      var A = vpos[E.a], B = vpos[E.b];
+    for (var ei = 0; ei < CR.nEdges; ei++) {
+      if (CR.eCnt[ei] !== 2) continue;
+      var gA = CR.eT0[ei], gB = CR.eT1[ei];
+      var n1 = triNormal(rawTris, M.triT[gA] * 9), n2 = triNormal(rawTris, M.triT[gB] * 9);
+      if (!(n1[2] < 0 && n2[2] < 0)) continue;
+      if (n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2] > creaseMin) continue;
+      var A = vposOf(CR.eA[ei]), B = vposOf(CR.eB[ei]);
       var ex = B[0] - A[0], ey = B[1] - A[1], ez = B[2] - A[2];
       var el = Math.sqrt(ex * ex + ey * ey + ez * ez);
-      if (!(el > 1e-9)) return;
-      if (Math.abs(ez) / el >= sinMax) return;          /* the edge climbs fast enough */
+      if (!(el > 1e-9)) continue;
+      if (Math.abs(ez) / el >= sinMax) continue;        /* the edge climbs fast enough */
+      var rises = true;
       for (var f = 0; f < 2; f++) {                      /* both faces rise away from it */
-        var P = vpos[E.faces[f].opp];
+        var P = vposOf(f ? CR.eO1[ei] : CR.eO0[ei]);
         var tpar = ((P[0] - A[0]) * ex + (P[1] - A[1]) * ey + (P[2] - A[2]) * ez) / (el * el);
         var dz = P[2] - (A[2] + ez * tpar);
-        if (!(dz > 1e-6)) return;
+        if (!(dz > 1e-6)) { rises = false; break; }
       }
+      if (!rises) continue;
       var nm = [n1[0] + n2[0], n1[1] + n2[1], n1[2] + n2[2]];
       var nl = Math.sqrt(nm[0] * nm[0] + nm[1] * nm[1] + nm[2] * nm[2]) || 1;
       nm = [nm[0] / nl, nm[1] / nl, nm[2] / nl];
@@ -760,20 +919,11 @@
       var steps = Math.max(1, Math.ceil(el / (pitch / 2)));
       for (var st = 0; st < steps; st++) {
         var fr = (st + 0.5) / steps;
-        addFeature([A[0] + ex * fr, A[1] + ey * fr, A[2] + ez * fr], nm, 'edge', tilt, [E.faces[0].T, E.faces[1].T]);
+        addFeature([A[0] + ex * fr, A[1] + ey * fr, A[2] + ez * fr], nm, 'edge', tilt, [gA, gB]);
       }
-    });
-    for (var vi = 0; vi < vid; vi++) {
-      if (!vnbr[vi].size) continue;
-      var vz = vpos[vi][2], lowest = true;
-      vnbr[vi].forEach(function (nb) {
-        if (!(vpos[nb][2] > vz + 1e-6)) lowest = false;
-        /* interior to the downward faces: a vertex on the rim of a downward
-           patch (where it meets a wall) is not a tip, whatever its height */
-        var E2 = edges.get(vi < nb ? vi + '_' + nb : nb + '_' + vi);
-        if (!E2 || E2.faces.length !== 2) lowest = false;
-      });
-      if (lowest) addFeature(vpos[vi], [0, 0, -1], 'tip', 0);
+    }
+    for (var vi = 0; vi < CR.nVerts; vi++) {
+      if (CR.vTip[vi] === 1) addFeature(vposOf(vi), [0, 0, -1], 'tip', 0);
     }
 
 
@@ -1051,7 +1201,7 @@
        the flood from a seed traces the whole of its surface. A seeded surface is traced on its own and kept only if a disc SEED_MIN_WIDTH_MM wide fits in it (and it is no speck): a thinner crescent is left as the grid had it.
        The grid's own spots are not moved, taken away or added to wherever they hold. ---- */
     function seedMissed(regions, sp, onlyLedges) {
-      var fine = detect(rawTris, Object.assign({}, opts, { pitch: sp, seedPitchMm: 0, footprint: false, insetMm: 0 }));
+      var fine = detect(rawTris, Object.assign({}, opts, { pitch: sp, seedPitchMm: 0, footprint: false, insetMm: 0, _shared: SH }));
       if (!fine.ok) return 0;
       function surf(b) { var k = b.need.kind; return k === 'face' || k === 'gap' || (k === 'edge' && b.need.corner); }
       var fp = regions.filter(function (R) { return R.footprint; }).map(function (R) {
