@@ -5,7 +5,7 @@
  * The Supports card's BRUSH and RAFT switch (docs/SUPPORTS-CARD.md "The brush and the raft", docs/SUPPORT-FOOTPRINT.md section 10), driven in headless
  * Chromium with real pointer events on the page: the card's Paint row is there in Auto, the brush holds the pointer while it is on, a drag over the
  * piece paints one stroke (one Undo step, spots asked for, dots drawn), a drag off the piece orbits as ever, Escape puts the brush down, Clear paint
- * takes it all off, and a build with the paint ends BUILT. The geometry of what a stroke builds is support:paint's; this is the pointer's path.
+ * takes it all off, and a build with the paint ends BUILT (Slice builds the whole plate, so the piece is picked again before Clear). The geometry of what a stroke builds is support:paint's; this is the pointer's path.
  */
 import { chromium } from 'playwright';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -43,12 +43,13 @@ async function main() {
   const ui = () => page.evaluate(() => {
     const $ = (id) => document.getElementById(id);
     const shown = (e) => !!e && !e.hidden && e.getBoundingClientRect().width > 0;
-    return { raft: $('sup-raft') && $('sup-raft').checked, row: shown($('sup-paint-row')), paintOn: !$('sup-paint').disabled, pressed: $('sup-paint').getAttribute('aria-pressed'),
+    return { raft: $('sup-raft') && $('sup-raft').checked, raftRow: $('slice-set-raft') && $('slice-set-raft').value, row: shown($('sup-paint-row')), paintOn: !$('sup-paint').disabled, pressed: $('sup-paint').getAttribute('aria-pressed'),
       clearOn: !$('sup-paint-clear').disabled, brush: $('sup-brush').value, hint: $('sup-hint') && $('sup-hint').textContent, count: window.NSO_SUPPORTS_CARD.paintCount(),
       undo: state.undoStack.length, spots: window.NSO_SUPPORTS_CARD.view().beacons.length, cursor: state.renderer.domElement.style.cursor };
   });
   let u = await ui();
-  check('the Platform under flat faces box is there, off (the card\'s default view)', u.raft, false);
+  /* the Print card dropped that box (docs/PRINT-CARD.md "Gone": the owner does not use it); the raft is the Adhesion section's row, 0 layers as the card opens */
+  check('the Platform under flat faces box is gone (the Print card has none); the raft is the Adhesion row, 0 layers', [u.raft, u.raftRow], [null, '0']);
   check('the Paint row shows in Auto, Paint on offer, Clear paint off (nothing painted)', [u.row, u.paintOn, u.clearOn, u.pressed], [true, true, false, 'false']);
   check('the brush is 4 mm', u.brush, '4');
 
@@ -107,6 +108,16 @@ async function main() {
   u = await ui();
   check('a drag that starts off the piece paints nothing and the view orbits', [u.count, JSON.stringify(cam1) !== JSON.stringify(cam0)], [drag ? 1 : 0, true]);
   check('...and after the orbit the brush is still armed', [u.pressed, /^Painting/.test(u.hint)], ['true', true]);
+  /* the view glides on after an orbit (OrbitControls damping, app-core.js): the piece is still moving on screen for some frames, and a run read
+     off it then is not where the piece is when the pointer comes down - the drag started off the piece and orbited instead (2 runs in 5 here).
+     The run is read once the camera has stopped, as a person's eye waits for it. */
+  const glide = await page.evaluate(() => new Promise((done) => {
+    const at = () => state.camera.position.toArray().concat(state.controls.target.toArray()).map((v) => v.toFixed(4)).join();
+    let last = at(), still = 0, moved = 0, n = 0;
+    (function tick() { requestAnimationFrame(() => { const now = at(); if (now === last) still++; else { still = 0; moved++; } last = now; if (still >= 5 || ++n > 600) done({ moved, still }); else tick(); }); })();
+  }));
+  check('the view comes to rest after the orbit', glide.still >= 5, true);
+  console.log('       the view glided for ' + glide.moved + ' more frame(s) after the button came up');
   const drag2 = await findRun();
   if (drag2) {
     await page.mouse.move(drag2.a.cx, drag2.a.cy);
@@ -135,12 +146,20 @@ async function main() {
   check('Escape puts the brush down (not pressed, the hint is the card\'s again)', [u.pressed, /^Painting/.test(u.hint || '')], ['false', false]);
 
   console.log('\n--- 4. a build with the paint, then Undo and Clear ---');
+  const painted = (await ui()).count;
   await page.click('#btn-sup-all');
   await page.waitForFunction(() => !window.NSO_SUPPORTS_CARD.busy(), null, { timeout: 120000 });
   const line = await page.evaluate(() => document.getElementById('sup-count').textContent);
   check('GENERATE with the paint ends BUILT', /^Built: \d+ support/.test(line), true);
   console.log('       ' + line);
+  /* Slice builds for the whole plate (printSlice: two or more pieces put the card on the plate), and the brush is one piece's: the Paint row is
+     put away until a piece is the card's again. Picking the painted piece brings the row back with its paint still on it. */
+  u = await ui();
+  check('after Slice the card is the plate\'s: the Paint row is put away', u.row, false);
+  await page.evaluate((id) => window.NSO_SUPPORTS_CARD.pick(id), hostId);
+  await page.waitForFunction(() => !document.getElementById('sup-paint-row').hidden && !document.getElementById('sup-paint-clear').disabled, null, { timeout: 60000 });
   const before = await ui();
+  check('...the piece picked again, the row is back with every stroke still on it, and Clear paint is on offer', [before.row, before.clearOn, before.count, painted > 0], [true, true, painted, true]);
   await page.click('#sup-paint-clear');
   u = await ui();
   check('Clear paint takes every stroke off, one Undo step', [u.count, u.undo - before.undo], [0, 1]);
