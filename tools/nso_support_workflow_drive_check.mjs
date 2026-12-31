@@ -94,7 +94,7 @@
 import { chromium } from 'playwright';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT } from './cth-test/browser-lib.mjs';
+import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT, openPrintSection } from './cth-test/browser-lib.mjs';
 import pace from './nso_pace.js';
 
 const check = mkCheck();
@@ -483,6 +483,7 @@ async function main() {
   check('nothing is selected, nothing is built, Undo is empty', await page.evaluate(() => [state.selectedIndex, state.undoStack.length, window.NSO_SUPPORTS_CARD.watchdogMs()]), [-1, 0, 60000]);
   await T.lookAtPiece(boxId, DIR, 105);
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await frames(page);
   c = await T.card();
   v = await T.view();
@@ -755,6 +756,7 @@ async function main() {
   T = tools(page);
   const bId = await page.evaluate(() => state.placed[0].sourceId);
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await frames(page);
   /* Into the tunnel from the front, a little above and to the side. */
   await T.look([80, 20, 15], [0.12, -1, 0.3], 150);
@@ -830,6 +832,7 @@ async function main() {
   const ids = await page.evaluate(() => state.placed.map((p) => p.sourceId));
   await page.evaluate(() => selectPlaced(-1));
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await frames(page);
   c = await T.card();
   /* the plate is the default (supports-plate-wide, docs/SUPPORTS-CARD.md section 8): with nothing selected the card reads the whole plate */
@@ -871,6 +874,7 @@ async function main() {
   await T.lookAtPiece(wId, [0.3, -1, 0.9], 330);
   const tOpen = Date.now();
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().state === 'idle', null, { timeout: 30000 });
   await frames(page);
   const openMs = Date.now() - tOpen;
@@ -988,6 +992,7 @@ async function main() {
   const pId = await page.evaluate(() => state.placed[0].sourceId);
   await T.lookAtPiece(pId, DIR, 105);
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await frames(page);
   const boxSpots = (await T.view()).beacons.length;
   await T.watch();
@@ -1070,6 +1075,7 @@ async function main() {
   page = await freshPage([['clamp_body.stl', await standingClamp()]]);
   T = tools(page);
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await page.waitForFunction(() => /hanging area/.test(window.NSO_SUPPORTS_CARD.view().count), null, { timeout: 60000 });
   c = await T.card();
   const clampSpots = (await T.view()).beacons.length;
@@ -1110,6 +1116,7 @@ async function main() {
   page = await freshPage([['tilted.stl', TILTED]]);
   T = tools(page);
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await frames(page);
   const chatSpots = (await T.view()).beacons.length;
   /* A planner that is slow but says so: a count every BEAT_MS for BEATS beats (longer than the watchdog), then its own refusal. */

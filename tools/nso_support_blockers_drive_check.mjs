@@ -31,7 +31,7 @@
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { serveRoot, routeCdn, launchOpts, ROOT } from './cth-test/browser-lib.mjs';
+import { serveRoot, routeCdn, launchOpts, ROOT, openPrintSection } from './cth-test/browser-lib.mjs';
 
 let passed = 0, failed = 0;
 function check(name, ok, detail) {
@@ -123,6 +123,7 @@ async function main() {
   /* ---------------------------------------------------------------- 1 */
   console.log('\n--- 1 the button');
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await page.waitForFunction(() => !!window.NSO_SUPPORTS_CARD.view().host, null, { timeout: 30000 });
   await frames(page);
   check('the card has SUPPORTS BLOCKER, Delete and Clear; Delete and Clear are off with none', await page.evaluate(() => {
@@ -149,6 +150,7 @@ async function main() {
   await frames(page);
   check('shut, the card draws no box; the box is still on the plate', !(await VIEW()).drawn && (await B()).length === 1);
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await page.waitForFunction(() => !!window.NSO_SUPPORTS_CARD.view().host, null, { timeout: 30000 });
   await frames(page);
   check('opened again, it is drawn again', (await VIEW()).drawn && (await VIEW()).boxes === 1);

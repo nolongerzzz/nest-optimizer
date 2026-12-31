@@ -67,6 +67,21 @@ export function routeCdn(page) {
   return served;
 }
 
+/* The Print card opens with every section closed (the owner, 2026-12-07;
+   print:slice-check holds that), so the Supports rows - the angle, the modes,
+   Paint, the blockers - are not on screen until Supports is opened. A check
+   that drives them opens it the way a person does, with a click on its
+   heading, once the card itself is open. A section already open is left
+   alone, so this is safe to call after every opening of the card. */
+export async function openPrintSection(page, id = 'print-sec-supports') {
+  const open = await page.evaluate((i) => {
+    const d = document.getElementById(i);
+    if (!d) throw new Error('openPrintSection: no #' + i);
+    return d.open;
+  }, id);
+  if (!open) await page.click('#' + id + ' > summary');
+}
+
 export function mkCheck() {
   const checks = [];
   function check(name, actual, expected) {

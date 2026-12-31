@@ -10,7 +10,7 @@
 import { chromium } from 'playwright';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT } from './cth-test/browser-lib.mjs';
+import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT, openPrintSection } from './cth-test/browser-lib.mjs';
 
 const check = mkCheck();
 const SHOTS = join(ROOT, 'tools', 'supports-out');
@@ -37,6 +37,7 @@ async function main() {
 
   console.log('\n--- 1. the card: the raft switch and the Paint row, in Auto ---');
   await page.click('#menu-supports > summary');
+  await openPrintSection(page);
   await page.evaluate((id) => window.NSO_SUPPORTS_CARD.pick(id), hostId);
   await page.waitForFunction(() => /hanging area/.test(window.NSO_SUPPORTS_CARD.view().count), null, { timeout: 60000 });
   const ui = () => page.evaluate(() => {
