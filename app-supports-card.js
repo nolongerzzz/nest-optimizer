@@ -374,11 +374,20 @@ var NSO_SUPPORTS_CARD = (function () {
     /* A BIG piece is read in a worker (detection is 10 s of JS on the vase, and
        the card used to freeze the page for all of it on opening). The card
        says "measuring…" and redraws when the read comes back. */
+    /* TOO BIG TO MEASURE. The read's time and memory grow with the triangle count (its spot finder keeps an object a
+       triangle and walks them all for every rib it tests): a 5,224,270-triangle figure never came back, and the card
+       said "measuring…" for good. Past the largest piece the read has been timed on (the 947,444-triangle vase,
+       docs/BIG-MESH.md) it is refused by name instead, before a worker is started. */
+    if (!sk.reason && soup.length / 9 > MEASURE_MAX_TRIS) {
+      return settle(key, soup, opts, null, '"' + m.name + '" has ' + (soup.length / 9).toLocaleString('en-US') + ' triangles: too many to measure for overhangs (the limit is ' +
+        MEASURE_MAX_TRIS.toLocaleString('en-US') + ').', S.hostId);
+    }
     if (!sk.reason && bigPiece(soup)) return detectInWorker(key, soup, opts, S.hostId);
     return settle(key, soup, opts, sk.reason ? null : window.NSO_SupportAim.detectOverhangs(soup, opts), sk.reason, S.hostId);
   }
 
   var PENDING = { pending: true };
+  var MEASURE_MAX_TRIS = 1000000;
   function bigPiece(soup) {
     return !!(window.NSO_BVH && window.NSO_BVH.isBig(soup.length / 9) && window.NSO_Work && window.NSO_Work.isAvailable());
   }
