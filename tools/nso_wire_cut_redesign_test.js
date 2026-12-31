@@ -272,7 +272,7 @@ withApp(async (page, logs) => {
       order.join(' ') === 'btn-cut-blade-full btn-cut-blade-sized btn-cut-blade-notch btn-cut-blade-plane btn-cut-blade-plate ' +
         'chk-cut-follow ' +                                     // Dice is a knife: nothing to set (Width / Depth / Kerf are gone)
         'cut-plate-height-s cut-plate-height btn-cut-plate-above btn-cut-plate-below ' +
-        'cut-notch-width-s cut-notch-width cut-notch-depth-s cut-notch-depth btn-cut-notch-turn cut-notch-from cut-notch-to chk-cut-notch-follow ' +
+        'cut-notch-width-s cut-notch-width cut-notch-depth-s cut-notch-depth cut-notch-len-s cut-notch-len cut-notch-along-s cut-notch-along btn-cut-notch-turn cut-notch-from cut-notch-to chk-cut-notch-follow ' +
         'cut-follow-slice-s cut-follow-slice btn-cut-follow-back btn-cut-follow-fwd ' +
         'chk-cut-hide-blade chk-cut-leave-open chk-cut-rot-h chk-cut-rot-fb chk-cut-rot-ss ' +
         'cut-miter-dial cut-miter-deg btn-cut-miter-minus btn-cut-miter-plus btn-cut-square btn-cut-miter-90 ' +

@@ -50,6 +50,7 @@ function cutNotchSpanSync() {
   if (turn && b) turn.setAttribute('aria-pressed', b.nturn ? 'true' : 'false');
   const spanRow = from && from.closest('.cut-slide-row');
   if (spanRow && b) spanRow.hidden = !!b.nturn;
+  cutNotchLengthSync();
   if (!from || !to || !b || b.mode !== 'notch' || !m) return;
   const info = getCutPlaneLocal(m), map = cutNotchSpanMap(m);
   if (!info || !map) return;
@@ -104,21 +105,20 @@ function cutNotchTurnedState(info) {
            w: w, dir: dir, up: Math.abs(upw) > 0.5, info: f };
 }
 
-/** Move the turned notch `delta` mm across the face (cut frame, along its width axis), staying on the face. */
-function cutNotchTurnedShift(st, delta) {
-  const at = state.cutBladeAt, f = st.info, d = f.blade.entry.dAxis;
-  const step = new THREE.Vector3().setComponent(st.w, delta);
+/** Move the clicked place `delta` mm along the cut frame's axis `ax`, staying on the face. */
+function cutNotchShift(f, ax, delta) {
+  const at = state.cutBladeAt, d = f.blade.entry.dAxis;
+  if (!at || !delta) return;
+  const step = new THREE.Vector3().setComponent(ax, delta);
   if (at.normal) {
     // a face that slopes across the notch: go in or out with it
     const n = at.normal.clone();
     if (f.turn) n.transformDirection(f.turn);
     const nd = n.getComponent(d);
-    if (Math.abs(nd) >= NSO_Notch.LEAN_MIN) step.setComponent(d, -n.getComponent(st.w) * delta / nd);
+    if (Math.abs(nd) >= NSO_Notch.LEAN_MIN) step.setComponent(d, -n.getComponent(ax) * delta / nd);
   }
   if (f.frame) step.applyMatrix4(f.frame);
   at.local.add(step);
-  syncCutUI();
-  updateCutHelper();
 }
 
 /** The slider, the box and the arrows while turned: the notch's middle to `mm`, on the 0.1 mm grid, on the piece. */
@@ -126,33 +126,112 @@ function cutNotchTurnedSet(mm) {
   const st = cutNotchTurnedState();
   if (!st || !isFinite(mm)) return;
   const want = Math.min(st.max, Math.max(0, Math.round(mm * 10) / 10));
-  cutNotchTurnedShift(st, st.dir * (want - st.val));
+  cutNotchShift(st.info, st.w, st.dir * (want - st.val));
+  syncCutUI();
+  updateCutHelper();
 }
 
-/** A drag while turned: the notch follows the pointer across the face by as much as the pointer moved. */
-function cutNotchTurnedDrag() {
-  const st = cutNotchTurnedState();
-  const m = getActiveModel(), mesh = m ? cutMeshOf(m) : null;
-  if (!st || !mesh || !state.camera || !state.raycaster) return;
+/* ---- Notch length, and moving a short notch along its run -------------- */
+
+/** Where a short notch sits along its run: { val, min, max, dir, up, info }, or null when it runs the whole face. */
+function cutNotchAlongState(info) {
+  const m = getActiveModel();
+  const f = info || (m ? getCutPlaneLocal(m) : null);
+  const run = f && f.blade && f.blade.run;
+  if (!run || !run.short || !state.cutBladeAt || state.cutBladeAt.modelId !== (m && m.id)) return null;
+  const upw = f.upCut.getComponent(run.axis), dir = upw < -0.5 ? -1 : 1;
+  return { val: dir > 0 ? run.centre - run.lo : run.hi - run.centre, min: run.len / 2, max: run.full - run.len / 2,
+           dir: dir, up: Math.abs(upw) > 0.5, info: f };
+}
+
+function cutNotchAlongSet(mm) {
+  const st = cutNotchAlongState();
+  if (!st || !isFinite(mm)) return;
+  const run = st.info.blade.run, want = Math.min(st.max, Math.max(st.min, Math.round(mm * 10) / 10));
+  cutNotchShift(st.info, run.axis, (st.dir > 0 ? run.lo + want : run.hi - want) - run.raw);
+  syncCutUI();
+  updateCutHelper();
+}
+
+/** Notch length, mm. The face's whole length, or more, is "full": it then follows whatever face is clicked. */
+function cutNotchLengthSet(mm) {
+  const m = getActiveModel(), info = m ? getCutPlaneLocal(m) : null;
+  const run = info && info.blade && info.blade.run;
+  if (!run || !isFinite(mm) || !(mm > 0)) return;
+  cutBladeState().nlen = mm >= run.full - 0.05 ? null : Math.max(NSO_Notch.MIN_WIDTH_MM, mm);
+  cutBladeRefresh();
+}
+
+/** The Length and Along rows read off the blade. */
+function cutNotchLengthSync() {
+  const row = document.getElementById('cut-notch-len-row'), along = document.getElementById('cut-notch-along-row');
+  const b = state.cutBlade, m = getActiveModel();
+  if (!row || !along || !b) return;
+  const info = b.mode === 'notch' && m ? getCutPlaneLocal(m) : null;
+  const run = info && info.blade && info.blade.run;
+  const st = run ? cutNotchAlongState(info) : null;
+  row.hidden = !run;
+  along.hidden = !st;
+  const put = (id, val, min, max) => {
+    const el = document.getElementById(id);
+    if (!el || document.activeElement === el) return;          // in the hand: its scale and value are left alone
+    el.min = String(min); el.max = String(max); el.value = String(val);
+  };
+  const r1 = v => Math.round(v * 10) / 10;
+  if (run) {
+    put('cut-notch-len-s', r1(run.len), 0.2, r1(run.full));
+    put('cut-notch-len', r1(run.len), 0.2, 1000);
+  }
+  if (st) {
+    put('cut-notch-along-s', r1(st.val), r1(st.min), r1(st.max));
+    put('cut-notch-along', r1(st.val), r1(st.min), r1(st.max));
+    along.title = 'Where the middle of the notch sits along its length, mm ' + (st.up ? 'up from the bottom' : 'from the low side') + '.';
+  }
+}
+
+/** A drag while the notch is turned or short: it moves about on the face with the pointer. False when it is neither
+    (the drag is then the blade's usual slide). Read against where the drag began, so nothing is lost to the 0.1 mm
+    steps, and taking hold moves nothing. */
+let cutNotchGrab = null;
+function cutNotchFaceDrag() {
+  const b = state.cutBlade, m = getActiveModel();
+  if (!b || b.mode !== 'notch' || !m) return false;
+  const info = getCutPlaneLocal(m);
+  const turned = cutNotchTurnedState(info), short = cutNotchAlongState(info);
+  if (!turned && !short) return false;
+  const mesh = cutMeshOf(m), at = state.cutBladeAt;
+  if (!mesh || !at || !state.camera || !state.raycaster || !state.cutDragFrom) return true;
   mesh.updateMatrixWorld(true);
   state.raycaster.setFromCamera(state.pointer, state.camera);
-  const ray = state.raycaster.ray;
-  const along = new THREE.Vector3().setComponent(st.w, 1);
-  if (st.info.frame) along.applyMatrix4(st.info.frame);
-  const from = state.cutDragFrom || state.cutBladeAt.local;
-  const P = from.clone().applyMatrix4(mesh.matrixWorld);
-  const dW = along.clone().transformDirection(mesh.matrixWorld);
-  const nrm = ray.direction.clone().addScaledVector(dW, -ray.direction.dot(dW));
-  if (!(nrm.lengthSq() > 1e-6)) return;                     // looking straight down the travel: nothing to read
+  const k = ['x', 'y', 'z'].indexOf(info.axis), d = info.blade.entry.dAxis, w = info.blade.entry.wAxis;
+  const normal = at.normal ? at.normal.clone() : (() => {
+    const v = new THREE.Vector3().setComponent(d, 1);
+    return info.frame ? v.applyMatrix4(info.frame) : v;
+  })();
+  const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal.transformDirection(mesh.matrixWorld),
+    state.cutDragFrom.clone().applyMatrix4(mesh.matrixWorld));
   const hit = new THREE.Vector3();
-  if (!ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(nrm.normalize(), P), hit)) return;
-  const local = hit.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
-  const first = !state.cutDragFrom;
-  const moved = local.clone().sub(from).dot(along);
-  state.cutDragFrom = local;
-  if (first) return;                                        // where the drag began is not known: start from here
-  const want = Math.min(st.max, Math.max(0, st.val + st.dir * moved));
-  cutNotchTurnedShift(st, st.dir * (want - st.val));
+  if (!state.raycaster.ray.intersectPlane(plane, hit)) return true;
+  hit.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert());
+  if (info.turn) hit.applyMatrix4(info.turn);                  // cut frame
+  if (!cutNotchGrab || cutNotchGrab.key !== state.cutDragFrom) {
+    const run = short && info.blade.run;
+    cutNotchGrab = { key: state.cutDragFrom, from: hit, mm: info.mm, across: turned && turned.val,
+                     along: run ? run.centre : null };
+    return true;
+  }
+  const g = cutNotchGrab, delta = hit.clone().sub(g.from);
+  if (turned) {
+    cutNotchTurnedSet(g.across + turned.dir * delta.getComponent(w));
+  } else {
+    setCutMm(g.mm + delta.getComponent(k));                    // along the blade's travel, as the slider does
+  }
+  const now = cutNotchAlongState();
+  if (now && g.along != null) {
+    const run = now.info.blade.run, to = g.along + delta.getComponent(run.axis);
+    cutNotchAlongSet(now.dir > 0 ? to - run.lo : run.hi - to);
+  }
+  return true;
 }
 
 function cutNotchSpanWire() {
@@ -167,6 +246,11 @@ function cutNotchSpanWire() {
   [from, to].forEach(el => el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } }));
   const turn = document.getElementById('btn-cut-notch-turn');
   if (turn) turn.addEventListener('click', () => cutNotchTurn());
+  [['cut-notch-len-s', 'input', cutNotchLengthSet], ['cut-notch-len', 'change', cutNotchLengthSet],
+   ['cut-notch-along-s', 'input', cutNotchAlongSet], ['cut-notch-along', 'change', cutNotchAlongSet]].forEach(w => {
+    const el = document.getElementById(w[0]);
+    if (el) el.addEventListener(w[1], () => w[2](Number(el.value)));
+  });
 }
 
 /** Notch Turn 90: the width runs across the face (centred on the click) and the notch runs the face's length, or back. */

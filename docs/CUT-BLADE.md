@@ -26,7 +26,9 @@ the ids `btn-cut-blade-full` / `-sized` and the modes `full` / `sized` are uncha
   kerf between ([CUT-FOLLOW.md](CUT-FOLLOW.md)); a place already cut is not
   offered. Off, the blade stays square to the piece and still cuts only the
   strand clicked.
-- **Notch**: click a face or an edge. The notch **rides** it and cuts **into**
+- **Notch**: click a face or an edge (a face the upright blade stands parallel to turns the mitre a quarter, so
+  the blade can go into it). **Notch length** shortens the run from the face's whole length; a short notch has a
+  **Move along** slider, and a drag moves it about on the face. The notch **rides** it and cuts **into**
   it - `Notch width` (its kerf) and `Notch depth` - never through. By default
   the width runs along the blade's travel (From / To) and the notch runs
   across the face; **Turn 90°** swaps them: the width runs across the face,

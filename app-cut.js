@@ -618,6 +618,24 @@ function cutBladeSpec(info) {
       plane: info.plane, wCentre: wCentre, dStart: dStart, width: s.width, depth: s.depth, kerf: s.kerf });
     if (notch || dice) miss = true;                      // nothing under the plane to notch, or to cut through
   }
+  /* Notch length: the notch runs the face's whole length unless b.nlen is shorter. Then it is that long, its middle
+     where the click is along the run, kept on the face; an end that reaches the face's end carries on into air as the
+     full notch does. The run is across the face for the plain notch, along the blade's travel for the turned one. */
+  let run = null;
+  if (notch && strand && !miss && !(typeof cutFollowOn === 'function' && cutFollowOn())) {
+    const ax = turned ? k : entry.wAxis, A = box.min[ax], B = box.max[ax], M = NSO_Notch.NOTCH_MARGIN_MM;
+    const lo = A + M, hi = B - M, full = hi - lo;
+    const raw = p ? p.getComponent(ax) : (lo + hi) / 2;
+    run = { axis: ax, lo: lo, hi: hi, full: full, len: full, centre: (lo + hi) / 2, raw: raw, short: false };
+    if (b.nlen > 0 && b.nlen < full - 1e-6) {
+      const c = Math.min(hi - b.nlen / 2, Math.max(lo + b.nlen / 2, raw));
+      box = { min: box.min.slice(), max: box.max.slice() };
+      box.min[ax] = c - b.nlen / 2 <= lo + 1e-6 ? A : c - b.nlen / 2;
+      box.max[ax] = c + b.nlen / 2 >= hi - 1e-6 ? B : c + b.nlen / 2;
+      run.len = b.nlen; run.centre = c; run.short = true;
+      q[ax] = c;
+    }
+  }
   /* Notch From / To (app-cut-notch-span.js): the ends typed are kept exactly. The slider steps in 0.1 mm, so the
      middle they ask for can sit off its grid; the notch carries that remainder (b.nshift) along the plane's normal -
      for as long as the slider stays where From / To put it. */
@@ -635,7 +653,7 @@ function cutBladeSpec(info) {
   const up = info.upCut.getComponent(entry.dAxis);
   const from = Math.abs(up) > 0.7 ? (entry.sign * up < 0 ? 'down from the top' : 'up from below') : 'in from the side';
   return { box: box, entry: entry, sizes: sizes, key: key, from: from, wCentre: wCentre, dStart: dStart,
-           q: q, notch: notch, dice: dice, turned: turned, miss: miss, strand: strand, strands: strands, shift: shift,
+           q: q, run: run, notch: notch, dice: dice, turned: turned, miss: miss, strand: strand, strands: strands, shift: shift,
            isolate: !!strand && (notch || dice) };
 }
 
@@ -846,11 +864,13 @@ function syncCutUI() {
         : 'DICE @ ' + mm.toFixed(1) + ' mm - through the strand you clicked' + (bl.strands > 1 ? ' (1 of ' + bl.strands + ' in the plane; the others are left alone)' : '') + tail;
     } else if (bl.notch && bl.turned) {
       readout.textContent = 'NOTCH, TURNED - ' + bl.sizes.kerf + ' wide across the face (middle ' + (tn ? tn.val.toFixed(1) + (tn.up ? ' mm up' : ' mm from the low side') : 'at your click') + ') x ' + bl.sizes.depth +
-        ' deep, the length of the face (' + (Math.round(bl.sizes.width * 10) / 10) + ' mm)' + tail;
+        ' deep, ' + (bl.run && bl.run.short ? (Math.round(bl.run.len * 10) / 10) + ' mm long'
+          : 'the length of the face (' + (Math.round(bl.sizes.width * 10) / 10) + ' mm)') + tail;
     } else if (bl.notch) {
       readout.textContent = bl.miss
         ? 'NOTCH @ ' + mm.toFixed(1) + ' mm - the plane crosses nothing here; slide it onto a strand'
-        : 'NOTCH @ ' + mm.toFixed(1) + ' mm - ' + bl.sizes.kerf + ' wide x ' + bl.sizes.depth + ' deep into the strand\'s edge, ' +
+        : 'NOTCH @ ' + mm.toFixed(1) + ' mm - ' + bl.sizes.kerf + ' wide x ' + bl.sizes.depth + ' deep' +
+          (bl.run && bl.run.short ? ' x ' + (Math.round(bl.run.len * 10) / 10) + ' long' : '') + ' into the strand\'s edge, ' +
           bl.from + (bl.strands > 1 ? ' (1 of ' + bl.strands + ' strands)' : '') + tail;
     } else {
       readout.textContent =

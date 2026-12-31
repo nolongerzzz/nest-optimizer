@@ -3225,6 +3225,12 @@
               <div class="cut-slide-row" title="How far in from the strand's edge the nick goes (mm). Less than the strand is thick and it stops short of the far side."><span class="cut-slide-label">Notch depth</span>
               <input type="range" id="cut-notch-depth-s" min="0.2" max="10" step="0.1" value="1" aria-label="Notch depth, mm">
               <input type="number" id="cut-notch-depth" class="cut-no-spin" min="0.2" max="1000" step="0.1" value="1" aria-label="Notch depth, mm"></div>
+              <div class="cut-slide-row" id="cut-notch-len-row" title="How long the notch runs on the face (mm). At the end of the slider it runs the face's whole length." hidden><span class="cut-slide-label">Notch length</span>
+              <input type="range" id="cut-notch-len-s" min="0.2" max="30" step="0.1" value="30" aria-label="Notch length, mm">
+              <input type="number" id="cut-notch-len" class="cut-no-spin" min="0.2" max="1000" step="0.1" value="30" aria-label="Notch length, mm"></div>
+              <div class="cut-slide-row" id="cut-notch-along-row" hidden><span class="cut-slide-label">Move along</span>
+              <input type="range" id="cut-notch-along-s" min="0" max="30" step="0.1" value="15" aria-label="Notch position along its length, mm">
+              <input type="number" id="cut-notch-along" class="cut-no-spin" step="0.1" value="15" aria-label="Notch position along its length, mm"></div>
               <button id="btn-cut-notch-turn" class="btn btn-secondary cut-notch-turn" type="button" aria-pressed="false"
                       title="Turn the notch 90 degrees on the face: its width runs across the face, centred where you clicked, and it runs the face's whole length - a pocket for tape down the back of a part, a groove along a rail. Off: the width runs along the blade's travel (From / To).">Turn 90&deg;</button>
               <div class="cut-slide-row cut-notch-span"><span class="cut-slide-label" id="cut-notch-span-label">From / to</span>
@@ -5839,7 +5845,7 @@
   <script src="nso-bounds.js?v=85e73836"></script>
   <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
   <script src="nso_nest.js?v=4cf50a09"></script>
-  <script src="app-core.js?v=b88bd97a"></script>
+  <script src="app-core.js?v=c1d1fce3"></script>
   <script src="app-nest.js?v=1ee07cdc"></script>
   <!-- Clone's shape-aware fallback: fits a copy between the real outlines, turned if need be. -->
   <script src="app-clone-fit.js?v=23f4d883"></script>
@@ -5852,10 +5858,10 @@
 
 
 
-  <script src="app-cut.js?v=38c98518"></script>
+  <script src="app-cut.js?v=4d33db23"></script>
   <!-- Cut card, Follow strand: the sized blade put square across a cord and walked along it (nso_strand.js, docs/CUT-FOLLOW.md). After app-cut.js. -->
   <!-- Cut card, Notch From / To: the notch set by its two ends. After app-cut.js. -->
-  <script src="app-cut-notch-span.js?v=b0ab6f53"></script>
+  <script src="app-cut-notch-span.js?v=7afc7fd6"></script>
   <script src="app-cut-follow.js?v=1b56cf39"></script>
   <!-- Cut card, Whole plate blade: one level blade across every piece. After app-cut.js, whose cutOneSide / cutOverlay
        it calls, and before the Crop card; it commits through app-sculpt.js's NSO_sculptCommitRaw at press time. docs/CUT-PLATE.md. -->

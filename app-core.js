@@ -3980,7 +3980,7 @@ function cutTFromPointer(hitWorld, hit) {
   if (!f || !f.mesh) return;
   f.mesh.updateMatrixWorld(true);
   const toLocal = new THREE.Matrix4().copy(f.mesh.matrixWorld).invert();
-  const n = f.normal;
+  let n = f.normal;
   let local = null;
   if (hitWorld) {
     local = hitWorld.clone().applyMatrix4(toLocal);
@@ -3996,7 +3996,17 @@ function cutTFromPointer(hitWorld, hit) {
        through the edge nearest it), not how high. Moved to the click, the blade sat on the top face, half of
        it in the air over the piece, and missed. */
     const bl = state.cutBlade, fn = state.cutBladeAt.normal;
+    /* A NOTCH clicked on a face that stands parallel to an UPRIGHT blade cannot go into it from there (it landed
+       on top instead): the mitre turns a quarter and the blade stands across the face that was clicked. */
+    if (bl && bl.mode === 'notch' && fn && Math.abs(fn.clone().normalize().dot(n)) > 0.9 &&
+        Math.abs(n.clone().transformDirection(f.mesh.matrixWorld).y) < 0.5) {
+      setCutMiter((cutMiterDeg() + 90) % 180);
+      const turnedTo = cutFrame(m);
+      if (turnedTo) { Object.assign(f, turnedTo); n = f.normal; }
+    }
     if (bl && bl.sized && fn && Math.abs(fn.clone().normalize().dot(n)) > 0.9) {
+      // this press drags nothing: the view's own controls, stopped for a drag, come back now
+      if (state.controls) state.controls.enabled = true;
       state.cutDragging = false;            // nor does the press drag it there: the slider and the arrows set the height
       state.cutDragFrom = null;
       syncCutUI();
@@ -4004,8 +4014,8 @@ function cutTFromPointer(hitWorld, hit) {
       return;
     }
   } else {
-    // Notch turned 90: the drag moves it across the face, not along the plane's travel.
-    if (typeof cutNotchTurnedState === 'function' && cutNotchTurnedState()) { cutNotchTurnedDrag(); return; }
+    // Notch turned 90, or shortened: the drag moves it about on the face (app-cut-notch-span.js).
+    if (typeof cutNotchFaceDrag === 'function' && cutNotchFaceDrag()) return;
     if (state.raycaster && state.camera) state.raycaster.setFromCamera(state.pointer, state.camera);
     const ray = state.raycaster.ray;
     let at = state.cutDragFrom && state.cutDragging ? state.cutDragFrom.clone() : null;
