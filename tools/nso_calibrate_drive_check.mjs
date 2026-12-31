@@ -789,9 +789,14 @@ async function main() {
     await put('efoot'); await page.waitForTimeout(700);
     const before = await lab('efoot');
     await page.click('#cal-efoot-slice');
+    const wait = await page.waitForFunction(() => { const w = document.getElementById('cal-efoot-wait'); if (!w || w.hidden) return null; const f = w.querySelector('.sup-progress-fill'), r = w.getBoundingClientRect(), b = document.getElementById('cal-efoot-slice').getBoundingClientRect();
+      return [getComputedStyle(f).animationName, w.querySelector('.cal-wait-line').textContent, r.top >= b.bottom && r.top - b.bottom < 30, document.querySelectorAll('.cal-wait:not([hidden])').length]; }, null, { timeout: 15000, polling: 50 }).then((h) => h.jsonValue()).catch(() => null);
     await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
     await page.waitForFunction(() => !window.NSO_Print.card.state().busy && window.NSO_Print.card.fresh(), null, { timeout: 180000 });
     await page.waitForTimeout(900);
+    check('while a test slices: the card\'s sweeping bar and its stage line right under that test\'s two buttons (the owner, 2026-12-31: "it would be great right there while waiting for preview"), that test\'s alone; gone when it is sliced',
+      [wait && wait[0], !!wait && /\S/.test(wait[1]), wait && wait[2], wait && wait[3], await page.evaluate(() => document.getElementById('cal-efoot-wait').hidden)], ['sup-sweep', true, true, 1, true]);
+    console.log('       (the line read: ' + (wait && wait[1]) + ')');
     const after = await lab('efoot'), others = await page.evaluate(() => [...document.querySelectorAll('.cal-slice')].filter((b) => b.textContent === 'Preview').map((b) => b.id));
     const startWas = await val('cal-efoot-start');
     await set('cal-efoot-start', 0.05); await page.waitForTimeout(800);

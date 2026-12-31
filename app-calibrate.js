@@ -3614,6 +3614,31 @@
      inputs after a slice/preview.. the slice button needs to be disabled/greyed until put on plate is used. we can add a small redline
      noting the need to update piece on plate before slice"): the test on the plate with a box changed since it was put on - its Slice is
      greyed and a red line under it says why, until Put on plate (or the box put back) */
+  /* THE WAIT SHOWN AT THE TEST (the owner, 2026-12-31, the card's sweeping bar and "Slicing 1 object - 4 s" ringed at the foot of the
+     card: "Can we add one of these little status waves where the redline goes, just below put on plate/slice. After hitting slice there
+     can be a long delay until preview button shows up. I can scroll down to see this but it would be great right there"): while the
+     plate's supports build or it slices, the test on the plate carries the card's own bar and its stage line under its two buttons */
+  function plateBusy() {
+    var pr = P(), sc = root.NSO_SUPPORTS_CARD;
+    return !!((pr && pr.card && pr.card.state && pr.card.state().busy) || (sc && ((sc.busy && sc.busy()) || (sc.sliceBusy && sc.sliceBusy()))));
+  }
+  function syncWait() {
+    var on = C.plateTest, busy = !!on && safe(plateBusy) === true;
+    ALL.forEach(function (t) {
+      var w = $('cal-' + t.id + '-wait'), mine = busy && on.id === t.id, b = $('cal-' + t.id + '-slice');
+      if (!w && mine && b && b.parentNode && b.parentNode.insertAdjacentElement && typeof document !== 'undefined' && document.createElement) {
+        w = document.createElement('div'); w.id = 'cal-' + t.id + '-wait'; w.className = 'cal-wait';
+        w.innerHTML = '<div class="sup-progress is-indeterminate" role="progressbar" aria-label="Slicing"><div class="sup-progress-fill"></div></div><p class="bend-readout cal-wait-line" role="status"></p>';
+        b.parentNode.insertAdjacentElement('afterend', w);
+      }
+      if (!w) return;
+      w.hidden = !mine;
+      if (!mine) return;
+      var stage = $('slice-stage'), sup = $('sup-count'), line = w.querySelector('.cal-wait-line');
+      var txt = stage && !stage.hidden && stage.textContent ? stage.textContent : sup && sup.textContent ? sup.textContent : 'Working\u2026';
+      if (line && line.textContent !== txt) line.textContent = txt;
+    });
+  }
   function boxesAhead(test) { var on = C.plateTest; return !!on && on.id === test.id && inputSig(test) !== on.sig; }
   function syncSliceButtons() {
     ALL.forEach(function (t) {
@@ -3641,6 +3666,7 @@
     if (boxesAhead(test) && !previewReady(test)) { syncSliceButtons(); return { ok: false, reason: 'boxes changed' }; }
     if (previewReady(test)) { var pvb = $('btn-sup-slice'); if (pvb && !pvb.disabled) { pvb.click(); return { ok: true, preview: true }; } }
     var go = $('btn-sup-all'), pr = P();
+    if (typeof setTimeout === 'function') setTimeout(syncWait, 60);       /* (the bar at once, not at the next look) */
     if (!go || go.disabled || !pr || !pr.card) { say('Nothing to slice yet: put the test on the plate first.', true); return { ok: false }; }
     say('Slicing the ' + test.title.toLowerCase() + ' test…', false);
     go.click();
@@ -4108,7 +4134,7 @@
       });
     });
     /* each test's Slice button: Preview while its slice stands (looked at twice a second - a row, the plate or a box may change anywhere) */
-    if (typeof setInterval === 'function') setInterval(function () { if (C.mode === 'cal' && C.plateTest) syncSliceButtons(); }, 500);
+    if (typeof setInterval === 'function') setInterval(function () { if (C.mode === 'cal' && C.plateTest) { syncSliceButtons(); syncWait(); } }, 500);
     var brs = $('cal-brim');
     if (brs) {
       brs.value = prefs(BRIM_KEY)[printerId() || '-'] || 'auto';

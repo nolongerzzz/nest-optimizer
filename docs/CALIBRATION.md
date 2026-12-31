@@ -1176,3 +1176,9 @@ press: *"Ooops.. Clicked put on plate once, and that is all."* Reproduced: a box
 a form's values back after a reload - Stop at 265) built the plate, and the card then refilled the "untyped" box with its default (250):
 the box and the plate disagreed, so Slice greyed. `putOnPlate` now keeps the boxes as they were when the plate was built (`keepBoxes`:
 a box the card changed during the put is put back and marked typed), and takes the Slice button's signature after that.
+
+**The wait shown at the test (2026-12-31).** The owner, the card's sweeping bar ringed at its foot: *"Can we add one of these little status
+waves where the redline goes, just below put on plate/slice. After hitting slice there can be a long delay until preview button shows
+up."* While the plate's supports build or it slices, the test on the plate carries the card's own bar (`.sup-progress.is-indeterminate`)
+and its stage line ("Slicing 1 object - 4 s", copied from `#slice-stage`) under its two buttons (`syncWait`, `#cal-<id>-wait`). Gone when
+the slice is done and the button says Preview. The card's own bar at the foot is unchanged.
