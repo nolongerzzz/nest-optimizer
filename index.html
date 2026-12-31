@@ -854,11 +854,86 @@
                         <p class="cal-done-row"><span id="cal-stair-done" class="slice-settings-note cal-done" hidden></span>
                         </p>
                       </div>
+                      <div class="cal-test" id="cal-test-suptop">
+                        <p class="cal-test-head"><span class="cal-n">17</span> Support: top Z distance</p>
+                        <p class="hint cal-fixes">Supports that weld to the underside they hold, or leave it rough and sagging. A shelf for each top Z distance, a tree support under it.</p>
+                        <label class="vp-bend-field" for="cal-suptop-start">Start
+                          <input type="number" id="cal-suptop-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-suptop-step">Step
+                          <input type="number" id="cal-suptop-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-suptop-stop">Stop
+                          <input type="number" id="cal-suptop-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-suptop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the part, the gaps exact.">Put on plate</button>
+                          <button id="cal-suptop-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-suptop-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pull each support out by hand, starting at the largest gap. Too small: it will not come off the shelf, or tears and leaves its top stuck there. Too large: it falls away, and the shelf's underside is loose strands that sag. Pick the smallest distance whose support comes off whole and leaves an underside you would accept.</p>
+                        <p id="cal-suptop-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-suptop-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
+                        <p id="cal-suptop-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-suptop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-suptop-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-suptop-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-suptop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-supbot">
+                        <p class="cal-test-head"><span class="cal-n">18</span> Support: bottom Z distance</p>
+                        <p class="hint cal-fixes">Supports that weld to the surface they stand on and scar it, or that stand so loose they tip over mid-print. A slab for each bottom Z distance, the tree's foot on it.</p>
+                        <label class="vp-bend-field" for="cal-supbot-start">Start
+                          <input type="number" id="cal-supbot-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supbot-step">Step
+                          <input type="number" id="cal-supbot-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supbot-stop">Stop
+                          <input type="number" id="cal-supbot-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-supbot-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the part, the gaps exact.">Put on plate</button>
+                          <button id="cal-supbot-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-supbot-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at each foot before you pull: one that came loose or leaned during the print has too much distance. Then pull the supports and look at the slab where each stood. Too small: the foot will not let go, or leaves a patch torn into the slab. Pick the smallest distance whose foot held through the print and came off the slab clean.</p>
+                        <p id="cal-supbot-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-supbot-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
+                        <p id="cal-supbot-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-supbot-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-supbot-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-supbot-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-supbot-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-supxy">
+                        <p class="cal-test-head"><span class="cal-n">19</span> Support: XY distance</p>
+                        <p class="hint cal-fixes">Supports fused to the wall beside them, or standing so far off that the overhang next to the wall droops. A wall for each support/object XY distance, the support beside it.</p>
+                        <label class="vp-bend-field" for="cal-supxy-start">Start
+                          <input type="number" id="cal-supxy-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supxy-step">Step
+                          <input type="number" id="cal-supxy-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supxy-stop">Stop
+                          <input type="number" id="cal-supxy-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-supxy-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the part, the gaps exact.">Put on plate</button>
+                          <button id="cal-supxy-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-supxy-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pull each support and look at the wall at the back and at the shelf's underside along it. Too small: the support is stuck to the wall or leaves marks down it. Too large: the strip of shelf beside the wall had nothing under it and droops. Pick the smallest distance that leaves the wall clean. The least a support stands off a wall here is 0.2 mm (measured: 0.05, 0.1 and 0.15 all print as 0.2), so the test starts there.</p>
+                        <p id="cal-supxy-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-supxy-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
+                        <p id="cal-supxy-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-supxy-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-supxy-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-supxy-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-supxy-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-reference">
                       <summary class="cal-sec-head" title="Charts to print once and keep: nothing in them is ticked or locked.">Reference tests</summary>
                       <div class="cal-test" id="cal-test-fuzzy">
-                        <p class="cal-test-head"><span class="cal-n">17</span> Fuzzy skin wall</p>
+                        <p class="cal-test-head"><span class="cal-n">20</span> Fuzzy skin wall</p>
                         <p class="hint cal-fixes">Which fuzzy skin to print with: a standing wall of tiles, a column each noise type (Billow, Perlin, Ridged, Voronoi, Classic), each row thicker and coarser than the one under it, read side by side.</p>
                         <label class="vp-bend-field" for="cal-fuzzy-start">Thickness from
                           <input type="number" id="cal-fuzzy-start" step="0.05" inputmode="decimal" autocomplete="off" title="The bottom row's fuzzy skin thickness."><span>mm</span></label>
@@ -880,7 +955,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-wallfill">
-                        <p class="cal-test-head"><span class="cal-n">18</span> Walls and infill grid</p>
+                        <p class="cal-test-head"><span class="cal-n">21</span> Walls and infill grid</p>
                         <p class="hint cal-fixes">How firm a part is: a grid of blocks, a row each wall loops 1 to 5, a column each infill density from From to To a Step apart, gyroid, open on top unless asked - one grid a filament, to squeeze side by side. A reference: nothing is locked.</p>
                         <label class="vp-bend-field" for="cal-wallfill-from">Infill from
                           <input type="number" id="cal-wallfill-from" step="5" inputmode="decimal" autocomplete="off" title="The left column's infill density, 0 to 99."><span>%</span></label>
@@ -907,7 +982,7 @@
                     <details class="cal-sec" id="cal-sec-special">
                       <summary class="cal-sec-head" title="The NSO-only tests: the step-back limit, nonplanar domes, ironing, the torture test and clarity.">Special tests</summary>
                       <div class="cal-test" id="cal-test-wavestep">
-                        <p class="cal-test-head"><span class="cal-n">19</span> Step-back limit</p>
+                        <p class="cal-test-head"><span class="cal-n">22</span> Step-back limit</p>
                         <p class="hint cal-fixes">How many levels the nozzle can climb behind a fresh line before something on the toolhead touches what it laid - on solid ground, no waves. Stairs: four small stairs, one toward each side of the nozzle, built a level at a time; after each level the nozzle comes back down to the foot and runs along it, dry. Each stair is strips side by side, each stopping at its own number of levels: a strip the toolhead touched is marked. Slabs: the sweep itself, a slab for each number of levels - slow; for a last look at the number.</p>
                         <label class="vp-bend-field" for="cal-wavestep-shape">Method
                           <select id="cal-wavestep-shape" class="vp-select" autocomplete="off" title="Stairs: four small stairs, one toward each side of the nozzle, built a level at a time with a dry run along the foot after each - about 20 minutes for 2 to 20 levels, every side. Slabs: the sweep itself, a slab for each number of levels, one side only - about an hour for five; for a last look at the number the stairs gave.">
@@ -939,7 +1014,7 @@
                           <button id="cal-wavestep-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-npdome">
-                        <p class="cal-test-head"><span class="cal-n">20</span> Nonplanar domes</p>
+                        <p class="cal-test-head"><span class="cal-n">23</span> Nonplanar domes</p>
                         <p class="hint cal-fixes">How steep a curved top the nozzle can follow before something on the toolhead touches the dome beside it. Row: a row of domes, one for each slope from Start to Stop - the slope at the rim, where it is steepest - each a cap of a sphere on a 3 mm disc, printed with nonplanar layers: the top layers follow the curve instead of stepping up it. One dome: Start's slope alone, so the print never leaves it - for a last look at one slope, the locked one say. The slopes, patterns, curved layers and speed are this card's; layer height, walls and infill are the Print card's.</p>
                         <label class="vp-bend-field" for="cal-npdome-shape">Print
                           <select id="cal-npdome-shape" class="vp-select" autocomplete="off" title="Row of domes: one for each slope from Start to Stop - the printer goes from dome to dome at every layer. One dome: Start's slope alone, printed without leaving it - to check one slope, the locked one say.">
@@ -1001,7 +1076,7 @@
                           <button id="cal-npdome-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-ironflat">
-                        <p class="cal-test-head"><span class="cal-n">21</span> Ironing: flat</p>
+                        <p class="cal-test-head"><span class="cal-n">24</span> Ironing: flat</p>
                         <p class="hint cal-fixes">Ironing on a flat top: a card of tiles, each ironed with its own settings. A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.</p>
                         <label class="vp-bend-field" for="cal-ironflat-start">Flow from
                           <input type="number" id="cal-ironflat-start" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The left column's ironing flow, % of a full line's plastic."><span>%</span></label>
@@ -1060,7 +1135,7 @@
                           <button id="cal-ironflat-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-ironcurve">
-                        <p class="cal-test-head"><span class="cal-n">22</span> Ironing: curved</p>
+                        <p class="cal-test-head"><span class="cal-n">25</span> Ironing: curved</p>
                         <p class="hint cal-fixes">Ironing on a curved top: a card of small domes, printed with nonplanar layers and ironed along the curve, each with its own settings. A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.</p>
                         <label class="vp-bend-field" for="cal-ironcurve-start">Flow from
                           <input type="number" id="cal-ironcurve-start" step="1" min="1" max="100" inputmode="decimal" autocomplete="off" title="The left column's ironing flow, % of a full line's plastic."><span>%</span></label>
@@ -1136,7 +1211,7 @@
                           <button id="cal-ironcurve-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                       <div class="cal-test" id="cal-test-torture">
-                        <p class="cal-test-head"><span class="cal-n">23</span> Torture test</p>
+                        <p class="cal-test-head"><span class="cal-n">26</span> Torture test</p>
                         <p class="hint cal-fixes">NSO's own all-in-one: overhangs at 30 to 70°, bridges of 10 to 30 mm, five spikes for strings, a stepped dome and fine pins, gaps of 0.2 to 0.6 mm and a sharp-cornered block, on one base - or one of them alone, which What's wrong? picks for a symptom. At everything Dial in has locked.</p>
                         <label class="vp-bend-field" for="cal-torture-shape">Print
                           <select id="cal-torture-shape" class="vp-select" autocomplete="off" title="All in one: every module on one base. Or one module alone - What's wrong? picks the one that shows its symptom.">
@@ -1158,7 +1233,7 @@
                         </p>
                       </div>
                       <div class="cal-test" id="cal-test-clarity">
-                        <p class="cal-test-head"><span class="cal-n">24</span> Clarity: glass</p>
+                        <p class="cal-test-head"><span class="cal-n">27</span> Clarity: glass</p>
                         <p class="hint cal-fixes">Solid blocks of clear filament, each a little more flow than the last over the locked flow ratio, at 100 % aligned infill - every layer's lines one way - and a glass print's walls and speed: the block you see through best. On a smooth plate.</p>
                         <label class="vp-bend-field" for="cal-clarity-start">Start
                           <input type="number" id="cal-clarity-start" step="any" inputmode="decimal" autocomplete="off" title="The first band's value."><span>%</span></label>
@@ -5732,7 +5807,7 @@
        this; it needs nso_support_tree.js's contactPoints and union. See
        docs/SUPPORT-GRIDPACK.md. -->
   <script src="nso_support_flow.js?v=a6100036"></script>
-  <script src="nso_support_gridpack.js?v=e39d3c7d"></script>
+  <script src="nso_support_gridpack.js?v=2dac8450"></script>
   <script src="nso_exif.js?v=22458ef3"></script>
   <script src="nso_photoset.js?v=0974faf1"></script>
   <script src="nso-cooling-profiles.js"></script>
@@ -5747,7 +5822,7 @@
   <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=926f0958"></script>
+  <script src="nso_slicer.js?v=17825d43"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -5993,7 +6068,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=e3b5cf2b"></script>
+  <script src="app-supports-card.js?v=ce9b3897"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
@@ -6009,9 +6084,9 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <!-- the owner's shipped filament presets (app-print.js presetFromStudio) -->
   <script src="nso-owner-presets.js?v=9c369b2c"></script>
-  <script src="app-print.js?v=d3bad858"></script>
+  <script src="app-print.js?v=01c5f32f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=37c1b3e3"></script>
+  <script src="app-calibrate.js?v=9bc19c27"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

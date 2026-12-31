@@ -3739,6 +3739,9 @@
                  /* A SUPPORT'S OWN TOP GAP (ob.supportGapMm): over the slice's supportGapMm for this support alone - a gap ladder on one plate
                     (the owner's first CR-TPU support test, 2026-11-25: one shelf per gap) */
                  gapMm: ob.role === 'support' && ob.supportGapMm > 0 ? +ob.supportGapMm : null,
+                 /* ...its own bottom distance and xy distance (ob.supportBottomGapMm, ob.supportXyMm: Calibrate's support tests, a piece a value) */
+                 botGapMm: ob.role === 'support' && ob.supportBottomGapMm >= 0 ? +ob.supportBottomGapMm : null,
+                 xyMm: ob.role === 'support' && ob.supportXyMm >= 0 ? +ob.supportXyMm : null,
                  /* ...and its own interface (ob.supportOptions: supportInterfaceSpacingMm, supportInterfacePattern), over the slice's */
                  optOver: ob.role === 'support' && ob.supportOptions ? (function (so) { var out = {};
                    if (so.supportInterfaceSpacingMm != null && isFinite(+so.supportInterfaceSpacingMm)) out.supportInterfaceSpacingMm = +so.supportInterfaceSpacingMm;
@@ -7269,6 +7272,7 @@
     var z0 = planes[0].printZ, zEnd = z0, anchors = [];
     P.layers.forEach(function (L) { if (L.areaMm2 > 0 && L.printZ > zEnd) zEnd = L.printZ; });
     ((P.sheet && P.sheet.sheets) || []).forEach(function (sh) { anchors.push(sh.zHi); if (sh.zHi > zEnd && sh.zHi < zEnd + 0.4) zEnd = sh.zHi; });   /* an exact gap's anchor a hair over the last layer */
+    (P.footZ || []).forEach(function (zf) { anchors.push(zf); });     /* an exact gap's foot: a layer starts the bottom distance over the face it stands on */
     anchors.push(zEnd);
     anchors = anchors.filter(function (a) { return a > z0 + 1e-6 && a <= zEnd + 1e-6; }).sort(function (a, b) { return a - b; });
     var zs = [z0], prev = z0;
@@ -7458,6 +7462,8 @@
   }
   function columnRule(g, P, perObject, planes, o) {
     if (P.gapMm != null) o = Object.assign({}, o, { supportGapMm: P.gapMm });          /* the support's own top gap */
+    if (P.botGapMm != null) o = Object.assign({}, o, { supportBottomGapMm: P.botGapMm });   /* ...its own bottom distance */
+    if (P.xyMm != null) o = Object.assign({}, o, { supportXyMm: P.xyMm });                  /* ...and xy distance */
     var C = CONSTANTS.supportSheet;
     var NI = o.supportInterfaceLayers != null ? o.supportInterfaceLayers : C.interfaceLayers, NT = C.transitionLayers;
     var gap = o.supportGapMm, xy = o.supportXyMm != null ? o.supportXyMm : 0.35, SP = P.planes || planes, n = SP.length;
@@ -7542,7 +7548,30 @@
       /* a twig (a horn's tip, a thin column: a piece of the support's section under COLUMN_TWIG_MM2) keeps COLUMN_TWIG_XY_MM: Bambu's horn
          stands its ring a hair off the wall under the shoulder it catches */
       var blT = []; if (L0) blT.push(g.offset(L0, COLUMN_TWIG_XY_MM)); if (V0) blT.push(g.offset(V0, COLUMN_TWIG_XY_MM));
+      if (B0) blT.push(B0);       /* (a twig keeps the bottom distance as the tree does: a scrap under 0.6 mm2 stood inside it, 2026-12-31) */
       blockedTwig.push(U(blT));
+    }
+    /* EXACT GAP AT THE FOOT (o.supportGapExact, on the shared grid's pass): where the support stands on the part - a top face of the part
+       with the support's section over it within three layers - its own layers start the bottom distance over that face to the dot
+       (supportGrid's anchors). Without it the first layer over the face began wherever the support's grid fell: asked 0.2, it stood
+       0.13 over the face; asked 0.15, 0.41 (measured 2026-12-31) */
+    if (o.supportGapExact && !P.planes) {
+      var footZ = [], bgF = o.supportBottomGapMm >= 0 ? +o.supportBottomGapMm : 0.2;
+      for (var kf = 0; kf + 1 < planes.length; kf++) {
+        var faces = [];
+        hosts.forEach(function (Q) {
+          if (g.isEmpty(Q.S[kf])) return;
+          var tf = g.isEmpty(Q.S[kf + 1]) ? Q.S[kf] : g.diff(Q.S[kf], Q.S[kf + 1]);
+          if (!g.isEmpty(tf)) tf = g.dropSmall(tf, specMm2);
+          if (!g.isEmpty(tf)) faces.push(tf);
+        });
+        if (!faces.length) continue;
+        var TF = U(faces);
+        for (var jf = kf + 1; jf <= kf + 3 && jf < n; jf++) {
+          if (P.S[jf] && !g.isEmpty(P.S[jf]) && !g.isEmpty(g.inter(P.S[jf], TF))) { footZ.push(planes[kf].printZ + bgF); break; }
+        }
+      }
+      P.footZ = footZ;
     }
     /* the footprint, in plan: the support's sections where the part stands within reach over them, closed by half a line */
     var fp = [];

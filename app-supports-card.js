@@ -1245,6 +1245,19 @@ var NSO_SUPPORTS_CARD = (function () {
     });
     return n ? out : null;
   }
+  /* A PART'S OWN SUPPORT DISTANCES (its nsoPrintOver: supBottomZ, supXy - Calibrate's support tests, a piece a value): the card's options
+     for this piece alone, the tree's foot gap and its plan's keep-off from the part's own numbers. The top distance is the slicer's alone. */
+  function ownOpts(o, hm) {
+    var po = hm && hm.nsoPrintOver, bz = po ? parseFloat(po.supBottomZ) : NaN, xy = po ? parseFloat(po.supXy) : NaN;
+    if (!(bz >= 0) && !(xy >= 0)) return o;
+    var k = Object.assign({}, o.flowKnobs || {});
+    if (bz >= 0) k.bottomGapMm = Math.min(1, bz);
+    if (xy >= 0) k.xyMm = Math.min(2, Math.max(0.2, xy + XY_PLAN_EXTRA_MM));
+    /* (the body's own keep-off from a wall is 0.4: under that the slicer's distance had nothing to cut - asked 0.2, the tree stood 0.36 off) */
+    if (xy >= 0 && xy < 0.7) k.keepMm = 0;     /* (the mesh stands about 0.2 past its keep: brought right in, the slicer's distance does the cutting) */
+    return Object.assign({}, o, { flowKnobs: k });
+  }
+  function ownSig(id) { var m = modelOf(id), po = m && m.nsoPrintOver; return po ? [po.supTopZ, po.supBottomZ, po.supXy].join('/') : ''; }
   function advSync() {
     var k = advKnobsOf(), note = $('sup-adv-note'), n = k ? Object.keys(k).filter(function (x) { return !!ADV_IDS[x]; }).length : 0;
     if (note) note.textContent = n ? n + ' changed from the defaults' : '';
@@ -1793,7 +1806,7 @@ var NSO_SUPPORTS_CARD = (function () {
     var host = placedOf(S.hostId), hm = modelOf(S.hostId), D = detect();
     if (D === PENDING) return Promise.resolve({ ok: false, reason: 'still measuring' });
     if (!host || !D || D.error) return Promise.resolve({ ok: false, reason: D ? D.error : 'no piece' });
-    var eff = S.eff = effective(), o = cardOpts(), hostId = S.hostId;
+    var eff = S.eff = effective(), o = ownOpts(cardOpts(), hm), hostId = S.hostId;
     if (pre && pre.lattice) o.one = false;                             // the retry below: the one-trunk build's feet ringed the piece
     var regs = eff.regions.filter(function (r) { return !r.excluded; });
     var removeIds = supportsOf(hostId).map(function (m) { return m.id; });
@@ -2291,7 +2304,7 @@ var NSO_SUPPORTS_CARD = (function () {
         if (D === PENDING || !D || D.error) { left.push({ id: id, name: hm.name, why: 'could not read it: ' + (D && D.error ? D.error : 'still measuring') }); return; }
         var eff = effective(), regs = eff.regions.filter(function (r) { return !r.excluded; });
         if (!regs.length) { left.push({ id: id, name: hm.name, why: eff.beacons.length ? 'every area left out' : S.mode === 'custom' ? 'no tips' : 'no hanging area' }); return; }
-        todo.push({ hostId: id, hm: hm, host: host, D: D, o: o, regs: regs,
+        todo.push({ hostId: id, hm: hm, host: host, D: D, o: ownOpts(o, hm), regs: regs,
           spots: regs.reduce(function (n, r) { return n + r.beacons.filter(function (b) { return !b.off; }).length; }, 0),
           removeIds: supportsOf(id).map(function (m) { return m.id; }) });
       });
@@ -2527,7 +2540,7 @@ var NSO_SUPPORTS_CARD = (function () {
   function printSig() {
     var o = cardOpts();
     return JSON.stringify([S.angle, S.mode, o.style, o.sideMm, o.rest, o.noHorns, o.ifaceLayers, o.treeKnobs, o.flowKnobs, o.knobs, o.brim, bridgeNow(),
-      realIds().map(function (id) { return asHost(id, hostSignature); })]);
+      realIds().map(function (id) { return asHost(id, hostSignature) + ownSig(id); })]);
   }
   /* SLICE, the Print card's one button: the plate as the card says it. Supports unticked: the plate's supports come off and it is sliced bare.
      Ticked: the supports are built for every piece on the plate (each with its own left-out areas, tips and blockers) - unless nothing they are

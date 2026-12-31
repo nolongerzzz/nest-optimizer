@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction, the three support distances, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,suptop,supbot,supxy,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -1431,7 +1431,7 @@ async function main() {
         within('qtemp', 'temp') && html.indexOf('id="cal-test-temp"') < 0 && html.indexOf('id="cal-test-qfan"') < 0 && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && html.indexOf('id="cal-test-paline"') < 0 && html.indexOf('id="cal-pa-shape"') > 0 && within('retract', 'retract') && html.indexOf('id="cal-test-retcone"') < 0 && html.indexOf('id="cal-retract-shape"') > 0 &&
         within('wallout', 'speed') && within('wallin', 'speed') && within('smallperim', 'speed') &&
-        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'overhangs') && within('stair', 'overhangs') && html.indexOf('id="cal-test-waves"') < html.indexOf('id="cal-test-stair"') &&
+        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'overhangs') && within('stair', 'overhangs') && within('suptop', 'overhangs') && within('supbot', 'overhangs') && within('supxy', 'overhangs') && html.indexOf('id="cal-test-waves"') < html.indexOf('id="cal-test-stair"') &&
         within('wavestep', 'special') && within('npdome', 'special') && within('ironflat', 'special') && within('ironcurve', 'special') && within('torture', 'special') && within('clarity', 'special'));
     { /* ONE RETRACTION TEST (the owner, 2026-12-30: "Put the pillars into the dropdown of the cones test so any version can be put on the plate from the one test") */
       const R = CAL.test('retract'), rc = ctxFor('bambu-petg-basic'), d = R.params(Object.assign({}, rc, { rows: Object.assign({}, rc.rows, { retractLen: 0.45 }) }));
@@ -1451,6 +1451,22 @@ async function main() {
       check('...and the sets that do not fit are named, not squeezed in', many.pieces.length < 15 && /Not on the plate: [\d., ]+ mm - no room/.test(many.words), many.pieces.length + ' ' + many.words.slice(-90));
       const orr = PRINT.objectRetractOf(cs.pieces.map(q => ({ name: q.name })), cs.pieces);
       check('...each set\'s length reaches the planner as its object\'s own (objectRetract)', JSON.stringify(orr) === '[0.4,0.6,0.8,1,1.2,1.4,1.6,1.8]' && PRINT.objectRetractOf([{ name: 'a' }], [{ name: 'a' }]) === null, JSON.stringify(orr));
+    }
+    { /* THE SUPPORT DISTANCES (the owner, 2026-12-31: "Need a test or tests to dial in Top Z distance, Bottom Z distance, and Support/object xy distance") */
+      const sc = ctxFor('bambu-pla-basic'), T3 = [['suptop', 'supTopZ', '0.1,0.15,0.2,0.25,0.3,0.35,0.4'], ['supbot', 'supBottomZ', '0.1,0.15,0.2,0.25,0.3,0.35,0.4'], ['supxy', 'supXy', '0.2,0.3,0.4,0.5,0.6,0.7,0.8']];
+      const pls = T3.map(([id]) => CAL.test(id).plan(sc, CAL.test(id).params(sc)));
+      check('three support tests, a piece a value, each its own distance as the part\'s own and nothing else; supports on for them - Tree, standing on the part, on their own layers, exact',
+        T3.every(([id, key, vals], i) => pls[i].supports === true && pls[i].pieces.map(q => q.printOver[key]).join() === vals && pls[i].pieces.every(q => Object.keys(q.printOver).length === 1 && /^Support test /.test(q.name)) &&
+          JSON.stringify([pls[i].rows.supStyle, pls[i].rows.supRest, pls[i].rows.supIndep, pls[i].rows.supExactGap, pls[i].rows.supZOverXy]) === '["tree",true,true,true,false]' &&
+          JSON.stringify(CAL.test(id).result(sc, 0.27)) === '{"' + key + '":0.27}' && !/Not on the plate/.test(pls[i].words)), JSON.stringify(pls.map(q => q.pieces.map(p => p.printOver))));
+      /* the piece: the shelf's underside 10 mm over the slab ("5 is tight to pull with fingers"), the slab 8 mm past the shelf all round */
+      const so = CAL.supportC('0.2').soup, zs = [...new Set(so.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b);
+      let sx0 = 1e9, sx1 = -1e9; for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 2] - 2) < 1e-6) { sx0 = Math.min(sx0, so[i]); sx1 = Math.max(sx1, so[i]); }
+      check('the piece: a 2 mm slab, the shelf\'s underside 10 mm over it, the slab 8 mm past the 20 mm shelf each side', zs.includes(2) && zs.includes(12) && zs.includes(14) && sx0 === -18 && sx1 === 18, JSON.stringify([zs, sx0, sx1]));
+      const objs = [{ role: 'part', key: 'a', printOver: { supTopZ: 0.15 } }, { role: 'support', hostKey: 'a' }, { role: 'part', key: 'b', printOver: { supBottomZ: 0.3, supXy: 0.6 } }, { role: 'support', hostKey: 'b' }, { role: 'part', key: 'c' }, { role: 'support', hostKey: 'c' }];
+      PRINT.supportDistancesFromHosts(objs);
+      check('each support takes its own part\'s distances over the plate\'s (supportDistancesFromHosts); a part with none leaves its support the plate\'s',
+        objs[1].supportGapMm === 0.15 && objs[1].supportXyMm === undefined && objs[3].supportBottomGapMm === 0.3 && objs[3].supportXyMm === 0.6 && objs[3].supportGapMm === undefined && Object.keys(objs[5]).length === 2, JSON.stringify(objs));
     }
     { /* ONE PRESSURE ADVANCE TEST (the owner, 2026-12-30: "Toggle option of tower or lines") */
       const P = CAL.test('pa'), pc = ctxFor('bambu-petg-basic'), tw = P.plan(pc, Object.assign(P.params(pc), { shape: 'tower' })), ln = P.plan(pc, Object.assign({}, CAL.test('paline').params(pc), { shape: 'lines' }));

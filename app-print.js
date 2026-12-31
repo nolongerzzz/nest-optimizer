@@ -1523,6 +1523,23 @@
     });
     return any ? out : null;
   }
+  /**
+   * EACH SUPPORT'S DISTANCES FROM ITS OWN PART (Calibrate's support tests, a piece a value: printOver.supTopZ / supBottomZ / supXy): a support
+   * object takes its host's own top distance, bottom distance and xy distance over the plate's (nso_slicer.js ob.supportGapMm,
+   * supportBottomGapMm, supportXyMm). From the host's printOver, not its sliceOver: that drops a value equal to the plate's.
+   */
+  function supportDistancesFromHosts(objects) {
+    (objects || []).forEach(function (ob) {
+      if (!ob || ob.role !== 'support' || ob.hostKey == null) return;
+      var host = objects.filter(function (h) { return h && h.role === 'part' && h.key === ob.hostKey; })[0], po = host && host.printOver;
+      if (!po) return;
+      var t = parseFloat(po.supTopZ), b = parseFloat(po.supBottomZ), x = parseFloat(po.supXy);
+      if (t > 0) ob.supportGapMm = Math.min(2, t);
+      if (b >= 0) ob.supportBottomGapMm = Math.min(2, b);
+      if (x >= 0) ob.supportXyMm = Math.min(3, x);
+    });
+    return objects;
+  }
   /** EACH PART'S RETRACTION LENGTH (Calibrate's retraction cones, a set a length: printOver.retractLen), null for a part with none. */
   function objectRetractOf(resObjects, pieces) {
     var any = false;
@@ -1566,7 +1583,7 @@
    * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
    * slicer builds its layers with it (nso_slicer.js P.partOver).
    */
-  var PART_KEYS = ['partFan', 'firstFan', 'retractLen', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+  var PART_KEYS = ['partFan', 'firstFan', 'retractLen', 'supTopZ', 'supBottomZ', 'supXy', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpeed', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveWalls', 'wavePostSolid', 'waveWallSpeed', 'waveFloorLeads', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast', 'waveLinks',
@@ -1848,7 +1865,8 @@
       o.supportWallLoops = cs.supWalls;
       o.supportGapMm = cs.supTopZ;
       if (cs.supExactGap) o.supportGapExact = true;                     /* the gap to the dot, not rounded up to part layers (needs supports on their own layers) */
-      if (Math.abs(cs.supBottomZ - 0.2) > 1e-6) o.supportBottomGapMm = cs.supBottomZ;                 /* 0.2: the foot as Generate carves it */
+      /* (...and with the exact gap: the slicer holds the foot to the distance itself, whatever the mesh's foot does) */
+      if (Math.abs(cs.supBottomZ - 0.2) > 1e-6 || cs.supExactGap) o.supportBottomGapMm = cs.supBottomZ;                 /* 0.2: the foot as Generate carves it */
       o.supportBasePattern = cs.supBase;
       o.supportBaseSpacingMm = cs.supBaseSpacing;
       o.supportInterfacePattern = cs.supIfacePattern;
@@ -2007,6 +2025,7 @@
       so = slicerOptions(SL, PL, objects, assets, settings);
       over = so.over; config = so.config;
       objectSliceOver(SL, PL, objects, assets, settings, so.o);
+      supportDistancesFromHosts(objects);
       /* THE CARD'S FILAMENTS: a part in another slot than the first - the plate's filaments written as Studio's project lists them */
       if (!assets.filamentOver && (assets.cardPaint > 1 || objects.some(function (ob) { return ob.slot > 0; }))) {
         var nf = settings ? 1 + (settings.extraFil || []).length : 1, hi = Math.max(0, (assets.cardPaint || 1) - 1);
@@ -2208,7 +2227,7 @@
     configOverlay: configOverlay, withOverlay: withOverlay, nsoBaseline: nsoBaseline, plateProject: plateProject,
     qualityOverlay: qualityOverlay, qualitiesOf: qualitiesOf, nozzlesOf: nozzlesOf, presetConfig: presetConfig,
     FILAMENTS: FILAMENTS, addCustomFilament: addCustomFilament, updateCustomFilament: updateCustomFilament, removeCustomFilament: removeCustomFilament, filamentType: filamentType, oneFilament: oneFilament, listedFilament: listedFilament, LIST_PLA: LIST_PLA, filamentBase: filamentBase, filamentKeys: filamentKeys, filamentWords: filamentWords, bandWords: bandWords, tuneWords: tuneWords, bridgeTempWords: bridgeTempWords, bridgeTempOf: bridgeTempOf, hangSpeedOf: hangSpeedOf, coolWaitOf: coolWaitOf, coolPillarOf: coolPillarOf, coolPillarFor: coolPillarFor,
-    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectPAOf: objectPAOf, objectFanOf: objectFanOf, objectFirstFanOf: objectFirstFanOf, objectRetractOf: objectRetractOf, objectSmallPerimOf: objectSmallPerimOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
+    plannerExtras: plannerExtras, fanCap: fanCap, objectFlowOf: objectFlowOf, objectPAOf: objectPAOf, objectFanOf: objectFanOf, objectFirstFanOf: objectFirstFanOf, objectRetractOf: objectRetractOf, supportDistancesFromHosts: supportDistancesFromHosts, objectSmallPerimOf: objectSmallPerimOf, objectTopFlowOf: objectTopFlowOf, printerKeyOf: printerKeyOf,
     slicerOptions: slicerOptions, objectSliceOver: objectSliceOver, PART_KEYS: PART_KEYS, partOverKeys: partOverKeys, flushVolume: flushVolume, expandFilaments: expandFilaments
   };
 

@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/*
+ * print:calibrate-supports - THE SUPPORT TESTS PRINT WHAT THEIR TABS SAY (the owner, 2026-12-31: "Need a test or tests to dial in Top Z
+ * distance, Bottom Z distance, and Support/object xy distance"; tree supports, free numbers). In the real page: each of the three tests is
+ * put on the plate, Slice builds the tree supports and slices, and the G-code is read back piece by piece - where each support's top stands
+ * under its shelf, where its foot starts over its slab, and how near it comes to its wall - against the value on the piece's tab.
+ */
+import { chromium } from 'playwright';
+import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
+
+let passed = 0, failed = 0;
+const check = (name, ok, got) => { if (ok) passed++; else failed++; console.log((ok ? '  ok    ' : '  FAIL  ') + name + (ok ? '' : '  ' + got)); };
+const SLAB = 2, SHELF = 12;
+
+function read(g) {
+  const out = []; let x = 0, y = 0, z = 0, lh = 0.2, lw = 0.42, ft = '', body = false, m;
+  for (const l of g.split('\n')) {
+    if (l.includes('MACHINE_END_GCODE_START')) break;
+    if (l.includes('MACHINE_START_GCODE_END')) body = true;
+    if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1];
+    if ((m = /^; LAYER_HEIGHT: ([\d.]+)/.exec(l))) lh = +m[1];
+    if ((m = /^; LINE_WIDTH: ([\d.]+)/.exec(l))) lw = +m[1];
+    if (l.startsWith('; FEATURE:')) ft = l.slice(11);
+    if (!body || !/^G[0123] /.test(l)) continue;
+    const X = /X([-\d.]+)/.exec(l), Y = /Y([-\d.]+)/.exec(l), E = / E(-?[\d.]+)/.exec(l);
+    const nx = X ? +X[1] : x, ny = Y ? +Y[1] : y;
+    if (E && +E[1] > 0 && (X || Y)) out.push({ x0: x, y0: y, x: nx, y: ny, z, lh, lw, ft });
+    x = nx; y = ny;
+  }
+  return out;
+}
+
+const served = await serveRoot();
+const browser = await chromium.launch(launchOpts());
+const page = await browser.newPage({ viewport: { width: 1500, height: 1100 } });
+routeCdn(page); page.on('dialog', (d) => d.accept());
+const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+await page.goto(served.base + '/index.html', { waitUntil: 'load' });
+await page.waitForFunction('window.state && window.state.ready');
+await page.evaluate(() => { localStorage.clear(); });
+await page.reload({ waitUntil: 'load' });
+await page.waitForFunction('window.state && window.state.ready');
+await page.evaluate(() => { const m = document.getElementById('menu-supports'); m.open = true; m.dispatchEvent(new Event('toggle')); });
+await page.waitForFunction(() => window.NSO_Print && window.NSO_Calibrate && window.NSO_Print.card.state().template);
+await page.click('#print-mode-cal');
+await page.waitForTimeout(500);
+await page.evaluate(() => document.querySelectorAll('details.cal-sec').forEach((d) => { d.open = true; }));
+
+const VERBOSE = process.argv.includes('--verbose');
+for (const [id, key, tol] of [['suptop', 'supTopZ', 0.012], ['supbot', 'supBottomZ', 0.012], ['supxy', 'supXy', 0.03]]) {
+  const put = await page.evaluate(async (i) => { const r = await window.NSO_Calibrate.card.putOnPlate(i); return r && { ok: r.ok, reason: r.reason }; }, id);
+  await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
+  if (!put || !put.ok) { check(id + ': goes on the plate', false, put && put.reason); continue; }
+  const rows = await page.evaluate(() => ['sup-on', 'sup-rest', 'slice-set-sup-indep', 'slice-set-sup-exact', 'slice-set-sup-zover'].map((i) => document.getElementById(i).checked).concat(document.getElementById('sup-style').value));
+  check(id + ': supports on for it - Tree, may rest on the part, own layers, exact gaps, Z not over XY', JSON.stringify(rows) === JSON.stringify([true, true, true, true, false, 'tree']), JSON.stringify(rows));
+  await page.click('#cal-' + id + '-slice'); await page.waitForTimeout(1500);
+  await page.waitForFunction(() => { const s = window.NSO_SUPPORTS_CARD; return !window.NSO_Print.card.state().busy && !(s && (s.busy() || (s.sliceBusy && s.sliceBusy()))); }, null, { timeout: 540000 });
+  await page.waitForTimeout(500);
+  if (!(await page.evaluate(() => window.NSO_Print.card.fresh()))) { check(id + ': slices', false, await page.evaluate(() => document.getElementById('slice-readout').textContent + ' | ' + document.getElementById('cal-msg')?.textContent)); continue; }
+  const out = await page.evaluate(async () => {
+    const d = await window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes()).read('Metadata/plate_1.gcode');
+    const ms = window.state.models.map((m) => ({ name: m.name, sup: !!m.nsoSupport, landing: m.nsoSupport && m.nsoSupport.landing, brim: !!(m.nsoSupport && m.nsoSupport.brim), over: m.nsoPrintOver || null }));
+    return { g: new TextDecoder().decode(d), ms, say: document.getElementById('cal-' + 'msg') ? document.getElementById('cal-msg').textContent : '' };
+  });
+  const parts = out.ms.filter((m) => !m.sup), sups = out.ms.filter((m) => m.sup && !m.brim);
+  check(id + ': a tree support for each of the ' + parts.length + ' pieces, every one standing on its slab', parts.length >= 5 && parts.every((p) => sups.some((s) => s.name.startsWith(p.name))) && sups.every((s) => s.landing === 'rest'),
+    JSON.stringify(sups.map((s) => [s.name.slice(0, 40), s.landing])));
+  /* each piece by where its wall stands: the part's outer wall between the slab and the shelf is the wall alone */
+  const mv = read(out.g), wallMv = mv.filter((m) => m.z > SLAB + 1 && m.z < SHELF - 1 && /wall/i.test(m.ft)), supMv = mv.filter((m) => /^Support/.test(m.ft) && m.z > SLAB + 0.01);
+  const walls = [];
+  wallMv.forEach((m) => { let w = walls.find((q) => Math.abs(q.cx - m.x) < 24 && Math.abs(q.cy - m.y) < 6); if (!w) { w = { cx: m.x, cy: m.y, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 }; walls.push(w); }
+    w.x0 = Math.min(w.x0, m.x, m.x0); w.x1 = Math.max(w.x1, m.x, m.x0); w.y0 = Math.min(w.y0, m.y, m.y0); w.y1 = Math.max(w.y1, m.y, m.y0); });
+  /* the plate's rows run back to front and each row left to right, as the plan's pieces do */
+  walls.sort((a, b) => Math.abs(a.y0 - b.y0) > 10 ? b.y0 - a.y0 : a.x0 - b.x0);
+  const vals = parts.map((p) => +p.over[key]);
+  const got = walls.map((w, i) => {
+    const s = supMv.filter((m) => m.x > w.x0 - 6 && m.x < w.x1 + 6 && m.y < w.y0 + 2 && m.y > w.y0 - 22);
+    if (!s.length) return null;
+    const zTop = Math.max(...s.map((m) => m.z)), low = s.reduce((a, m) => (m.z - m.lh < a.z - a.lh ? m : a));
+    /* the support beside the wall, up to its top under the shelf (the wall runs up to the shelf): its nearest bead's edge to the wall's outer bead's edge */
+    const mid = s.filter((m) => m.z > SLAB + 1.5), near = Math.max(...mid.map((m) => Math.max(m.y, m.y0)));
+    const nb = mid.find((m) => Math.max(m.y, m.y0) === near);
+    return { top: +(SHELF - zTop).toFixed(3), foot: +(low.z - low.lh - SLAB).toFixed(3), xy: +(w.y0 - 0.21 - near - (nb ? nb.lw / 2 : 0.21)).toFixed(3) };
+  });
+  if (VERBOSE) console.log('   ' + id + ' ' + JSON.stringify(vals) + '\n   ' + JSON.stringify(got));
+  const k = key === 'supTopZ' ? 'top' : key === 'supBottomZ' ? 'foot' : 'xy';
+  check(id + ': ' + vals.length + ' pieces, each as its tab says - ' + vals.join(', ') + ' mm (printed ' + got.map((q) => q && q[k]).join(', ') + ')',
+    walls.length === vals.length && got.every((q, i) => q && Math.abs(q[k] - vals[i]) <= tol), JSON.stringify(got));
+  const others = k === 'top' ? ['foot', 'xy'] : k === 'foot' ? ['top', 'xy'] : ['top', 'foot'];
+  check('   ...and the other two distances the same on every piece (' + others.map((o) => o + ' ' + [...new Set(got.map((q) => q && q[o]))].join('/')).join(', ') + ')',
+    others.every((o) => { const v = got.map((q) => q && q[o]); return Math.max(...v) - Math.min(...v) <= (o === 'xy' ? 0.06 : 0.012); }), JSON.stringify(got));
+}
+check('no page errors', !errs.length, errs.join(' | '));
+console.log(passed + ' passed, ' + failed + ' failed');
+await browser.close(); served.close && served.close();
+process.exit(failed ? 1 : 0);

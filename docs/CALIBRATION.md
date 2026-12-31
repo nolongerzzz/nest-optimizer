@@ -1103,3 +1103,32 @@ as the bed takes; sets that do not fit are named in the panel. Each set carries 
 all the hops between a set's cones are at that set's, and the one hop that leaves a set for the next is at the next set's. No band row.
 Pillars are banded up the height as before - they are the same width all the way up. `print:calibrate-labels` reads every hop inside each
 set from the G-code: all at the set's length, none at 0 mm.
+
+## The support distances: top Z, bottom Z, XY (2026-12-31)
+
+The owner: *"For the Overhangs section, Need a test or tests to dial in Top Z distance, Bottom Z distance, and Support/object xy
+distance"*; then: tree supports, free numbers, and *"make them 10mm above the shelf, as 5 is tight to pull with fingers if it's
+snug/fused."*
+
+- **Three tests in Overhangs**, one piece (`supportC`): a 2 mm slab, a wall at the back, a 20 x 15 mm shelf whose underside is 10 mm over
+  the slab; a tree support under the shelf, standing on the slab, beside the wall. The slab reaches 8 mm past the shelf all round: with
+  less, the tree goes round the slab's edge to the plate (measured), and there is no bottom distance to read.
+- **A piece a value** (`supportPlan`): Start / Step / Stop, each piece's tab its value, the value the part's own (`printOver.supTopZ`,
+  `supBottomZ` or `supXy`, in `PART_KEYS`). The other two distances are the Supports rows' for every piece. Defaults: top 0.1 to 0.4 by
+  0.05, bottom the same, XY 0.2 to 0.8 by 0.1. Each locks its own Supports row.
+- **Supports are on for these tests** (`plan.supports`; every other test still turns them off): rows Tree, May rest on the part, supports
+  on their own layers, Exact gap, Z-overrides-XY off, the Supports card in Auto. Slice builds them (Calibrate's Slice waits for the build).
+- **How a piece's value reaches its support:** app-print.js `supportDistancesFromHosts` gives each support object its host's
+  `supportGapMm` / `supportBottomGapMm` / `supportXyMm` (nso_slicer.js `P.gapMm`, `P.botGapMm`, `P.xyMm`, merged in `columnRule`); the
+  tree builder gets the part's own foot gap and keep-off (app-supports-card.js `ownOpts`: `flowKnobs.bottomGapMm`, `xyMm`, `keepMm`), and
+  the build's signature carries them (`ownSig`).
+- **The bottom distance did not print true** before this: the support's own layer grid was anchored at its tops only, so the first layer
+  over the slab began wherever the grid fell (asked 0.2, printed 0.13; asked 0.15, printed 0.41). With Exact gap on, the grid now has an
+  anchor the bottom distance over each face the support stands on (`P.footZ`, `supportGrid`), and the slicer's bottom rule is always
+  handed over. A twig keeps the bottom distance too (`blockedTwig`). With Exact gap off nothing changes.
+- **Free numbers:** top and bottom print to the dot with Exact gap and own layers on. XY is never rounded; the least it prints is 0.2 mm
+  (0.05, 0.1 and 0.15 all printed 0.2), so the test's range starts there. Under 0.7 mm the tree's body is built right up to the wall
+  (`keepMm` 0) and the slicer's distance cuts it; left at its usual 0.4 keep, a trunk asked for 0.2 stood 0.36 off.
+- **Checked from the G-code** (`npm run print:calibrate-supports`, in the page): every piece's support top under its shelf, foot over its
+  slab and nearest bead to its wall, against its tab - all three tests, seven pieces each, exact; the other two distances the same on
+  every piece; every support landing on its part.

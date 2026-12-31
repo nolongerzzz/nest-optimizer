@@ -5562,7 +5562,9 @@
   var FLOW = { oneSupportMm: 12, blendMm: 0.18, cellMm: 0.3, awayCellMm: 0.5, bottomGapMm: 0.2, keepMm: TRUNK_KEEP_MM + 0.05, padGrowMm: 0.6, twigOneMm: 1.5,
                twigCover: { xyMm: 4.1, downMm: 1.5, upMm: 0.3 } };   /* a step this near an overhang's own spot is in its interface's stack: no twig (the Oblique's steps, as Bambu lays them) */
   var FLOW_KNOBS = { tipCover: [0.2, 1.2], tipDropMm: [0.8, 8], gather: [0, 1], reach: [0.2, 1.5], rootFloorMm: [0.5, 10], flareMm: [0, 6], flareTan: [0, 1.5],
-                     padGrowMm: [0, 4], xyMm: [0.2, 2], bottomGapMm: [0, 1] };
+                     padGrowMm: [0, 4], xyMm: [0.2, 2], bottomGapMm: [0, 1],
+                     /* the body's own keep-off from walls (FLOW.keepMm), for a part whose own xy distance is under it: Calibrate's XY test */
+                     keepMm: [0, 2] };
   function flowKnobsOf(k) {
     var out = { flow: {}, given: {} };
     if (!k || typeof k !== 'object') return out;
@@ -5571,7 +5573,7 @@
       if (k[name] == null || !isFinite(v)) return;
       v = Math.max(FLOW_KNOBS[name][0], Math.min(FLOW_KNOBS[name][1], v));
       out.given[name] = v;
-      if (name === 'tipCover' || name === 'padGrowMm' || name === 'bottomGapMm') out[name] = v; else out.flow[name] = v;
+      if (name === 'tipCover' || name === 'padGrowMm' || name === 'bottomGapMm' || name === 'keepMm') out[name] = v; else out.flow[name] = v;
     });
     return out;
   }
@@ -5686,7 +5688,7 @@
               trunks: trunkList,
               flow: { branches: fl.branches, trunks: fl.trunks, rests: fl.rests || [], stats: fl.stats, knobs: CCK.k, twigs: twigs.length,
                       groups: Array.isArray(opts.solidGroups) ? opts.solidGroups.map(function (g) { return g.slice(); }) : null,
-                      adv: { padGrowMm: AK.padGrowMm != null ? AK.padGrowMm : FLOW.padGrowMm, bottomGapMm: AK.bottomGapMm != null ? AK.bottomGapMm : FLOW.bottomGapMm }, advGiven: AK.given },
+                      adv: { padGrowMm: AK.padGrowMm != null ? AK.padGrowMm : FLOW.padGrowMm, bottomGapMm: AK.bottomGapMm != null ? AK.bottomGapMm : FLOW.bottomGapMm, keepMm: AK.keepMm != null ? AK.keepMm : FLOW.keepMm }, advGiven: AK.given },
               oneTrunk: { coverMm: ck.coverMm, areas: order.length, clusters: fl.trunks.map(function (tr) { return { tips: tr.tips.length, radiusMm: tr.r }; }), tips: chosen.length, beacons: bc.beacons.length,
                           thinned: covered.length - coneHeld, covered: covered, onPlate: onPlate, splits: 0, lost: stillLost.length, branched: 0, thin: [], coneTips: coneHeld,
                           selfHeld: selfHeld, forks: 0, twigs: twigs.length } };
@@ -5711,7 +5713,7 @@
     var byRoot = {}, roots = [];
     prims.forEach(function (pr) { var r = rootB(pr.branch); rootOf[pr.branch] = r; if (!byRoot[r]) { byRoot[r] = []; roots.push(r); } byRoot[r].push(pr); });
     var ADV = p.flow.adv || { padGrowMm: FLOW.padGrowMm, bottomGapMm: FLOW.bottomGapMm };
-    var THc = TM(opts), keepR = FLOW.keepMm, probesC = THc ? [opts.rawTris || p.rawTris || []].concat(opts.occluders || p.occluders || []).filter(function (sp) { return sp && sp.length >= 9; })
+    var THc = TM(opts), keepR = ADV.keepMm != null ? ADV.keepMm : FLOW.keepMm, probesC = THc ? [opts.rawTris || p.rawTris || []].concat(opts.occluders || p.occluders || []).filter(function (sp) { return sp && sp.length >= 9; })
       .map(function (sp) { return probeOf(THc, sp); }).filter(Boolean) : [];
     var cutB = { zMax: null, zMin: p.plateZ, flat: true, keep: keepR,
       away: probesC.length ? awayFast : null };

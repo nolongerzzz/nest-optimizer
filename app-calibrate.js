@@ -846,6 +846,69 @@
         (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' mm - no room. Raise Step, or print them as a second plate.' : '')
     };
   }
+  /*
+   * THE SUPPORT TESTS' PIECE (the owner, 2026-12-31: "Need a test or tests to dial in Top Z distance, Bottom Z distance, and Support/object
+   * xy distance"; "make them 10mm above the shelf, as 5 is tight to pull with fingers if it's snug/fused"): a C on its back - a slab, a wall
+   * at the back, a shelf out over the slab, the shelf's underside SUPC.open above the slab's top. The support stands on the slab (the bottom
+   * distance), holds the shelf (the top distance) and runs beside the wall (the xy distance); open at the front and both sides for fingers.
+   */
+  var SUPC = { w: 20, shelf: 15, wall: 3, slab: 2, open: 10, top: 2, margin: 8, gap: 6 };
+  /** One C about x = 0, its slab's front at y = 0, a tab in front with `text`. { soup, w, d, h } */
+  function supportC(text, style) {
+    /* THE SLAB PAST THE SHELF ALL ROUND (SUPC.margin): a tree goes to the plate when it can reach it, round the edge of a slab the shelf's
+       own size (measured 2026-12-31) - 8 mm of slab past the shelf and it stands on the part, where the bottom distance is */
+    var C = SUPC, M = C.margin, x = C.w / 2, D = C.shelf + C.wall, z1 = C.slab, z2 = C.slab + C.open, H = z2 + C.top, out = [];
+    box(-x - M, 0, 0, x + M, D + 2 * M, z1, out);         /* the slab */
+    box(-x, M + C.shelf, z1, x, M + D, z2, out);          /* the wall at the back */
+    box(-x, M, z2, x, M + D, H, out);                     /* the shelf */
+    if (style === 'dots') dotTab(-x, x, -TAG.depth, 0, 1, text, out);
+    else if (style === 'stamped') stampedTab(-x, x, -TAG.depth, 0, text, TAG.px, out);
+    else { box(-x, -TAG.depth, 0, x, 0, 0.6, out); glyphs(text, 0, -TAG.depth / 2, 0.6, 1.0, TAG.px, out); }
+    return { soup: out, w: C.w + 2 * M, d: D + 2 * M + TAG.depth, h: H };
+  }
+  /* The three support tests: which distance each C carries as its part's own (printOver), and what the others are called in the words */
+  var SUPTEST = {
+    supTopZ: { name: 'top Z', words: 'top Z distance - the gap between the support\'s top and the shelf\'s underside' },
+    supBottomZ: { name: 'bottom Z', words: 'bottom Z distance - the gap between the slab and the support\'s foot' },
+    supXy: { name: 'XY', words: 'support/object XY distance - the gap between the support and the wall at the back' }
+  };
+  /** A C for each value side by side, each with `key` (supTopZ / supBottomZ / supXy) as its own; tree supports on, standing on the slab. */
+  function supportPlan(ctx, key, vals) {
+    var T = SUPTEST[key], G = SUPC.gap, one = supportC('0', ctx.tagStyle), bed = (ctx.bedMm || 180) - 30;
+    var fitX = Math.max(1, Math.floor((bed + G) / (one.w + G))), fitY = Math.max(1, Math.floor((bed + G) / (one.d + G))), cut = vals.slice(fitX * fitY);
+    vals = vals.slice(0, fitX * fitY);
+    var n = vals.length, rows = Math.ceil(n / fitX), perRow = Math.ceil(n / rows);
+    return {
+      pieces: vals.map(function (v, k) {
+        var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow), po = {};
+        po[key] = v;
+        return { name: 'Support test ' + T.name + ' ' + v + ' mm', soup: supportC(String(v), ctx.tagStyle).soup, printOver: po,
+                 at: [(c - (cols - 1) / 2) * (one.w + G), ((rows - 1) / 2 - r) * (one.d + G)] };
+      }),
+      supports: true,
+      /* tree supports that may stand on the part; on their own layers and to the dot, so a distance that is no whole layer prints as typed */
+      rows: Object.assign({}, TEST_ROWS, { supStyle: 'tree', supRest: true, supIndep: true, supExactGap: true, supZOverXy: false }),
+      bands: vals.map(function (v) { return { label: v + ' mm', value: v }; }),
+      words: n + ' piece' + (n === 1 ? '' : 's') + ', each a slab, a wall at the back and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the slab, with a tree support under the shelf standing on the slab. ' +
+        'Each has its own ' + T.words + ': ' + vals.join(', ') + ' mm. The other two distances are the Supports rows\' for every piece. Supports are on for this test: Tree, May rest on the part, on their own layers, the gaps exact. Slice builds them. Each tab says its value.' +
+        (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' mm - no room. Raise Step, or print them as a second plate.' : '')
+    };
+  }
+  /** One of the three support tests (key: the distance it dials in). */
+  function supportTest(id, key, title, o) {
+    return Object.assign({
+      id: id, title: title, brim: 'none',
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 1, 20), vals = [];
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, o.lo, o.hi), 2); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, o.lo, o.hi), 2); });
+        return supportPlan(ctx, key, vals);
+      },
+      unit: 'mm', step: 0.05,
+      result: function (ctx, v) { var r = {}; r[key] = round(clamp(v, o.lo, o.hi), 2); return r; },
+      resultWords: function (r) { return 'support ' + SUPTEST[key].name + ' distance ' + r[key] + ' mm'; }
+    }, o);
+  }
   function coolingStacks(ctx, fans, p) {
     var S = TILE.size, G = clamp(Math.round(num(p.gap, COOL.gap)), 10, 80), sp = clamp(Math.round(num(p.sparse, COOL.sparse)), 1, 50);
     var so = clamp(Math.round(num(p.solid, COOL.solid)), 1, 20), rp = clamp(Math.round(num(p.repeats, COOL.repeats)), 1, 20);
@@ -960,7 +1023,7 @@
    */
   /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
      this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome))\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome)|Support test)\b/;
   var STEP_MAX_LEVELS = 20;
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
@@ -2154,6 +2217,23 @@
       resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
     },
     /*
+     * THE SUPPORT DISTANCES (the owner, 2026-12-31: "For the Overhangs section, Need a test or tests to dial in Top Z distance, Bottom Z
+     * distance, and Support/object xy distance"; tree supports, free numbers, the shelf 10 mm over the slab "as 5 is tight to pull with
+     * fingers if it's snug/fused"): three tests on one piece (supportC), a piece a value, each locking its own Supports row.
+     */
+    supportTest('suptop', 'supTopZ', 'Support: top Z distance', { lo: 0.05, hi: 1,
+      fixes: 'Supports that weld to the underside they hold, or leave it rough and sagging. A shelf for each top Z distance, a tree support under it.',
+      params: function () { return { start: 0.1, step: 0.05, bands: 7 }; },
+      read: 'Pull each support out by hand, starting at the largest gap. Too small: it will not come off the shelf, or tears and leaves its top stuck there. Too large: it falls away, and the shelf\'s underside is loose strands that sag. Pick the smallest distance whose support comes off whole and leaves an underside you would accept.' }),
+    supportTest('supbot', 'supBottomZ', 'Support: bottom Z distance', { lo: 0, hi: 1,
+      fixes: 'Supports that weld to the surface they stand on and scar it, or that stand so loose they tip over mid-print. A slab for each bottom Z distance, the tree\'s foot on it.',
+      params: function () { return { start: 0.1, step: 0.05, bands: 7 }; },
+      read: 'Look at each foot before you pull: one that came loose or leaned during the print has too much distance. Then pull the supports and look at the slab where each stood. Too small: the foot will not let go, or leaves a patch torn into the slab. Pick the smallest distance whose foot held through the print and came off the slab clean.' }),
+    supportTest('supxy', 'supXy', 'Support: XY distance', { lo: 0.2, hi: 3,
+      fixes: 'Supports fused to the wall beside them, or standing so far off that the overhang next to the wall droops. A wall for each support/object XY distance, the support beside it.',
+      params: function () { return { start: 0.2, step: 0.1, bands: 7 }; },
+      read: 'Pull each support and look at the wall at the back and at the shelf\'s underside along it. Too small: the support is stuck to the wall or leaves marks down it. Too large: the strip of shelf beside the wall had nothing under it and droops. Pick the smallest distance that leaves the wall clean. The least a support stands off a wall here is 0.2 mm (measured: 0.05, 0.1 and 0.15 all print as 0.2), so the test starts there.' }),
+    /*
      * FIRST LAYERS FAN (the owner, 2026-12-08: "a cooling by layer test, so I can find the sweet spot for each filament ... I think the matte
      * likes more cooling than the standard petg on the initial layers"): tiles, each its own fan on the layers the filament holds its fan back
      * (Fan-off layers, Studio's close_fan_the_first_x_layers) - one value a tile, the rest of each tile at the filament's own fan. The winner
@@ -2777,6 +2857,7 @@
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len',
                       firstFan: 'slice-set-first-fan', fanOff: 'slice-set-fan-off', efComp: 'slice-set-ef-comp',
+                      supTopZ: 'slice-set-sup-topz', supBottomZ: 'slice-set-sup-bottomz', supXy: 'slice-set-sup-xy',
                       smallPerimSpeed: 'slice-set-small-perim-speed', smallPerimR: 'slice-set-small-perim-r',
                       /* the Waves test's winner: this filament's wave settings */
                       waveSpeed: 'slice-set-wave-speed', waveAccel: 'slice-set-wave-accel', waveFan: 'slice-set-wave-fan', waveSpacing: 'slice-set-wave-spacing',
@@ -2815,6 +2896,9 @@
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
+    if (rec.supTopZ != null) p.push('support top Z ' + rec.supTopZ + ' mm');
+    if (rec.supBottomZ != null) p.push('support bottom Z ' + rec.supBottomZ + ' mm');
+    if (rec.supXy != null) p.push('support XY ' + rec.supXy + ' mm');
     if (rec.smallPerimSpeed != null) p.push('small perimeters ' + rec.smallPerimSpeed + ' %' + (rec.smallPerimR ? ' under ' + 2 * rec.smallPerimR + ' mm' : ''));
     if (rec.outerSpeed != null) p.push('outer wall ' + rec.outerSpeed + ' mm/s');
     if (rec.innerSpeed != null) p.push('inner wall ' + rec.innerSpeed + ' mm/s');
@@ -3044,7 +3128,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, lockedParams: lockedParams, isTestPiece: function (name) { return TEST_PIECE.test(String(name || '')); }, catOf: catOf, DIAL: DIAL, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingStacks: coolingStacks, COOL: COOL, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, coneSets: coneSets, coneSet: coneSet, CONESET: CONESET, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingStacks: coolingStacks, COOL: COOL, tileAt: tileAt, TILE: TILE, supportC: supportC, SUPC: SUPC, supportPlan: supportPlan, SUPTEST: SUPTEST, coneLayout: coneLayout, coneSets: coneSets, coneSet: coneSet, CONESET: CONESET, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 
@@ -3190,7 +3274,8 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  var ROW_OF = { nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
+  var ROW_OF = { supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
+                 nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', outerSpeedTest: 'slice-set-outer-speed-test', innerSpeedTest: 'slice-set-inner-speed-test',
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
                  retractTest: 'slice-set-retract-test', retractLen: 'slice-set-retract-len', pa: 'slice-set-pa',
@@ -3341,7 +3426,9 @@
       if (!Object.prototype.hasOwnProperty.call(held, id)) { var el = $(id); held[id] = el ? (el.type === 'checkbox' ? el.checked : el.value) : ''; }
       setRow(id, plan.rows[k]);
     });
-    setRow('sup-on', false);
+    /* (supports off for every test but the support tests: plan.supports) */
+    setRow('sup-on', !!plan.supports);
+    if (plan.supports && root.NSO_SUPPORTS_CARD && root.NSO_SUPPORTS_CARD.mode) safe(function () { root.NSO_SUPPORTS_CARD.mode('auto'); });
     /* (a test with settings of its own - the Waves test: straight to the slicer while its piece is on the plate; any other test: none) */
     if (root.NSO_Print && root.NSO_Print.card && root.NSO_Print.card.setTestOverride) root.NSO_Print.card.setTestOverride(plan.direct ? { ids: ids, settings: plan.direct } : null);
     /* THE BRIM (the owner, 2026-12-07: the max flow track popped off the P1S plate twice): Calibrate's Brim - On puts one round every test
@@ -3479,8 +3566,9 @@
     go.click();
     var t0 = Date.now(), started = false;
     var timer = setInterval(function () {
-      var stt = pr.card.state();
-      if (stt.busy) { started = true; return; }
+      var stt = pr.card.state(), sc = root.NSO_SUPPORTS_CARD;
+      /* (a test with supports: the build comes first, and is no slice yet) */
+      if (stt.busy || (sc && ((sc.busy && sc.busy()) || (sc.sliceBusy && sc.sliceBusy())))) { started = true; return; }
       if (!started && Date.now() - t0 < 3000) return;
       clearInterval(timer);
       var ro = $('slice-readout');
