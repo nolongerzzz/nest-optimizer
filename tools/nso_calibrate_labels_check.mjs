@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
 
 const FIL = 'preset-tpu-siraya-tech-tpu-air-270c-65a', RATIO = 0.52, LINE = 0.0754, FIRST_LINE = 0.0914, FIL_AREA = 2.405;
-const TESTS = ['bed', 'temp', 'qtemp', 'first', 'firstfan', 'flow', 'qflow', 'qtop', 'fan', 'qfan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'paline', 'efoot'];
+const TESTS = ['bed', 'temp', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'qfan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'paline', 'efoot'];
 let passed = 0, failed = 0;
 const check = (name, ok, got) => { if (ok) passed++; else failed++; console.log((ok ? '  ok    ' : '  FAIL  ') + name + (ok ? '' : '  ' + got)); };
 
@@ -124,7 +124,7 @@ const imported = await page.evaluate(async () => (await window.nsoCustomFilament
 for (const [fil, name] of [[FIL, 'Siraya Tech TPU Air 270C 65A'], [imported, 'Check TPU']]) {
   await page.evaluate((f) => { const e = document.getElementById('cal-filament'); e.value = f; e.dispatchEvent(new Event('change', { bubbles: true })); }, fil);
   await page.waitForTimeout(800);
-  await page.evaluate(async () => window.NSO_Calibrate.card.putOnPlate('flow'));
+  await page.evaluate(async () => window.NSO_Calibrate.card.putOnPlate('qflow'));
   await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
   await page.click('#btn-sup-all'); await page.waitForTimeout(500);
   await page.waitForFunction(() => !window.NSO_Print.card.state().busy, null, { timeout: 300000 });

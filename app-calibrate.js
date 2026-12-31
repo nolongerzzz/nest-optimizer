@@ -2608,7 +2608,7 @@
       read: 'Tower: pick the coolest band whose bridge is flat and whose posts do not split when you bend them. Cluster: the coolest band with no hairs between the cones and sharp tips - then snap a cone there: it should break across, not peel apart along its layers.'
     }),
     quick('qflow', 'flow', {
-      title: 'Flow ratio: quick', minutes: 14,
+      title: 'Flow ratio', minutes: 14,
       fixes: '20 mm squares at five flow ratios 0.05 apart - 0.90 to 1.10, or around the filament\'s own where that is under 0.90 or over 1.10 (a foaming TPU at 0.52) - or from Start to Stop (in per cent: 90 is 0.90), each tagged with its ratio. The tops show too much or too little.',
       /* the owner, 2026-12-04: "I'd like the flow ratios to start at .9/.95/1/1.05/1.1" - the same five on any filament, one row; Start and
          Stop since 2026-12-10 */
@@ -2698,6 +2698,11 @@
       resultWords: function (r) { return 'top surface flow ' + r.topFlow; }
     }
   ];
+  /* ONE TEST A SETTING (the owner, 2026-12-30: "Flow ratio test. Get rid of the \"full\" version. The quick is sufficient ... same thing with
+     Temp section.. 1 nozzle temp test"): a setting's one test on the card is the short one. The long one it was made from stays here as
+     what it is built on (TEST_BY_ID) - its plan, its lock and the records kept under its name - and is no longer a test of its own. */
+  var RETIRED = { flow: 1 };
+  TESTS = TESTS.filter(function (t) { return !RETIRED[t.id]; });
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
 
@@ -2712,7 +2717,7 @@
      cooling. Then max ratio, top ratio, pressure advance, retraction, and wave. That would be the suggested flow of locks for any filament.
      They all build and support the next lock until you get to special tests") */
   var DIAL = [{ cat: 'bed', test: 'bed' }, { cat: 'temp', test: 'qtemp' }, { cat: 'first', test: 'first' }, { cat: 'firstfan', test: 'firstfan' },
-              { cat: 'flow', test: 'flow' }, { cat: 'fan', test: 'qfan' }, { cat: 'maxflow', test: 'maxflow' }, { cat: 'top', test: 'qtop' },
+              { cat: 'flow', test: 'qflow' }, { cat: 'fan', test: 'qfan' }, { cat: 'maxflow', test: 'maxflow' }, { cat: 'top', test: 'qtop' },
               { cat: 'pa', test: 'pa' }, { cat: 'retract', test: 'retract' }, { cat: 'waves', test: 'waves' }];
 
   /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
@@ -2821,12 +2826,12 @@
       text: 'Start with First layer flow: one layer, five tagged squares, the one you pick sets the first layer\'s flow. Then the short Temperature print (a hotter nozzle bonds the first layers better), then Flow ratio.' },
     { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['qtemp', 'qfan', 'temp', 'fan'],
       text: 'Layer bonding is heat: the nozzle\'s temperature and how hard the fan cools each layer. The short Temperature and Cooling prints first; the full ones if it is still unclear.' },
-    { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'qflow', 'flow'],
+    { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'qflow'],
       text: 'Once a line asks for more filament than the hotend can melt, the flow ratio stops mattering: lines come out thin anyway, more so on fast, long moves. Find the max flow, then the flow ratio under it.' },
     { id: 'speed', label: 'Quality changes with speed', tests: ['maxflow', 'pa'],
       text: 'Every speed is held under the max flow, so the right max flow is what lets a print go fast cleanly. Pressure advance keeps corners and seams the same at every speed.' },
     { id: 'corners', label: 'Bulging corners or gaps after them', tests: ['pa'], text: 'That is pressure advance.' },
-    { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['qflow', 'flow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
+    { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['qflow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
     { id: 'strings', label: 'Strings and blobs', tests: ['torture', 'retract', 'qtemp', 'temp'], focus: 'strings',
       text: 'The torture test\'s spikes show how bad it is (Torture test is set to them). Retraction settles most of it; then cooler strings less - the coolest band that still bonds.' },
     /* ...and the ones the torture test's modules show (the owner, 2026-12-08: "the torture style test could pair with some of the 'what's wrong?' questions") */

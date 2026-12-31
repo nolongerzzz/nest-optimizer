@@ -1041,3 +1041,13 @@ came from: *"both narrow down, and just having a set piece amount with an odd st
 - **Small perimeters** defaults sit on fives (they were reach - 5 steps: 6, 22, 38 ...).
 - `print:calibrate-drive` runs to its end again (178): its filament list names the three Siraya TPU Air presets, and its small perimeters
   swatches are the ones the max flow reaches.
+
+## One test a setting; the Flow section's order (2026-12-30)
+
+The owner: *"Need to reorder the Flow section, so it's easier to flow through... 1 Flow ratio test. Get rid of the "full" version. The quick
+is sufficient. New order goes: Flow ratio, First Layer, Top Surface, Max Flow, Elephant Foot."*
+
+- The card's Flow section is Flow ratio (`qflow`), First layer flow, Top surface flow, Max flow, Elephant foot.
+- `Flow ratio: full` (`flow`) is off the card (`RETIRED`). It stays in `TEST_BY_ID` as what `qflow` is built on: the plan, the lock's
+  category (`flow`) and any record kept under it are unchanged, so a ratio locked with the old full test is still locked.
+- The dial-in's flow ratio step is `qflow`.

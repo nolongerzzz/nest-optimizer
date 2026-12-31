@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, flow ratio, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,wallfill,flow,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -652,7 +652,7 @@ async function main() {
     /* the owner, 2026-12-10: "bed temp, then the temp cluster ... Then First layer flow ... Then first layer cooling ... Then full flow ratio. Then
        cooling. Then max ratio, top ratio, pressure advance, retraction, and wave" */
     check('the dial-in, in the owner\'s order of locks: bed, temperature, first layer flow, first layers fan, flow ratio, cooling, max flow, top surface, PA, retraction, waves',
-      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'bed:bed,temp:qtemp,first:first,firstfan:firstfan,flow:flow,fan:qfan,maxflow:maxflow,top:qtop,pa:pa,retract:retract,waves:waves' &&
+      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'bed:bed,temp:qtemp,first:first,firstfan:firstfan,flow:qflow,fan:qfan,maxflow:maxflow,top:qtop,pa:pa,retract:retract,waves:waves' &&
       CAL.DIAL.every(d => CAL.catOf(T(d.test)) === d.cat && typeof T(d.test).result === 'function') && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
 
     /* FLOW FROM START TO STOP (the owner, 2026-12-10: "allow all of the flow tests to have a start and stop point too ... Most tests are
@@ -1423,9 +1423,12 @@ async function main() {
     const within = (id, k) => { const a = html.indexOf('id="cal-test-' + id + '"'), i = ['temp', 'flow', 'pa', 'retract', 'special'].indexOf(k); return a > secAt[i] && (i === 4 || a < secAt[i + 1]); };
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
-        within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && within('flow', 'flow') &&
+        within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
         within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special') && within('clarity', 'special'));
+    check('the Flow section in the owner\'s order (2026-12-30): Flow ratio, First layer, Top surface, Max flow, Elephant foot - one flow ratio test, the long one off the card but still what it is built on',
+      ['qflow', 'first', 'qtop', 'maxflow', 'efoot'].map(i => html.indexOf('id="cal-test-' + i + '"')).every((a, i, arr) => a > secAt[1] && a < secAt[2] && (i === 0 || a > arr[i - 1])) &&
+        CAL.test('qflow').title === 'Flow ratio' && !CAL.ALL.some(t => t.id === 'flow') && !!CAL.test('flow') && CAL.catOf(CAL.test('qflow')) === 'flow');
     check('Reference tests, the last section: the fuzzy skin wall and the walls and infill grid, neither with a pick or a lock on the page (the owner, 2026-12-30)',
       refAt > secAt[4] && refAt < wrongAt && html.indexOf('id="cal-test-clarity"') < refAt && html.indexOf('id="cal-test-fuzzy"') > refAt && html.indexOf('id="cal-test-wallfill"') > refAt && html.indexOf('id="cal-test-wallfill"') < wrongAt &&
         html.indexOf('cal-sec-surface') < 0 && !/id="cal-(fuzzy|wallfill)-(pick|lock|narrow|unlock|relock)"/.test(html));

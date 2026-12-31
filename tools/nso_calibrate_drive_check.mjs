@@ -66,7 +66,7 @@ async function main() {
      await shown('slice-set-filament'), await shown('sup-on'), await shown('print-sec-printer'), await shown('sup-preset')], [true, true, true, true, true, false, false, false, false]);
   const nowOf = (ids) => page.evaluate((is) => is.map((i) => { const n = document.getElementById('cal-' + i + '-now'); return n && !n.hidden ? n.textContent : null; }), ids);
   check('every test that locks a setting says what the profile has now (the owner, 2026-12-20: "Apply this to all of the calibrate tests")',
-        await nowOf(['temp', 'bed', 'flow', 'clarity', 'pa', 'retract', 'wallout', 'fan', 'firstfan', 'fuzzy', 'waves', 'torture']),
+        await nowOf(['qtemp', 'bed', 'qflow', 'clarity', 'pa', 'retract', 'wallout', 'fan', 'firstfan', 'fuzzy', 'waves', 'torture']),
         ['Profile now: nozzle 220 °C, first layer 220 °C.', 'Profile now: bed 65 °C on the Textured PEI Plate.', 'Profile now: flow ratio 0.98.', 'Profile now: flow ratio 0.98.',
          'Profile now: pressure advance K 0.02.', 'Profile now: retraction 0.8 mm.', 'Profile now: outer wall speed 200 mm/s.', 'Profile now: no fan cap - the filament\'s fan, up to 100 %.',
          'Profile now: first layers fan 0 % (the first layer).', null, null, null]);
@@ -215,16 +215,16 @@ async function main() {
   await page.waitForTimeout(100);
   await set('cal-spool', 'PLA Glow');
 
-  console.log('-- a full test, and Done testing');
+  console.log('-- the flow ratio test, and Done testing');
   await page.evaluate(() => { document.getElementById('cal-sec-flow').open = true; });
-  check('the full flow ratio\'s Start and Stop are the ratio itself in per cent: 10 under to 10 over 0.98', [await val('cal-flow-start'), await val('cal-flow-step'), await val('cal-flow-stop')], ['88', '5', '108']);
-  await set('cal-flow-stop', 98);          /* Start 88, Step 5, Stop 98: three squares */
-  await page.click('#cal-flow-put');
+  check('the one flow ratio test (the owner, 2026-12-30: no full version): no full test on the page, its Start and Stop the ratio itself in per cent', [await page.evaluate(() => !!document.getElementById('cal-test-flow')), await val('cal-qflow-start'), await val('cal-qflow-step'), await val('cal-qflow-stop')], [false, '90', '5', '110']);
+  await set('cal-qflow-start', 88); await set('cal-qflow-stop', 98);          /* Start 88, Step 5, Stop 98: three squares */
+  await page.click('#cal-qflow-put');
   await settle();
-  check('the full flow squares, tagged with their ratios, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10.2 % (0.88)', 'Flow ratio test -5.1 % (0.93)', 'Flow ratio test 0 % (0.98)']);
-  await tick('flow', [0.93]);
-  await page.click('#cal-flow-lock');
-  check('Lock 0.93 in the full test: the flow ratio row is 0.93, as the tag said - and it is the dial-in\'s flow ratio too', [await val('slice-set-flow-ratio'), await text('cal-verified')],
+  check('the flow squares, tagged with their ratios, the tower off', await page.evaluate(() => state.models.map((m) => m.name)), ['Flow ratio test -10.2 % (0.88)', 'Flow ratio test -5.1 % (0.93)', 'Flow ratio test 0 % (0.98)']);
+  await tick('qflow', [0.93]);
+  await page.click('#cal-qflow-lock');
+  check('Lock 0.93: the flow ratio row is 0.93, as the tag said - and it is the dial-in\'s flow ratio too', [await val('slice-set-flow-ratio'), await text('cal-verified')],
     ['0.93', 'Dial-in: 3 of 11 locked. Next: Bed temperature.']);
   await page.click('#cal-qfan-put');
   await settle();
