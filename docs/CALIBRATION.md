@@ -1164,3 +1164,9 @@ having to scroll down to bottom for preview, then back up to make alterations."*
   (`syncSliceButtons`, looked at twice a second in Calibrate). A box put back to its value is Preview again.
 - Slice still slices the plate as it stands: a changed box reaches the plate with Put on plate, as before.
 - Overhangs' order: Wave stair, the three Support tests, Waves (*"place the waves test at the bottom of the overhangs section"*).
+
+**Slice is off while the piece is behind its boxes (2026-12-31).** The owner: *"when making alterations to inputs after a slice/preview..
+the slice button needs to be disabled/greyed until put on plate is used. we can add a small redline noting the need to update piece on
+plate before slice."* For the test on the plate, a box that differs from when it was put on (`boxesAhead`) greys its Slice button and shows
+a red line under it - "A box changed: Put on plate to update the piece before slicing." Put on plate (or the box put back) clears both.
+Tests that are not on the plate are untouched.

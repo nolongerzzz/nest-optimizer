@@ -3594,19 +3594,35 @@
     if (pr.card.state().busy || (sc && ((sc.busy && sc.busy()) || (sc.sliceBusy && sc.sliceBusy())))) return false;
     return !!pr.card.fresh() && inputSig(test) === on.sig;
   }
+  /* ...AND SLICE IS OFF WHILE THE PIECE IS BEHIND ITS BOXES (the owner, 2026-12-31: "to avoid any confusion.. when making alterations to
+     inputs after a slice/preview.. the slice button needs to be disabled/greyed until put on plate is used. we can add a small redline
+     noting the need to update piece on plate before slice"): the test on the plate with a box changed since it was put on - its Slice is
+     greyed and a red line under it says why, until Put on plate (or the box put back) */
+  function boxesAhead(test) { var on = C.plateTest; return !!on && on.id === test.id && inputSig(test) !== on.sig; }
   function syncSliceButtons() {
     ALL.forEach(function (t) {
       var b = $('cal-' + t.id + '-slice');
       if (!b) return;
       if (b.dataset.sliceTitle == null) b.dataset.sliceTitle = b.title || '';
-      var pv = safe(function () { return previewReady(t); }) === true;
-      if ((b.dataset.preview === '1') === pv && b.textContent) return;
-      b.dataset.preview = pv ? '1' : '0';
+      var pv = safe(function () { return previewReady(t); }) === true, ahead = !pv && safe(function () { return boxesAhead(t); }) === true;
+      var state = pv ? 'preview' : ahead ? 'ahead' : 'slice';
+      if (b.dataset.state === state && b.textContent) return;
+      b.dataset.state = state; b.dataset.preview = pv ? '1' : '0';
       b.textContent = pv ? 'Preview' : 'Slice';
-      b.title = pv ? 'Open this test\'s slice in G-scope. Change a box above, the plate or a row and this is Slice again.' : b.dataset.sliceTitle;
+      b.disabled = ahead;
+      b.title = pv ? 'Open this test\'s slice in G-scope. Change a box above, the plate or a row and this is Slice again.'
+        : ahead ? 'A box above changed since this test was put on the plate: press Put on plate to update the piece, then Slice.' : b.dataset.sliceTitle;
+      var note = $('cal-' + t.id + '-stale');
+      if (!note && ahead && typeof document !== 'undefined' && document.createElement && b.parentNode && b.parentNode.insertAdjacentElement) {
+        note = document.createElement('p'); note.id = 'cal-' + t.id + '-stale'; note.className = 'bend-readout cal-stale is-bad';
+        note.textContent = 'A box changed: Put on plate to update the piece before slicing.';
+        b.parentNode.insertAdjacentElement('afterend', note);
+      }
+      if (note) note.hidden = !ahead;
     });
   }
   function sliceTest(test) {
+    if (boxesAhead(test) && !previewReady(test)) { syncSliceButtons(); return { ok: false, reason: 'boxes changed' }; }
     if (previewReady(test)) { var pvb = $('btn-sup-slice'); if (pvb && !pvb.disabled) { pvb.click(); return { ok: true, preview: true }; } }
     var go = $('btn-sup-all'), pr = P();
     if (!go || go.disabled || !pr || !pr.card) { say('Nothing to slice yet: put the test on the plate first.', true); return { ok: false }; }

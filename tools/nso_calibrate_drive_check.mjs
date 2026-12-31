@@ -796,6 +796,20 @@ async function main() {
     const startWas = await val('cal-efoot-start');
     await set('cal-efoot-start', 0.05); await page.waitForTimeout(800);
     const changed = await lab('efoot');
+    const ahead = await page.evaluate(() => { const b = document.getElementById('cal-efoot-slice'), n = document.getElementById('cal-efoot-stale'); return [b.disabled, !!n && !n.hidden, n ? n.textContent : '', n ? getComputedStyle(n).color : '']; });
+    const piecesWas = await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name).join());
+    await page.click('#cal-efoot-put'); await settle(); await page.waitForTimeout(800);
+    const reput = await page.evaluate(() => { const b = document.getElementById('cal-efoot-slice'), n = document.getElementById('cal-efoot-stale'); return [b.disabled, b.textContent, !n || n.hidden, window.NSO_Print.card.readPieces().map((p) => p.name).join()]; });
+    check('a box changed after the test went on the plate: its Slice greyed and a red line says to Put on plate first (the owner, 2026-12-31); Put on plate - the new pieces on, Slice live again, the line gone',
+      [ahead[0], ahead[1], ahead[2], /^rgb\(2[0-9]{2}, 1[0-9]{2}, 1[0-9]{2}\)$/.test(ahead[3]), reput[0], reput[1], reput[2], reput[3] !== piecesWas],
+      [true, true, 'A box changed: Put on plate to update the piece before slicing.', true, false, 'Slice', true, true]);
+    await set('cal-efoot-start', startWas); await page.waitForTimeout(300);
+    await page.click('#cal-efoot-put'); await settle();
+    await page.click('#cal-efoot-slice');
+    await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => !window.NSO_Print.card.state().busy && window.NSO_Print.card.fresh(), null, { timeout: 180000 });
+    await page.waitForTimeout(900);
+    await set('cal-efoot-start', 0.05); await page.waitForTimeout(800);
     await set('cal-efoot-start', startWas); await page.waitForTimeout(800);
     const back = await lab('efoot'), scrollWas = await page.evaluate(() => document.getElementById('cal-test-efoot').getBoundingClientRect().top);
     await page.click('#cal-efoot-slice'); await page.waitForTimeout(1500);
