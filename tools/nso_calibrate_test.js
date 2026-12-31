@@ -1435,10 +1435,22 @@ async function main() {
         within('wavestep', 'special') && within('npdome', 'special') && within('ironflat', 'special') && within('ironcurve', 'special') && within('torture', 'special') && within('clarity', 'special'));
     { /* ONE RETRACTION TEST (the owner, 2026-12-30: "Put the pillars into the dropdown of the cones test so any version can be put on the plate from the one test") */
       const R = CAL.test('retract'), rc = ctxFor('bambu-petg-basic'), d = R.params(Object.assign({}, rc, { rows: Object.assign({}, rc.rows, { retractLen: 0.45 }) }));
-      const names = ['pillars', 'cones', 'needles', 'cluster'].map(shape => R.plan(rc, Object.assign({}, d, { shape })).pieces[0].name);
-      check('one retraction test, Pillars, Cones, Needles or Cluster by its Shape: the filament\'s whole range whatever the row holds (not 0.2 mm either side of it), every shape banded by the same row, one lock, the cones test off the card',
+      const plans = ['pillars', 'cones', 'needles', 'cluster'].map(shape => R.plan(rc, Object.assign({}, d, { shape }))), names = plans.map(q => q.pieces[0].name + ' x' + q.pieces.length);
+      check('one retraction test, Pillars, Cones, Needles or Cluster by its Shape: the filament\'s whole range whatever the row holds (not 0.2 mm either side of it), one lock, the cones test off the card',
         R.title === 'Retraction' && d.start === 0.4 && d.step === 0.2 && d.bands === 8 && d.shape === 'pillars' && !CAL.ALL.some(t => t.id === 'retcone') && CAL.catOf(CAL.test('retcone')) === 'retract' &&
-          names.join('|') === 'Retraction pins 0.4-1.8 mm|Retraction cones 0.4-1.8 mm|Retraction needles 0.4-1.8 mm|Retraction cluster 0.4-1.8 mm', JSON.stringify([d, names]));
+          names.join('|') === 'Retraction pins 0.4-1.8 mm x1|Retraction cones 0.4 mm x8|Retraction needles 0.4 mm x8|Retraction cluster 0.4 mm x8', JSON.stringify([d, names]));
+      /* A SET A LENGTH (the owner, 2026-12-31: "Proceed with the cone sets per length") */
+      const cs = plans[1], zTop = so => Math.max(...so.filter((v, i) => i % 3 === 2));
+      const boxOf = q => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < q.soup.length; i += 3) { x0 = Math.min(x0, q.soup[i]); x1 = Math.max(x1, q.soup[i]); y0 = Math.min(y0, q.soup[i + 1]); y1 = Math.max(y1, q.soup[i + 1]); } const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; return [q.at[0] + x0 - cx, q.at[0] + x1 - cx, q.at[1] + y0 - cy, q.at[1] + y1 - cy]; };
+      const bx = cs.pieces.map(boxOf), clear = bx.every((a, i) => bx.every((b, j) => i >= j || a[1] <= b[0] - 3.9 || b[1] <= a[0] - 3.9 || a[3] <= b[2] - 3.9 || b[3] <= a[2] - 3.9));
+      check('the cone shapes: a whole set for each length - its own piece with its own retraction length, every set the same 20 mm tall, 4 mm clear of the next, on the A1 mini\'s bed; no band row, no length row; the pillars banded as they were',
+        cs.pieces.map(q => q.printOver.retractLen).join() === '0.4,0.6,0.8,1,1.2,1.4,1.6,1.8' && cs.pieces.every(q => Math.abs(zTop(q.soup) - 20) < 1e-6) && clear && bx.every(b => b[0] > -76 && b[1] < 76 && b[2] > -76 && b[3] < 76) &&
+          cs.rows.retractTest === '' && cs.rows.retractLen === '' && cs.bands.map(b => b.label).join() === '0.4 mm,0.6 mm,0.8 mm,1 mm,1.2 mm,1.4 mm,1.6 mm,1.8 mm' && cs.bands.every(b => b.fromZ == null) &&
+          plans[0].rows.retractTest === '0.4, 0.2, 4' && plans[0].bands[0].toZ === 4 && plans.slice(1).every(q => !/Not on the plate/.test(q.words)), JSON.stringify(bx.map(b => b.map(v => Math.round(v)))));
+      const many = R.plan(rc, { start: 0, step: 0.05, bands: 15, shape: 'cluster' });
+      check('...and the sets that do not fit are named, not squeezed in', many.pieces.length < 15 && /Not on the plate: [\d., ]+ mm - no room/.test(many.words), many.pieces.length + ' ' + many.words.slice(-90));
+      const orr = PRINT.objectRetractOf(cs.pieces.map(q => ({ name: q.name })), cs.pieces);
+      check('...each set\'s length reaches the planner as its object\'s own (objectRetract)', JSON.stringify(orr) === '[0.4,0.6,0.8,1,1.2,1.4,1.6,1.8]' && PRINT.objectRetractOf([{ name: 'a' }], [{ name: 'a' }]) === null, JSON.stringify(orr));
     }
     { /* ONE PRESSURE ADVANCE TEST (the owner, 2026-12-30: "Toggle option of tower or lines") */
       const P = CAL.test('pa'), pc = ctxFor('bambu-petg-basic'), tw = P.plan(pc, Object.assign(P.params(pc), { shape: 'tower' })), ln = P.plan(pc, Object.assign({}, CAL.test('paline').params(pc), { shape: 'lines' }));

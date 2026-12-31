@@ -2612,6 +2612,12 @@
     var objTop = Array.isArray(opts.objectTopFlow) ? opts.objectTopFlow.map(function (m) { m = +m; return m > 0 && isFinite(m) ? m : 1; }) : null;
     /* objectFan [% per object, null: none]: an object's part fan fixed at its own %, from the layer the filament first runs the fan - over the
        layer's, an overhang's, a bridge's and a wave's (the owner, 2026-12-08: fan per part, PETG Matte's adhesion tiles); a fan test over all */
+    /* objectRetract [mm per object, null: the plate's] - a part's own retraction length (Calibrate's retraction cones, one set a length:
+       the owner, 2026-12-31). Each path retracts and primes at its own object's length: the hops between a set's cones are all at that
+       set's, and the one hop that leaves a set for the next is at the next set's */
+    var objRetract = Array.isArray(opts.objectRetract) ? opts.objectRetract.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(10, +v); }) : null;
+    if (objRetract && !objRetract.some(function (v) { return v != null; })) objRetract = null;
+    var objRetractNow = null, objRetractBase = null;
     var objFan = Array.isArray(opts.objectFan) ? opts.objectFan.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(100, +v); }) : null;
     if (objFan && !objFan.some(function (v) { return v != null; })) objFan = null;
     /* objectFirstFan [% per object, null: the filament's]: the fan an object's first layers get, the layers the filament holds its own fan
@@ -3596,6 +3602,12 @@
       items.forEach(function (it, k) {
         var t = it.travel, glided = false, npDown = false;
         var pt = it.pts[0];
+        if (objRetract) {
+          if (objRetractBase == null) objRetractBase = R.length;
+          var orL = objRetract[it.obj] != null ? objRetract[it.obj] : objRetractBase;
+          if (orL !== objRetractNow) { objRetractNow = orL; put('; NSO retraction: ' + orL + ' mm' + (objRetract[it.obj] != null ? ', this part\'s own' : '')); }
+          R.length = orL;
+        }
         /* THE STEP-BACK STAIRS' DIP IS DRY ALL THE WAY (the owner's P1S, 2026-12-24: "the lines at the base are floating above the plate, so
            they never stick to anything" - the nozzle was primed before each dip and dribbled a thread 15 mm out past both ends of every
            stair, the tangle on the print): no push back before it, and none to pull after - it runs as retracted as it arrived */
@@ -4005,7 +4017,7 @@
         retractTest: retractTest ? retractBands : null,       // [{ value (mm), fromZ, toZ, layerFrom }]                       // [{ value (K), fromZ, toZ, layerFrom }]
         pressureAdvance: paK != null && !paTest ? paK : null,
         objectFlow: objFlow, objectSmallPerim: S.objSmallPerim,
-        objectFan: objFan, partFanWaits: fanWaits,
+        objectFan: objFan, objectRetract: objRetract, partFanWaits: fanWaits,
         objectFirstFan: objFirst,
         firstLayerFlow: firstK !== 1 ? firstK : null,
         topSurfaceFlow: topK !== 1 ? topK : null,

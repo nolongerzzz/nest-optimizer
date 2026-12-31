@@ -70,6 +70,17 @@ function read(id, bands, g) {
     const s = laid.filter((m) => m.ob === objs[i]), v = b.value;
     let got = null, ok = false;
     if (id === 'bed') { got = most(laid.map((m) => m.bt)); ok = got === v; }
+    else if (id === 'retcone') {
+      /* A SET A LENGTH: every hop from one of this set's lines to the next of its lines - cone to cone, foot to tip - retracts the set's own
+         length and no other; and there are such hops on most layers (the cones are a travel apart) */
+      const r = []; let sum = 0, from = null;
+      ms.filter((m) => m.z > 0.21).forEach((m) => {
+        if (m.e < 0) sum -= m.e;
+        else if (m.e > 0 && m.xy && m.d > 0) { if (sum && from === objs[i] && m.ob === objs[i]) r.push(Math.round(sum * 100) / 100); sum = 0; from = m.ob; }
+      });
+      const kinds = [...new Set(r)];
+      got = kinds.join('/') + ' mm x' + r.length; ok = v === 0 ? r.length === 0 : kinds.length === 1 && near(kinds[0], v, 0.011) && r.length >= 60;   /* (0 mm: no retraction at all) */
+    }
     else if (id === 'first') { got = Math.round(perMm(s.filter((m) => m.z < 0.21)) * FIL_AREA / FIRST_LINE / RATIO * 100); ok = near(got, v, 1.5); }
     else if (id === 'flow' || id === 'qflow') { got = Math.round(perMm(s.filter((m) => m.ft === 'Top surface')) * FIL_AREA / LINE * 1000) / 1000; ok = near(got, v, 0.008); }
     else if (id === 'qtop') { got = Math.round(perMm(s.filter((m) => m.ft === 'Top surface')) * FIL_AREA / LINE / RATIO * 100) / 100; ok = near(got, v, 0.02); }

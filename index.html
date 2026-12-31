@@ -610,9 +610,9 @@
                       <summary class="cal-sec-head" title="Starts and stops: strings, blobs and gaps after a travel.">Retraction</summary>
                       <div class="cal-test" id="cal-test-retract">
                         <p class="cal-test-head"><span class="cal-n">14</span> Retraction</p>
-                        <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length. Pillars for most parts; Cones, Needles and Cluster for filament that strings only on slim parts.</p>
+                        <p class="hint cal-fixes">Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Pillars, for most parts: two pins, each band up them its own retraction length. Cones, Needles and Cluster, for filament that strings only on slim parts: a whole set for each length, side by side.</p>
                         <label class="vp-bend-field" for="cal-retract-shape">Shape
-                          <select id="cal-retract-shape" class="vp-select" autocomplete="off" title="Pillars: two 6 mm pins 34 mm apart, the same width all the way up - most parts. Cones: two 10 mm cones 34 mm apart, 2 mm tips - parts that end in points. Needles: two 4 mm spikes 15 mm apart, 1 mm tips - fine details. Cluster: five 8 mm cones in a ring, short hops every way - many small parts on one plate.">
+                          <select id="cal-retract-shape" class="vp-select" autocomplete="off" title="Pillars: two 6 mm pins 34 mm apart, the same width all the way up, a band of height for each length - most parts. The other three print a whole set for each length, side by side, 20 mm tall. Cones: two 10 mm cones 34 mm apart, 2 mm tips - parts that end in points. Needles: two 4 mm spikes 15 mm apart, 1 mm tips - fine details. Cluster: five 8 mm cones in a ring, short hops every way - many small parts on one plate.">
                             <option value="pillars" selected>Pillars</option>
                             <option value="cones">Cones</option>
                             <option value="needles">Needles</option>
@@ -629,7 +629,7 @@
                           <button id="cal-retract-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
                         </div>
                         <p id="cal-retract-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look between the pins or cones, against a dark background, and where the nozzle arrives on each: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin's marks count the band. On Cones, Needles and Cluster the piece gets slimmer as it goes up, and slimmer strings more: a band near the top has the harder job, so strings there may be the slim tip and not the length.</p>
+                        <p class="hint cal-read">Look between the pins or cones, against a dark background, and where the nozzle arrives on each: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pillars: pick the shortest band with no strings and a clean start; the fin's marks count the band. Cones, Needles and Cluster: each set is one length from foot to tip, its tab says which - compare the sets at the same height, the tips hardest, and pick the shortest length whose set is clean as far up as you care about. Strings from one set across to the next are the hop between them: read inside a set.</p>
                         <p id="cal-retract-round" class="bend-readout cal-round" hidden></p>
                         <div id="cal-retract-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
                         <p id="cal-retract-next" class="bend-readout cal-round cal-next" hidden></p>
@@ -6001,7 +6001,7 @@
        uses them. After nso_slicer.js, nso-cooling-profiles.js, nso-3mf.js and
        nso-3mf-read.js, which they read at load, and after app-microscope.js, whose
        plate reader and G-code import it calls. See docs/PRINT-PLANNER.md. -->
-  <script src="nso-print-planner.js?v=e4a6239d"></script>
+  <script src="nso-print-planner.js?v=f77c0b65"></script>
   <script src="nso-gcode3mf-write.js?v=5b246fa4"></script>
   <!-- Bambu's nozzles and quality presets for the A1 mini and the P1S (app-print.js qualityOverlay; docs/PRINT-CARD.md "Nozzle and quality") -->
   <script src="nso-bambu-presets.js?v=0f5f48d7"></script>
@@ -6009,9 +6009,9 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <!-- the owner's shipped filament presets (app-print.js presetFromStudio) -->
   <script src="nso-owner-presets.js?v=9c369b2c"></script>
-  <script src="app-print.js?v=a9a314ab"></script>
+  <script src="app-print.js?v=d3bad858"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=9836e71a"></script>
+  <script src="app-calibrate.js?v=37c1b3e3"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

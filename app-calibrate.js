@@ -709,6 +709,9 @@
     needles: { name: 'needles', r0: 2, r1: 0.5, apart: 15, words: 'two needles 15 mm apart' },
     cluster: { name: 'cluster', r0: 4, r1: 0.75, apart: 12, count: 5, words: 'five cones in a ring, 14 mm apart' }
   };
+  /* A SET A LENGTH (the owner, 2026-12-31: "Proceed with the cone sets per length"): banded up the height, a cone's every length sat at its
+     own slimness - strings near the tip were the tip or the length, no telling which. Each length has its own whole set now, foot to tip */
+  var CONESET = { h: 20, gap: 4 };
   /** `text` raised from z0 to z1 on a flat top, centred at (cx, cy), in the stroke font at unit px (shrunk to fit maxW). */
   function faceTagFlat(text, cx, cy, z0, z1, px, maxW, out) {
     strokeFlat(text, cx, cy, z0, z1, px, maxW, out);
@@ -805,6 +808,44 @@
      `sparse` layers of the card's own infill and `solid` solid layers, `repeats` times - the last group its top. Each solid group's first
      layer lies on the sparse infill and prints as a bridge (nso_slicer.js solidEveryLayers). As many tiles as the bed takes at the Gap. */
   var COOL = { sparse: 5, solid: 3, repeats: 3, gap: 30 };
+  /** One retraction set (RETCONE[shape]) about its own middle: a 1 mm base, the cones on it, a tab in front with `text`. { soup, w, d } */
+  function coneSet(shape, text, style) {
+    var S = RETCONE[shape] || RETCONE.cones, H = CONESET.h, at = [], out = [];
+    if (shape === 'cluster') for (var c = 0; c < S.count; c++) { var a = Math.PI / 2 + 2 * Math.PI * c / S.count; at.push([S.apart * Math.cos(a), S.apart * Math.sin(a)]); }
+    else at = [[-S.apart / 2, 0], [S.apart / 2, 0]];
+    var xs = at.map(function (q) { return q[0]; }), ys = at.map(function (q) { return q[1]; });
+    /* (the base past each cone's seam edge, which stands r0 x 1.42 out from its middle) */
+    var m = S.r0 * 1.5 + 1, x1 = Math.max(Math.max.apply(null, xs) + m, 11), x0 = -x1, y0 = Math.min.apply(null, ys) - m, y1 = Math.max.apply(null, ys) + m;
+    box(x0, y0, 0, x1, y1, 1, out);
+    var mx = xs.reduce(function (a, b) { return a + b; }, 0) / xs.length, my = ys.reduce(function (a, b) { return a + b; }, 0) / ys.length;
+    /* (each cone's seam edge facing out of the set, as on the banded piece: the gaps the strings are read in stay clean) */
+    at.forEach(function (q) { coneZ(q[0], q[1], S.r0, S.r1, 0.8, H, 48, out, Math.atan2(q[1] - my, q[0] - mx)); });
+    var tw = 11;
+    if (style === 'dots') dotTab(-tw, tw, y0 - TAG.depth, y0, 1, text, out);
+    else if (style === 'stamped') stampedTab(-tw, tw, y0 - TAG.depth, y0, text, TAG.px, out);
+    else { box(-tw, y0 - TAG.depth, 0, tw, y0, 0.6, out); glyphs(text, 0, y0 - TAG.depth / 2, 0.6, 1.0, TAG.px, out); }
+    return { soup: out, w: x1 - x0, d: y1 - y0 + TAG.depth };
+  }
+  /** The retraction cones, a set for each length side by side, each set its own retraction length (printOver.retractLen). */
+  function coneSets(ctx, lens, shape) {
+    shape = RETCONE[shape] ? shape : 'cones';
+    var S = RETCONE[shape], G = CONESET.gap, one = coneSet(shape, '0', ctx.tagStyle), bed = (ctx.bedMm || 180) - 30;
+    var fitX = Math.max(1, Math.floor((bed + G) / (one.w + G))), fitY = Math.max(1, Math.floor((bed + G) / (one.d + G))), cut = lens.slice(fitX * fitY);
+    lens = lens.slice(0, fitX * fitY);
+    var n = lens.length, cols = Math.ceil(n / fitY), perCol = Math.ceil(n / cols);
+    return {
+      pieces: lens.map(function (v, k) {
+        var c = Math.floor(k / perCol), r = k % perCol, inCol = Math.min(perCol, n - c * perCol);
+        return { name: 'Retraction ' + S.name + ' ' + v + ' mm', soup: coneSet(shape, String(v), ctx.tagStyle).soup, printOver: { retractLen: v },
+                 at: [(c - (cols - 1) / 2) * (one.w + G), ((inCol - 1) / 2 - r) * (one.d + G)] };
+      }),
+      rows: Object.assign({}, TEST_ROWS, { retractTest: '', retractLen: '' }),
+      bands: lens.map(function (v) { return { label: v + ' mm', value: v }; }),
+      words: n + ' set' + (n === 1 ? '' : 's') + ' of ' + S.words + ', ' + CONESET.h + ' mm tall, each ' + (2 * S.r0) + ' mm at the foot and ' + (2 * S.r1) + ' mm at the tip, one set for each retraction length: ' + lens.join(', ') +
+        ' mm. Every hop between a set\'s cones is at that set\'s length, from foot to tip. Each tab says its length.' +
+        (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' mm - no room. Raise Step, or print them as a second plate.' : '')
+    };
+  }
   function coolingStacks(ctx, fans, p) {
     var S = TILE.size, G = clamp(Math.round(num(p.gap, COOL.gap)), 10, 80), sp = clamp(Math.round(num(p.sparse, COOL.sparse)), 1, 50);
     var so = clamp(Math.round(num(p.solid, COOL.solid)), 1, 20), rp = clamp(Math.round(num(p.repeats, COOL.repeats)), 1, 20);
@@ -2046,16 +2087,16 @@
          One default range for every shape, the filament's: the cones' own (0.2 mm either side of the row's length) could show five bad
          lengths and lock one */
       id: 'retract', title: 'Retraction',
-      fixes: 'Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Each band its own retraction length. Pillars for most parts; Cones, Needles and Cluster for filament that strings only on slim parts.',
+      fixes: 'Strings between parts, and the blob or the gap where the nozzle starts again after a travel. Pillars, for most parts: two pins, each band up them its own retraction length. Cones, Needles and Cluster, for filament that strings only on slim parts: a whole set for each length, side by side.',
       /* the owner, 2026-12-04: the P1S's rough spots were all where it lifts and moves - a nonplanar dome's rim, the wave's starts */
       params: function (ctx) {
         var f = kindOf(ctx), tpu = /tpu/i.test(f), petg = /petg/i.test(f);
         return Object.assign(tpu ? { start: 0, step: 0.1, bands: 8 } : petg ? { start: 0.4, step: 0.2, bands: 8 } : { start: 0.2, step: 0.2, bands: 8 }, { shape: shapeIn('retract', 'pillars') });
       },
       plan: function (ctx, p) {
-        if (RETCONE[p.shape]) return TEST_BY_ID.retcone.plan(ctx, p);
         var B = p.bandMm || 4, n = clamp(Math.round(p.bands), 2, 15), lens = [];
         for (var k = 0; k < n; k++) lens.push(round(Math.max(0, p.start + k * p.step), 2));
+        if (RETCONE[p.shape]) return coneSets(ctx, lens.filter(function (v, i) { return lens.indexOf(v) === i; }), p.shape);
         /* TWO ROUND PINS (the owner, 2026-12-06, a MakerWorld stringing test: "something like this instead of the dual towers ... a clearer
            reading on any gaps/stringing"): 6 mm pins 34 mm apart on a 1 mm base, every layer a retraction, a travel across the gap and a
            start - the strings hang in the open between them. The bands' tallies on a fin off the left pin's outside, facing front; the seam
@@ -2075,7 +2116,7 @@
           words: n + ' bands of ' + B + ' mm, retraction ' + lens[0] + ' to ' + lens[n - 1] + ' mm. Each layer the nozzle crosses 34 mm of air between the pins.'
         };
       },
-      read: 'Look between the pins or cones, against a dark background, and where the nozzle arrives on each: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pick the shortest band with no strings and a clean start; the fin\'s marks count the band. On Cones, Needles and Cluster the piece gets slimmer as it goes up, and slimmer strings more: a band near the top has the harder job, so strings there may be the slim tip and not the length.',
+      read: 'Look between the pins or cones, against a dark background, and where the nozzle arrives on each: too little retraction leaves strings across the gap and a blob where it starts; too much leaves a thin start or a gap after it, and can jam soft filament. Pillars: pick the shortest band with no strings and a clean start; the fin\'s marks count the band. Cones, Needles and Cluster: each set is one length from foot to tip, its tab says which - compare the sets at the same height, the tips hardest, and pick the shortest length whose set is clean as far up as you care about. Strings from one set across to the next are the hop between them: read inside a set.',
       unit: 'mm', step: 0.1,
       result: function (ctx, v) { return { retractLen: round(clamp(v, 0, 3), 2) }; },
       resultWords: function (r) { return 'retraction ' + r.retractLen + ' mm'; }
@@ -3003,7 +3044,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, lockedParams: lockedParams, isTestPiece: function (name) { return TEST_PIECE.test(String(name || '')); }, catOf: catOf, DIAL: DIAL, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingStacks: coolingStacks, COOL: COOL, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingStacks: coolingStacks, COOL: COOL, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, coneSets: coneSets, coneSet: coneSet, CONESET: CONESET, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

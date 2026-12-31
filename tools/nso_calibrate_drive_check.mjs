@@ -555,10 +555,15 @@ async function main() {
   await put('retract');
   const rcNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
   const rcRow = await val('slice-set-retract-test'), rcRead = await sliceNow(), rcG = await gcodeOf();
-  const rcBands = (rcG.match(/; NSO retraction test: [\d.]+ mm/g) || []).length;
+  const rcOwn = (rcG.match(/; NSO retraction: [\d.]+ mm, this part's own/g) || []), rcBands = (rcG.match(/; NSO retraction test: [\d.]+ mm/g) || []).length;
   await page.evaluate(() => { const el = document.getElementById('cal-retract-shape'); el.value = 'pillars'; el.dispatchEvent(new Event('change', { bubbles: true })); });
-  check('Needles on the plate, alone, the Retraction test row set (it never was, 2026-12-10: the pillars printed one length), and its bands in the file',
-    [rcNames.length, /^Retraction needles [\d.]+-[\d.]+ mm$/.test(rcNames[0]), /^[\d.]+, [\d.]+, 4$/.test(rcRow), /layers/i.test(rcRead), rcBands >= 5], [1, true, true, true, true]);
+  check('Needles on the plate: a set for each length (the owner, 2026-12-31), each its own piece, no band row, and each set\'s own length in the file',
+    [rcNames.length >= 5, rcNames.every((n) => /^Retraction needles [\d.]+ mm$/.test(n)), rcRow, /layers/i.test(rcRead), new Set(rcOwn).size, rcBands], [true, true, '', true, rcNames.length, 0]);
+  await put('retract');
+  const rpNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
+  const rpRow = await val('slice-set-retract-test'), rpRead = await sliceNow(), rpG = await gcodeOf();
+  check('Pillars: one piece, the Retraction test row set (it never was, 2026-12-10: the pillars printed one length), and its bands in the file',
+    [rpNames.length, /^Retraction pins [\d.]+-[\d.]+ mm$/.test(rpNames[0]), /^[\d.]+, [\d.]+, 4$/.test(rpRow), /layers/i.test(rpRead), (rpG.match(/; NSO retraction test: [\d.]+ mm/g) || []).length >= 5], [1, true, true, true, true]);
   console.log('-- quick temperature: Start / Stop and the cluster (2026-12-10: "Tower or cluster covers both bases")');
   await page.evaluate(() => { const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
     set('cal-qtemp-start', '250'); set('cal-qtemp-step', '5'); set('cal-qtemp-stop', '235'); set('cal-qtemp-shape', 'cluster'); });

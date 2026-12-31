@@ -1095,6 +1095,11 @@ test."* `retract` is titled Retraction and has a Shape box; the three cone layou
 (`retcone`, now `RETIRED`). One default range for every shape, the filament's own (PLA 0.2 to 1.6, PETG 0.4 to 1.8, TPU 0 to 0.7): the
 cones' old default, 0.2 mm either side of the row's length, could show five bad lengths and lock one.
 
-**Still open (2026-12-31):** on the three cone shapes each length is a band of height, and the cone is slimmer the higher it goes, so
-length and slimness are mixed. The reading text says so. The fix under discussion: one set of cones for each length, side by side, which
-needs a retraction length a piece can carry.
+**A set a length (2026-12-31).** On the three cone shapes each length was a band of height, and the cone is slimmer the higher it goes:
+strings near the tip were the tip or the length, no telling which. The owner: *"Proceed with the cone sets per length."* `coneSets` puts one
+whole set on the plate for each length (`coneSet`: a 1 mm base, the cones 20 mm tall, a tab with the length), 4 mm apart, in as many columns
+as the bed takes; sets that do not fit are named in the panel. Each set carries its length as the part's own (`printOver.retractLen`, in
+`PART_KEYS`; app-print.js `objectRetractOf` -> the planner's `objectRetract`): every path retracts and primes at its own object's length, so
+all the hops between a set's cones are at that set's, and the one hop that leaves a set for the next is at the next set's. No band row.
+Pillars are banded up the height as before - they are the same width all the way up. `print:calibrate-labels` reads every hop inside each
+set from the G-code: all at the set's length, none at 0 mm.
