@@ -782,6 +782,34 @@ async function main() {
   check('"Strings and blobs": the spikes, then Retraction', [await val('cal-torture-shape'), await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id).sort())],
     ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-torture']]);
 
+  console.log('-- Slice becomes Preview (the owner, 2026-12-31: "the card would stay exactly where it was left upon preview and return")');
+  {
+    await page.evaluate(() => { document.getElementById('cal-sec-flow').open = true; });
+    const lab = (id) => page.evaluate((i) => document.getElementById('cal-' + i + '-slice').textContent, id);
+    await put('efoot'); await page.waitForTimeout(700);
+    const before = await lab('efoot');
+    await page.click('#cal-efoot-slice');
+    await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
+    await page.waitForFunction(() => !window.NSO_Print.card.state().busy && window.NSO_Print.card.fresh(), null, { timeout: 180000 });
+    await page.waitForTimeout(900);
+    const after = await lab('efoot'), others = await page.evaluate(() => [...document.querySelectorAll('.cal-slice')].filter((b) => b.textContent === 'Preview').map((b) => b.id));
+    const startWas = await val('cal-efoot-start');
+    await set('cal-efoot-start', 0.05); await page.waitForTimeout(800);
+    const changed = await lab('efoot');
+    await set('cal-efoot-start', startWas); await page.waitForTimeout(800);
+    const back = await lab('efoot'), scrollWas = await page.evaluate(() => document.getElementById('cal-test-efoot').getBoundingClientRect().top);
+    await page.click('#cal-efoot-slice'); await page.waitForTimeout(1500);
+    const open = await page.evaluate(() => { const c = document.getElementById('ms-preview-card'); return !!c && !c.hidden; });
+    const busyNow = await page.evaluate(() => window.NSO_Print.card.state().busy);
+    await page.click('#ms-pv-back').catch(() => {}); await page.waitForTimeout(1200);
+    const scrollNow = await page.evaluate(() => document.getElementById('cal-test-efoot').getBoundingClientRect().top);
+    check('a test\'s Slice: Slice before, Preview once its slice stands (that test\'s alone), Slice again with a box changed, Preview with it put back; pressed as Preview it opens G-scope without slicing, and back from it the card is where it was',
+      [before, after, others, changed, back, open, busyNow, Math.abs(scrollNow - scrollWas) < 2], ['Slice', 'Preview', ['cal-efoot-slice'], 'Slice', 'Preview', true, false, true]);
+    await set('slice-set-walls', 3); await page.waitForTimeout(800);
+    const rowChanged = await lab('efoot');
+    await put('qtop'); await page.waitForTimeout(800);
+    check('...a Print card row changed: Slice again; another test put on: neither says Preview', [rowChanged, await lab('efoot'), await lab('qtop')], ['Slice', 'Slice', 'Slice']);
+  }
   console.log('-- pressure advance: one test, Tower or Lines (the owner, 2026-12-30)');
   {
     await page.evaluate(() => { document.getElementById('cal-sec-pa').open = true; });

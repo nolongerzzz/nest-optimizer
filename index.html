@@ -643,8 +643,108 @@
                     </details>
                     <details class="cal-sec" id="cal-sec-overhangs">
                       <summary class="cal-sec-head" title="What the printer lays over open air: waves out from a pillar, and the stair they climb.">Overhangs</summary>
+                      <div class="cal-test" id="cal-test-stair">
+                        <p class="cal-test-head"><span class="cal-n">15</span> Wave stair</p>
+                        <p class="hint cal-fixes">A floating staircase at the card's wave settings - the Waves test's winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.</p>
+                        <label class="vp-bend-field" for="cal-stair-shape">Shape
+                          <select id="cal-stair-shape" class="vp-select" autocomplete="off" title="Straight: steps out from a post on pillars. Round: rings round a round post, each on a ring wall. Spiral: treads round a column, each held by the column alone. Open treads: two saw-tooth stringers stood up, the treads across between them, each laid as waves from one to the other.">
+                            <option value="straight" selected>Straight</option>
+                            <option value="round">Round</option>
+                            <option value="spiral">Spiral</option>
+                            <option value="open">Open treads</option>
+                          </select></label>
+                        <label class="vp-bend-field" for="cal-stair-steps">Steps
+                          <input type="number" id="cal-stair-steps" step="1" inputmode="decimal" autocomplete="off" title="How many steps or rings, 1 to 4; treads for the spiral, 2 to 24 (8 is a full turn)."><span></span></label>
+                        <label class="vp-bend-field" for="cal-stair-reach">Reach
+                          <input type="number" id="cal-stair-reach" step="1" inputmode="decimal" autocomplete="off" title="How far each step goes out from its post or pillar (a ring: how wide; a tread: how far from the column). Empty at first: the Waves test's locked reach."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-stair-rise">Rise
+                          <input type="number" id="cal-stair-rise" step="1" inputmode="decimal" autocomplete="off" title="How far each step stands over the one below."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-stair-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
+                          <button id="cal-stair-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-stair-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Every step flat and level with what it grew from, every wave welded to its post, pillar or column, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at. The spiral asks the most: each tread is held along the column alone, its fronts fanning out as arcs.</p>
+                        <p class="cal-done-row"><span id="cal-stair-done" class="slice-settings-note cal-done" hidden></span>
+                        </p>
+                      </div>
+                      <div class="cal-test" id="cal-test-suptop">
+                        <p class="cal-test-head"><span class="cal-n">16</span> Support: top Z distance</p>
+                        <p class="hint cal-fixes">Supports that weld to the underside they hold, or leave it rough and sagging. A shelf for each top Z distance, a tree support under it.</p>
+                        <label class="vp-bend-field" for="cal-suptop-start">Start
+                          <input type="number" id="cal-suptop-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-suptop-step">Step
+                          <input type="number" id="cal-suptop-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-suptop-stop">Stop
+                          <input type="number" id="cal-suptop-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-suptop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the plate, the gaps exact.">Put on plate</button>
+                          <button id="cal-suptop-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-suptop-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pull each support out by hand, starting at the largest gap. Too small: it will not come off the shelf, or tears and leaves its top stuck there. Too large: it falls away, and the shelf's underside is loose strands that sag. Pick the smallest distance whose support comes off whole and leaves an underside you would accept.</p>
+                        <p id="cal-suptop-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-suptop-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
+                        <p id="cal-suptop-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-suptop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-suptop-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-suptop-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-suptop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-supbot">
+                        <p class="cal-test-head"><span class="cal-n">17</span> Support: bottom Z distance</p>
+                        <p class="hint cal-fixes">Supports that weld to the surface they stand on and scar it, or that stand so loose they tip over mid-print. A slab for each bottom Z distance, the tree's foot on it.</p>
+                        <label class="vp-bend-field" for="cal-supbot-start">Start
+                          <input type="number" id="cal-supbot-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supbot-step">Step
+                          <input type="number" id="cal-supbot-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supbot-stop">Stop
+                          <input type="number" id="cal-supbot-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-supbot-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the part, the gaps exact.">Put on plate</button>
+                          <button id="cal-supbot-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-supbot-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Look at each foot before you pull: one that came loose or leaned during the print has too much distance. Then pull the supports and look at the slab where each stood. Too small: the foot will not let go, or leaves a patch torn into the slab. Pick the smallest distance whose foot held through the print and came off the slab clean.</p>
+                        <p id="cal-supbot-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-supbot-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
+                        <p id="cal-supbot-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-supbot-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-supbot-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-supbot-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-supbot-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
+                      <div class="cal-test" id="cal-test-supxy">
+                        <p class="cal-test-head"><span class="cal-n">18</span> Support: XY distance</p>
+                        <p class="hint cal-fixes">Supports fused to the walls beside them, or standing so far off that the overhang next to a wall droops. A pocket for each support/object XY distance, the support boxed in by its three walls.</p>
+                        <label class="vp-bend-field" for="cal-supxy-start">Start
+                          <input type="number" id="cal-supxy-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supxy-step">Step
+                          <input type="number" id="cal-supxy-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
+                        <label class="vp-bend-field" for="cal-supxy-stop">Stop
+                          <input type="number" id="cal-supxy-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
+                        <div class="cal-put-row">
+                          <button id="cal-supxy-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the plate, the gaps exact.">Put on plate</button>
+                          <button id="cal-supxy-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
+                        </div>
+                        <p id="cal-supxy-bands-list" class="bend-readout cal-bands" hidden></p>
+                        <p class="hint cal-read">Pull each support out of its pocket by the front, the largest distance first, and feel how it comes: too small and it is wedged or stuck to the walls, and leaves marks down them. Then look at the roof's underside along the three walls: too large and the strip beside each wall had nothing under it and droops. Pick the smallest distance whose support slides out and leaves the walls clean. The least a support stands off a wall here is 0.2 mm (measured: 0.05, 0.1 and 0.15 all print as 0.2), so the test starts there.</p>
+                        <p id="cal-supxy-round" class="bend-readout cal-round" hidden></p>
+                        <div id="cal-supxy-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
+                        <p id="cal-supxy-next" class="bend-readout cal-round cal-next" hidden></p>
+                        <div class="cal-put-row">
+                          <button id="cal-supxy-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
+                        </div>
+                        <p class="cal-done-row"><span id="cal-supxy-done" class="slice-settings-note cal-done" hidden></span>
+                          <button id="cal-supxy-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
+                          <button id="cal-supxy-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
+                      </div>
                       <div class="cal-test" id="cal-test-waves">
-                        <p class="cal-test-head"><span class="cal-n">15</span> Waves</p>
+                        <p class="cal-test-head"><span class="cal-n">19</span> Waves</p>
                         <p class="hint cal-fixes">The wide wave band (as wide as Width, one layer, as far out as Reach) at one value of each wave setting - no stepping - and its floor: the layers laid on it, dialed in the same way. Change one value at a time and print again; every print is kept with its values, and the winner is saved with the filament and used by the Wave stair.</p>
                         <label class="vp-bend-field" for="cal-waves-shape">Shape
                           <select id="cal-waves-shape" class="vp-select" autocomplete="off" title="Straight: a post and the band straight out from it, Reach out and Width wide. Round: a 12 mm round post, the band a disc Reach out all round - the fronts as rings. Outside corner: a 10 mm square post, the band Reach out on two sides and round the corner between. Inside corner: an L-shaped post, the square between its arms (Reach a side) filled - fronts from both arms meeting in the corner. Width is the straight band's alone.">
@@ -828,106 +928,6 @@
                         <p class="cal-done-row"><span id="cal-waves-done" class="slice-settings-note cal-done" hidden></span>
                           <button id="cal-waves-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
                           <button id="cal-waves-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-stair">
-                        <p class="cal-test-head"><span class="cal-n">16</span> Wave stair</p>
-                        <p class="hint cal-fixes">A floating staircase at the card's wave settings - the Waves test's winner. Straight: 2 mm steps out from a post, each on a pillar on the end of the step below. Round: the same as rings round a round post. Spiral: treads round a column, each held by the column alone. Open: open treads between two saw-tooth stringers, each laid as waves from one to the other.</p>
-                        <label class="vp-bend-field" for="cal-stair-shape">Shape
-                          <select id="cal-stair-shape" class="vp-select" autocomplete="off" title="Straight: steps out from a post on pillars. Round: rings round a round post, each on a ring wall. Spiral: treads round a column, each held by the column alone. Open treads: two saw-tooth stringers stood up, the treads across between them, each laid as waves from one to the other.">
-                            <option value="straight" selected>Straight</option>
-                            <option value="round">Round</option>
-                            <option value="spiral">Spiral</option>
-                            <option value="open">Open treads</option>
-                          </select></label>
-                        <label class="vp-bend-field" for="cal-stair-steps">Steps
-                          <input type="number" id="cal-stair-steps" step="1" inputmode="decimal" autocomplete="off" title="How many steps or rings, 1 to 4; treads for the spiral, 2 to 24 (8 is a full turn)."><span></span></label>
-                        <label class="vp-bend-field" for="cal-stair-reach">Reach
-                          <input type="number" id="cal-stair-reach" step="1" inputmode="decimal" autocomplete="off" title="How far each step goes out from its post or pillar (a ring: how wide; a tread: how far from the column). Empty at first: the Waves test's locked reach."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-stair-rise">Rise
-                          <input type="number" id="cal-stair-rise" step="1" inputmode="decimal" autocomplete="off" title="How far each step stands over the one below."><span>mm</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-stair-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it, supports off.">Put on plate</button>
-                          <button id="cal-stair-slice" class="btn btn-primary cal-slice" type="button" title="Slice the plate as it is now: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-stair-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Every step flat and level with what it grew from, every wave welded to its post, pillar or column, and each pillar standing straight on the step below. The first step that sags, lifts or breaks off is where the stack runs out - and what it does says which wave setting to look at. The spiral asks the most: each tread is held along the column alone, its fronts fanning out as arcs.</p>
-                        <p class="cal-done-row"><span id="cal-stair-done" class="slice-settings-note cal-done" hidden></span>
-                        </p>
-                      </div>
-                      <div class="cal-test" id="cal-test-suptop">
-                        <p class="cal-test-head"><span class="cal-n">17</span> Support: top Z distance</p>
-                        <p class="hint cal-fixes">Supports that weld to the underside they hold, or leave it rough and sagging. A shelf for each top Z distance, a tree support under it.</p>
-                        <label class="vp-bend-field" for="cal-suptop-start">Start
-                          <input type="number" id="cal-suptop-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-suptop-step">Step
-                          <input type="number" id="cal-suptop-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-suptop-stop">Stop
-                          <input type="number" id="cal-suptop-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-suptop-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the plate, the gaps exact.">Put on plate</button>
-                          <button id="cal-suptop-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-suptop-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Pull each support out by hand, starting at the largest gap. Too small: it will not come off the shelf, or tears and leaves its top stuck there. Too large: it falls away, and the shelf's underside is loose strands that sag. Pick the smallest distance whose support comes off whole and leaves an underside you would accept.</p>
-                        <p id="cal-suptop-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-suptop-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
-                        <p id="cal-suptop-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-suptop-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-suptop-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-suptop-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
-                          <button id="cal-suptop-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-supbot">
-                        <p class="cal-test-head"><span class="cal-n">18</span> Support: bottom Z distance</p>
-                        <p class="hint cal-fixes">Supports that weld to the surface they stand on and scar it, or that stand so loose they tip over mid-print. A slab for each bottom Z distance, the tree's foot on it.</p>
-                        <label class="vp-bend-field" for="cal-supbot-start">Start
-                          <input type="number" id="cal-supbot-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-supbot-step">Step
-                          <input type="number" id="cal-supbot-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-supbot-stop">Stop
-                          <input type="number" id="cal-supbot-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-supbot-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the part, the gaps exact.">Put on plate</button>
-                          <button id="cal-supbot-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-supbot-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Look at each foot before you pull: one that came loose or leaned during the print has too much distance. Then pull the supports and look at the slab where each stood. Too small: the foot will not let go, or leaves a patch torn into the slab. Pick the smallest distance whose foot held through the print and came off the slab clean.</p>
-                        <p id="cal-supbot-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-supbot-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
-                        <p id="cal-supbot-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-supbot-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-supbot-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-supbot-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
-                          <button id="cal-supbot-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
-                      </div>
-                      <div class="cal-test" id="cal-test-supxy">
-                        <p class="cal-test-head"><span class="cal-n">19</span> Support: XY distance</p>
-                        <p class="hint cal-fixes">Supports fused to the walls beside them, or standing so far off that the overhang next to a wall droops. A pocket for each support/object XY distance, the support boxed in by its three walls.</p>
-                        <label class="vp-bend-field" for="cal-supxy-start">Start
-                          <input type="number" id="cal-supxy-start" step="any" inputmode="decimal" autocomplete="off" title="The first piece's distance."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-supxy-step">Step
-                          <input type="number" id="cal-supxy-step" step="any" inputmode="decimal" autocomplete="off" title="How much each piece adds to the one before."><span>mm</span></label>
-                        <label class="vp-bend-field" for="cal-supxy-stop">Stop
-                          <input type="number" id="cal-supxy-stop" step="any" inputmode="decimal" autocomplete="off" title="The last piece's distance: a piece every Step from Start to Stop."><span>mm</span></label>
-                        <div class="cal-put-row">
-                          <button id="cal-supxy-put" class="btn btn-secondary cal-put" type="button" title="Put this test on the plate (the earlier test piece comes off; Undo puts things back) and set the rows to print it: tree supports on, standing on the plate, the gaps exact.">Put on plate</button>
-                          <button id="cal-supxy-slice" class="btn btn-primary cal-slice" type="button" title="Build the supports and slice the plate: Preview, Export and Send to printer are under the tests.">Slice</button>
-                        </div>
-                        <p id="cal-supxy-bands-list" class="bend-readout cal-bands" hidden></p>
-                        <p class="hint cal-read">Pull each support out of its pocket by the front, the largest distance first, and feel how it comes: too small and it is wedged or stuck to the walls, and leaves marks down them. Then look at the roof's underside along the three walls: too large and the strip beside each wall had nothing under it and droops. Pick the smallest distance whose support slides out and leaves the walls clean. The least a support stands off a wall here is 0.2 mm (measured: 0.05, 0.1 and 0.15 all print as 0.2), so the test starts there.</p>
-                        <p id="cal-supxy-round" class="bend-readout cal-round" hidden></p>
-                        <div id="cal-supxy-pick" class="cal-pick" role="group" aria-label="Tick the one that printed best"></div>
-                        <p id="cal-supxy-next" class="bend-readout cal-round cal-next" hidden></p>
-                        <div class="cal-put-row">
-                          <button id="cal-supxy-lock" class="btn btn-primary cal-lock" type="button" disabled title="Lock the one winner ticked: saved for this printer, nozzle, filament and spool, in the rows, and every later print starts from it.">Lock winner</button>
-                        </div>
-                        <p class="cal-done-row"><span id="cal-supxy-done" class="slice-settings-note cal-done" hidden></span>
-                          <button id="cal-supxy-relock" class="sup-seg cal-relock" type="button" hidden title="Put this test on the plate at the locked value alone, for a last look at it. The lock, the round and the boxes above stay as they are.">Print locked</button>
-                          <button id="cal-supxy-unlock" class="sup-seg cal-unlock" type="button" hidden title="Unlock it to test it again: its value stays in the rows until another is locked.">Unlock</button></p>
                       </div>
                     </details>
                     <details class="cal-sec" id="cal-sec-reference">
@@ -6092,7 +6092,7 @@
   <script src="nso-owner-presets.js?v=9c369b2c"></script>
   <script src="app-print.js?v=01c5f32f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=680b05ed"></script>
+  <script src="app-calibrate.js?v=6a9fb854"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

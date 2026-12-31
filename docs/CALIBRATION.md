@@ -1150,3 +1150,17 @@ a something like this would really find the sweet spot."* `supportC(text, style,
 15 mm inside, open at the front and underneath, on the plate - the tree boxed in by a wall on three sides, so how it pulls out is the
 reading. No slab on it (May rest on the part off); the wide slab is gone from every piece (`SUPC.margin` removed). Read from the G-code:
 the support's nearest bead to the left, right and back walls, each the value on the piece, 0.2 to 0.8.
+
+## Slice becomes Preview; Waves at the bottom of Overhangs (2026-12-31)
+
+The owner: *"Would it be a problem to make the Slice button for each test, become a preview button once sliced? Then when/if an input
+changes, it returns to the slice button option.. the card would stay exactly where it was left upon preview and return. Right now I'm
+having to scroll down to bottom for preview, then back up to make alterations."*
+
+- A test's Slice button says **Preview** while that test is the one on the plate (`C.plateTest`, set by Put on plate), the slice is fresh
+  (`NSO_Print.card.fresh()`), nothing is building, and the test's own boxes are as they were when it was put on (`inputSig`). Pressed
+  then, it presses the card's own Preview (`#btn-sup-slice`): G-scope opens, nothing is sliced.
+- It is **Slice** again when a box of the test changes, a Print card row or the plate changes, or another test goes on the plate
+  (`syncSliceButtons`, looked at twice a second in Calibrate). A box put back to its value is Preview again.
+- Slice still slices the plate as it stands: a changed box reaches the plate with Put on plate, as before.
+- Overhangs' order: Wave stair, the three Support tests, Waves (*"place the waves test at the bottom of the overhangs section"*).

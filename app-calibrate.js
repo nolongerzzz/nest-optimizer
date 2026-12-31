@@ -3390,6 +3390,7 @@
     var p = params || paramsOf(test, ctx), shapeEl = $('cal-' + test.id + '-shape');
     if (shapeEl && shapeEl.value && !p.shape) p = Object.assign({}, p, { shape: shapeEl.value });   /* (a plate given by params keeps the shape picked) */
     var plan = test.plan(ctx, p);
+    C.plateTest = { id: test.id, sig: inputSig(test) };       /* (whose Slice button may turn to Preview: syncSliceButtons) */
     if (plan.refused) { say(plan.refused, true); return Promise.resolve({ ok: false, reason: plan.refused }); }
     if (C.placing) return Promise.resolve({ ok: false, reason: 'busy' });
     /* each model merged into one solid first (solidify: the app's boolean kernel), so the plate, the mesh checker and the supports card see a
@@ -3573,7 +3574,40 @@
     return putOnPlate(test, got.params, 1).then(function (r) { if (r && r.ok) r.lockedOnly = got.n; return r; });
   }
   /** The test's own Slice: the card's Slice (the plate as it is), and its line here when it is done - the slice rows are under the tests. */
+  /*
+   * SLICE BECOMES PREVIEW (the owner, 2026-12-31: "Would it be a problem to make the Slice button for each test, become a preview button
+   * once sliced? Then when/if an input changes, it returns to the slice button ... the card would stay exactly where it was left upon
+   * preview and return. Right now I'm having to scroll down to bottom for preview, then back up to make alterations"): the test on the
+   * plate, its slice fresh and its boxes as they were when it was put on - its button says Preview and opens the slice in G-scope (the
+   * card's own Preview, #btn-sup-slice). A box changed, the plate or a row changed, another test put on: Slice again.
+   */
+  function inputSig(test) {
+    var sec = $('cal-test-' + test.id);
+    if (!sec || !sec.querySelectorAll) return '';
+    return Array.prototype.filter.call(sec.querySelectorAll('input, select'), function (el) { return !(el.closest && el.closest('.cal-pick')); })
+      .map(function (el) { return el.id + '=' + (el.type === 'checkbox' ? el.checked : el.value); }).join('|');
+  }
+  function previewReady(test) {
+    var pr = P(), on = C.plateTest;
+    if (!on || on.id !== test.id || !pr || !pr.card || !pr.card.fresh || !pr.card.state) return false;
+    var sc = root.NSO_SUPPORTS_CARD;
+    if (pr.card.state().busy || (sc && ((sc.busy && sc.busy()) || (sc.sliceBusy && sc.sliceBusy())))) return false;
+    return !!pr.card.fresh() && inputSig(test) === on.sig;
+  }
+  function syncSliceButtons() {
+    ALL.forEach(function (t) {
+      var b = $('cal-' + t.id + '-slice');
+      if (!b) return;
+      if (b.dataset.sliceTitle == null) b.dataset.sliceTitle = b.title || '';
+      var pv = safe(function () { return previewReady(t); }) === true;
+      if ((b.dataset.preview === '1') === pv && b.textContent) return;
+      b.dataset.preview = pv ? '1' : '0';
+      b.textContent = pv ? 'Preview' : 'Slice';
+      b.title = pv ? 'Open this test\'s slice in G-scope. Change a box above, the plate or a row and this is Slice again.' : b.dataset.sliceTitle;
+    });
+  }
   function sliceTest(test) {
+    if (previewReady(test)) { var pvb = $('btn-sup-slice'); if (pvb && !pvb.disabled) { pvb.click(); return { ok: true, preview: true }; } }
     var go = $('btn-sup-all'), pr = P();
     if (!go || go.disabled || !pr || !pr.card) { say('Nothing to slice yet: put the test on the plate first.', true); return { ok: false }; }
     say('Slicing the ' + test.title.toLowerCase() + ' test…', false);
@@ -3586,7 +3620,8 @@
       if (!started && Date.now() - t0 < 3000) return;
       clearInterval(timer);
       var ro = $('slice-readout');
-      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then tick the one that printed best.'
+      syncSliceButtons();
+      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' This button is Preview now; Export and Send to printer are under the tests. Print it, then tick the one that printed best.'
                     : 'The slice did not finish: ' + (ro ? ro.textContent : ''), !stt.fresh);
     }, 250);
     return { ok: true };
@@ -4040,6 +4075,8 @@
         });
       });
     });
+    /* each test's Slice button: Preview while its slice stands (looked at twice a second - a row, the plate or a box may change anywhere) */
+    if (typeof setInterval === 'function') setInterval(function () { if (C.mode === 'cal' && C.plateTest) syncSliceButtons(); }, 500);
     var brs = $('cal-brim');
     if (brs) {
       brs.value = prefs(BRIM_KEY)[printerId() || '-'] || 'auto';
