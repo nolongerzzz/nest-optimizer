@@ -819,6 +819,15 @@ async function main() {
     const scrollNow = await page.evaluate(() => document.getElementById('cal-test-efoot').getBoundingClientRect().top);
     check('a test\'s Slice: Slice before, Preview once its slice stands (that test\'s alone), Slice again with a box changed, Preview with it put back; pressed as Preview it opens G-scope without slicing, and back from it the card is where it was',
       [before, after, others, changed, back, open, busyNow, Math.abs(scrollNow - scrollWas) < 2], ['Slice', 'Preview', ['cal-efoot-slice'], 'Slice', 'Preview', true, false, true]);
+    /* a box holding a value the card never saw typed (a browser puts a form's values back after a reload): the owner, 2026-12-31 */
+    await page.evaluate(() => { document.getElementById('cal-sec-temp').open = true; const e = document.getElementById('cal-qtemp-stop'); delete e.dataset.touched; e.value = '265'; });
+    await page.click('#cal-qtemp-put'); await settle(); await page.waitForTimeout(900);
+    check('a box the browser filled (never typed): Put on plate builds from it and leaves it as it was - the box and the plate agree, Slice live, no red line ("Clicked put on plate once, and that is all")',
+      await page.evaluate(() => { const b = document.getElementById('cal-qtemp-slice'), n = document.getElementById('cal-qtemp-stale');
+        return [document.getElementById('cal-qtemp-stop').value, /265/.test(window.NSO_Print.card.readPieces().map((p) => p.name).join() + ' ' + document.getElementById('cal-status').textContent), b.disabled, !n || n.hidden]; }),
+      ['265', true, false, true]);
+    await page.evaluate(() => { const e = document.getElementById('cal-qtemp-stop'); delete e.dataset.touched; });
+    await put('efoot'); await page.waitForTimeout(600);
     await set('slice-set-walls', 3); await page.waitForTimeout(800);
     const rowChanged = await lab('efoot');
     await put('qtop'); await page.waitForTimeout(800);

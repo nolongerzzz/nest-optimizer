@@ -3390,7 +3390,19 @@
     var p = params || paramsOf(test, ctx), shapeEl = $('cal-' + test.id + '-shape');
     if (shapeEl && shapeEl.value && !p.shape) p = Object.assign({}, p, { shape: shapeEl.value });   /* (a plate given by params keeps the shape picked) */
     var plan = test.plan(ctx, p);
-    C.plateTest = { id: test.id, sig: inputSig(test) };       /* (whose Slice button may turn to Preview: syncSliceButtons) */
+    /* PUT ON PLATE NEVER CHANGES THE TEST'S OWN BOXES (the owner, 2026-12-31, the nozzle temperature test greyed after one press - "Clicked
+       put on plate once, and that is all"): a box holding a value the card did not know was typed (the browser puts a form's values back
+       after a reload) built the plate, and the card then filled it with its default again - the box at 250, the plate at 265. The boxes as
+       they were when the plate was built are put back after it, and kept as typed */
+    var boxesWere = boxesOf(test).map(function (el) { return { el: el, v: el.type === 'checkbox' ? el.checked : el.value }; });
+    var keepBoxes = function () {
+      boxesWere.forEach(function (b) {
+        if (b.el.type === 'checkbox') { if (b.el.checked !== b.v) { b.el.checked = b.v; b.el.dataset.touched = '1'; } }
+        else if (b.el.value !== b.v) { b.el.value = b.v; b.el.dataset.touched = '1'; }
+      });
+      C.plateTest = { id: test.id, sig: inputSig(test) };     /* (whose Slice button may turn to Preview: syncSliceButtons) */
+      syncSliceButtons();
+    };
     if (plan.refused) { say(plan.refused, true); return Promise.resolve({ ok: false, reason: plan.refused }); }
     if (C.placing) return Promise.resolve({ ok: false, reason: 'busy' });
     /* each model merged into one solid first (solidify: the app's boolean kernel), so the plate, the mesh checker and the supports card see a
@@ -3402,6 +3414,7 @@
       solids.forEach(function (sd, i) { plan.pieces[i] = Object.assign({}, plan.pieces[i], { soup: turnSoup(sd.soup, plan.pieces[i].turn) }); });
       var unmerged = solids.filter(function (sd) { return !sd.merged && sd.reason; }).length;
       var r = place(test, ctx, s, p, plan, round);
+      if (r.ok && !params) keepBoxes(); else if (r.ok) { C.plateTest = { id: test.id, sig: inputSig(test) }; syncSliceButtons(); }
       if (r.ok && unmerged) say(r.said + ' (The boolean kernel was not available, so ' + unmerged + ' piece' + (unmerged === 1 ? ' is' : 's are') + ' still built of touching parts: it slices the same.)', false);
       return r;
     }, function (err) { C.placing = false; say('The test could not be built: ' + (err && err.message || err), true); return { ok: false }; });
@@ -3581,10 +3594,13 @@
    * plate, its slice fresh and its boxes as they were when it was put on - its button says Preview and opens the slice in G-scope (the
    * card's own Preview, #btn-sup-slice). A box changed, the plate or a row changed, another test put on: Slice again.
    */
-  function inputSig(test) {
+  function boxesOf(test) {
     var sec = $('cal-test-' + test.id);
-    if (!sec || !sec.querySelectorAll) return '';
-    return Array.prototype.filter.call(sec.querySelectorAll('input, select'), function (el) { return !(el.closest && el.closest('.cal-pick')); })
+    if (!sec || !sec.querySelectorAll) return [];
+    return Array.prototype.filter.call(sec.querySelectorAll('input, select'), function (el) { return !(el.closest && el.closest('.cal-pick')); });
+  }
+  function inputSig(test) {
+    return boxesOf(test)
       .map(function (el) { return el.id + '=' + (el.type === 'checkbox' ? el.checked : el.value); }).join('|');
   }
   function previewReady(test) {

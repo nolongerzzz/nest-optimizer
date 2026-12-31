@@ -1170,3 +1170,9 @@ the slice button needs to be disabled/greyed until put on plate is used. we can 
 plate before slice."* For the test on the plate, a box that differs from when it was put on (`boxesAhead`) greys its Slice button and shows
 a red line under it - "A box changed: Put on plate to update the piece before slicing." Put on plate (or the box put back) clears both.
 Tests that are not on the plate are untouched.
+
+**Put on plate never changes a test's own boxes (2026-12-31).** The owner, the nozzle temperature test greyed with its red line after one
+press: *"Ooops.. Clicked put on plate once, and that is all."* Reproduced: a box holding a value the card never saw typed (a browser puts
+a form's values back after a reload - Stop at 265) built the plate, and the card then refilled the "untyped" box with its default (250):
+the box and the plate disagreed, so Slice greyed. `putOnPlate` now keeps the boxes as they were when the plate was built (`keepBoxes`:
+a box the card changed during the put is put back and marked typed), and takes the Slice button's signature after that.
