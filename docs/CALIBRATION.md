@@ -1051,3 +1051,25 @@ is sufficient. New order goes: Flow ratio, First Layer, Top Surface, Max Flow, E
 - `Flow ratio: full` (`flow`) is off the card (`RETIRED`). It stays in `TEST_BY_ID` as what `qflow` is built on: the plan, the lock's
   category (`flow`) and any record kept under it are unchanged, so a ratio locked with the old full test is still locked.
 - The dial-in's flow ratio step is `qflow`.
+
+## The Temp section's order; Cooling: full part rebuilt (2026-12-30)
+
+The owner: *"same thing with Temp section.. 1 nozzle temp test. 1 cooling fan test. Order I think that makes sense.. Nozzle temp, Cooling:
+First Layers, Cooling: Full Part, Bed Temp (optional)"*; and on the full-part test: *"What I've noticed tells the most, is how a bridge layer
+goes down over sparse infill. I'd like to set up the tiles far enough apart so there's no fan mixing, and lay a few layers of sparse,
+followed by a few layers of solid, on repeat. I'm thinking that alone will be the most telling for cooling you can get."*
+
+- **Temp section:** Nozzle temperature (`qtemp`), Cooling: first layers (`firstfan`), Cooling: full part (`fan`), Bed temperature (optional)
+  (`bed`). `Nozzle temperature: full tower` (`temp`) is `RETIRED` like the full flow ratio: `qtemp`'s Tower shape is still its plan.
+  `Cooling fan: quick` (`qfan`) and the staircase are gone.
+- **Cooling: full part** (`coolingStacks`): 25 mm tiles, one part fan each (`printOver.partFan`), Start / Step / Stop in %, and four boxes:
+  Sparse layers (5), Solid layers (3), Repeats (3), Gap (30 mm). A tile is a solid group, then sparse and solid, Repeats times; the last
+  group is its top. Tiles that do not fit the bed at the Gap are named in the panel. It locks `fanMax` as before (category `fan`).
+- **Solid layers at intervals** is a part's own slicer option, set only by this test (no row on the card, like the step sweep's):
+  `solidEvery` / `solidRun` (`nso_solid_every_layers`, `nso_solid_run_layers`; nso_slicer.js `o.solidEveryLayers`). Above the bottom shell,
+  that many sparse layers, then that many solid, again and again. Each group's first layer lies on sparse infill, so the slicer prints it as
+  the Bridge it is (`bridgeInner`), at the tile's own fan.
+- **Read from the G-code** (`print:calibrate-labels`): every layer past the second at the tile's fan, bridges included, and the layers in
+  the order the card says - solid, then (5 sparse, a bridge, 2 solid) three times.
+- **The dial-in follows the card top to bottom:** temperature, first layers fan, cooling, flow ratio, first layer flow, top surface, max
+  flow, pressure advance, retraction, waves - ten steps. The bed is optional and no longer one of them.

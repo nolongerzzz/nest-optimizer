@@ -4069,6 +4069,14 @@
           if (!cover) cover = region;
           var solid = g.diff(inner, cover);
           var sparse = g.inter(inner, cover);
+          /* SOLID LAYERS AT INTERVALS (o.solidEveryLayers; the owner, 2026-12-30, on what tells the most about cooling: "how a bridge layer goes
+             down over sparse infill ... lay a few layers of sparse, followed by a few layers of solid, on repeat"): above the bottom shell, that
+             many sparse layers, then o.solidRunLayers solid ones, again and again. Each group's first layer lies on sparse infill and prints
+             as the bridge it is (bridgeInner, below) */
+          if (o.solidEveryLayers > 0 && P.role === 'part' && i >= BB && !g.isEmpty(sparse)) {
+            var cycN = o.solidEveryLayers + Math.max(1, o.solidRunLayers || 1);
+            if ((i - BB) % cycN >= o.solidEveryLayers) { solid = g.union(solid, sparse); sparse = g.empty(); }
+          }
           /* THE FLOOR AS A GRID (o.waveFloorGridMm): this floor layer's room over the waves - and a little back over the post, where its ribs
              start - for waveFloorPaths to lay its spaced lines in */
           if (waveFloor && waveFloor.left > 0 && !waveZone && o.waveFloorGridMm > 0 && waveFloor.zoneCs) {

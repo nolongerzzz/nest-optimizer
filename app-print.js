@@ -253,6 +253,9 @@
     { key: 'stepAt', id: 'slice-set-step-at', cfg: 'nso_step_sweep_at', kind: 'num', lo: 0, hi: 300, def: 0 },
     { key: 'stepSpeed', id: 'slice-set-step-speed', cfg: 'nso_step_sweep_speed', kind: 'num', lo: 1, hi: 300, def: 20 },
     { key: 'stepProbe', id: 'slice-set-step-probe', cfg: 'nso_step_sweep_probe', kind: 'int', lo: 0, hi: 1, def: 0 },   /* 1: the stair and dip (stepProbePaths) */
+    /* SOLID LAYERS AT INTERVALS inside a part (nso_slicer.js solidEveryLayers): no row on the card - Calibrate's Cooling: full part sets them on each tile (printOver) */
+    { key: 'solidEvery', id: 'slice-set-solid-every', cfg: 'nso_solid_every_layers', kind: 'int', lo: 0, hi: 200, def: 0 },   /* sparse layers between solid groups; 0: none */
+    { key: 'solidRun', id: 'slice-set-solid-run', cfg: 'nso_solid_run_layers', kind: 'int', lo: 1, hi: 50, def: 3 },          /* layers in each solid group */
     { key: 'waveEase', id: 'slice-set-wave-ease', cfg: 'wave_overhang_ease_layers', kind: 'int', lo: 0, hi: 500, def: 3 },
     { key: 'waveEaseSpeed', id: 'slice-set-wave-ease-speed', cfg: 'wave_overhang_ease_speed', kind: 'num', lo: 0, hi: 300, def: 30 },
     /* the eased layers' speed ramp (the owner, 2026-12-22: "now would be a good time to add the speed ramp option"): 0 - none, a switch */
@@ -1557,7 +1560,7 @@
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveWalls', 'wavePostSolid', 'waveWallSpeed', 'waveFloorLeads', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast', 'waveLinks',
                    'waveFloorLayers', 'waveFloorPattern', 'waveFloorPatterns', 'waveFloorPatternSize', 'waveEase', 'waveEaseSpeed', 'waveEaseTo', 'waveFloorSpeed', 'waveFloorWallSpeed', 'waveFloorFan', 'waveFloorFillFirst', 'waveFloorWalls', 'waveFloorAlong',
-                   'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe'];
+                   'waveFloorGrid', 'waveFloorRibs', 'waveFloorOuter', 'waveFloorDash', 'waveFloorGap', 'stepLevels', 'stepAt', 'stepSpeed', 'stepProbe', 'solidEvery', 'solidRun'];
   /** A part's own settings, the part's keys alone: { key: value } (empty: none). */
   function partOverKeys(over) {
     var out = {};

@@ -9,7 +9,10 @@ import { chromium } from 'playwright';
 import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
 
 const FIL = 'preset-tpu-siraya-tech-tpu-air-270c-65a', RATIO = 0.52, LINE = 0.0754, FIRST_LINE = 0.0914, FIL_AREA = 2.405;
-const TESTS = ['bed', 'temp', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'qfan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'paline', 'efoot'];
+const TESTS = ['bed', 'qtemp', 'first', 'firstfan', 'qflow', 'qtop', 'fan', 'maxflow', 'wallout', 'wallin', 'smallperim', 'retract', 'retcone', 'pa', 'paline', 'efoot'];
+/* Cooling: full part's layers from the third up, as its defaults lay them (3 solid at the bottom, then 5 sparse and 3 solid, 3 times):
+   S solid, s sparse, B a bridge over sparse */
+const COOL_LAYERS = 'S' + ('sssssBSS').repeat(3);
 let passed = 0, failed = 0;
 const check = (name, ok, got) => { if (ok) passed++; else failed++; console.log((ok ? '  ok    ' : '  FAIL  ') + name + (ok ? '' : '  ' + got)); };
 
@@ -52,7 +55,6 @@ function read(id, bands, g) {
       else if (id === 'wallout' || id === 'wallin') { got = most(s.filter((m) => m.ft === (id === 'wallout' ? 'Outer wall' : 'Inner wall')).map((m) => Math.round(m.v))); ok = near(got, v, 1); }
       else if (id === 'maxflow') { got = most(s.filter((m) => m.ft === 'Outer wall' && m.d > 5).map((m) => Math.round(m.e * FIL_AREA / (m.d / m.v) * 10) / 10)); ok = near(got, v, 0.15); }
       else if (id === 'pa') { got = most(s.map((m) => m.K)); ok = near(got, v, 1e-6); }
-      else if (id === 'fan' || id === 'qfan') { got = most(s.filter((m) => m.ft === 'Top surface').map((m) => m.fan)); ok = near(got, v, 1); }
       else if (id === 'retract' || id === 'retcone') {
         /* the retractions past the first layer; 0 mm: none */
         /* one retraction is every negative E between two extrusions: before the wipe, along it and after */
@@ -71,6 +73,14 @@ function read(id, bands, g) {
     else if (id === 'first') { got = Math.round(perMm(s.filter((m) => m.z < 0.21)) * FIL_AREA / FIRST_LINE / RATIO * 100); ok = near(got, v, 1.5); }
     else if (id === 'flow' || id === 'qflow') { got = Math.round(perMm(s.filter((m) => m.ft === 'Top surface')) * FIL_AREA / LINE * 1000) / 1000; ok = near(got, v, 0.008); }
     else if (id === 'qtop') { got = Math.round(perMm(s.filter((m) => m.ft === 'Top surface')) * FIL_AREA / LINE / RATIO * 100) / 100; ok = near(got, v, 0.02); }
+    else if (id === 'fan') {
+      /* COOLING: FULL PART - the tile's fan on every layer past the first two, its bridges included; and the layers as the card says: solid,
+         then sparse and solid on repeat, each solid group begun by a bridge over the infill */
+      const q = s.filter((m) => m.z > 0.41), zs = [...new Set(q.map((m) => m.z))].sort((a, b) => a - b);
+      const kind = zs.map((z) => { const f = new Set(q.filter((m) => m.z === z).map((m) => m.ft)); return f.has('Bridge') ? 'B' : f.has('Sparse infill') ? 's' : 'S'; }).join('');
+      got = most(q.map((m) => m.fan)) + ' ' + [...new Set(q.filter((m) => m.ft === 'Bridge').map((m) => m.fan))].join() + ' ' + kind;
+      ok = got === v + ' ' + v + ' ' + COOL_LAYERS;
+    }
     else if (id === 'firstfan') { got = most(s.filter((m) => m.z < 0.21).map((m) => m.fan)); ok = near(got, v, 1); }
     else if (id === 'paline') { got = most(s.filter((m) => m.z > 0.5).map((m) => m.K)); ok = got == null || near(got, v, 1e-6); }
     else if (id === 'smallperim') { got = most(s.filter((m) => m.ft === 'Outer wall' && m.z > 0.21).map((m) => Math.round(m.v))); ok = near(got, 60 * v / 100, 1); }

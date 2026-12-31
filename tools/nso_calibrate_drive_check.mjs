@@ -155,7 +155,7 @@ async function main() {
     ['116', 'Locked: first layer flow 116 % on the Textured PEI Plate', true, '']);
   /* the owner's order of locks (2026-12-10): bed, the temperature cluster, first layer flow, first layers fan, flow ratio, cooling, max flow,
      top surface, pressure advance, retraction, waves */
-  check('...the dial-in moves on: 1 of 11, the bed first', [await text('cal-verified'), await page.evaluate(() => document.getElementById('cal-test-bed').classList.contains('is-next'))], ['Dial-in: 1 of 11 locked. Next: Bed temperature.', true]);
+  check('...the dial-in moves on: 1 of 10, the card\'s first test next (the bed optional, no step - the owner, 2026-12-30)', [await text('cal-verified'), await page.evaluate(() => document.getElementById('cal-test-qtemp').classList.contains('is-next'))], ['Dial-in: 1 of 10 locked. Next: Nozzle temperature.', true]);
 
   console.log('-- the short temperature tower');
   check('the quick temperature test\'s defaults: the cluster, from PLA Basic\'s own 220 (225 on the hardened nozzle set above) up to 250 (10 past its stated top), 5 apart',
@@ -188,7 +188,7 @@ async function main() {
   check('Lock 225: in the rows (the first layer with it), the steps off', [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-first-temp')], ['225', '0', '225']);
   check('the record', await text('cal-record'), 'Dialed in: 225 \u00b0C, first layer flow 116 % on the Textured PEI Plate.');
   await page.click('#cal-qtemp-unlock');
-  check('Unlock: the value stays, the test is open again, 1 of 4', [await val('slice-set-nozzle-temp'), await text('cal-verified')], ['225', 'Dial-in: 1 of 11 locked. Next: Bed temperature.']);
+  check('Unlock: the value stays, the test is open again, 1 of 10', [await val('slice-set-nozzle-temp'), await text('cal-verified')], ['225', 'Dial-in: 1 of 10 locked. Next: Nozzle temperature.']);
   await tick('qtemp', [225]);
   await page.click('#cal-qtemp-lock');
 
@@ -225,13 +225,17 @@ async function main() {
   await tick('qflow', [0.93]);
   await page.click('#cal-qflow-lock');
   check('Lock 0.93: the flow ratio row is 0.93, as the tag said - and it is the dial-in\'s flow ratio too', [await val('slice-set-flow-ratio'), await text('cal-verified')],
-    ['0.93', 'Dial-in: 3 of 11 locked. Next: Bed temperature.']);
-  await page.click('#cal-qfan-put');
+    ['0.93', 'Dial-in: 3 of 10 locked. Next: Cooling: first layers.']);
+  await page.evaluate(() => { document.getElementById('cal-sec-temp').open = true; });
+  check('one cooling test for the whole part, tiles (the owner, 2026-12-30): no quick test, no Shape; PLA 40 to 100 by 20, 5 sparse / 3 solid / 3 times, 30 mm apart',
+    [await page.evaluate(() => !!document.getElementById('cal-test-qfan') || !!document.getElementById('cal-fan-shape')), ...(await Promise.all(['start', 'step', 'stop', 'sparse', 'solid', 'repeats', 'gap'].map((k) => val('cal-fan-' + k))))], [false, '40', '20', '100', '5', '3', '3', '30']);
+  await set('cal-fan-step', 30);          /* 40, 70, 100 */
+  await page.click('#cal-fan-put');
   await settle();
   /* the owner's white patches (2026-12-02): the box and its labels are one solid now - the app's own mesh checker passes it, and nothing
      under the labels hangs */
   const boxCheck = await page.evaluate(() => {
-    const p = window.NSO_Print.card.readPieces().find((x) => /^Cooling steps/.test(x.name));
+    const p = window.NSO_Print.card.readPieces().find((x) => /^Cooling tile 70/.test(x.name));
     const d = window.NSO_Defects ? window.NSO_Defects.locate(new Float32Array(p.soup), {}) : null;
     let hang = 0, z0 = Infinity; const s = p.soup;
     for (let i = 2; i < s.length; i += 3) z0 = Math.min(z0, s[i]);
@@ -242,16 +246,16 @@ async function main() {
     }
     return { verdict: d ? d.verdict : 'no checker', components: d ? d.components : null, hanging: hang };
   });
-  check('the cooling steps on the plate: one solid, the app\'s mesh checker passes it, nothing under its labels hangs', boxCheck, { verdict: 'PASS', components: 1, hanging: 0 });
-  await tick('qfan', [70]);
-  await page.click('#cal-qfan-lock');
-  check('Cooling locked at 70 %: 4 of 11, the bed still next', await text('cal-verified'), 'Dial-in: 4 of 11 locked. Next: Bed temperature.');
+  check('a cooling tile on the plate (three: 40, 70, 100 %): one solid, the app\'s mesh checker passes it, nothing under its tag hangs', boxCheck, { verdict: 'PASS', components: 1, hanging: 0 });
+  await tick('fan', [70]);
+  await page.click('#cal-fan-lock');
+  check('Cooling locked at 70 %: 4 of 10, the first layers fan still next', await text('cal-verified'), 'Dial-in: 4 of 10 locked. Next: Cooling: first layers.');
   console.log('   ' + await text('cal-verified'));
   /* the owner, 2026-12-04: the winner's box stays ticked, for reading down the card */
   check('the locked winner stays ticked: 70 % fixed and marked, nothing else ticked, Lock not counting it',
-    await page.evaluate(() => { const ch = [...document.querySelectorAll('#cal-qfan-pick label')]; const w = ch.filter((l) => l.classList.contains('is-winner'));
+    await page.evaluate(() => { const ch = [...document.querySelectorAll('#cal-fan-pick label')]; const w = ch.filter((l) => l.classList.contains('is-winner'));
       return [w.length, w[0] && w[0].textContent.trim(), w[0] && w[0].querySelector('input').checked, w[0] && w[0].querySelector('input').disabled,
-        ch.filter((l) => !l.classList.contains('is-winner') && l.querySelector('input').checked).length, document.getElementById('cal-qfan-lock').disabled, !document.getElementById('cal-qfan-narrow')]; }),
+        ch.filter((l) => !l.classList.contains('is-winner') && l.querySelector('input').checked).length, document.getElementById('cal-fan-lock').disabled, !document.getElementById('cal-fan-narrow')]; }),
     [1, '70 % fan', true, true, 0, true, true]);
   check('Top surface: its Start / Step / Stop in per cent of the flow ratio', [await val('cal-qtop-start'), await val('cal-qtop-step'), await val('cal-qtop-stop')], ['95', '5', '110']);
   await page.click('#cal-qtop-put');
@@ -259,11 +263,11 @@ async function main() {
   check('Top surface on the plate: four squares, their tops at 0.95 ... 1.10', await page.evaluate(() => state.models.map((m) => m.name.replace(/.*\((.*)\)$/, '$1'))), ['0.95', '1.00', '1.05', '1.10']);
   await tick('qtop', [1.05]);
   await page.click('#cal-qtop-lock');
-  check('...locked 1.05: the Top surface flow row holds it, 5 of 11', [await val('slice-set-top-flow'), await text('cal-verified')], ['1.05', 'Dial-in: 5 of 11 locked. Next: Bed temperature.']);
-  /* every one of the eleven locked: a verified default, its values in words */
+  check('...locked 1.05: the Top surface flow row holds it, 5 of 10', [await val('slice-set-top-flow'), await text('cal-verified')], ['1.05', 'Dial-in: 5 of 10 locked. Next: Cooling: first layers.']);
+  /* every one of the ten locked: a verified default, its values in words, in the card's order */
   await page.evaluate(() => { const c = window.NSO_Calibrate.card, ctx = c.context(), rec = c.store.get(ctx), lk = Object.assign({}, rec.locked);
     window.NSO_Calibrate.DIAL.forEach((d) => { if (!lk[d.cat]) lk[d.cat] = { value: 1, words: d.cat + ' set', test: d.test }; }); c.store.put(ctx, { locked: lk }); c.render(); });
-  check('...all eleven locked: a verified default, every value in words, in order', /^Verified default( \(\d{4}-\d\d-\d\d\))?: bed set, nozzle 225 \u00b0C, first layer 225 \u00b0C, first layer flow 116 % on the Textured PEI Plate, firstfan set, flow ratio 0.93, fan at most 70 %, maxflow set, top surface flow 1.05, pa set, retract set, waves set\. /.test(await text('cal-verified')), true);
+  check('...all ten locked: a verified default, every value in words, in order', /^Verified default( \(\d{4}-\d\d-\d\d\))?: nozzle 225 \u00b0C, first layer 225 \u00b0C, firstfan set, fan at most 70 %, flow ratio 0.93, first layer flow 116 % on the Textured PEI Plate, top surface flow 1.05, maxflow set, pa set, retract set, waves set\. /.test(await text('cal-verified')), true);
   console.log('   ' + await text('cal-verified'));
   await set('slice-set-fan-test', '0, 20, 5');
   await page.click('#cal-done');
@@ -407,8 +411,8 @@ async function main() {
   check('the max flow track prints at 0.28 mm layers and a 0.6 line (the 0.4 nozzle), and the next test has the card\'s back (' + lhWas + ' / ' + lwWas + ')',
     [lhOn, lwOn, await val('slice-set-layer') === lhWas, await val('slice-set-lw-outer') === lwWas], ['0.28', '0.6', true, true]);
   console.log('-- the cooling tiles (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds")');
-  await set('cal-qfan-shape', 'tiles');
-  await page.evaluate(() => { clearPlaced && clearPlaced(); window.NSO_Calibrate.card.putOnPlate('qfan'); }); await settle();
+  await set('cal-fan-step', 30);
+  await page.evaluate(() => { clearPlaced && clearPlaced(); window.NSO_Calibrate.card.putOnPlate('fan'); }); await settle();
   const tiles = await page.evaluate(() => state.models.filter((m) => /^Cooling tile/.test(m.name)).map((m) => [m.name, m.nsoPrintOver && m.nsoPrintOver.partFan]));
   const tileRead = await sliceNow();
   const tileFans = await page.evaluate(() => { const z = window.NSO3MFRead.openZip(window.NSO_Print.card.fileBytes());
@@ -416,17 +420,17 @@ async function main() {
       g.split('\n').forEach((l) => { let m; if ((m = /^; OBJECT_ID: (\d+)/.exec(l))) obj = m[1]; if ((m = /^M106 S([\d.]+)/.exec(l)) && obj && +m[1] > 0) seen[Math.round(+m[1] / 2.55)] = 1; });
       return Object.keys(seen).map(Number).sort((a, b) => a - b); }); });
   const tileOwn = tiles.map((t) => t[1]).sort((a, b) => a - b);
-  check('Shape Tiles: three tiles alone on the plate (PLA: 40, 70, 100 % fan), each its own part Fan, sliced each at its own and no other',
+  check('Cooling, full part: three tiles alone on the plate (PLA 40 to 100 by 30), each its own part Fan, sliced each at its own and no other',
     [tiles.length, tileOwn, /layers/i.test(tileRead), tileFans], [3, [40, 70, 100], true, tileOwn]);
-  await set('cal-qfan-shape', 'steps');
   console.log('-- a test for Studio: the plate\'s 3MF carries its bands as Studio\'s per-layer custom G-code');
   /* the owner's MakerWorld PETG temperature tower (2026-12-03) slices in Studio with its steps: Metadata/custom_gcode_per_layer.xml */
   await page.evaluate(() => { const e = document.getElementById('slice-set-filament'); e.value = 'bambu-petg-basic'; e.dispatchEvent(new Event('change', { bubbles: true })); });
-  await page.click('#cal-qfan-put').catch(() => page.evaluate(() => window.NSO_Calibrate.card.putOnPlate('qfan')));
-  await settle();
+  /* (the Print card's own Fan test row on a tower: no Calibrate test bands the fan by height since 2026-12-30) */
+  await page.evaluate(() => { clearPlaced && clearPlaced(); return window.NSO_Calibrate.card.putOnPlate('wallout'); }); await settle();
+  await set('slice-set-fan-test', '20, 30, 5');
   const studio = await page.evaluate(() => window.nsoStudioLayerCodes());
-  check('the cooling steps for Studio: the fan at 20, 50, 80 % (M106 S51 / S128 / S204), from the layer the fan comes on, then at 5.2 and 10.2 mm',
-    studio && studio.codes.map((c) => c.z + ' ' + c.gcode), ['0.8 M106 S51', '5.2 M106 S128', '10.2 M106 S204']);
+  check('a fan test for Studio: the fan at 20, 50, 80 % (M106 S51 / S128 / S204), from the layer the fan comes on, then at 5.2 and 10.2 mm',
+    studio && studio.codes.map((c) => c.z + ' ' + c.gcode).slice(0, 3), ['0.8 M106 S51', '5.2 M106 S128', '10.2 M106 S204']);
   const xml = await page.evaluate(() => new Promise((go) => {
     const keep = window.downloadBlob;
     window.downloadBlob = (blob) => { window.downloadBlob = keep; blob.arrayBuffer().then((b) => { const z = window.NSO3MFRead.openZip(new Uint8Array(b)); return z.has('Metadata/custom_gcode_per_layer.xml') ? z.read('Metadata/custom_gcode_per_layer.xml').then((d) => go(new TextDecoder().decode(d))) : go(null); }); };
@@ -556,8 +560,8 @@ async function main() {
   console.log('-- quick temperature: Start / Stop and the cluster (2026-12-10: "Tower or cluster covers both bases")');
   await page.evaluate(() => { const set = (id, v) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); };
     set('cal-qtemp-start', '250'); set('cal-qtemp-step', '5'); set('cal-qtemp-stop', '235'); set('cal-qtemp-shape', 'cluster'); });
-  const qRange = await page.evaluate(() => { const el = document.getElementById('cal-qtemp-range'), t = document.getElementById('cal-temp-range'); return [!el.hidden, el.textContent, !t.hidden && t.textContent === el.textContent]; });
-  check('the filament\'s stated range over both temperature tests\' Start and Stop', [qRange[0], /: \d+ to \d+ °C stated, \d+ °C its own\. A test can go past the top to the hotend's 300 °C/.test(qRange[1]), qRange[2]], [true, true, true]);
+  const qRange = await page.evaluate(() => { const el = document.getElementById('cal-qtemp-range'); return [!el.hidden, el.textContent, !document.getElementById('cal-temp-range')]; });
+  check('the filament\'s stated range over the temperature test\'s Start and Stop (one test now)', [qRange[0], /: \d+ to \d+ °C stated, \d+ °C its own\. A test can go past the top to the hotend's 300 °C/.test(qRange[1]), qRange[2]], [true, true, true]);
   await put('qtemp');
   const qcNames = await page.evaluate(() => window.NSO_Print.card.readPieces().map((m) => m.name));
   const qcRows = [await val('slice-set-nozzle-temp'), await val('slice-set-temp-step'), await val('slice-set-temp-band')];
@@ -769,7 +773,7 @@ async function main() {
   check('...Put on plate prints the wedges alone', await page.evaluate(() => window.NSO_Print.card.readPieces().map((p) => p.name)), ['Torture test overhangs']);
   await page.selectOption('#cal-symptom', 'strings');
   check('"Strings and blobs": the spikes, then Retraction', [await val('cal-torture-shape'), await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id).sort())],
-    ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-temp', 'cal-test-torture']]);
+    ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-torture']]);
 
   console.log('-- the wall speed towers (the owner, 2026-12-16): square and round, each its own row, the lock in the Print card\'s Speed rows');
   {

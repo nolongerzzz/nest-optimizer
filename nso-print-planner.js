@@ -451,6 +451,10 @@
       stepSweepAtMm: Math.max(0, num(config, 'nso_step_sweep_at', 0)),
       stepSweepSpeedMm: Math.max(0, num(config, 'nso_step_sweep_speed', 20)),
       stepSweepProbe: num(config, 'nso_step_sweep_probe', 0) > 0,      /* the stair and dip in place of the sweep (nso_slicer.js stepProbePaths) */
+      /* solid layers at intervals inside a part (NSO's keys; Calibrate's Cooling: full part sets them on its tiles): after the bottom shell,
+         this many sparse layers, then solidRunLayers solid ones, on repeat. 0: none */
+      solidEveryLayers: Math.max(0, Math.min(200, Math.round(num(config, 'nso_solid_every_layers', 0)))),
+      solidRunLayers: Math.max(1, Math.min(50, Math.round(num(config, 'nso_solid_run_layers', 3)))),
       /* the floor layers' own pattern (an NSO key: 'zig-zag' / 'zigzag' / 'rectilinear', or one the engine draws as itself; absent: the solid's) */
       waveFloorPattern: (function () { var v = String(raw(config, 'wave_overhang_floor_pattern') || ''); return ENGINE_SURFACES[v] || (/^(wavescales|herringbone|chevron|fishbone)$/.test(v) ? v : /^(zig-?zag|rectilinear)$/.test(v) ? 'zigzag' : null); })(),
       waveFloorPatterns: String(raw(config, 'wave_overhang_floor_patterns') || '').toLowerCase().replace(/[^a-z0-9., ]+/g, ' ').slice(0, 400),   /* a pattern for each floor (the slicer's floorPatternList) */

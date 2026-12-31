@@ -799,21 +799,34 @@
     tallied(out, n, B, -1.2, -1, (fx0 + fx1) / 2);
     return out;
   }
-  function coolingTiles(ctx, fans) {
-    /* 20 mm apart (the owner, 2026-12-10: "move the cooling tiles away from each other, so the fan can adjust during the move, instead of
-       right over the pieces"): each tile's fan is set as the nozzle leaves the last, and it stops halfway between for the fan to get there
-       (nso-print-planner.js PART_FAN_WAIT) - over the plate, not a tile. As many to a row as the bed takes */
-    var S = TILE.size, H = 6, G = TILE.gap, n = fans.length;
+  /* COOLING: FULL PART (the owner, 2026-12-30: "What I've noticed tells the most, is how a bridge layer goes down over sparse infill. I'd like
+     to set up the tiles far enough apart so there's no fan mixing, and lay a few layers of sparse, followed by a few layers of solid, on
+     repeat. I'm thinking that alone will be the most telling for cooling you can get"). A tile a fan: a solid group at the bottom, then
+     `sparse` layers of the card's own infill and `solid` solid layers, `repeats` times - the last group its top. Each solid group's first
+     layer lies on the sparse infill and prints as a bridge (nso_slicer.js solidEveryLayers). As many tiles as the bed takes at the Gap. */
+  var COOL = { sparse: 5, solid: 3, repeats: 3, gap: 30 };
+  function coolingStacks(ctx, fans, p) {
+    var S = TILE.size, G = clamp(Math.round(num(p.gap, COOL.gap)), 10, 80), sp = clamp(Math.round(num(p.sparse, COOL.sparse)), 1, 50);
+    var so = clamp(Math.round(num(p.solid, COOL.solid)), 1, 20), rp = clamp(Math.round(num(p.repeats, COOL.repeats)), 1, 20);
+    var f1 = num(ctx.firstLayerMm, 0.2), h = num(ctx.layerMm, 0.2), layers = so + rp * (sp + so), H = round(f1 + (layers - 1) * h, 3);
+    var bed = (ctx.bedMm || 180) - 30, D = S + TAG.depth;
+    var fitX = Math.max(1, Math.floor((bed + G) / (S + G))), fitY = Math.max(1, Math.floor((bed + G) / (D + G))), cut = fans.slice(fitX * fitY);
+    fans = fans.slice(0, fitX * fitY);
+    var n = fans.length, rows = Math.ceil(n / fitX), perRow = Math.ceil(n / rows);
     return {
       pieces: fans.map(function (f, k) {
-        return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle), printOver: { partFan: f }, at: tileAt(ctx, k, n) };
+        var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
+        return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle),
+                 printOver: { partFan: f, solidEvery: sp, solidRun: so, botLayers: so, botThick: 0, topLayers: so, topThick: 0 },
+                 at: [(c - (cols - 1) / 2) * (S + G), ((rows - 1) / 2 - r) * (D + G)] };
       }),
-      /* from the third layer (the owner, 2026-12-10: "Most of the cooling issues seem to travel upward ... how the layers over the open infill
-         lay"): the first two at the first layers fan, as that test locked it */
+      /* (from the third layer, the first two at the first layers fan - as the tiles have had it since 2026-12-10) */
       rows: Object.assign({}, TEST_ROWS, { fanMax: '', fanOff: FIRST_FAN_LAYERS }),
       bands: fans.map(function (v) { return { label: v + ' % fan', value: v }; }),
-      words: n + ' tiles, 25 mm square and ' + H + ' mm tall, ' + G + ' mm apart, each at its own part fan from the third layer up (the first two at the first layers fan): ' + fans.join(', ') +
-        ' %. The fan changes on the way between tiles, with a short stop off them for it to get there. Each tab says its fan; the Print card\'s Object settings show it as the tile\'s own Fan.'
+      words: n + ' tile' + (n === 1 ? '' : 's') + ', 25 mm square and ' + H + ' mm tall (' + layers + ' layers), ' + G + ' mm apart, each at its own part fan from the third layer up: ' + fans.join(', ') +
+        ' %. Inside each: ' + so + ' solid layer' + (so === 1 ? '' : 's') + ', then ' + sp + ' of the card\'s sparse infill and ' + so + ' solid, ' + rp + ' time' + (rp === 1 ? '' : 's') +
+        ' - every solid group starts as a bridge over the infill. The fan changes on the way between tiles, with a short stop off them for it to get there. Each tab says its fan.' +
+        (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' % - no room at this Gap. Raise Step, lower Gap, or print them as a second plate.' : '')
     };
   }
   function tagged(w, d, h, text, tabH, digitH, style) {
@@ -2004,39 +2017,20 @@
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
     },
     {
-      id: 'fan', title: 'Cooling fan: full staircase', brim: function (p) { return p && p.shape === 'tiles' ? 'none' : null; },   /* tiles: their corners lifting is the reading */
-      fixes: 'Flat tops that curl, peel or scar, and layers that split. A staircase: each step\'s flat top finishes in its own fan band, over the same sparse infill a big part has.',
+      id: 'fan', title: 'Cooling: full part', brim: 'none',
+      fixes: 'How much part fan a whole part wants. Tiles, a fan each, far enough apart that one tile\'s air does not reach the next. Inside each: a few layers of sparse infill, then a few solid, on repeat - every solid group starts as a bridge over the infill, where cooling shows most.',
+      extra: ['sparse', 'solid', 'repeats', 'gap'],
       params: function (ctx) {
-        var f = kindOf(ctx), soft = /petg|tpu/i.test(f);
-        return soft ? { start: 0, step: 10, bands: 8 } : { start: 20, step: 10, bands: 9 };
+        var soft = /petg|tpu/i.test(kindOf(ctx));
+        return Object.assign(soft ? { start: 0, step: 20, bands: 4 } : { start: 40, step: 20, bands: 4 }, COOL);
       },
-      /*
-       * COOLING STEPS (the owner, 2026-12-02: "there's no way I can break this with my hands, regardless of any fan speed change. It's PETG. The
-       * problem I was having with PETG before, is layers peeling on flat surfaces" - a monitor riser in PETG Matte, its big top torn and scarred,
-       * its first top layers lifting off the sparse infill). The box's walls were read by snapping them. The staircase's steps are read by their
-       * tops: step k stands (k + 1) bands tall, so its top shell - the top layers over the part's own sparse infill - prints at band k's fan.
-       * Each step's fan % stands on its front, in its own band; the seam's rib runs up the back of the tallest.
-       */
       plan: function (ctx, p) {
-        var B = p.bandMm || 5, n = clamp(Math.round(p.bands), 2, 12), fans = [];
-        for (var k = 0; k < n; k++) fans.push(clamp(Math.round(p.start + k * p.step), 0, 100));
-        if (p.shape === 'tiles') return coolingTiles(ctx, fans);
-        var bed = ctx.bedMm || 180, W = Math.min(24, Math.floor((bed - 30) / n)), D = 30, x0 = -n * W / 2, px = tagPx(B);
-        return {
-          pieces: [{ name: 'Cooling steps ' + fans[0] + '-' + fans[n - 1] + ' %', soup: (function () {
-            var out = [];
-            fans.forEach(function (f, k) {
-              box(x0 + k * W, -D / 2, 0, x0 + (k + 1) * W, D / 2, (k + 1) * B, out);
-              faceTag(String(f), x0 + k * W + W / 2, k * B + B / 2, -D / 2, px, out);
-            });
-            return seamRib(out, x0 + (n - 0.5) * W, D / 2, n * B);
-          })(), at: [0, 0] }],
-          rows: Object.assign({}, TEST_ROWS, { fanTest: [p.start, p.step, B].join(', '), fanMax: '' }),
-          bands: fans.map(function (v, k) { return { label: v + ' % fan', value: v, fromZ: k * B, toZ: (k + 1) * B }; }),
-          words: n + ' steps of ' + B + ' mm, each step\'s flat top at ' + fans.join(', ') + ' % part fan. Overhang and bridge fan follow the band too.'
-        };
+        var n = clamp(Math.round(p.bands), 1, 16), fans = [];
+        for (var k = 0; k < n; k++) { var f = clamp(Math.round(p.start + k * p.step), 0, 100); if (fans.indexOf(f) < 0) fans.push(f); }
+        if (p.values && p.values.length) fans = p.values.map(function (v) { return clamp(Math.round(v), 0, 100); });
+        return coolingStacks(ctx, fans, p);
       },
-      read: 'Look at each step\'s flat top in raking light, and run a nail across it. Too much fan (PETG above all) curls the top lines up - at the edges and over the infill below - and the nozzle scars them on the next pass. Too little leaves the top soft, sagging between the infill lines, its edges rounded. Pick the most fan whose top is flat and closed; less if a step\'s walls split when you bend it.',
+      read: 'Watch each solid group\'s first layer go down, or stop the print on one and look: it lies on the sparse infill as a bridge. Strands that sag between the infill lines, or stay soft and stringy: too little fan. Strands that curl up, lift at their ends or do not stick to the infill lines: too much. Then the top in raking light, and a nail across it. Tick the tile whose bridges lay flat and whose top is closed, and Lock it.',
       unit: '%', step: 10,
       result: function (ctx, v) { return { fanMax: Math.round(clamp(v, 0, 100)) }; },
       resultWords: function (r) { return 'fan at most ' + r.fanMax + ' %'; }
@@ -2115,7 +2109,7 @@
      * is the filament's First layers fan (first_x_layer_fan_speed).
      */
     {
-      id: 'firstfan', title: 'Cooling fan: first layers', brim: 'none',   /* the corners lifting is the reading */
+      id: 'firstfan', title: 'Cooling: first layers', brim: 'none',   /* the corners lifting is the reading */
       fixes: 'Tiles two layers tall, both layers at the tile\'s own fan (the Fan-off layers set to 2), each tagged with its fan: grip, corners and how the first layers lie. The cooling tiles take it from the third layer.',
       params: function (ctx) { return /petg/i.test(kindOf(ctx)) ? { start: 0, step: 15, bands: 5 } : { start: 0, step: 20, bands: 5 }; },
       /* TWO LAYERS (the owner, 2026-12-10: "make the first layer cooling test only throw down 2 layers. The third layer is where most things
@@ -2182,7 +2176,7 @@
      * the Bed row's value; each print is kept, and the ones printed are the choices to tick.
      */
     {
-      id: 'bed', title: 'Bed temperature', history: true, brim: 'none',   /* one layer: the grip is the reading */
+      id: 'bed', title: 'Bed temperature (optional)', history: true, brim: 'none',   /* one layer: the grip is the reading */
       /* SEVERAL GOOD ONES (the owner, 2026-12-11: "For the plates, I need to lock multiple temps that work so I don't get stuck on one temp"):
          every print ticked is kept as good on the plate (added to any kept before); the middle one goes in the Bed row, and the card's buttons
          put any other of them there */
@@ -2577,7 +2571,7 @@
   var signed = function (m) { return m > 0 ? '+' + m : String(m); };
   var QUICK = [
     quick('qtemp', 'temp', {
-      title: 'Nozzle temperature: quick', minutes: 20,
+      title: 'Nozzle temperature', minutes: 20,
       fixes: 'Bands 5 °C apart from the filament\'s own temperature up to 10 °C past its stated top, or from Start to Stop. Cluster: five slim cones, for strings and hot tips on fine parts. Tower: bonding, bridges and strings.',
       /* FROM ITS OWN TEMPERATURE TO PAST ITS TOP (the owner, 2026-12-10: "the temp cluster, from base nozzle temp up above max an extra 10
          degrees. That made even the PLA string slightly towards the top"): coolest at the bottom, a band every 5 °C */
@@ -2657,12 +2651,6 @@
       result: function (ctx, v) { var o = { firstFlow: Math.round(clamp(v, 50, 150)) }; if (ctx && ctx.plateType) o.firstPlate = ctx.plateType; return o; },
       resultWords: function (r) { return 'first layer flow ' + r.firstFlow + ' %' + (r.firstPlate ? ' on the ' + plateWords(r.firstPlate) : ''); }
     },
-    quick('qfan', 'fan', {
-      title: 'Cooling fan: quick', minutes: 20,
-      fixes: 'Three steps, each step\'s flat top finished at less or more part fan. Flat tops are where too much fan shows first: lines that curl and peel off the infill, then get scarred.',
-      params: function (ctx) { return /petg|tpu/i.test(kindOf(ctx)) ? { start: 20, step: 30, bands: 3, bandMm: 5 } : { start: 40, step: 30, bands: 3, bandMm: 5 }; },
-      read: 'Look at each step\'s flat top in raking light and run a nail across it. Curled, lifted or scarred lines: too much fan. Soft, sagging between the infill lines: too little. Pick the most fan whose top is flat and closed. Tiles: look at each tile\'s corners and edges against the plate - lifted or curled up is too much fan for the plate to hold; pick the most fan whose corners stay down and whose top is closed.'
-    }),
     /*
      * TOP SURFACE (the owner, 2026-12-02, having found Bambu Studio's dev-mode Top surface flow ratio: "a good final tuning if/when needed ...
      * if the top surface is the final straw without breaking anything else"). Step 8 of the dial-in since 2026-12-10 (the owner's order of
@@ -2701,7 +2689,7 @@
   /* ONE TEST A SETTING (the owner, 2026-12-30: "Flow ratio test. Get rid of the \"full\" version. The quick is sufficient ... same thing with
      Temp section.. 1 nozzle temp test"): a setting's one test on the card is the short one. The long one it was made from stays here as
      what it is built on (TEST_BY_ID) - its plan, its lock and the records kept under its name - and is no longer a test of its own. */
-  var RETIRED = { flow: 1 };
+  var RETIRED = { flow: 1, temp: 1 };
   TESTS = TESTS.filter(function (t) { return !RETIRED[t.id]; });
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
@@ -2716,8 +2704,10 @@
      layer flow, to set a good base to work from. Then first layer cooling to make sure the first few are solid. Then full flow ratio. Then
      cooling. Then max ratio, top ratio, pressure advance, retraction, and wave. That would be the suggested flow of locks for any filament.
      They all build and support the next lock until you get to special tests") */
-  var DIAL = [{ cat: 'bed', test: 'bed' }, { cat: 'temp', test: 'qtemp' }, { cat: 'first', test: 'first' }, { cat: 'firstfan', test: 'firstfan' },
-              { cat: 'flow', test: 'qflow' }, { cat: 'fan', test: 'qfan' }, { cat: 'maxflow', test: 'maxflow' }, { cat: 'top', test: 'qtop' },
+  /* ...AS THE CARD READS, top to bottom (the owner, 2026-12-30, on the sections' new order: "so it's easier to flow through"; the bed
+     "(optional)" and so not a step) */
+  var DIAL = [{ cat: 'temp', test: 'qtemp' }, { cat: 'firstfan', test: 'firstfan' }, { cat: 'fan', test: 'fan' },
+              { cat: 'flow', test: 'qflow' }, { cat: 'first', test: 'first' }, { cat: 'top', test: 'qtop' }, { cat: 'maxflow', test: 'maxflow' },
               { cat: 'pa', test: 'pa' }, { cat: 'retract', test: 'retract' }, { cat: 'waves', test: 'waves' }];
 
   /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
@@ -2824,7 +2814,7 @@
   var SYMPTOMS = [
     { id: 'firstlayer', label: 'The first layers fail', tests: ['first', 'qtemp', 'qflow'],
       text: 'Start with First layer flow: one layer, five tagged squares, the one you pick sets the first layer\'s flow. Then the short Temperature print (a hotter nozzle bonds the first layers better), then Flow ratio.' },
-    { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['qtemp', 'qfan', 'temp', 'fan'],
+    { id: 'bonding', label: 'Layers split or bond unevenly', tests: ['qtemp', 'fan'],
       text: 'Layer bonding is heat: the nozzle\'s temperature and how hard the fan cools each layer. The short Temperature and Cooling prints first; the full ones if it is still unclear.' },
     { id: 'flowjumps', label: 'Flow changes do not act the same twice', tests: ['maxflow', 'qflow'],
       text: 'Once a line asks for more filament than the hotend can melt, the flow ratio stops mattering: lines come out thin anyway, more so on fast, long moves. Find the max flow, then the flow ratio under it.' },
@@ -2832,14 +2822,14 @@
       text: 'Every speed is held under the max flow, so the right max flow is what lets a print go fast cleanly. Pressure advance keeps corners and seams the same at every speed.' },
     { id: 'corners', label: 'Bulging corners or gaps after them', tests: ['pa'], text: 'That is pressure advance.' },
     { id: 'tops', label: 'Rough tops, or gaps between top lines', tests: ['qflow'], text: 'That is the flow ratio, once the temperature and max flow are right.' },
-    { id: 'strings', label: 'Strings and blobs', tests: ['torture', 'retract', 'qtemp', 'temp'], focus: 'strings',
+    { id: 'strings', label: 'Strings and blobs', tests: ['torture', 'retract', 'qtemp'], focus: 'strings',
       text: 'The torture test\'s spikes show how bad it is (Torture test is set to them). Retraction settles most of it; then cooler strings less - the coolest band that still bonds.' },
     /* ...and the ones the torture test's modules show (the owner, 2026-12-08: "the torture style test could pair with some of the 'what's wrong?' questions") */
-    { id: 'overhangs', label: 'Overhangs droop or curl', tests: ['torture', 'qfan', 'fan', 'waves'], focus: 'overhangs',
+    { id: 'overhangs', label: 'Overhangs droop or curl', tests: ['torture', 'fan', 'waves'], focus: 'overhangs',
       text: 'The torture test\'s overhang wedges (set to them) show the steepest angle that holds. Past it: more fan for a droop, less for a curl - or the waves, which lay an overhang flat with no supports.' },
-    { id: 'bridges', label: 'Bridges sag or break', tests: ['torture', 'qfan', 'qtemp'], focus: 'bridges',
+    { id: 'bridges', label: 'Bridges sag or break', tests: ['torture', 'fan', 'qtemp'], focus: 'bridges',
       text: 'The torture test\'s bridges (set to them) show the longest span that stays straight. A sagging bridge wants more fan and a cooler nozzle; the bridge speed and flow are under Printer and filament.' },
-    { id: 'details', label: 'Small details melt or lose shape', tests: ['torture', 'qfan', 'qtemp'], focus: 'details',
+    { id: 'details', label: 'Small details melt or lose shape', tests: ['torture', 'fan', 'qtemp'], focus: 'details',
       text: 'The torture test\'s dome and pins (set to them): tiny layers print too fast to cool. More fan, a cooler nozzle, or a Cool wait under Printer and filament.' },
     { id: 'fit', label: 'Holes too tight, gaps close up, parts too big', tests: ['torture', 'efoot', 'qflow', 'first'], focus: 'gaps',
       text: 'The torture test\'s gaps (set to them) show the narrowest slot that stays open. Closed at the bottom only: Elephant foot. Closed all the way up: too much flow.' },
@@ -3003,7 +2993,7 @@
     TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, lockedParams: lockedParams, isTestPiece: function (name) { return TEST_PIECE.test(String(name || '')); }, catOf: catOf, DIAL: DIAL, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
-    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
+    strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingStacks: coolingStacks, COOL: COOL, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
     recordKey: recordKey, migrate: migrate, spoolFilament: spoolFilament, recordWords: recordWords, recordRows: recordRows, lockedFor: lockedFor, plateWords: plateWords, coolingWords: coolingWords, advice: advice, makeStore: makeStore
   };
 

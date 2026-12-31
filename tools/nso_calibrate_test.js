@@ -82,8 +82,8 @@ async function main() {
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
-    check('the full tests: temperature, max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'temp,maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+    check('the tests after the short ones: max flow, pressure advance and its line follow-up, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction and its cones, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
+      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,paline,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,retcone,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -285,13 +285,23 @@ async function main() {
     check('...nine squares go in two rows and stay on an A1 mini\'s 180 mm plate', ext < 90, 'reach ' + ext);
     check('...and the flow ratio they are printed at is kept for the result', fp.pending.flowRatio === pla.base.flowRatio, JSON.stringify(fp.pending));
     const fan = T('fan').plan(petg, T('fan').params(petg));
-    check('cooling: the Fan test row from 0 % for PETG, 5 mm bands, the fan cap emptied while it prints', fan.rows.fanTest === '0, 10, 5' && fan.rows.fanMax === '', JSON.stringify(fan.rows));
+    /* COOLING: FULL PART (the owner, 2026-12-30: tiles apart, a few layers of sparse then a few of solid, on repeat) */
+    check('cooling, full part: PETG from 0 % by 20 - four tiles 30 mm apart, each its own fan, 3 solid / 5 sparse / 3 times, no fan test row, the fan cap emptied while it prints',
+      fan.rows.fanTest === '' && fan.rows.fanMax === '' && fan.rows.fanOff === 2 && fan.pieces.map(p => p.printOver.partFan).join() === '0,20,40,60' &&
+        fan.pieces.every(p => p.printOver.solidEvery === 5 && p.printOver.solidRun === 3 && p.printOver.botLayers === 3 && p.printOver.topLayers === 3) &&
+        fan.pieces[1].at[0] - fan.pieces[0].at[0] === 55 && /27 layers/.test(fan.words), JSON.stringify([fan.rows, fan.pieces.map(p => [p.printOver, p.at])]));
+    { const F = T('fan'), big = F.plan(Object.assign({}, pla, { bedMm: 180 }), Object.assign(F.params(pla), { start: 20, step: 10, bands: 9 })), one = F.plan(pla, Object.assign(F.params(pla), { values: [70] }));
+      const tight = F.plan(Object.assign({}, pla, { bedMm: 180 }), Object.assign(F.params(pla), { start: 20, step: 10, bands: 9, gap: 10, sparse: 2, solid: 1, repeats: 2 }));
+      check('...PLA 40 to 100 by 20; more tiles than the bed takes at the Gap are named, not dropped unsaid; a narrower Gap fits them; one value alone prints (the locked value)',
+        F.plan(pla, F.params(pla)).bands.map(b => b.value).join() === '40,60,80,100' && big.pieces.length === 6 && /Not on the plate: 80, 90, 100 %/.test(big.words) &&
+          tight.pieces.length === 9 && !/Not on the plate/.test(tight.words) && tight.pieces[0].printOver.solidEvery === 2 && /7 layers/.test(tight.words) && one.pieces.length === 1 && one.bands[0].value === 70,
+        JSON.stringify([big.pieces.length, tight.pieces.length, tight.words])); }
   }
 
   section('2b. Quick start');
   {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
-    check('the dial-in\'s prints (the owner, 2026-12-04): temperature, flow ratio, first layer flow, cooling, then the optional top surface', CAL.QUICK.map(t => t.id).join(',') === 'qtemp,qflow,first,qfan,qtop' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
+    check('the dial-in\'s prints (the owner, 2026-12-04): temperature, flow ratio, first layer flow, top surface', CAL.QUICK.map(t => t.id).join(',') === 'qtemp,qflow,first,qtop' && CAL.QUICK.every(t => t.group === 'quick' && t.minutes <= 20));
     const F = CAL.test('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, pla), f = F.plan(fctx, F.params(fctx));
     check('first layer flow: ten squares, 90 ... 135 % by 5, the list picks those values', f.pieces.length === 10 &&
       JSON.stringify(f.bands.map(b => b.value)) === '[90,95,100,105,110,115,120,125,130,135]', f.pieces.map(p => p.name).join('|'));
@@ -340,8 +350,6 @@ async function main() {
     let ftop = 0; qf.pieces[0].soup.forEach((v, i) => { if (i % 3 === 2) ftop = Math.max(ftop, v); });
     check('quick flow ratio (the owner, 2026-12-04): five 2 mm squares at 0.90, 0.95, 1.00, 1.05, 1.10 on any filament', qf.bands.map(b => b.value).join(',') === '0.9,0.95,1,1.05,1.1' && Math.abs(ftop - 2) < 1e-9, qf.pieces.map(p => p.name).join('|'));
     check('...picked from its squares\' ratios', CAL.choicesOf(CAL.test('qflow'), pla).map(c => c.label).join(',') === '0.90,0.95,1.00,1.05,1.10');
-    const qc = CAL.test('qfan').plan(petg, CAL.test('qfan').params(petg));
-    check('quick cooling: three 5 mm bands, PETG at 20 / 50 / 80 % fan', qc.rows.fanTest === '20, 30, 5' && qc.bands.map(b => b.value).join(',') === '20,50,80', qc.rows.fanTest);
     check('the symptoms name tests that exist; "first layers fail" starts with the first layer print', CAL.SYMPTOMS.every(x => x.tests.every(id => CAL.test(id))) &&
       CAL.SYMPTOMS.find(x => x.id === 'firstlayer').tests[0] === 'first');
   }
@@ -357,16 +365,9 @@ async function main() {
     let x0 = Infinity, x1 = -Infinity; for (let i = 0; i < soup.length; i += 3) { x0 = Math.min(x0, soup[i]); x1 = Math.max(x1, soup[i]); }
     check('...the posts widened for three digits at the quick tower\'s 5 mm bands (0.88 mm pixels): 38 mm wide, the bridge\'s gap still 14', Math.abs(x1 - x0 - 38) < 1e-6 && Math.abs(CAL.tagPx(5) - 0.88) < 1e-9, x1 - x0);
     check('...a tower without labels is the one it was (18 boxes for 6 bands, and the two ribs)', CAL.tempTower(6, 8).length === 20 * 108);
-    const QF = CAL.test('qfan'), fp = QF.plan(glow, QF.params(glow)), fs2 = fp.pieces[0].soup, ff = [];
-    for (let t = 0; t < fs2.length; t += 9) if (fs2[t + 1] < -15 - 1e-6 && fs2[t + 4] < -15 - 1e-6 && fs2[t + 7] < -15 - 1e-6) ff.push((fs2[t + 2] + fs2[t + 5] + fs2[t + 8]) / 3);
-    check('cooling steps: every step\'s fan % raised on its front, inside its own band', fp.bands.every(b => ff.some(z => z > b.fromZ && z < b.toZ)) && ff.every(z => fp.bands.some(b => z > b.fromZ && z < b.toZ)));
-    /* COOLING STEPS (the owner, 2026-12-02: PETG's walls would not snap at any fan; its flat tops peel): step k's top is at the top of band k */
-    const tops = []; for (let t = 0; t < fs2.length; t += 9) { const z = fs2[t + 2]; if (z === fs2[t + 5] && z === fs2[t + 8] && z > 0) { const a = [fs2[t + 3] - fs2[t], fs2[t + 4] - fs2[t + 1]], b = [fs2[t + 6] - fs2[t], fs2[t + 7] - fs2[t + 1]]; if (a[0] * b[1] - a[1] * b[0] > 0) tops.push(+z.toFixed(3)); } }
-    const topZ = [...new Set(tops)].sort((a, b) => a - b);
-    check('...a staircase: a flat top at the end of every band (5, 10, 15 mm), so each top shell prints at its own fan', fp.bands.every(b => topZ.includes(+b.toZ.toFixed(3))) && /^Cooling steps/.test(fp.pieces[0].name), JSON.stringify(topZ));
-    const F8 = CAL.test('fan'), f8 = F8.plan(Object.assign({}, glow, { filament: 'bambu-petg-basic', bedMm: 180 }), F8.params({ filament: 'bambu-petg-basic' }));
-    let fx0 = Infinity, fx1 = -Infinity; for (let i = 0; i < f8.pieces[0].soup.length; i += 3) { fx0 = Math.min(fx0, f8.pieces[0].soup[i]); fx1 = Math.max(fx1, f8.pieces[0].soup[i]); }
-    check('...the full PETG test (8 steps, 0 - 70 %) fits the A1 mini\'s bed with room to spare', f8.bands.length === 8 && fx1 - fx0 < 160, (fx1 - fx0).toFixed(1));
+    check('one test a setting (the owner, 2026-12-30): no quick cooling, no full tower or full flow ratio on the card - the long ones kept as what the short ones are built on',
+      !CAL.test('qfan') && !CAL.ALL.some(t => t.id === 'temp' || t.id === 'flow') && !!CAL.test('temp') && !!CAL.test('flow') && CAL.test('qtemp').title === 'Nozzle temperature' &&
+        CAL.test('fan').title === 'Cooling: full part' && CAL.test('firstfan').title === 'Cooling: first layers' && CAL.test('bed').title === 'Bed temperature (optional)');
   }
 
   section('2d2. Stamped tags (clear filament)');
@@ -448,9 +449,9 @@ async function main() {
         const nz = a[0] * b[1] - a[1] * b[0], L = Math.hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], nz);
         if (L > 0 && nz / L < -Math.cos(Math.PI / 6) && Math.min(so[t + 2], so[t + 5], so[t + 8]) > z0 + 0.05) n++; } return n; };
     const glowS = ctxFor('bambu-pla-glow');
-    const before = DEF.locate(new Float32Array(CAL.test('qfan').plan(glowS, CAL.test('qfan').params(glowS)).pieces[0].soup), {});
-    check('the cooling box as its parts (before merging): the checker fails it, as the owner\'s plate showed', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
-    for (const [id, hangs, why] of [['qfan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0], ['wallout', 0], ['wallin:round', 0], ['fuzzy', 0]]) {
+    const before = DEF.locate(new Float32Array(CAL.test('qtemp').plan(glowS, Object.assign(CAL.test('qtemp').params(glowS), { shape: 'tower' })).pieces[0].soup), {});
+    check('a test piece as its parts (before merging; the tower): the checker fails it, as the owner\'s plate showed with the cooling box', before.verdict === 'FAIL' && before.components > 1, before.verdict + ' ' + before.components);
+    for (const [id, hangs, why] of [['fan', 0], ['qtemp', 14, 'its bridge undersides, two a band - the test'], ['pa', 0], ['maxflow', 0], ['maxflow:horseshoe', 0], ['qflow', 0], ['qtop', 0], ['first', 0], ['wallout', 0], ['wallin:round', 0], ['fuzzy', 0]]) {
       const [tid, shape] = id.split(':'), t = CAL.test(tid), pc = t.plan(Object.assign({ firstLayerMm: 0.2 }, glowS), Object.assign(t.params(glowS), shape ? { shape } : {})).pieces[0];
       const r = await CAL.solidify(pc.soup, CSG), d = DEF.locate(r.soup, {});
       const clean = d.nonManifoldEdges === 0 && d.openEdges === 0 && d.pierce === 0 && d.components === 1;
@@ -648,11 +649,11 @@ async function main() {
       !/cal-\w+-(narrow|widen)|Narrow down|Widen:/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8')));
     check('...a plate given as values still prints them, tagged (the locked value\'s own print)', JSON.stringify(plate('first', fctx, Object.assign({}, F.params(fctx), { values: [110, 112, 114] }))) === '[110,112,114]' &&
       F.plan(fctx, Object.assign({}, F.params(fctx), { values: [110, 112, 114] })).pieces.every((p, i) => p.name.endsWith('(' + [110, 112, 114][i] + ')')));
-    check('Top surface: one of the dial-in now (the owner\'s order, 2026-12-10), after max flow', !CAL.test('qtop').optional && CAL.DIAL.map(d => d.test).indexOf('qtop') === CAL.DIAL.map(d => d.test).indexOf('maxflow') + 1 && CAL.catOf(CAL.test('qtop')) === 'top');
+    check('Top surface: one of the dial-in (the owner, 2026-12-10), after first layer flow and before max flow as the Flow section reads (2026-12-30)', CAL.DIAL.map(d => d.test).indexOf('qtop') === CAL.DIAL.map(d => d.test).indexOf('first') + 1 && CAL.DIAL.map(d => d.test).indexOf('maxflow') === CAL.DIAL.map(d => d.test).indexOf('qtop') + 1 && CAL.catOf(CAL.test('qtop')) === 'top');
     /* the owner, 2026-12-10: "bed temp, then the temp cluster ... Then First layer flow ... Then first layer cooling ... Then full flow ratio. Then
        cooling. Then max ratio, top ratio, pressure advance, retraction, and wave" */
-    check('the dial-in, in the owner\'s order of locks: bed, temperature, first layer flow, first layers fan, flow ratio, cooling, max flow, top surface, PA, retraction, waves',
-      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'bed:bed,temp:qtemp,first:first,firstfan:firstfan,flow:qflow,fan:qfan,maxflow:maxflow,top:qtop,pa:pa,retract:retract,waves:waves' &&
+    check('the dial-in, as the card reads top to bottom (the owner\'s section orders, 2026-12-30; the bed optional, no step): temperature, first layers fan, cooling, flow ratio, first layer flow, top surface, max flow, PA, retraction, waves',
+      CAL.DIAL.map(d => d.cat + ':' + d.test).join(',') === 'temp:qtemp,firstfan:firstfan,fan:fan,flow:qflow,first:first,top:qtop,maxflow:maxflow,pa:pa,retract:retract,waves:waves' &&
       CAL.DIAL.every(d => CAL.catOf(T(d.test)) === d.cat && typeof T(d.test).result === 'function') && CAL.catOf(T('temp')) === 'temp' && CAL.catOf(T('qtemp')) === 'temp');
 
     /* FLOW FROM START TO STOP (the owner, 2026-12-10: "allow all of the flow tests to have a start and stop point too ... Most tests are
@@ -673,7 +674,7 @@ async function main() {
     const ffH = Math.max(...ff.pieces[0].soup.filter((v, i) => i % 3 === 2));
     check('first layers fan: tiles two layers tall (0.2 + 0.16), the Fan-off layers row 2 for it', Math.abs(ffH - 0.36) < 1e-6 && ff.rows.fanOff === 2, ffH + ' ' + JSON.stringify(ff.rows));
     check('...its winner locks the fan and the two layers', JSON.stringify(T('firstfan').result(ffc, 40)) === '{"firstFan":40,"fanOff":2}' && /first 2 layers/.test(T('firstfan').resultWords({ firstFan: 40, fanOff: 2 })) && CAL.RECORD_ROWS.fanOff === 'slice-set-fan-off');
-    const ctl = CAL.coolingTiles(glow, [20, 50]);
+    const ctl = T('fan').plan(glow, Object.assign(T('fan').params(glow), { values: [20, 50] }));
     check('...and the cooling tiles\' own fan picks up from the third layer (Fan-off layers 2)', ctl.rows.fanOff === 2, JSON.stringify(ctl.rows));
   }
 
@@ -888,7 +889,9 @@ async function main() {
        every step's back edge, the next step's outer wall laid on sparse infill). On the first step's top layer (5 mm), the band under the
        second step's walls - 0 to 0.85 mm past their boundary - is solid infill, not sparse */
     {
-      const qf = CAL.test('qfan'), pg = ctxFor('bambu-petg-basic'), pq = qf.plan(pg, qf.params(pg));
+      /* (the staircase that test was: three steps 24 wide, 30 deep, 5 mm apart) */
+      const pg = ctxFor('bambu-petg-basic'), st0 = []; [0, 1, 2].forEach(k => CAL.box(-36 + k * 24, -15, 0, -36 + (k + 1) * 24, 15, (k + 1) * 5, st0));
+      const pq = { pieces: [{ name: 'Cooling steps 20-80 %', soup: st0 }], rows: Object.assign({}, CAL.test('fan').plan(pg, CAL.test('fan').params(pg)).rows, { fanOff: '' }) };
       const so = new Float32Array((await CAL.solidify(pq.pieces[0].soup, require('./nso_csg_node.js').csgContext().NSO_CSG)).soup);
       const sl = await slice([{ name: pq.pieces[0].name, soup: so, sourceId: 'steps' }], pq.rows);
       let x0 = Infinity; for (let i = 0; i < so.length; i += 3) x0 = Math.min(x0, so[i]);
@@ -1120,9 +1123,9 @@ async function main() {
     /* COOLING TILES (the owner, 2026-12-08, PETG Matte: "taller versions of these tiles ... adherence with different fan speeds"): one tile a fan,
        each at its own part fan (printOver.partFan) from the layer the filament first runs it; the plate's Fan row the same for every part */
     {
-      const pg = ctxFor('bambu-petg-basic'), qf = CAL.test('qfan'), tp = qf.plan(pg, Object.assign(qf.params(pg), { shape: 'tiles' }));
+      const pg = ctxFor('bambu-petg-basic'), qf = CAL.test('fan'), tp = qf.plan(pg, Object.assign(qf.params(pg), { start: 20, step: 30, bands: 3, gap: 20 }));
       const fans = tp.pieces.map(pc => pc.printOver && pc.printOver.partFan);
-      check('Cooling, Tiles: three 25 mm tiles at 20, 50, 80 % fan, each its own Fan (printOver), named and tagged, the fan test off',
+      check('Cooling, full part: three 25 mm tiles at 20, 50, 80 % fan, each its own Fan (printOver), named and tagged, the fan test off',
         tp.pieces.length === 3 && fans.join() === '20,50,80' && tp.pieces.every((pc, k) => pc.name === 'Cooling tile ' + fans[k] + ' % fan') && tp.rows.fanTest === '' && tp.bands.map(b => b.value).join() === '20,50,80',
         JSON.stringify(tp.pieces.map(pc => [pc.name, pc.printOver, pc.at])));
       const placed = tp.pieces.map(pc => { const so = new Float32Array(pc.soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name, printOver: pc.printOver }; });
@@ -1156,7 +1159,7 @@ async function main() {
       /* ...and on the P1S, whose layer change lifts, runs the hook, then travels (Studio's CoreXY) */
       {
         const p1t = PRINT.nsoBaseline(await L.p1sTemplate()), P1 = L.printer('p1s-0.4'), p1c = Object.assign({}, pg, { bedMm: 256 });
-        const tp1 = qf.plan(p1c, Object.assign(qf.params(p1c), { shape: 'tiles' }));
+        const tp1 = qf.plan(p1c, Object.assign(qf.params(p1c), { start: 20, step: 30, bands: 3, gap: 20 }));
         const pl1 = tp1.pieces.map(pc => { const so = new Float32Array(pc.soup); for (let i = 0; i < so.length; i += 3) { so[i] += pc.at[0]; so[i + 1] += pc.at[1]; } return { name: pc.name, soup: so, sourceId: pc.name, printOver: pc.printOver }; });
         const r1 = await PRINT.build(PRINT.pieceObjects(pl1, P1.bed), { config: p1t, printer: P1 }, { settings: Object.assign(PRINT.settingsFromConfig(p1t), { brim: 'none', filament: 'bambu-petg-basic' }, tp1.rows) });
         const g1 = r1.ok ? await gcodeOf(r1) : '', ly1 = body(g1).split('; CHANGE_LAYER'), m1 = ly1[Math.floor(ly1.length / 2)] || '';
@@ -1423,9 +1426,12 @@ async function main() {
     const within = (id, k) => { const a = html.indexOf('id="cal-test-' + id + '"'), i = ['temp', 'flow', 'pa', 'retract', 'special'].indexOf(k); return a > secAt[i] && (i === 4 || a < secAt[i + 1]); };
     check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
       quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
-        within('qtemp', 'temp') && within('temp', 'temp') && within('qfan', 'temp') && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
+        within('qtemp', 'temp') && html.indexOf('id="cal-test-temp"') < 0 && html.indexOf('id="cal-test-qfan"') < 0 && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
         within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special') && within('clarity', 'special'));
+    check('the Temp section in the owner\'s order (2026-12-30): Nozzle temperature, Cooling: first layers, Cooling: full part, Bed temperature (optional)',
+      ['qtemp', 'firstfan', 'fan', 'bed'].map(i => html.indexOf('id="cal-test-' + i + '"')).every((a, i, arr) => a > secAt[0] && a < secAt[1] && (i === 0 || a > arr[i - 1])) &&
+        ['sparse', 'solid', 'repeats', 'gap', 'start', 'step', 'stop'].every(k => html.indexOf('id="cal-fan-' + k + '"') > 0) && html.indexOf('id="cal-fan-shape"') < 0);
     check('the Flow section in the owner\'s order (2026-12-30): Flow ratio, First layer, Top surface, Max flow, Elephant foot - one flow ratio test, the long one off the card but still what it is built on',
       ['qflow', 'first', 'qtop', 'maxflow', 'efoot'].map(i => html.indexOf('id="cal-test-' + i + '"')).every((a, i, arr) => a > secAt[1] && a < secAt[2] && (i === 0 || a > arr[i - 1])) &&
         CAL.test('qflow').title === 'Flow ratio' && !CAL.ALL.some(t => t.id === 'flow') && !!CAL.test('flow') && CAL.catOf(CAL.test('qflow')) === 'flow');
