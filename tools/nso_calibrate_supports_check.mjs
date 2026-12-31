@@ -10,7 +10,8 @@ import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
 
 let passed = 0, failed = 0;
 const check = (name, ok, got) => { if (ok) passed++; else failed++; console.log((ok ? '  ok    ' : '  FAIL  ') + name + (ok ? '' : '  ' + got)); };
-const SLAB = 2, SHELF = 12;
+/* (the top distance's piece has no slab: its shelf's underside is 10 mm over the plate, its support on the plate) */
+const HEIGHTS = { suptop: [0, 10], supbot: [2, 12], supxy: [2, 12] };
 
 function read(g) {
   const out = []; let x = 0, y = 0, z = 0, lh = 0.2, lw = 0.42, ft = '', body = false, m;
@@ -48,11 +49,12 @@ await page.evaluate(() => document.querySelectorAll('details.cal-sec').forEach((
 
 const VERBOSE = process.argv.includes('--verbose');
 for (const [id, key, tol] of [['suptop', 'supTopZ', 0.012], ['supbot', 'supBottomZ', 0.012], ['supxy', 'supXy', 0.03]]) {
+  const [SLAB, SHELF] = HEIGHTS[id], onPart = SLAB > 0;
   const put = await page.evaluate(async (i) => { const r = await window.NSO_Calibrate.card.putOnPlate(i); return r && { ok: r.ok, reason: r.reason }; }, id);
   await page.waitForFunction(() => !window.NSO_Calibrate.card.busy(), null, { timeout: 60000 });
   if (!put || !put.ok) { check(id + ': goes on the plate', false, put && put.reason); continue; }
   const rows = await page.evaluate(() => ['sup-on', 'sup-rest', 'slice-set-sup-indep', 'slice-set-sup-exact', 'slice-set-sup-zover'].map((i) => document.getElementById(i).checked).concat(document.getElementById('sup-style').value));
-  check(id + ': supports on for it - Tree, may rest on the part, own layers, exact gaps, Z not over XY', JSON.stringify(rows) === JSON.stringify([true, true, true, true, false, 'tree']), JSON.stringify(rows));
+  check(id + ': supports on for it - Tree, ' + (onPart ? 'may rest on the part' : 'on the plate') + ', own layers, exact gaps, Z not over XY', JSON.stringify(rows) === JSON.stringify([true, onPart, true, true, false, 'tree']), JSON.stringify(rows));
   await page.click('#cal-' + id + '-slice'); await page.waitForTimeout(1500);
   await page.waitForFunction(() => { const s = window.NSO_SUPPORTS_CARD; return !window.NSO_Print.card.state().busy && !(s && (s.busy() || (s.sliceBusy && s.sliceBusy()))); }, null, { timeout: 540000 });
   await page.waitForTimeout(500);
@@ -63,10 +65,10 @@ for (const [id, key, tol] of [['suptop', 'supTopZ', 0.012], ['supbot', 'supBotto
     return { g: new TextDecoder().decode(d), ms, say: document.getElementById('cal-' + 'msg') ? document.getElementById('cal-msg').textContent : '' };
   });
   const parts = out.ms.filter((m) => !m.sup), sups = out.ms.filter((m) => m.sup && !m.brim);
-  check(id + ': a tree support for each of the ' + parts.length + ' pieces, every one standing on its slab', parts.length >= 5 && parts.every((p) => sups.some((s) => s.name.startsWith(p.name))) && sups.every((s) => s.landing === 'rest'),
+  check(id + ': a tree support for each of the ' + parts.length + ' pieces, every one standing on ' + (onPart ? 'its slab' : 'the plate'), parts.length >= 5 && parts.every((p) => sups.some((s) => s.name.startsWith(p.name))) && sups.every((s) => (s.landing === 'rest') === onPart),
     JSON.stringify(sups.map((s) => [s.name.slice(0, 40), s.landing])));
   /* each piece by where its wall stands: the part's outer wall between the slab and the shelf is the wall alone */
-  const mv = read(out.g), wallMv = mv.filter((m) => m.z > SLAB + 1 && m.z < SHELF - 1 && /wall/i.test(m.ft)), supMv = mv.filter((m) => /^Support/.test(m.ft) && m.z > SLAB + 0.01);
+  const mv = read(out.g), wallMv = mv.filter((m) => m.z > SLAB + 1 && m.z < SHELF - 1 && /wall/i.test(m.ft)), supMv = mv.filter((m) => /^Support/.test(m.ft) && m.z > SLAB + 0.01 && m.z < SHELF + 0.01);
   const walls = [];
   wallMv.forEach((m) => { let w = walls.find((q) => Math.abs(q.cx - m.x) < 24 && Math.abs(q.cy - m.y) < 6); if (!w) { w = { cx: m.x, cy: m.y, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 }; walls.push(w); }
     w.x0 = Math.min(w.x0, m.x, m.x0); w.x1 = Math.max(w.x1, m.x, m.x0); w.y0 = Math.min(w.y0, m.y, m.y0); w.y1 = Math.max(w.y1, m.y, m.y0); });
@@ -80,7 +82,7 @@ for (const [id, key, tol] of [['suptop', 'supTopZ', 0.012], ['supbot', 'supBotto
     /* the support beside the wall, up to its top under the shelf (the wall runs up to the shelf): its nearest bead's edge to the wall's outer bead's edge */
     const mid = s.filter((m) => m.z > SLAB + 1.5), near = Math.max(...mid.map((m) => Math.max(m.y, m.y0)));
     const nb = mid.find((m) => Math.max(m.y, m.y0) === near);
-    return { top: +(SHELF - zTop).toFixed(3), foot: +(low.z - low.lh - SLAB).toFixed(3), xy: +(w.y0 - 0.21 - near - (nb ? nb.lw / 2 : 0.21)).toFixed(3) };
+    return { top: +(SHELF - zTop).toFixed(3), foot: onPart ? +(low.z - low.lh - SLAB).toFixed(3) : 0, xy: +(w.y0 - 0.21 - near - (nb ? nb.lw / 2 : 0.21)).toFixed(3) };
   });
   if (VERBOSE) console.log('   ' + id + ' ' + JSON.stringify(vals) + '\n   ' + JSON.stringify(got));
   const k = key === 'supTopZ' ? 'top' : key === 'supBottomZ' ? 'foot' : 'xy';

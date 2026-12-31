@@ -1457,12 +1457,17 @@ async function main() {
       const pls = T3.map(([id]) => CAL.test(id).plan(sc, CAL.test(id).params(sc)));
       check('three support tests, a piece a value, each its own distance as the part\'s own and nothing else; supports on for them - Tree, standing on the part, on their own layers, exact',
         T3.every(([id, key, vals], i) => pls[i].supports === true && pls[i].pieces.map(q => q.printOver[key]).join() === vals && pls[i].pieces.every(q => Object.keys(q.printOver).length === 1 && /^Support test /.test(q.name)) &&
-          JSON.stringify([pls[i].rows.supStyle, pls[i].rows.supRest, pls[i].rows.supIndep, pls[i].rows.supExactGap, pls[i].rows.supZOverXy]) === '["tree",true,true,true,false]' &&
+          JSON.stringify([pls[i].rows.supStyle, pls[i].rows.supRest, pls[i].rows.supIndep, pls[i].rows.supExactGap, pls[i].rows.supZOverXy]) === '["tree",' + (id !== 'suptop') + ',true,true,false]' &&
           JSON.stringify(CAL.test(id).result(sc, 0.27)) === '{"' + key + '":0.27}' && !/Not on the plate/.test(pls[i].words)), JSON.stringify(pls.map(q => q.pieces.map(p => p.printOver))));
       /* the piece: the shelf's underside 10 mm over the slab ("5 is tight to pull with fingers"), the slab 8 mm past the shelf all round */
       const so = CAL.supportC('0.2').soup, zs = [...new Set(so.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b);
       let sx0 = 1e9, sx1 = -1e9; for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 2] - 2) < 1e-6) { sx0 = Math.min(sx0, so[i]); sx1 = Math.max(sx1, so[i]); }
-      check('the piece: a 2 mm slab, the shelf\'s underside 10 mm over it, the slab 8 mm past the 20 mm shelf each side', zs.includes(2) && zs.includes(12) && zs.includes(14) && sx0 === -18 && sx1 === 18, JSON.stringify([zs, sx0, sx1]));
+      check('the piece: a 2 mm slab, the shelf\'s underside 10 mm over it, the slab 8 mm past the 20 mm shelf each side, its value raised on the shelf\'s top (no tab)', zs.includes(2) && zs.includes(12) && zs.includes(14) && zs[zs.length - 1] === 14.4 && sx0 === -18 && sx1 === 18 &&
+        Math.min(...so.filter((v, i) => i % 3 === 1)) === 0, JSON.stringify([zs, sx0, sx1]));
+      /* the top distance's piece (the owner, 2026-12-31: "This is all we need for the top Z test. A little too much plastic") */
+      const st = pls[0].pieces[0].soup, tz = [...new Set(st.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b), tx = st.filter((v, i) => i % 3 === 0);
+      check('...the top Z test\'s piece: no slab - the wall and the shelf on the plate, the underside 10 mm up, 20 mm wide, the value on top; its support on the plate',
+        tz[0] === 0 && !tz.includes(2) && tz.includes(10) && tz.includes(12) && tz[tz.length - 1] === 12.4 && Math.min(...tx) === -10 && Math.max(...tx) === 10 && pls[0].rows.supRest === false && /standing on the plate/.test(pls[0].words), JSON.stringify(tz));
       const objs = [{ role: 'part', key: 'a', printOver: { supTopZ: 0.15 } }, { role: 'support', hostKey: 'a' }, { role: 'part', key: 'b', printOver: { supBottomZ: 0.3, supXy: 0.6 } }, { role: 'support', hostKey: 'b' }, { role: 'part', key: 'c' }, { role: 'support', hostKey: 'c' }];
       PRINT.supportDistancesFromHosts(objs);
       check('each support takes its own part\'s distances over the plate\'s (supportDistancesFromHosts); a part with none leaves its support the plate\'s',

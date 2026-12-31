@@ -853,28 +853,28 @@
    * distance), holds the shelf (the top distance) and runs beside the wall (the xy distance); open at the front and both sides for fingers.
    */
   var SUPC = { w: 20, shelf: 15, wall: 3, slab: 2, open: 10, top: 2, margin: 8, gap: 6 };
-  /** One C about x = 0, its slab's front at y = 0, a tab in front with `text`. { soup, w, d, h } */
-  function supportC(text, style) {
+  /** One piece about x = 0, its front at y = 0, `text` raised on the shelf's top. noSlab: the wall and the shelf alone, on the plate. { soup, w, d, h } */
+  function supportC(text, style, noSlab) {
     /* THE SLAB PAST THE SHELF ALL ROUND (SUPC.margin): a tree goes to the plate when it can reach it, round the edge of a slab the shelf's
-       own size (measured 2026-12-31) - 8 mm of slab past the shelf and it stands on the part, where the bottom distance is */
-    var C = SUPC, M = C.margin, x = C.w / 2, D = C.shelf + C.wall, z1 = C.slab, z2 = C.slab + C.open, H = z2 + C.top, out = [];
-    box(-x - M, 0, 0, x + M, D + 2 * M, z1, out);         /* the slab */
+       own size (measured 2026-12-31) - 8 mm of slab past the shelf and it stands on the part, where the bottom distance is.
+       NO SLAB FOR THE TOP DISTANCE, AND NO TAB (the owner, 2026-12-31, the plate cut at 2.2 mm: "This is all we need for the top Z test.
+       A little too much plastic ... The labels can go right on top of the pieces"): the wall and the shelf, the support on the plate */
+    var C = SUPC, M = noSlab ? 0 : C.margin, x = C.w / 2, D = C.shelf + C.wall, z1 = noSlab ? 0 : C.slab, z2 = z1 + C.open, H = z2 + C.top, out = [];
+    if (!noSlab) box(-x - M, 0, 0, x + M, D + 2 * M, z1, out);     /* the slab */
     box(-x, M + C.shelf, z1, x, M + D, z2, out);          /* the wall at the back */
     box(-x, M, z2, x, M + D, H, out);                     /* the shelf */
-    if (style === 'dots') dotTab(-x, x, -TAG.depth, 0, 1, text, out);
-    else if (style === 'stamped') stampedTab(-x, x, -TAG.depth, 0, text, TAG.px, out);
-    else { box(-x, -TAG.depth, 0, x, 0, 0.6, out); glyphs(text, 0, -TAG.depth / 2, 0.6, 1.0, TAG.px, out); }
-    return { soup: out, w: C.w + 2 * M, d: D + 2 * M + TAG.depth, h: H };
+    faceTagFlat(text, 0, M + D / 2, H, H + 0.4, TAG.px, C.w - 3, out);
+    return { soup: out, w: C.w + 2 * M, d: D + 2 * M, h: H };
   }
   /* The three support tests: which distance each C carries as its part's own (printOver), and what the others are called in the words */
   var SUPTEST = {
-    supTopZ: { name: 'top Z', words: 'top Z distance - the gap between the support\'s top and the shelf\'s underside' },
+    supTopZ: { name: 'top Z', words: 'top Z distance - the gap between the support\'s top and the shelf\'s underside' },   /* (no slab: supportC) */
     supBottomZ: { name: 'bottom Z', words: 'bottom Z distance - the gap between the slab and the support\'s foot' },
     supXy: { name: 'XY', words: 'support/object XY distance - the gap between the support and the wall at the back' }
   };
   /** A C for each value side by side, each with `key` (supTopZ / supBottomZ / supXy) as its own; tree supports on, standing on the slab. */
   function supportPlan(ctx, key, vals) {
-    var T = SUPTEST[key], G = SUPC.gap, one = supportC('0', ctx.tagStyle), bed = (ctx.bedMm || 180) - 30;
+    var T = SUPTEST[key], G = SUPC.gap, noSlab = key === 'supTopZ', one = supportC('0', ctx.tagStyle, noSlab), bed = (ctx.bedMm || 180) - 30;
     var fitX = Math.max(1, Math.floor((bed + G) / (one.w + G))), fitY = Math.max(1, Math.floor((bed + G) / (one.d + G))), cut = vals.slice(fitX * fitY);
     vals = vals.slice(0, fitX * fitY);
     var n = vals.length, rows = Math.ceil(n / fitX), perRow = Math.ceil(n / rows);
@@ -882,15 +882,16 @@
       pieces: vals.map(function (v, k) {
         var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow), po = {};
         po[key] = v;
-        return { name: 'Support test ' + T.name + ' ' + v + ' mm', soup: supportC(String(v), ctx.tagStyle).soup, printOver: po,
+        return { name: 'Support test ' + T.name + ' ' + v + ' mm', soup: supportC(String(v), ctx.tagStyle, noSlab).soup, printOver: po,
                  at: [(c - (cols - 1) / 2) * (one.w + G), ((rows - 1) / 2 - r) * (one.d + G)] };
       }),
       supports: true,
       /* tree supports that may stand on the part; on their own layers and to the dot, so a distance that is no whole layer prints as typed */
-      rows: Object.assign({}, TEST_ROWS, { supStyle: 'tree', supRest: true, supIndep: true, supExactGap: true, supZOverXy: false }),
+      rows: Object.assign({}, TEST_ROWS, { supStyle: 'tree', supRest: !noSlab, supIndep: true, supExactGap: true, supZOverXy: false }),
       bands: vals.map(function (v) { return { label: v + ' mm', value: v }; }),
-      words: n + ' piece' + (n === 1 ? '' : 's') + ', each a slab, a wall at the back and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the slab, with a tree support under the shelf standing on the slab. ' +
-        'Each has its own ' + T.words + ': ' + vals.join(', ') + ' mm. The other two distances are the Supports rows\' for every piece. Supports are on for this test: Tree, May rest on the part, on their own layers, the gaps exact. Slice builds them. Each tab says its value.' +
+      words: n + ' piece' + (n === 1 ? '' : 's') + ', each ' + (noSlab ? 'a wall and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the plate, with a tree support under the shelf standing on the plate. '
+          : 'a slab, a wall at the back and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the slab, with a tree support under the shelf standing on the slab. ') +
+        'Each has its own ' + T.words + ': ' + vals.join(', ') + ' mm. The other ' + (noSlab ? 'distances are' : 'two distances are') + ' the Supports rows\' for every piece. Supports are on for this test: Tree, ' + (noSlab ? '' : 'May rest on the part, ') + 'on their own layers, the gaps exact. Slice builds them. The value is on top of each shelf.' +
         (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' mm - no room. Raise Step, or print them as a second plate.' : '')
     };
   }

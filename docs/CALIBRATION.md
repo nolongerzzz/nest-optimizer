@@ -1132,3 +1132,9 @@ snug/fused."*
 - **Checked from the G-code** (`npm run print:calibrate-supports`, in the page): every piece's support top under its shelf, foot over its
   slab and nearest bead to its wall, against its tab - all three tests, seven pieces each, exact; the other two distances the same on
   every piece; every support landing on its part.
+
+**The top Z piece has no slab, and no piece has a tab (2026-12-31).** The owner, with the plate cut at 2.2 mm: *"This is all we need for
+the top Z test. A little too much plastic if we're not getting a 3 test in one model.. The labels can go right on top of the pieces."*
+`supportC(text, style, noSlab)`: for `supTopZ` the wall and the shelf alone on the plate, the shelf's underside 10 mm up, its tree on the
+plate (May rest on the part off). Every piece's value is raised on its shelf's top (`faceTagFlat`), the front tab gone. The bottom Z and
+XY pieces keep their slab for now.
