@@ -34,7 +34,9 @@ the ids `btn-cut-blade-full` / `-sized` and the modes `full` / `sized` are uncha
   pocket down the back of a part, a groove along a rail). Turned, it is the
   same notch laid in the other plane: the section through the click square to
   the face's run, the face run found along the blade's own travel in it - so
-  inside corners stop it flush and outside ones it goes through.
+  inside corners stop it flush and outside ones it goes through. While it is turned, the blade's slider, mm box,
+  arrows and drag move it **across** the face (mm up from the bottom on an upright face): the plane they moved before
+  runs the same way as the notch, so sliding it changed nothing.
 
 **Sizes are sliders.** Notch width and Notch depth are each a slider with a number box beside it; they are the same
 number, and the blade in the viewport and the readout follow as you drag. The

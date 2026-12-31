@@ -4004,6 +4004,8 @@ function cutTFromPointer(hitWorld, hit) {
       return;
     }
   } else {
+    // Notch turned 90: the drag moves it across the face, not along the plane's travel.
+    if (typeof cutNotchTurnedState === 'function' && cutNotchTurnedState()) { cutNotchTurnedDrag(); return; }
     if (state.raycaster && state.camera) state.raycaster.setFromCamera(state.pointer, state.camera);
     const ray = state.raycaster.ray;
     let at = state.cutDragFrom && state.cutDragging ? state.cutDragFrom.clone() : null;

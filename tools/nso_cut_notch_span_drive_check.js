@@ -192,6 +192,46 @@ window.__bladeY = function () {
       (t0.vol - t1.v.vol).toFixed(3) + ' of 250; ' + t1.st);
     check('closed', t1.v.open === 0 && t1.v.nm === 0, JSON.stringify(t1.v));
 
+    // the turned cut off again (one Undo), the wall's top clicked, turned still on
+    await page.click('#btn-undo');
+    await page.mouse.move(xy[0], xy[1]); await page.mouse.down(); await page.mouse.move(xy[0] + 2, xy[1] + 2); await page.mouse.up();
+    console.log('Turn 90: the slider, the arrows and a drag move the notch across the face');
+    const where = () => page.evaluate(() => ({ y: __bladeY(), mm: Number(document.getElementById('cut-mm').value),
+      sl: Number(document.getElementById('cut-slider').value), t: state.cutT }));
+    // this blade lies flat, so "across the face" is level here: stand it up again, on the same inside face
+    const spot = await page.evaluate(() => {
+      const m = getActiveModel(), p = state.placed.find(q => q && q.sourceId === m.id), flat = getCutPlaneLocal(m);
+      // the inside face the flat blade goes in through, as a click on that face would give it (piece frame)
+      const e = flat.blade.entry, nrm = new THREE.Vector3().setComponent(e.dAxis, -e.sign);
+      const at = new THREE.Vector3().fromArray(flat.blade.q);
+      at.setComponent(e.dAxis, flat.blade.dStart);
+      if (flat.frame) { nrm.applyMatrix4(flat.frame); at.applyMatrix4(flat.frame); }
+      setCutBevel(0);                                                   // upright again (the mitre stays at 90)
+      const b = new THREE.Box3().setFromObject(p.mesh);
+      at.applyMatrix4(p.mesh.matrixWorld);
+      at.y = (b.min.y + b.max.y) / 2;                                   // half height: room both ways
+      state.cutBladeAt = { modelId: m.id, local: at.applyMatrix4(new THREE.Matrix4().copy(p.mesh.matrixWorld).invert()), normal: nrm };
+      cutBladeRefresh();
+      return { turned: getCutPlaneLocal(m).blade.turned };
+    });
+    check('stood up again, still turned', spot.turned, JSON.stringify(spot));
+    const w0 = await where();
+    const mid = y => (y[0] + y[1]) / 2;
+    check('the box reads the notch\'s height', near(w0.mm, mid(w0.y), 0.051) && near(w0.sl, w0.mm, 1e-6), JSON.stringify(w0));
+    await page.fill('#cut-mm', '6'); await page.press('#cut-mm', 'Tab');
+    const w1 = await where();
+    check('6 typed puts its middle 6 mm up, the plane left alone', near(mid(w1.y), 6, 0.051) && w1.t === w0.t, JSON.stringify(w1));
+    await page.click('#btn-cut-nudge-p');
+    const w2 = await where();
+    check('an arrow steps it 0.1 mm up', near(mid(w2.y) - mid(w1.y), 0.1, 0.01), JSON.stringify(w2));
+    await page.evaluate(() => { const s = document.getElementById('cut-slider'); s.value = '18'; s.dispatchEvent(new Event('input')); });
+    const w3 = await where();
+    check('the slider takes it to 18', near(mid(w3.y), 18, 0.051), JSON.stringify(w3));
+
+    const t2 = await page.evaluate(async () => { const v = __vol().vol; await cutNotchAt(getActiveModel(), getCutPlaneLocal(getActiveModel())); return { took: v - __vol().vol, after: __vol() }; });
+    // upright, turned: level along the inside face, which runs 16 from the floor to the wall's end
+    check('cut where the slider put it: 5 x 2 x 16 along the face', near(t2.took, 160, 0.5) && t2.after.open === 0 && t2.after.nm === 0, JSON.stringify(t2));
+
     const errs = logs.filter(l => /error|exception/i.test(l) && !/favicon|Failed to load resource/i.test(l));
     check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
     console.log(fails ? '\n' + fails + ' FAILED' : '\nall gates held');

@@ -404,6 +404,8 @@ function getCutSpan(model) {
 function getCutMm() {
   const fs = typeof cutFollowSliderState === 'function' ? cutFollowSliderState() : null;
   if (fs) return Math.round(fs.val * 10) / 10;                  // Follow strand: mm along the cord, from the section's start
+  const tn = typeof cutNotchTurnedState === 'function' ? cutNotchTurnedState() : null;
+  if (tn) return Math.round(tn.val * 10) / 10;                  // Notch turned 90: mm across the face
   const f = cutFrame(getActiveModel());
   return f ? cutMmAt(state.cutT, f.span) : 0;
 }
@@ -651,6 +653,8 @@ function setCutMm(mm) {
   const m = getActiveModel();
   const f = cutFrame(m);
   if (!f) return;
+  // Notch turned 90: they move it across the face (app-cut-notch-span.js).
+  if (typeof cutNotchTurnedState === 'function' && cutNotchTurnedState()) { cutNotchTurnedSet(Number(mm)); return; }
   state.cutT = snapCutT(Number(mm) / f.span, f.span);
   syncCutUI();
   updateCutHelper();
@@ -819,6 +823,13 @@ function syncCutUI() {
     if (slider) { slider.min = '0'; slider.max = r1(fol.max); slider.value = r1(fol.val); }
     if (input) { input.min = '0'; input.max = r1(fol.max); if (document.activeElement !== input) input.value = r1(fol.val); }
   }
+  // Notch turned 90: the same for where it sits across the face.
+  const tn = typeof cutNotchTurnedState === 'function' ? cutNotchTurnedState(info) : null;
+  if (tn) {
+    const max = tn.max.toFixed(1);
+    if (slider) { slider.min = '0'; slider.max = max; slider.value = tn.val.toFixed(1); }
+    if (input) { input.min = '0'; input.max = max; if (document.activeElement !== input) input.value = tn.val.toFixed(1); }
+  }
   // A clean split: the two sides are the plane's distance from each end and
   // add back to the piece. No kerf comes off.
   if (readout && info.blade && fol) {
@@ -834,7 +845,7 @@ function syncCutUI() {
         ? 'DICE @ ' + mm.toFixed(1) + ' mm - the plane crosses nothing here; slide it onto the piece'
         : 'DICE @ ' + mm.toFixed(1) + ' mm - through the strand you clicked' + (bl.strands > 1 ? ' (1 of ' + bl.strands + ' in the plane; the others are left alone)' : '') + tail;
     } else if (bl.notch && bl.turned) {
-      readout.textContent = 'NOTCH, TURNED - ' + bl.sizes.kerf + ' wide across the face (centred on your click) x ' + bl.sizes.depth +
+      readout.textContent = 'NOTCH, TURNED - ' + bl.sizes.kerf + ' wide across the face (middle ' + (tn ? tn.val.toFixed(1) + (tn.up ? ' mm up' : ' mm from the low side') : 'at your click') + ') x ' + bl.sizes.depth +
         ' deep, the length of the face (' + (Math.round(bl.sizes.width * 10) / 10) + ' mm)' + tail;
     } else if (bl.notch) {
       readout.textContent = bl.miss
@@ -1709,7 +1720,7 @@ function cutBuildSizedBlade(group, f) {
   [blade, frame].forEach(o => { o.position.copy(off); group.add(o); });
   cutBuildBall(group, off.toArray(), [k === 0 ? 0 : size.x, k === 1 ? 0 : size.y, k === 2 ? 0 : size.z]);
   // The strand the cut will take: the plane's section of it, boxed (a second colour, so it reads against the blade).
-  if (bl.isolate && bl.strand) {
+  if (bl.isolate && bl.strand && !bl.turned) {
     const lat = [0, 1, 2].filter(i => i !== k), pt = (u, v) => { const a = [0, 0, 0]; a[lat[0]] = u - C.getComponent(lat[0]); a[lat[1]] = v - C.getComponent(lat[1]); return a; };
     const lo = bl.strand.min, hi = bl.strand.max, u0 = lo[lat[0]], u1 = hi[lat[0]], v0 = lo[lat[1]], v1 = hi[lat[1]];
     const g = new THREE.BufferGeometry();
