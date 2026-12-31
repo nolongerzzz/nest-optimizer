@@ -1468,6 +1468,10 @@ async function main() {
       const st = pls[0].pieces[0].soup, tz = [...new Set(st.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b), tx = st.filter((v, i) => i % 3 === 0);
       check('...the top Z test\'s piece: no slab - the wall and the shelf on the plate, the underside 10 mm up, 20 mm wide, the value on top; its support on the plate',
         tz[0] === 0 && !tz.includes(2) && tz.includes(10) && tz.includes(12) && tz[tz.length - 1] === 12.4 && Math.min(...tx) === -10 && Math.max(...tx) === 10 && pls[0].rows.supRest === false && /standing on the plate/.test(pls[0].words), JSON.stringify(tz));
+      /* the bottom distance's piece (the owner, 2026-12-31: "Bottom Z just needs a little trimming of the excess fat") */
+      const sb = pls[1].pieces[0].soup, bx = sb.filter((v, i) => i % 3 === 0), by = sb.filter((v, i) => i % 3 === 1);
+      check('...the bottom Z test\'s piece: the slab the shelf\'s own 20 mm wide, 3 mm past it in front and no more (21 mm deep), its support still on the part',
+        Math.min(...bx) === -10 && Math.max(...bx) === 10 && Math.min(...by) === 0 && Math.max(...by) === 21 && pls[1].rows.supRest === true && /standing on the slab/.test(pls[1].words), JSON.stringify([Math.min(...bx), Math.max(...bx), Math.max(...by)]));
       const objs = [{ role: 'part', key: 'a', printOver: { supTopZ: 0.15 } }, { role: 'support', hostKey: 'a' }, { role: 'part', key: 'b', printOver: { supBottomZ: 0.3, supXy: 0.6 } }, { role: 'support', hostKey: 'b' }, { role: 'part', key: 'c' }, { role: 'support', hostKey: 'c' }];
       PRINT.supportDistancesFromHosts(objs);
       check('each support takes its own part\'s distances over the plate\'s (supportDistancesFromHosts); a part with none leaves its support the plate\'s',

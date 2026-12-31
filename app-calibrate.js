@@ -852,19 +852,22 @@
    * at the back, a shelf out over the slab, the shelf's underside SUPC.open above the slab's top. The support stands on the slab (the bottom
    * distance), holds the shelf (the top distance) and runs beside the wall (the xy distance); open at the front and both sides for fingers.
    */
-  var SUPC = { w: 20, shelf: 15, wall: 3, slab: 2, open: 10, top: 2, margin: 8, gap: 6 };
+  var SUPC = { w: 20, shelf: 15, wall: 3, slab: 2, open: 10, top: 2, margin: 8, lip: 3, gap: 6 };
   /** One piece about x = 0, its front at y = 0, `text` raised on the shelf's top. noSlab: the wall and the shelf alone, on the plate. { soup, w, d, h } */
-  function supportC(text, style, noSlab) {
+  function supportC(text, style, kind) {
     /* THE SLAB PAST THE SHELF ALL ROUND (SUPC.margin): a tree goes to the plate when it can reach it, round the edge of a slab the shelf's
        own size (measured 2026-12-31) - 8 mm of slab past the shelf and it stands on the part, where the bottom distance is.
        NO SLAB FOR THE TOP DISTANCE, AND NO TAB (the owner, 2026-12-31, the plate cut at 2.2 mm: "This is all we need for the top Z test.
        A little too much plastic ... The labels can go right on top of the pieces"): the wall and the shelf, the support on the plate */
-    var C = SUPC, M = noSlab ? 0 : C.margin, x = C.w / 2, D = C.shelf + C.wall, z1 = noSlab ? 0 : C.slab, z2 = z1 + C.open, H = z2 + C.top, out = [];
-    if (!noSlab) box(-x - M, 0, 0, x + M, D + 2 * M, z1, out);     /* the slab */
-    box(-x, M + C.shelf, z1, x, M + D, z2, out);          /* the wall at the back */
-    box(-x, M, z2, x, M + D, H, out);                     /* the shelf */
-    faceTagFlat(text, 0, M + D / 2, H, H + 0.4, TAG.px, C.w - 3, out);
-    return { soup: out, w: C.w + 2 * M, d: D + 2 * M, h: H };
+    /* kind 'top': no slab. 'bottom': the slab the shelf's own footprint and SUPC.lip in front (the owner, 2026-12-31, the slab cut back
+       to the shelf: "Bottom Z just needs a little trimming of the excess fat"). Otherwise the slab SUPC.margin past the shelf all round */
+    var noSlab = kind === 'top' || kind === true, trim = kind === 'bottom';
+    var C = SUPC, M = noSlab || trim ? 0 : C.margin, F = trim ? C.lip : M, x = C.w / 2, D = C.shelf + C.wall, z1 = noSlab ? 0 : C.slab, z2 = z1 + C.open, H = z2 + C.top, out = [];
+    if (!noSlab) box(-x - M, 0, 0, x + M, F + D + M, z1, out);     /* the slab */
+    box(-x, F + C.shelf, z1, x, F + D, z2, out);          /* the wall at the back */
+    box(-x, F, z2, x, F + D, H, out);                     /* the shelf */
+    faceTagFlat(text, 0, F + D / 2, H, H + 0.4, TAG.px, C.w - 3, out);
+    return { soup: out, w: C.w + 2 * M, d: F + D + M, h: H };
   }
   /* The three support tests: which distance each C carries as its part's own (printOver), and what the others are called in the words */
   var SUPTEST = {
@@ -874,7 +877,7 @@
   };
   /** A C for each value side by side, each with `key` (supTopZ / supBottomZ / supXy) as its own; tree supports on, standing on the slab. */
   function supportPlan(ctx, key, vals) {
-    var T = SUPTEST[key], G = SUPC.gap, noSlab = key === 'supTopZ', one = supportC('0', ctx.tagStyle, noSlab), bed = (ctx.bedMm || 180) - 30;
+    var T = SUPTEST[key], G = SUPC.gap, noSlab = key === 'supTopZ', kind = noSlab ? 'top' : key === 'supBottomZ' ? 'bottom' : 'full', one = supportC('0', ctx.tagStyle, kind), bed = (ctx.bedMm || 180) - 30;
     var fitX = Math.max(1, Math.floor((bed + G) / (one.w + G))), fitY = Math.max(1, Math.floor((bed + G) / (one.d + G))), cut = vals.slice(fitX * fitY);
     vals = vals.slice(0, fitX * fitY);
     var n = vals.length, rows = Math.ceil(n / fitX), perRow = Math.ceil(n / rows);
@@ -882,7 +885,7 @@
       pieces: vals.map(function (v, k) {
         var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow), po = {};
         po[key] = v;
-        return { name: 'Support test ' + T.name + ' ' + v + ' mm', soup: supportC(String(v), ctx.tagStyle, noSlab).soup, printOver: po,
+        return { name: 'Support test ' + T.name + ' ' + v + ' mm', soup: supportC(String(v), ctx.tagStyle, kind).soup, printOver: po,
                  at: [(c - (cols - 1) / 2) * (one.w + G), ((rows - 1) / 2 - r) * (one.d + G)] };
       }),
       supports: true,

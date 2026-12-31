@@ -1251,7 +1251,7 @@ var NSO_SUPPORTS_CARD = (function () {
     var po = hm && hm.nsoPrintOver, bz = po ? parseFloat(po.supBottomZ) : NaN, xy = po ? parseFloat(po.supXy) : NaN;
     if (!(bz >= 0) && !(xy >= 0)) return o;
     var k = Object.assign({}, o.flowKnobs || {});
-    if (bz >= 0) k.bottomGapMm = Math.min(1, bz);
+    if (bz >= 0) { k.bottomGapMm = Math.min(1, bz); k.restFirst = 1; }     /* (its foot on the part, not round it to the plate: the distance is read there) */
     if (xy >= 0) k.xyMm = Math.min(2, Math.max(0.2, xy + XY_PLAN_EXTRA_MM));
     /* (the body's own keep-off from a wall is 0.4: under that the slicer's distance had nothing to cut - asked 0.2, the tree stood 0.36 off) */
     if (xy >= 0 && xy < 0.7) k.keepMm = 0;     /* (the mesh stands about 0.2 past its keep: brought right in, the slicer's distance does the cutting) */

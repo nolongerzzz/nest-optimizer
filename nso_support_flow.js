@@ -269,7 +269,10 @@
       F = buildField(soups, plateZ, o, rB, tanT, tanA, lo, hi, zTipMax, prog);
       if (key) { CACHE.key = key; CACHE.F = F; }
     }
-    var dz = F.dz, m = F.m, c = F.c, G = F.G, nx = G.nx, ny = G.ny, N = nx * ny, S = F.S, nLev = F.nLev, nCls = F.nCls, free = F.free, land = F.land, FP = F.freePlate || F.free, k;
+    var dz = F.dz, m = F.m, c = F.c, G = F.G, nx = G.nx, ny = G.ny, N = nx * ny, S = F.S, nLev = F.nLev, nCls = F.nCls, free = F.free, land = F.land, k;
+    /* THE PART FIRST (o.restFirst, with o.rest): no branch looks for the plate's own way down - it goes down where it is and stands on the
+       part when the part is under it (Calibrate's bottom distance pieces: a slab the shelf's own size, the plate a step off its edge) */
+    var FP = o.restFirst ? F.free : (F.freePlate || F.free);
     function zOf(k2) { return plateZ + k2 * dz; }
     function flare(z) { var h = z - plateZ; return h < o.flareMm ? o.flareTan * (o.flareMm - Math.max(0, h)) : 0; }
     function rAt(zv, z) { return Math.max(o.minRMm, rB + tanT * (zv - z)) + flare(z); }

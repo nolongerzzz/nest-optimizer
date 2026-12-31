@@ -1138,3 +1138,9 @@ the top Z test. A little too much plastic if we're not getting a 3 test in one m
 `supportC(text, style, noSlab)`: for `supTopZ` the wall and the shelf alone on the plate, the shelf's underside 10 mm up, its tree on the
 plate (May rest on the part off). Every piece's value is raised on its shelf's top (`faceTagFlat`), the front tab gone. The bottom Z and
 XY pieces keep their slab for now.
+
+**The bottom Z piece trimmed (2026-12-31).** The owner, with the slab cut back to the shelf: *"Bottom Z just needs a little trimming of
+the excess fat"*, and of the tree going round it: *"That's because of a rule that tells it to hit the slab first if it can."* The slab is
+the shelf's own footprint and 3 mm in front (`supportC(text, style, 'bottom')`, `SUPC.lip`). On a slab that size the tree went partly to
+the plate (the planner takes the plate's way down wherever it has one), so a part with its own bottom distance is planned the part first
+(`flowKnobs.restFirst` -> nso_support_flow.js `o.restFirst`: no branch looks for the plate's own way down). Nothing else uses it.

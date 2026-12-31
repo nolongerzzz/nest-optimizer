@@ -5564,7 +5564,9 @@
   var FLOW_KNOBS = { tipCover: [0.2, 1.2], tipDropMm: [0.8, 8], gather: [0, 1], reach: [0.2, 1.5], rootFloorMm: [0.5, 10], flareMm: [0, 6], flareTan: [0, 1.5],
                      padGrowMm: [0, 4], xyMm: [0.2, 2], bottomGapMm: [0, 1],
                      /* the body's own keep-off from walls (FLOW.keepMm), for a part whose own xy distance is under it: Calibrate's XY test */
-                     keepMm: [0, 2] };
+                     keepMm: [0, 2],
+                     /* 1: the part before the plate (nso_support_flow.js o.restFirst) */
+                     restFirst: [0, 1] };
   function flowKnobsOf(k) {
     var out = { flow: {}, given: {} };
     if (!k || typeof k !== 'object') return out;
