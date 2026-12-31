@@ -1482,8 +1482,9 @@
       params: function (ctx) {
         var reach = smallReach(ctx);
         if (reach >= 100) return { start: 25, step: 15, bands: 6 };
-        var step = Math.max(1, Math.floor((reach - 5) / 5));
-        return { start: Math.max(5, reach - 5 * step), step: step, bands: 6 };
+        /* (on fives - the owner, 2026-12-30, on rows such as 6, 22, 38: "odd numbers ... showing up in rows") */
+        var top = Math.max(10, Math.floor(reach / 5) * 5), step = Math.max(5, Math.floor((top - 5) / 5 / 5) * 5), n = Math.min(6, Math.floor((top - 5) / step) + 1);
+        return { start: top - (n - 1) * step, step: step, bands: n };
       },
       plan: function (ctx, p) {
         var n = clamp(Math.round(p.bands), 2, 10), vals = [];
@@ -1541,7 +1542,7 @@
   function ironTest(curved) {
     var Nm = curved ? 'Ironing dome' : 'Ironing tile';
     return {
-      id: curved ? 'ironcurve' : 'ironflat', title: curved ? 'Ironing: curved' : 'Ironing: flat', brim: 'none', noRounds: true,
+      id: curved ? 'ironcurve' : 'ironflat', title: curved ? 'Ironing: curved' : 'Ironing: flat', brim: 'none',
       fixes: (curved ? 'Ironing on a curved top: a card of small domes, printed with nonplanar layers and ironed along the curve, each with its own settings.'
                      : 'Ironing on a flat top: a card of tiles, each ironed with its own settings.') +
         ' A column each ironing flow, a row each line spacing, the rows repeated for each speed - three settings read off one print. The names are on the card: F the flow, S the spacing, V the speed.',
@@ -1643,19 +1644,25 @@
    * the tops asked for - none, so the infill shows and no skin stiffens the squeeze), tagged walls/density. A reference: printed once a
    * filament and squeezed by hand, nothing ticked or locked.
    */
-  var WFGRID = { walls: [1, 2, 3, 4, 5], cols: 5, gapX: 6, gapY: 4 };
+  var WFGRID = { walls: [1, 2, 3, 4, 5], minSize: 18   /* (a tab narrower than this is narrower than "5/45" on it) */, gapX: 6, gapY: 4 };
   function wallFillTest() {
     return {
       id: 'wallfill', title: 'Walls and infill grid', noPick: true,
-      fixes: 'How firm a part is: 25 blocks, a row each wall loops 1 to 5, a column each infill density, gyroid, open on top unless asked - one grid a filament, to squeeze side by side. A reference: nothing is locked.',
-      fields: [{ k: 'from', unit: '%' }, { k: 'to', unit: '%' }, { k: 'size', unit: 'mm' }, { k: 'height', unit: 'mm' }, { k: 'tops', unit: '' }],
-      params: function () { return { from: 10, to: 50, size: 20, height: 20, tops: 0 }; },
+      fixes: 'How firm a part is: a grid of blocks, a row each wall loops 1 to 5, a column each infill density from From to To a Step apart, gyroid, open on top unless asked - one grid a filament, to squeeze side by side. A reference: nothing is locked.',
+      fields: [{ k: 'from', unit: '%' }, { k: 'step', unit: '%' }, { k: 'to', unit: '%' }, { k: 'size', unit: 'mm' }, { k: 'height', unit: 'mm' }, { k: 'tops', unit: '' }],
+      params: function () { return { from: 10, step: 10, to: 50, size: 20, height: 20, tops: 0 }; },
       plan: function (ctx, p) {
+        /* FROM, STEP, TO (the owner, 2026-12-30: "a set piece amount with an odd start stop ... 5-50 which I just did on the grid" gave uneven
+           densities): a column each Step from From, none past To - the values typed, not five spread between the ends */
         var G = WFGRID, d0 = clamp(Math.round(num(p.from, 10)), 0, 99), d1 = clamp(Math.round(num(p.to, 50)), 0, 99)   /* (99: a tab holds four characters) */, dens = [];
-        for (var c = 0; c < G.cols; c++) { var d = Math.round(d0 + (d1 - d0) * c / (G.cols - 1)); if (dens.indexOf(d) < 0) dens.push(d); }
-        /* (as big as five rows of block and tab leave room for on the bed) */
-        var room = Math.floor(((ctx.bedMm || 180) - 12 + G.gapY) / G.walls.length - G.gapY - TAG.depth);
-        var S = clamp(round(num(p.size, 20), 1), 10, Math.max(10, Math.min(40, room))), H = clamp(round(num(p.height, 20), 1), 2, 60), tops = clamp(Math.round(num(p.tops, 0)), 0, 20);
+        var st = Math.max(1, Math.round(Math.abs(num(p.step, 10)))), bed = (ctx.bedMm || 180) - 12;
+        for (var d = Math.min(d0, d1); d <= Math.max(d0, d1) + 1e-9; d += st) dens.push(d);
+        /* (as many columns as fit across the bed at the smallest block; the rest are named, not dropped unsaid) */
+        var fitN = Math.max(1, Math.floor((bed + G.gapX) / (G.minSize + G.gapX))), cut = dens.slice(fitN);
+        dens = dens.slice(0, fitN);
+        /* (as big as five rows of block and tab, and the columns asked for, leave room for on the bed) */
+        var room = Math.min(Math.floor((bed + G.gapY) / G.walls.length - G.gapY - TAG.depth), Math.floor((bed + G.gapX) / dens.length - G.gapX));
+        var S = clamp(round(num(p.size, 20), 1), G.minSize, Math.max(G.minSize, Math.min(40, room))), H = clamp(round(num(p.height, 20), 1), 2, 60), tops = clamp(Math.round(num(p.tops, 0)), 0, 20);
         var nr = G.walls.length, nc = dens.length, pieces = [];
         G.walls.forEach(function (w, r) { dens.forEach(function (d, c) {
           pieces.push({ name: 'Walls and infill block ' + w + (w === 1 ? ' wall ' : ' walls ') + d + ' %', soup: tagged(S, S, H, w + '/' + d, 0.6, 0.4, ctx.tagStyle),
@@ -1665,7 +1672,8 @@
         return {
           pieces: pieces, rows: Object.assign({}, TEST_ROWS), bands: [],
           words: pieces.length + ' blocks, ' + S + ' mm square and ' + H + ' mm tall: wall loops ' + G.walls.join(', ') + ' from the back row to the front, infill ' + dens.join(', ') +
-            ' % from left to right, gyroid, ' + (tops ? tops + ' top layer' + (tops === 1 ? '' : 's') : 'open on top') + '. Each tab says walls/density (3/30: 3 walls, 30 %). The bottom layers are the card\'s.'
+            ' % from left to right, gyroid, ' + (tops ? tops + ' top layer' + (tops === 1 ? '' : 's') : 'open on top') + '. Each tab says walls/density (3/30: 3 walls, 30 %). The bottom layers are the card\'s.' +
+            (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' % - no room across the bed. Raise Step, or print them as a second grid.' : '')
         };
       },
       read: 'Off the plate, squeeze the blocks between finger and thumb, across the sides without the tab. Along a row the infill does the work, down a column the walls. Find the one that feels right for the part and print the part with its tab\'s numbers: walls/density. Keep the grid, and print one a filament to compare them.',
@@ -1990,7 +1998,7 @@
           words: n + ' squares at flow ratio ' + targets.map(function (t) { return t.toFixed(2); }).join(', ') + ' (now ' + ratio + '). Each square\'s tab says its ratio.'
         };
       },
-      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. Narrow it down with a second plate at a smaller step around it.',
+      read: 'Run a finger over the tops in good light. Pick the square whose top is smooth and closed, with no ridges and no gaps between lines: its tag is the flow ratio saved. For a closer look, print a second plate with a smaller Step around it.',
       unit: '', step: 0.01,
       result: function (ctx, v) { return { flowRatio: round(clamp(v, FLOW_MIN, FLOW_MAX), 3) }; },
       resultWords: function (r) { return 'flow ratio ' + r.flowRatio; }
@@ -2435,7 +2443,7 @@
             'Each row of solid line, then a step up a layer for each level, ' + WAVE_TIE_LAG_CAL + ' rows further back each, at ' + v0 + ' mm/s; no waves.'
         };
       },
-      read: 'Stairs: each stair is strips side by side, the lowest at one end, each a step taller than the last, in two groups with a slot between. Find the lowest strip with a mark on it - a scuff, a smear, a groove melted in, a rail behind it bent or broken - on any of the four stairs: the limit is the strip before it. Tick that one and Lock it; or tick it and the marked one and Narrow down, for the levels between. Nothing marked: Wider up. A knock or a scrape heard as the nozzle comes down is the same reading - the print can be stopped there. Slabs: look across the top of each slab in raking light; the first with marks from the nozzle is past the limit.',
+      read: 'Stairs: each stair is strips side by side, the lowest at one end, each a step taller than the last, in two groups with a slot between. Find the lowest strip with a mark on it - a scuff, a smear, a groove melted in, a rail behind it bent or broken - on any of the four stairs: the limit is the strip before it. Tick that one and Lock it; for the levels between it and the marked one, print a second plate with those two as Start and Stop and a smaller Step. Nothing marked: raise Stop and print again. A knock or a scrape heard as the nozzle comes down is the same reading - the print can be stopped there. Slabs: look across the top of each slab in raking light; the first with marks from the nozzle is past the limit.',
       unit: 'levels', step: 1,
       /* (the number kept, no row set: it went in the Print card's wave Floor layers, from when the test was the tied floors' - a limit of 18 locked
          gave the next wave part 18 floors) */
@@ -2492,7 +2500,7 @@
             (left.length ? ' No room on the bed for ' + left.map(function (v) { return v + '\u00b0'; }).join(', ') + '.' : '')
         };
       },
-      read: 'Look at each dome in raking light, from the rim up. A clean dome is smooth lines following the curve all the way round. Past the limit the toolhead marks it: a scuffed or shiny band partway up one side, lines dragged out of place, a flat worn into the curve, or the rim torn where the nozzle came down beside it - and usually on one side only, the side of the toolhead that touched. Tick the steepest dome that is clean all the way round and Lock it; or tick it and the first marked one and Narrow down, for the slopes between. All clean: Wider up.',
+      read: 'Look at each dome in raking light, from the rim up. A clean dome is smooth lines following the curve all the way round. Past the limit the toolhead marks it: a scuffed or shiny band partway up one side, lines dragged out of place, a flat worn into the curve, or the rim torn where the nozzle came down beside it - and usually on one side only, the side of the toolhead that touched. Tick the steepest dome that is clean all the way round and Lock it; for the slopes between it and the first marked one, print a second plate with those two as Start and Stop and a smaller Step. All clean: raise Stop and print again.',
       unit: '\u00b0', step: 0.5,
       result: function (ctx, v) { return { npAngle: round(clamp(v, 1, 45), 1) }; },
       resultWords: function (r) { return 'nonplanar layers up to ' + r.npAngle + '\u00b0'; }
@@ -2627,7 +2635,7 @@
           if (targets.indexOf(t0) < 0) targets.push(t0);
         }
         if (p.pct) targets = pctValues(p, 1, 50, 150, 0);
-        /* a narrowed round (narrow()): the values it asks for, as they are */
+        /* a plate given as a list of values (the locked value's own print; a round saved before 2026-12-30): as they are */
         if (p.values && p.values.length) targets = p.values.map(function (v) { return Math.round(clamp(v, 50, 150)); }).slice(0, 10);
         /* five to a row, the lowest values in front (the printer's front, -y): the row each square's tab faces */
         var perRow = 5, rows = Math.ceil(targets.length / perRow);
@@ -2693,32 +2701,10 @@
   var ALL = QUICK.concat(TESTS);
   QUICK.forEach(function (t) { TEST_BY_ID[t.id] = t; });
 
-  /**
-   * ROUNDS (the owner, 2026-12-02: "110, 115, 120 are the finalists. What I'd like is the app to ask which are best, and produce a second set
-   * with choices to pick a final winner. The winner gets locked and taken into the next calibration phase."). A test's plate is picked from
-   * - one or more finalists - and narrow() makes the next round's plate: the finalists' span, in the finest step that keeps it to ten values
-   * or fewer; a single finalist at either end of the plate reaches two of its steps past it (the answer may lie beyond). One winner is locked.
-   *   cat   the setting a test settles (the quick and the full test of it share one)
-   *   step  the finest step worth printing; dp its decimals; lims(ctx) the range a value is held to; down: the values run high to low
-   */
-  var ROUND_RULES = {
-    first: { step: 1, dp: 0, lims: function () { return [50, 150]; } },
-    /* (to 10 °C past the filament's stated top, as the quick test goes - 2026-12-10) */
-    temp: { step: 1, dp: 0, down: true, lims: function (ctx) { var b = ctx.base || {}; return [num(b.rangeLow, 170), Math.min(HOTEND_MAX, num(b.rangeHigh, 290) + TEMP_OVER)]; } },
-    /* flow ratio and top surface: a narrowed round is five squares at most (the owner, 2026-12-04: ".9 and 1.1 ... makes me print 8 squares
-       instead of 5"), evenly between the finalists, each to the hundredth */
-    flow: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [FLOW_MIN, FLOW_MAX]; } },
-    fan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
-    maxflow: { step: 0.5, dp: 1, lims: function () { return [0.5, 60]; } },
-    pa: { step: 0.001, dp: 3, lims: function () { return [0, 2]; } },
-    top: { step: 0.01, dp: 2, maxN: 5, lims: function () { return [0.5, 1.5]; } },
-    firstfan: { step: 5, dp: 0, lims: function () { return [0, 100]; } },
-    efoot: { step: 0.01, dp: 2, lims: function () { return [0, 1]; } },
-    smallperim: { step: 5, dp: 0, lims: function () { return [5, 100]; } },
-    /* (up to what the wall can reach on the tower: past it every band prints alike - wallSpeedTop) */
-    wallout: { step: 5, dp: 0, lims: function (ctx) { return [10, Math.floor(wallSpeedTop(ctx, 'outer', shapeIn('wallout', 'square')).v)]; } },
-    wallin: { step: 5, dp: 0, lims: function (ctx) { return [10, Math.floor(wallSpeedTop(ctx, 'inner', shapeIn('wallin', 'square')).v)]; } }
-  };
+  /* PICK AND LOCK (the owner, 2026-12-30: "Not really feeling the whole narrow down/widen function ... rather have input flexibility on all
+     tests so we can put exactly what needs to be on the plate"): a plate is what Start, Step and Stop say; one band is ticked and locked.
+     A closer look is a second plate with a smaller Step typed in. (Narrow down and Widen built the next plate themselves, 2026-12-02 to
+     2026-12-30, and gave values such as 0.16 and 0.38.) */
   function catOf(test) { return test.base || test.id; }
   /** The settings a filament is dialed in by, in order: each locked one carries into the next print. All locked: a verified default. */
   /* THE ORDER (the owner, 2026-12-10: "bed temp, then the temp cluster, from base nozzle temp up above max an extra 10 degrees ... Then First
@@ -2728,82 +2714,6 @@
   var DIAL = [{ cat: 'bed', test: 'bed' }, { cat: 'temp', test: 'qtemp' }, { cat: 'first', test: 'first' }, { cat: 'firstfan', test: 'firstfan' },
               { cat: 'flow', test: 'flow' }, { cat: 'fan', test: 'qfan' }, { cat: 'maxflow', test: 'maxflow' }, { cat: 'top', test: 'qtop' },
               { cat: 'pa', test: 'pa' }, { cat: 'retract', test: 'retract' }, { cat: 'waves', test: 'waves' }];
-
-  /**
-   * The next round from the plate's values and the finalists picked of them: { values, params, words } - or { reason } when the finalists are
-   * already as close as the test prints (lock one).
-   */
-  function narrow(test, ctx, plate, picked, base) {
-    var R = ROUND_RULES[catOf(test)];
-    if (!R) return { reason: 'This test has no rounds.' };
-    picked = (picked || []).map(Number).filter(isFinite);
-    if (!picked.length) return { reason: 'Tick the finalists first.' };
-    var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
-    var ps = Infinity;
-    for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
-    if (!isFinite(ps)) ps = R.step;
-    var lo = Math.min.apply(null, picked), hi = Math.max.apply(null, picked), L = R.lims(ctx);
-    /* ONE finalist at an end of the plate: the answer may lie past it - the next round reaches two of the plate's steps beyond. Two or more
-       bracket it: the next round stays between them (the owner, 2026-12-02: 110 and 112 ticked, 110 the plate's lowest, put 106 ... 112 on
-       the plate - "it threw all these other numbers in") */
-    if (picked.length === 1 && pl.length && lo <= pl[0] + 1e-9) lo -= 2 * ps;
-    if (picked.length === 1 && pl.length && hi >= pl[pl.length - 1] - 1e-9) hi += 2 * ps;
-    lo = clamp(lo, L[0], L[1]); hi = clamp(hi, L[0], L[1]);
-    if (hi - lo < 2 * R.step - 1e-9) return { reason: 'These are as close as this test prints: lock one.' };
-    if (R.maxN) {
-      var nE = Math.min(R.maxN, Math.round((hi - lo) / R.step) + 1), ev = [];
-      for (var q = 0; q < nE; q++) { var vq = round(lo + q * (hi - lo) / (nE - 1), R.dp); if (!ev.length || vq > ev[ev.length - 1] + 1e-9) ev.push(vq); }
-      if (ev.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
-      var dE = test.params(ctx);
-      return { values: ev, params: Object.assign({}, dE, { values: ev }), words: ev.length + ' values, ' + ev[0] + ' to ' + ev[ev.length - 1] };
-    }
-    var sN = R.step * Math.ceil((hi - lo) / 9 / R.step - 1e-9), n = Math.floor((hi - lo) / sN + 1e-9) + 1;
-    if (lo + (n - 1) * sN < hi - 1e-9) n++;
-    while (n > 10) { sN += R.step; n = Math.floor((hi - lo) / sN + 1e-9) + 1; if (lo + (n - 1) * sN < hi - 1e-9) n++; }
-    /* even steps (a tower's bands are): a run that would pass the top of the range slides down whole; one that then passes the bottom loses
-       its lowest */
-    var top = lo + (n - 1) * sN;
-    if (top > L[1] + 1e-9) lo -= top - L[1];
-    var values = [];
-    for (var k = 0; k < n; k++) { var v = round(lo + k * sN, R.dp); if (v >= L[0] - 1e-9) values.push(v); }
-    if (values.length < 2) return { reason: 'These are as close as this test prints: lock one.' };
-    if (R.down) values.reverse();
-    /* (the plate's own extras - the band's height, the shape - carried into the next round: the owner's 10 mm bands went back to 5) */
-    var d = Object.assign({}, test.params(ctx), base || {}), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot' || test.id === 'smallperim') params = Object.assign({}, d, { values: values });
-    else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
-    return { values: values, params: params, words: values.length + ' values, ' + values[0] + ' to ' + values[values.length - 1] + ' by ' + round(Math.abs(values[1] - values[0]), R.dp) };
-  }
-
-  /**
-   * WIDEN: DOWN / UP (the owner, 2026-12-17, the outer wall speed tower 100 - 300 by 25: "Widening from 100-300 gives me 25 as a lower option..
-   * then covers 100-475 in 75 increments. I'd like it to stick with the same scale being used, and stay closer to the end ranges originally
-   * set, going up or down from there"; before, one Can't call it button spread the plate's whole span again each side, 2026-12-02). The next
-   * round goes one way from the plate's end: as many values as the plate has, at the plate's own step, starting at that end (it is printed
-   * again beside the new ones, to read against), held to the setting's range. dir 'up' or 'down'. { values, params, words } or { reason }.
-   */
-  function widen(test, ctx, plate, dir, base) {
-    var R = ROUND_RULES[catOf(test)];
-    if (!R) return { reason: 'This test has no rounds.' };
-    var pl = (plate || []).map(Number).filter(isFinite).sort(function (a, b) { return a - b; });
-    if (pl.length < 2) return { reason: 'Nothing on the plate to widen.' };
-    var ps = Infinity;
-    for (var i = 1; i < pl.length; i++) if (pl[i] - pl[i - 1] > 1e-9) ps = Math.min(ps, pl[i] - pl[i - 1]);
-    var L = R.lims(ctx), up = dir !== 'down', values = [];
-    for (var k = 0; k < pl.length; k++) {
-      var v = round(up ? pl[pl.length - 1] + k * ps : pl[0] - k * ps, R.dp);
-      if (v < L[0] - 1e-9 || v > L[1] + 1e-9) break;
-      values.push(v);
-    }
-    if (values.length < 2) return { reason: 'This plate already reaches the ' + (up ? 'top' : 'bottom') + ' of what this setting goes to (' + round(up ? L[1] : L[0], R.dp) + ').' };
-    values.sort(function (a, b) { return a - b; });
-    if (R.down) values.reverse();
-    /* (the plate's own extras - the band's height, the shape - carried into the next round: the owner's 10 mm bands went back to 5) */
-    var d = Object.assign({}, test.params(ctx), base || {}), params;
-    if (catOf(test) === 'first' || catOf(test) === 'flow' || catOf(test) === 'top' || test.id === 'firstfan' || test.id === 'efoot' || test.id === 'smallperim') params = Object.assign({}, d, { values: values });
-    else params = Object.assign({}, d, { start: values[0], step: round(values[1] - values[0], R.dp + 1), bands: values.length });
-    return { values: values, params: params };
-  }
 
   /** What a test's Result offers: its own choices when it has them, else the bands or squares it prints with these numbers. */
   function choicesOf(test, ctx, p) {
@@ -3085,7 +2995,7 @@
   }
 
   var api = {
-    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, lockedParams: lockedParams, isTestPiece: function (name) { return TEST_PIECE.test(String(name || '')); }, narrow: narrow, widen: widen, catOf: catOf, DIAL: DIAL, ROUND_RULES: ROUND_RULES, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
+    TESTS: TESTS, QUICK: QUICK, ALL: ALL, choicesOf: choicesOf, lockedParams: lockedParams, isTestPiece: function (name) { return TEST_PIECE.test(String(name || '')); }, catOf: catOf, DIAL: DIAL, SYMPTOMS: SYMPTOMS, RECORD_ROWS: RECORD_ROWS, STORE_KEY: STORE_KEY,
     test: function (id) { return TEST_BY_ID[id] || null; },
     studioPresets: function (all, labels) { return studioPresets(all, labels); },
     strokeOutline: strokeOutline, faceTagFlat: faceTagFlat, STROKE: STROKE, STROKE_W: STROKE_W, coolingTiles: coolingTiles, tileAt: tileAt, TILE: TILE, coneLayout: coneLayout, RETCONE: RETCONE, rangeWords: rangeWords, tempLimits: tempLimits, CLARITY: CLARITY, HOTEND_MAX: HOTEND_MAX, rangeOf: rangeOf, stopOf: stopOf, MAXFLOW_WALL: MAXFLOW_WALL, maxflowTop: maxflowTop, maxflowGeom: maxflowGeom, PALINE: PALINE, PA_TOWER: PA_TOWER, COOL_PLATES: COOL_PLATES, firstFlowFor: firstFlowFor, ANY_PLATE: ANY_PLATE, plateRange: plateRange, plateRangeWords: plateRangeWords, paWall: paWall, layersOf: layersOf, stadiumRing: stadiumRing, pathRing: pathRing, horseshoeLine: horseshoeLine, turnSoup: turnSoup, box: box, pin: pin, ring: ring, cup: cup, stampedTab: stampedTab, STAMP: STAMP, dotTab: dotTab, DOTS: DOTS, prismX: prismX, prismY: prismY, prismZ: prismZ, ringZ: ringZ, coneZ: coneZ, tortureSoup: tortureSoup, TORTURE: TORTURE, wallBlock: wallBlock, shellSoups: shellSoups, solidify: solidify, tempTower: tempTower, glyphs: glyphs, tagged: tagged, faceTag: faceTag, tagPx: tagPx, tallied: tallied,
@@ -3325,7 +3235,7 @@
   function plateParams(test, ctx) { var pg = progressOf(ctx, test); return pg && pg.params ? pg.params : paramsOf(test, ctx); }
 
   /**
-   * The test's model onto the plate, as one Undo, and its rows set. `params` and `round`: a narrowed round (narrowRound); none, round 1 from
+   * The test's model onto the plate, as one Undo, and its rows set. `params` and `round`: a plate other than the boxes' (the locked value alone); none, round 1 from
    * the test's own numbers. The round is kept with the combination, so the picks after the print are read off the plate that was printed.
    */
   function putOnPlate(test, params, round) {
@@ -3333,7 +3243,7 @@
     if (!ctx.printer || !P() || !P().profileFor(ctx.printer)) { say('Pick an A1 mini or P1S plate first: the tests are sliced for its printer.', true); return Promise.resolve({ ok: false }); }
     if (typeof THREE === 'undefined' || typeof addModelFromZUpGeometry !== 'function' || !s) { say('The tests need the viewport.', true); return Promise.resolve({ ok: false }); }   // eslint-disable-line no-undef
     var p = params || paramsOf(test, ctx), shapeEl = $('cal-' + test.id + '-shape');
-    if (shapeEl && shapeEl.value && !p.shape) p = Object.assign({}, p, { shape: shapeEl.value });   /* a narrowed or widened round keeps the shape */
+    if (shapeEl && shapeEl.value && !p.shape) p = Object.assign({}, p, { shape: shapeEl.value });   /* (a plate given by params keeps the shape picked) */
     var plan = test.plan(ctx, p);
     if (plan.refused) { say(plan.refused, true); return Promise.resolve({ ok: false, reason: plan.refused }); }
     if (C.placing) return Promise.resolve({ ok: false, reason: 'busy' });
@@ -3415,7 +3325,7 @@
     var said = (p.lockedOnly ? 'The locked value on the plate, for a last look: ' : r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
         (test.noPick || test.historyOff || p.lockedOnly ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
-          : ' Press Slice beside it and print it. Then tick the finalists: Narrow down for a finer round, or Lock the one winner.');
+          : ' Press Slice beside it and print it. Then tick the one that printed best and Lock it.');
     say(said, false);
     return { ok: true, ids: ids, plan: plan, round: r, said: said };
   }
@@ -3438,13 +3348,13 @@
     el.hidden = !withZ.length;
   }
 
-  /** The finalists to tick: every square or band of the plate (the round on it, else what Put on plate would put down), as it is tagged. */
+  /** The bands to tick: every square or band of the plate (the round on it, else what Put on plate would put down), as it is tagged. */
   function fillPick(test, ctx) {
     var el = $('cal-' + test.id + '-pick');
     if (!el) return;
     var p = plateParams(test, ctx), list = choicesOf(test, ctx, p), was = picks(test).map(String);
     /* THE WINNER STAYS TICKED (the owner, 2026-12-04: "for ease of visual reading while scanning down the card"): a locked test, with no new
-       round on the plate, shows its winner ticked - fixed, marked, and not one of the picks Narrow down and Lock read */
+       round on the plate, shows its winner ticked - fixed, marked, and not one of the picks Lock reads */
     var rec = store.get(ctx), lk = lockedFor(rec, ctx.plateType)[catOf(test)], won = lk && !progressOf(ctx, test) ? String(lk.value) : null;
     if (won != null && !list.some(function (c) { return String(c.value) === won; })) list = [{ value: lk.value, label: lk.label || won }].concat(list);
     /* (the bed's good ones on this plate, every one marked) */
@@ -3469,16 +3379,14 @@
     var el = $('cal-' + test.id + '-pick');
     return el ? Array.prototype.filter.call(el.querySelectorAll('input[type=checkbox]'), function (b) { return b.checked && !b.dataset.winner; }).map(function (b) { return b.value; }) : [];
   }
-  /** Narrow down: two or more ticked, or one at an end of the plate (the answer may lie past it). Lock: exactly one. */
+  /** Lock: exactly one ticked (the bed, which keeps every good one: one or more). */
   function pickButtons(test) {
-    var n = picks(test), nb = $('cal-' + test.id + '-narrow'), lb = $('cal-' + test.id + '-lock');
-    var ctx = context(), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
-    var can = n.length >= 1 && !narrow(test, ctx, plate, n.map(Number)).reason;
-    if (nb) nb.disabled = !can;
+    var n = picks(test), lb = $('cal-' + test.id + '-lock');
+    var ctx = context();
     if (lb) lb.disabled = test.multiLock ? !n.length : n.length !== 1;
-    /* what Narrow down would put on the plate, said before it is pressed */
     var nx = $('cal-' + test.id + '-next');
-    if (nx && test.multiLock && n.length) {
+    if (!nx) return;
+    if (test.multiLock && n.length) {
       var had0 = ((store.get(ctx) || {}).bedOkByPlate || {})[ctx.plateType] || [];
       var sv = had0.concat(n.map(Number)).filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
       nx.textContent = sv.length === 1 ? 'Lock keeps it as good on the ' + plateWords(ctx.plateType) + '. Tick more that worked to keep them all.'
@@ -3486,38 +3394,10 @@
       nx.hidden = false;
       return;
     }
-    if (nx) {
-      var r = n.length ? narrow(test, ctx, plate, n.map(Number)) : null, lab = choicesOf(test, ctx, plateParams(test, ctx))[0];
-      var unit = lab ? String(lab.label).replace(/^[-+\d.]+\s*/, '').replace(/\s*\(.*$/, '') : '';
-      var wd = !n.length ? widen(test, ctx, plate, 'down') : null, wu = !n.length ? widen(test, ctx, plate, 'up') : null;
-      var span = function (w) { var a = w.values.slice().sort(function (x, y) { return x - y; }); return a[0] + ' - ' + a[a.length - 1]; };
-      /* EVERY BAND PASSED (the owner's widened tower, 2026-12-02: 240 ... 210 "solid and clean on every level"): the window is wider than the
-         plate - its middle leaves the most margin either way */
-      if (n.length >= 3 && n.length === plate.length) {
-        var sorted = plate.slice().sort(function (a, b) { return a - b; }), mid = sorted[Math.floor((sorted.length - 1) / 2)];
-        nx.textContent = 'Every one passed: the middle (' + mid + (unit ? ' ' + unit : '') + ') leaves the most margin either way - tick it alone and Lock.';
-        nx.hidden = false;
-        return;
-      }
-      nx.textContent = r ? (r.reason ? (n.length === 1 ? 'Lock it, or tick more to narrow down.' : r.reason) : 'Narrow down puts ' + r.values.join(', ') + (unit ? ' ' + unit : '') + ' on the plate.')
-        : (wd && !wd.reason) || (wu && !wu.reason) ? 'Can\'t call it? ' + [wd && !wd.reason ? 'Widen: down puts ' + span(wd) : '', wu && !wu.reason ? 'Widen: up puts ' + span(wu) : ''].filter(Boolean).join('; ') +
-            (unit ? ' ' + unit : '') + ' on the plate, a band every ' + round(Math.abs(((wu && !wu.reason ? wu : wd).values[1]) - ((wu && !wu.reason ? wu : wd).values[0])), 4) + ', to find where it gets worse.' : '';
-      nx.hidden = !nx.textContent;
-      var wdb = $('cal-' + test.id + '-widen-down'), wub = $('cal-' + test.id + '-widen-up');
-      if (wdb) wdb.disabled = !(wd && !wd.reason);
-      if (wub) wub.disabled = !(wu && !wu.reason);
-    }
+    nx.textContent = !test.multiLock && n.length > 1 ? 'Tick one alone to lock it. For a closer look between two, put a new plate on with them as Start and Stop and a smaller Step.' : '';
+    nx.hidden = !nx.textContent;
   }
 
-  /** Can't call it: a round past one end of the plate (dir 'down' or 'up'), put on the plate at once. */
-  function widenRound(test, dir) {
-    var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
-    var r = widen(test, ctx, plate, dir, plateParams(test, ctx));
-    if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
-    return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
-  }
-
-  /** The next round from the finalists ticked: put on the plate at once. */
   /* PRINT THE LOCKED VALUE ALONE (the owner, 2026-12-24: "a way to reprint a locked setting. That's one aspect missing from all of the
      tests. A final check on just the locked value"): the test's own piece at the one value its lock holds - or, for a test that cannot
      print fewer than two, the smallest plate it prints with the locked value on it. The lock, the round and the card's boxes stay. */
@@ -3545,13 +3425,6 @@
     if (!got) { say('This test cannot print ' + lk.label + ' on its own: put the test on the plate with Start at it.', true); return Promise.resolve({ ok: false, reason: 'no single print' }); }
     return putOnPlate(test, got.params, 1).then(function (r) { if (r && r.ok) r.lockedOnly = got.n; return r; });
   }
-  function narrowRound(test) {
-    var ctx = context(), pg = progressOf(ctx, test), plate = choicesOf(test, ctx, plateParams(test, ctx)).map(function (c) { return +c.value; });
-    var r = narrow(test, ctx, plate, picks(test).map(Number), plateParams(test, ctx));
-    if (r.reason) { say(r.reason, true); return Promise.resolve({ ok: false, reason: r.reason }); }
-    return putOnPlate(test, r.params, ((pg && pg.round) || 1) + 1);
-  }
-
   /** The test's own Slice: the card's Slice (the plate as it is), and its line here when it is done - the slice rows are under the tests. */
   function sliceTest(test) {
     var go = $('btn-sup-all'), pr = P();
@@ -3565,7 +3438,7 @@
       if (!started && Date.now() - t0 < 3000) return;
       clearInterval(timer);
       var ro = $('slice-readout');
-      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then tick the finalists.'
+      say(stt.fresh ? 'Sliced: ' + (ro ? ro.textContent : '') + ' Preview, Export and Send to printer are under the tests. Print it, then tick the one that printed best.'
                     : 'The slice did not finish: ' + (ro ? ro.textContent : ''), !stt.fresh);
     }, 250);
     return { ok: true };
@@ -3913,7 +3786,7 @@
       var rd = $('cal-' + t.id + '-round');
       if (rd) {
         var vals = choicesOf(t, ctx, plateParams(t, ctx));
-        rd.textContent = pg && t.history ? 'Printed so far: ' + vals.map(function (c) { return c.label; }).join(' · ') + '. Tick the best one.' : pg ? 'Round ' + pg.round + ' on the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the finalists.' : '';
+        rd.textContent = pg && t.history ? 'Printed so far: ' + vals.map(function (c) { return c.label; }).join(' · ') + '. Tick the best one.' : pg ? 'On the plate: ' + vals.map(function (c) { return c.label; }).join(', ') + '. Tick the one that printed best.' : '';
         rd.hidden = !pg;
       }
       /* the bed's good ones on this plate: a button each, the one in the row marked - another pressed goes in the row */
@@ -3991,11 +3864,9 @@
       });
     }
     ALL.forEach(function (t) {
-      var put = $('cal-' + t.id + '-put'), nb = $('cal-' + t.id + '-narrow'), lb = $('cal-' + t.id + '-lock'), ub = $('cal-' + t.id + '-unlock');
+      var put = $('cal-' + t.id + '-put'), lb = $('cal-' + t.id + '-lock'), ub = $('cal-' + t.id + '-unlock');
       if (put) put.addEventListener('click', function () { putOnPlate(t); });
-      if (nb) nb.addEventListener('click', function () { narrowRound(t); });
       if (lb) lb.addEventListener('click', function () { lockWinner(t); });
-      ['down', 'up'].forEach(function (dir) { var wb = $('cal-' + t.id + '-widen-' + dir); if (wb) wb.addEventListener('click', function () { widenRound(t, dir); }); });
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var rlb = $('cal-' + t.id + '-relock');
       if (rlb) rlb.addEventListener('click', function () { printLocked(t); });
@@ -4097,7 +3968,7 @@
   }
 
   api.card = { bands: function (id, p) { var t = TEST_BY_ID[id], ctx = context(); return t.plan(ctx, p || t.params(ctx)).bands; }, context: context, mode: function (m) { if (m) setMode(m); return C.mode; }, putOnPlate: function (id) { return putOnPlate(TEST_BY_ID[id]); }, printLocked: function (id) { return printLocked(TEST_BY_ID[id]); },
-               narrow: function (id) { return narrowRound(TEST_BY_ID[id]); }, widen: function (id, dir) { return widenRound(TEST_BY_ID[id], dir); }, lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
+               lock: function (id, value) { return lockWinner(TEST_BY_ID[id], value); },
                unlock: function (id) { return unlock(TEST_BY_ID[id]); }, useGoodBed: function (t) { return useGoodBed(t); }, render: render, store: store, exportCal: exportCal, importCalFile: importCalFile, takeFile: takeFile,
                busy: function () { return !!C.placing; } };
 

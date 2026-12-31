@@ -150,14 +150,20 @@ async function main() {
         /* THE WALLS AND INFILL GRID (the owner's sketch, 2026-12-30: wall loops 1 - 5 down the side, infill 10 - 50 across, "for testing different TPU Shores") */
         { const wf = T('wallfill'), wp = wf.params(pla), wpl = wf.plan(pla, wp), ov = wpl.pieces.map(p => p.printOver);
           const ext = (pl) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z = 0; pl.pieces.forEach(pc => { for (let i = 0; i < pc.soup.length; i += 3) { x0 = Math.min(x0, pc.soup[i] + pc.at[0]); x1 = Math.max(x1, pc.soup[i] + pc.at[0]); y0 = Math.min(y0, pc.soup[i + 1] + pc.at[1]); y1 = Math.max(y1, pc.soup[i + 1] + pc.at[1]); z = Math.max(z, pc.soup[i + 2]); } }); return [x1 - x0, y1 - y0, z].map(v => +v.toFixed(1)); };
-          check('the walls and infill grid: 25 blocks 20 x 20 x 20, walls 1 - 5 from the back row forward, infill 10 - 50 % left to right, each its own - gyroid, no top; ' + ext(wpl).join(' x ') + ' mm on the plate; nothing to pick or lock',
-            wpl.pieces.length === 25 && JSON.stringify(wp) === '{"from":10,"to":50,"size":20,"height":20,"tops":0}' && wf.noPick === true && !wf.result && wpl.bands.length === 0 &&
+          check('the walls and infill grid: 25 blocks 20 x 20 x 20, walls 1 - 5 from the back row forward, infill 10 - 50 % by 10 left to right, each its own - gyroid, no top; ' + ext(wpl).join(' x ') + ' mm on the plate; nothing to pick or lock',
+            wpl.pieces.length === 25 && JSON.stringify(wp) === '{"from":10,"step":10,"to":50,"size":20,"height":20,"tops":0}' && wf.noPick === true && !wf.result && wpl.bands.length === 0 &&
             JSON.stringify(ov.slice(0, 5).map(o => [o.walls, o.density])) === '[[1,10],[1,20],[1,30],[1,40],[1,50]]' && JSON.stringify(ov.filter((o, k) => k % 5 === 0).map(o => o.walls)) === '[1,2,3,4,5]' &&
             ov.every(o => o.pattern === 'gyroid' && o.topLayers === 0 && o.topThick === 0) && wpl.pieces[0].at[1] > wpl.pieces[20].at[1] && wpl.pieces[0].at[0] < wpl.pieces[4].at[0] &&
             wpl.pieces[12].name === 'Walls and infill block 3 walls 30 %' && CAL.isTestPiece(wpl.pieces[12].name) && ext(wpl)[0] === 124 && ext(wpl)[1] <= 170 && ext(wpl)[2] === 20, JSON.stringify([wp, ov[0], ext(wpl)]));
-          const w2 = wf.plan(pla, { from: 20, to: 150, size: 60, height: 8, tops: 3 });
-          check('...Infill from and to, Block size and height, Top layers: 20 - 99 % in five, 3 tops, 8 mm tall, no bigger than the bed has room for (' + ext(w2).join(' x ') + ')',
-            JSON.stringify(w2.pieces.slice(0, 5).map(p => p.printOver.density)) === '[20,40,60,79,99]' && w2.pieces.every(p => p.printOver.topLayers === 3) && ext(w2)[2] === 8 && ext(w2)[1] <= 170 && ext(w2)[0] <= 170, JSON.stringify(ext(w2))); }
+          const w2 = wf.plan(pla, { from: 20, step: 20, to: 150, size: 60, height: 8, tops: 3 });
+          check('...Block size and height, Top layers: 20 - 99 % by 20, 3 tops, 8 mm tall, no bigger than the bed has room for (' + ext(w2).join(' x ') + ')',
+            JSON.stringify(w2.pieces.slice(0, 4).map(p => p.printOver.density)) === '[20,40,60,80]' && w2.pieces.length === 20 && w2.pieces.every(p => p.printOver.topLayers === 3) && ext(w2)[2] === 8 && ext(w2)[1] <= 170 && ext(w2)[0] <= 170, JSON.stringify(ext(w2)));
+          /* FROM, STEP, TO (the owner, 2026-12-30: 5 - 50 spread over five gave uneven densities) */
+          const dn = (pl) => pl.pieces.filter(p => p.printOver.walls === 1).map(p => p.printOver.density);
+          const w3 = wf.plan(pla, { from: 5, step: 10, to: 50, size: 20, height: 20, tops: 0 }), w4 = wf.plan(pla, { from: 5, step: 5, to: 50, size: 20, height: 20, tops: 0 });
+          check('...Infill step: 5 to 50 by 10 is 5, 15, 25, 35, 45 - the values typed, none past To', JSON.stringify(dn(w3)) === '[5,15,25,35,45]' && !/Not on the plate/.test(w3.words), JSON.stringify(dn(w3)));
+          check('...more columns than the bed has room for: the blocks shrink (to 18 mm, a tab as wide as its numbers), the rest are named (' + ext(w4).join(' x ') + ')',
+            dn(w4).length === 7 && dn(w4)[6] === 35 && /Not on the plate: 40, 45, 50 %/.test(w4.words) && ext(w4)[0] <= 170 && ext(w4)[1] <= 170 && /18 mm square/.test(w4.words), JSON.stringify([dn(w4), ext(w4)])); }
         const big = fz.plan(pla, { start: 0.05, step: 0.05, bands: 12, dstart: 2, dstep: 0.5 });
         check('...eight rows at most; the point distance the field\'s', big.pieces.length === 41 && big.pieces[1].printOver.fuzzyDist === 0.5, big.pieces.length);
       }
@@ -632,58 +638,17 @@ async function main() {
       sy.length === 6 && sy.every(x => x.tests[0] === 'torture' && CAL.TORTURE[x.focus]) && new Set(sy.map(x => x.focus)).size === 6);
   }
 
-  section('2c. Rounds: finalists, a finer round, one winner');
+  section('2c. Plates: Start, Step, Stop, one winner');
   {
     const glow = ctxFor('bambu-pla-glow'), T = id => CAL.test(id);
     const plate = (id, ctx, p) => CAL.choicesOf(T(id), ctx, p).map(c => c.value);
     const F = T('first'), fctx = Object.assign({ firstLayerMm: 0.2 }, glow);
-    /* the owner's plate of 2026-12-02: 90 ... 135, finalists 110, 115, 120 */
-    const r2 = CAL.narrow(F, fctx, plate('first', fctx), [110, 115, 120]);
-    check('first layer flow, finalists 110 / 115 / 120: round 2 is 110 ... 120 by 2', JSON.stringify(r2.values) === '[110,112,114,116,118,120]', JSON.stringify(r2.values));
-    check('...and the plate it puts down is those six, tagged with them', JSON.stringify(plate('first', fctx, r2.params)) === '[110,112,114,116,118,120]' &&
-      F.plan(fctx, r2.params).pieces.every((p, i) => p.name.endsWith('(' + r2.values[i] + ')')));
-    /* the owner's round 2, 2026-12-02: 110 and 112 the clear choice, 110 the plate's lowest - two finalists bracket it: nothing past them */
-    const own = CAL.narrow(F, fctx, r2.values, [110, 112]);
-    check('...110 and 112 ticked on round 2 (110 its lowest): 110, 111, 112 - nothing past two finalists', JSON.stringify(own.values) === '[110,111,112]', JSON.stringify(own.values));
-    check('...one alone at the plate\'s end (110) still reaches past it: 106 ... 110', JSON.stringify(CAL.narrow(F, fctx, r2.values, [110]).values) === '[106,107,108,109,110]');
-    const r3 = CAL.narrow(F, fctx, r2.values, [114, 116]);
-    check('...round 3 between 114 and 116: by 1', JSON.stringify(r3.values) === '[114,115,116]', JSON.stringify(r3.values));
-    check('...one finalist in the middle of a plate, or two a step apart at the finest step: lock one', !!CAL.narrow(F, fctx, r2.values, [116]).reason && !!CAL.narrow(F, fctx, [113, 114, 115, 116], [114, 115]).reason);
-    const edge = CAL.narrow(F, fctx, plate('first', fctx), [135]);
-    check('...one at the end of the plate (135): the next round reaches past it (135 ... 145)', edge.values && edge.values[0] === 135 && edge.values[edge.values.length - 1] === 145, JSON.stringify(edge.values));
-    const QT = T('qtemp'), qp0 = QT.params(glow), tp = plate('qtemp', glow, Object.assign({}, qp0, { start: qp0.start + (qp0.bands - 1) * qp0.step, step: -qp0.step }));
-    const rt = CAL.narrow(QT, glow, tp, [tp[0], tp[1]]);
-    check('temperature: the hotter two of ' + tp.join(' / ') + ' -> a finer tower between them, high to low, even steps', rt.values && rt.values[0] === tp[0] && rt.values[rt.values.length - 1] === tp[1] && rt.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]) &&
-      rt.params.step < 0 && rt.params.bandMm === 5 && JSON.stringify(plate('qtemp', glow, rt.params)) === JSON.stringify(rt.values), JSON.stringify(rt.values));
-    const hiT = glow.base.rangeHigh + 10, top = CAL.narrow(QT, glow, [hiT - 2, hiT - 7, hiT - 12], [hiT - 2]);
-    check('...one at the hot end reaches past it, but never more than 10 C past the filament\'s stated top (Glow\'s ' + glow.base.rangeHigh + ' C): the round stops at ' + hiT + ', even steps', top.values && top.values[0] === hiT && top.values.every((v, i, a) => !i || a[i - 1] - v === a[0] - a[1]), JSON.stringify(top.values));
-    check('...and a pick already at the top of the range: lock it', !!CAL.narrow(QT, glow, [hiT, hiT - 5, hiT - 10], [hiT]).reason);
-    const rf = CAL.narrow(T('qflow'), glow, [0.93, 0.98, 1.03], [0.93, 0.98]);
-    check('flow ratio: 0.93 / 0.98 (0.93 the plate\'s lowest) -> five between them (no more: the owner\'s 8 squares, 2026-12-04), the squares tagged with them', JSON.stringify(rf.values) === '[0.93,0.94,0.96,0.97,0.98]' && JSON.stringify(plate('qflow', glow, rf.params)) === JSON.stringify(rf.values), JSON.stringify(rf.values));
-    const rc = CAL.narrow(T('qfan'), glow, [40, 70, 100], [70, 100]);
-    check('cooling: 70 / 100 % -> 70 ... 100 by 5 (100 is the top: nothing past it)', JSON.stringify(rc.values) === '[70,75,80,85,90,95,100]', JSON.stringify(rc.values));
-    /* CAN'T CALL IT (the owner's quick tower, 230 / 225 / 220: no band failed) */
-    /* WIDEN: DOWN / UP (the owner, 2026-12-17: "stick with the same scale being used, and stay closer to the end ranges originally set, going
-       up or down from there") - as many values as the plate, at its step, from the end it widens past (printed again, to read against) */
-    const wd = CAL.widen(QT, glow, [230, 225, 220], 'down'), wu = CAL.widen(QT, glow, [230, 225, 220], 'up');
-    check('widen: the tower 230 / 225 / 220 -> down 220 / 215 / 210, up 240 / 235 / 230 (hot at the bottom, as the tower prints), by 5', JSON.stringify(wd.values) === '[220,215,210]' &&
-      JSON.stringify(wu.values) === '[240,235,230]' && JSON.stringify(plate('qtemp', glow, wd.params)) === JSON.stringify(wd.values), JSON.stringify([wd.values, wu.values]));
-    check('...cooling 40 / 70 / 100: down 10 / 40 (nothing under 0), up nothing past 100, said', JSON.stringify(CAL.widen(T('qfan'), glow, [40, 70, 100], 'down').values) === '[10,40]' &&
-      /top of what this setting goes to \(100\)/.test(CAL.widen(T('qfan'), glow, [40, 70, 100], 'up').reason || ''));
-    check('...first layer flow 110 / 111 / 112: down 108 - 110, up 112 - 114, by 1', JSON.stringify(CAL.widen(F, fctx, [110, 111, 112], 'down').values) === '[108,109,110]' &&
-      JSON.stringify(CAL.widen(F, fctx, [110, 111, 112], 'up').values) === '[112,113,114]');
-    {
-      /* the owner's outer wall tower, 100 - 300 by 25 in 10 mm bands: up stops at what the wall reaches; down keeps the step and the band */
-      const wc = Object.assign({}, glow, { layerMm: 0.2, wallMm: 0.42, maxXY: 500, outerAccel: 5000, rows: Object.assign({}, glow.rows, { maxFlow: 40 }) });
-      const pl9 = [100, 125, 150, 175, 200, 225, 250, 275, 300], wo = T('wallout'), base = { start: 100, step: 25, bands: 9, band: 10, shape: 'square' };
-      const reach = Math.floor(Math.sqrt(5000 * 38)), dn = CAL.widen(wo, wc, pl9, 'down', base), upw = CAL.widen(wo, wc, pl9, 'up', base);
-      check('...the outer wall tower 100 - 300 by 25: down 100 to 10 by 25 (its 10 mm bands kept), up 300 to the wall\'s reach (' + reach + ' mm/s) and no further',
-        JSON.stringify(dn.values) === '[25,50,75,100]' && dn.params.step === 25 && dn.params.band === 10 && JSON.stringify(upw.values) === JSON.stringify([300, 325, 350, 375, 400, 425].filter(v => v <= reach)),
-        JSON.stringify([dn.values, dn.params, upw.values, upw.reason]));
-    }
+    /* PICK AND LOCK (the owner, 2026-12-30): Narrow down and Widen are gone - a plate is what Start, Step and Stop say, or a list of values */
+    check('no narrow, no widen: the module offers neither, and its page has no such button', CAL.narrow === undefined && CAL.widen === undefined && CAL.ROUND_RULES === undefined &&
+      !/cal-\w+-(narrow|widen)|Narrow down|Widen:/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8')));
+    check('...a plate given as values still prints them, tagged (the locked value\'s own print)', JSON.stringify(plate('first', fctx, Object.assign({}, F.params(fctx), { values: [110, 112, 114] }))) === '[110,112,114]' &&
+      F.plan(fctx, Object.assign({}, F.params(fctx), { values: [110, 112, 114] })).pieces.every((p, i) => p.name.endsWith('(' + [110, 112, 114][i] + ')')));
     check('Top surface: one of the dial-in now (the owner\'s order, 2026-12-10), after max flow', !CAL.test('qtop').optional && CAL.DIAL.map(d => d.test).indexOf('qtop') === CAL.DIAL.map(d => d.test).indexOf('maxflow') + 1 && CAL.catOf(CAL.test('qtop')) === 'top');
-    check('...narrowed like flow ratio: 1.00 / 1.05 -> five between them', JSON.stringify(CAL.narrow(CAL.test('qtop'), glow, [0.95, 1, 1.05, 1.1], [1, 1.05]).values) === '[1,1.01,1.02,1.04,1.05]');
-    check('...and 0.90 / 1.10 on the quick flow plate stays five, not eight', CAL.narrow(CAL.test('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.9, 1.1]).values.length === 5);
     /* the owner, 2026-12-10: "bed temp, then the temp cluster ... Then First layer flow ... Then first layer cooling ... Then full flow ratio. Then
        cooling. Then max ratio, top ratio, pressure advance, retraction, and wave" */
     check('the dial-in, in the owner\'s order of locks: bed, temperature, first layer flow, first layers fan, flow ratio, cooling, max flow, top surface, PA, retraction, waves',
@@ -700,8 +665,8 @@ async function main() {
     check('...first layer flow 100 to 120 by 5: five squares, one row', rng('first', 100, 5, 120, fctx) === '100,105,110,115,120');
     check('...top surface 95 to 105 by 5, and Stop below Start steps down', rng('qtop', 95, 5, 105) === '0.95,1,1.05' && rng('qtop', 105, 5, 95) === '1.05,1,0.95');
     check('...ten squares at most, held to the setting\'s range (flow ratio 0.40 ... 1.20)', rng('qflow', 30, 1, 130).split(',').length === 10 && rng('qflow', 30, 1, 130).split(',')[0] === '0.4');
-    const nr = CAL.narrow(T('qflow'), glow, [0.9, 0.95, 1, 1.05, 1.1], [0.95, 1]);
-    check('...a narrowed round still prints its own values, not Start to Stop', JSON.stringify(plate('qflow', glow, nr.params)) === JSON.stringify(nr.values), JSON.stringify([nr.values, plate('qflow', glow, nr.params)]));
+    const nrv = [0.95, 0.96, 0.98, 0.99, 1];
+    check('...a plate of listed values prints those, not Start to Stop', JSON.stringify(plate('qflow', glow, Object.assign({}, T('qflow').params(glow), { values: nrv }))) === JSON.stringify(nrv));
     /* FIRST LAYERS FAN: TWO LAYERS (the owner, 2026-12-10: "make the first layer cooling test only throw down 2 layers. The third layer is
        where most things start going a different direction, so I want that layer picked up in the cooling test with the tiles") */
     const ffc = Object.assign({ firstLayerMm: 0.2, layerMm: 0.16 }, glow), ff = T('firstfan').plan(ffc, T('firstfan').params(ffc));
@@ -1228,8 +1193,8 @@ async function main() {
         JSON.stringify(sp.result(free, 55)) === '{"smallPerimSpeed":55,"smallPerimR":5}' && CAL.RECORD_ROWS.smallPerimSpeed === 'slice-set-small-perim-speed' && CAL.RECORD_ROWS.smallPerimR === 'slice-set-small-perim-r');
       /* at 3.2 mm³/s 200 mm/s walls reach 42: shares that print, and one past them refused (every swatch of 25 - 100 % printed alike) */
       const hp = sp.plan(held, sp.params(held)), hv = hp.bands.map(b => b.value);
-      check('...held by the max flow: shares that all print differently (' + hv.join() + ' %), one past the reach refused',
-        !hp.refused && hv.length === 6 && hv[5] <= 21 && new Set(hv.map(v => 200 * v / 100)).size === 6 && /Max flow/.test(sp.plan(held, { start: 25, step: 15, bands: 6 }).refused || ''), JSON.stringify(hv));
+      check('...held by the max flow: shares that all print differently, on fives (' + hv.join() + ' %), one past the reach refused',
+        !hp.refused && JSON.stringify(hv) === '[5,10,15,20]' && /Max flow/.test(sp.plan(held, { start: 25, step: 15, bands: 6 }).refused || ''), JSON.stringify(hv));
       const qf = CAL.test('qflow'), at = r => qf.params({ rows: { flowRatio: r }, base: {} }).start, tp = CAL.test('temp').params({ base: { rangeLow: 235, rangeHigh: 270, nozzleTemp: 215 } });
       check('...quick flow ratio starts around a foaming filament\'s own (0.52: 40 %), else 90; a temperature tower never goes under the filament\'s lowest',
         at(0.52) === 40 && at(0.98) === 90 && tp.start + (tp.bands - 1) * tp.step >= 235, JSON.stringify([at(0.52), tp]));
@@ -1443,7 +1408,7 @@ async function main() {
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
     /* (a test of one value a print has no rounds - no Narrow or Widen; one with nothing to pick, no picks; one with its own boxes, those) */
-    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock']).concat(t.history || t.noPick || t.noRounds ? [] : ['narrow', 'widen-down', 'widen-up'])
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock'])
       .forEach(k => ids.push('cal-' + t.id + '-' + k)));
     CAL.TESTS.forEach(t => (t.fields ? t.fields.map(f => f.k) : ['start', 'step', 'stop'].concat(t.sel || [])).forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));

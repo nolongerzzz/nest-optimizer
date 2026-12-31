@@ -1022,3 +1022,22 @@ ironing, waves, wave stair, step-back limit, nonplanar domes, torture.
 - Flow ratio, quick: around the filament's own ratio where that is under 0.90 or over 1.10.
 - Temperature tower: no band under the filament's lowest.
 - Wall speed: two bands or more past the reach are refused.
+
+## Pick and Lock only: Narrow down and Widen removed (2026-12-30)
+
+The owner: *"Not really feeling the whole narrow down/widen function too much. Almost would rather have input flexibility on all tests so we
+can put exactly what needs to be on the plate for each test without any extras or bottlenecks"*; and on where rows such as 0.16, 0.38, 0.47
+came from: *"both narrow down, and just having a set piece amount with an odd start stop"*. They kept *"pick a band"*.
+
+- **Gone:** the Narrow down, Widen: down and Widen: up buttons on every test, `narrow()`, `widen()`, `ROUND_RULES`, and the line that said
+  what the next round would be. Also gone with it: *"Every one passed: the middle ... tick it alone and Lock"*, a rule the tests' own
+  reading texts contradicted.
+- **Stays:** tick one band, Lock. A plate is what Start, Step and Stop say. A closer look is a second plate with a smaller Step typed in;
+  the line under the ticks says so when more than one is ticked. `plan()` still takes a list of `values` (the locked value's own print, and
+  any round saved before this).
+- **Walls and infill grid** has Infill from, Infill step, Infill to: a column each Step, none past To (5 to 50 by 10 is 5, 15, 25, 35, 45).
+  Blocks shrink to 18 mm to fit the columns asked for (a tab narrower than that is narrower than its numbers); columns that still do not
+  fit are named in the panel.
+- **Small perimeters** defaults sit on fives (they were reach - 5 steps: 6, 22, 38 ...).
+- `print:calibrate-drive` runs to its end again (178): its filament list names the three Siraya TPU Air presets, and its small perimeters
+  swatches are the ones the max flow reaches.
