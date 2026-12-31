@@ -1457,13 +1457,16 @@ async function main() {
       const pls = T3.map(([id]) => CAL.test(id).plan(sc, CAL.test(id).params(sc)));
       check('three support tests, a piece a value, each its own distance as the part\'s own and nothing else; supports on for them - Tree, standing on the part, on their own layers, exact',
         T3.every(([id, key, vals], i) => pls[i].supports === true && pls[i].pieces.map(q => q.printOver[key]).join() === vals && pls[i].pieces.every(q => Object.keys(q.printOver).length === 1 && /^Support test /.test(q.name)) &&
-          JSON.stringify([pls[i].rows.supStyle, pls[i].rows.supRest, pls[i].rows.supIndep, pls[i].rows.supExactGap, pls[i].rows.supZOverXy]) === '["tree",' + (id !== 'suptop') + ',true,true,false]' &&
+          JSON.stringify([pls[i].rows.supStyle, pls[i].rows.supRest, pls[i].rows.supIndep, pls[i].rows.supExactGap, pls[i].rows.supZOverXy]) === '["tree",' + (id === 'supbot') + ',true,true,false]' &&
           JSON.stringify(CAL.test(id).result(sc, 0.27)) === '{"' + key + '":0.27}' && !/Not on the plate/.test(pls[i].words)), JSON.stringify(pls.map(q => q.pieces.map(p => p.printOver))));
-      /* the piece: the shelf's underside 10 mm over the slab ("5 is tight to pull with fingers"), the slab 8 mm past the shelf all round */
-      const so = CAL.supportC('0.2').soup, zs = [...new Set(so.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b);
-      let sx0 = 1e9, sx1 = -1e9; for (let i = 0; i < so.length; i += 3) if (Math.abs(so[i + 2] - 2) < 1e-6) { sx0 = Math.min(sx0, so[i]); sx1 = Math.max(sx1, so[i]); }
-      check('the piece: a 2 mm slab, the shelf\'s underside 10 mm over it, the slab 8 mm past the 20 mm shelf each side, its value raised on the shelf\'s top (no tab)', zs.includes(2) && zs.includes(12) && zs.includes(14) && zs[zs.length - 1] === 14.4 && sx0 === -18 && sx1 === 18 &&
-        Math.min(...so.filter((v, i) => i % 3 === 1)) === 0, JSON.stringify([zs, sx0, sx1]));
+      /* the XY distance's piece (the owner's box, 2026-12-31: "something like this would really find the sweet spot"): a pocket */
+      const so = pls[2].pieces[0].soup, zs = [...new Set(so.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b), px = so.filter((v, i) => i % 3 === 0), py = so.filter((v, i) => i % 3 === 1);
+      /* open underneath and at the front: no triangle lies flat on the plate inside the pocket, none stands across its mouth */
+      let floorIn = 0, mouth = 0; for (let t = 0; t < so.length; t += 9) { const X = [so[t], so[t + 3], so[t + 6]], Y = [so[t + 1], so[t + 4], so[t + 7]], Z = [so[t + 2], so[t + 5], so[t + 8]];
+        if (Z.every(z => z === 0) && X.every(x => Math.abs(x) < 9.99)) floorIn++; if (Y.every(y => y === 0) && X.every(x => Math.abs(x) < 9.99) && Math.max(...Z) <= 10) mouth++; }
+      check('...the XY test\'s piece: a pocket - a 2 mm roof on three 3 mm walls 10 mm tall, 26 x 18 mm outside (20 x 15 inside), open underneath and at the front, the value on top; its support on the plate',
+        zs[0] === 0 && zs.includes(10) && zs.includes(12) && zs[zs.length - 1] === 12.4 && Math.min(...px) === -13 && Math.max(...px) === 13 && Math.min(...py) === 0 && Math.max(...py) === 18 &&
+          floorIn === 0 && mouth === 0 && pls[2].rows.supRest === false && /a wall on three sides/.test(pls[2].words), JSON.stringify([zs, floorIn, mouth]));
       /* the top distance's piece (the owner, 2026-12-31: "This is all we need for the top Z test. A little too much plastic") */
       const st = pls[0].pieces[0].soup, tz = [...new Set(st.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b), tx = st.filter((v, i) => i % 3 === 0);
       check('...the top Z test\'s piece: no slab - the wall and the shelf on the plate, the underside 10 mm up, 20 mm wide, the value on top; its support on the plate',

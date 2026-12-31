@@ -11,7 +11,7 @@ import { serveRoot, routeCdn, launchOpts } from './cth-test/browser-lib.mjs';
 let passed = 0, failed = 0;
 const check = (name, ok, got) => { if (ok) passed++; else failed++; console.log((ok ? '  ok    ' : '  FAIL  ') + name + (ok ? '' : '  ' + got)); };
 /* (the top distance's piece has no slab: its shelf's underside is 10 mm over the plate, its support on the plate) */
-const HEIGHTS = { suptop: [0, 10], supbot: [2, 12], supxy: [2, 12] };
+const HEIGHTS = { suptop: [0, 10], supbot: [2, 12], supxy: [0, 10] };   /* (the XY piece: a pocket on the plate, three walls round its support) */
 
 function read(g) {
   const out = []; let x = 0, y = 0, z = 0, lh = 0.2, lw = 0.42, ft = '', body = false, m;
@@ -70,24 +70,36 @@ for (const [id, key, tol] of [['suptop', 'supTopZ', 0.012], ['supbot', 'supBotto
   /* each piece by where its wall stands: the part's outer wall between the slab and the shelf is the wall alone */
   const mv = read(out.g), wallMv = mv.filter((m) => m.z > SLAB + 1 && m.z < SHELF - 1 && /wall/i.test(m.ft)), supMv = mv.filter((m) => /^Support/.test(m.ft) && m.z > SLAB + 0.01 && m.z < SHELF + 0.01);
   const walls = [];
-  wallMv.forEach((m) => { let w = walls.find((q) => Math.abs(q.cx - m.x) < 24 && Math.abs(q.cy - m.y) < 6); if (!w) { w = { cx: m.x, cy: m.y, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 }; walls.push(w); }
+  /* (a move belongs to the piece whose walls so far it lies within 4 mm of: the pieces stand 6 mm apart) */
+  wallMv.forEach((m) => { let w = walls.find((q) => m.x > q.x0 - 4 && m.x < q.x1 + 4 && m.y > q.y0 - 4 && m.y < q.y1 + 4); if (!w) { w = { cx: m.x, cy: m.y, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 }; walls.push(w); }
     w.x0 = Math.min(w.x0, m.x, m.x0); w.x1 = Math.max(w.x1, m.x, m.x0); w.y0 = Math.min(w.y0, m.y, m.y0); w.y1 = Math.max(w.y1, m.y, m.y0); });
+  /* (...and two runs of one piece's walls that began apart are one piece) */
+  for (let again = true; again;) { again = false;
+    for (let i = 0; i < walls.length && !again; i++) for (let j = i + 1; j < walls.length; j++) { const p = walls[i], q = walls[j];
+      if (p.x0 < q.x1 + 4 && q.x0 < p.x1 + 4 && p.y0 < q.y1 + 4 && q.y0 < p.y1 + 4) { p.x0 = Math.min(p.x0, q.x0); p.x1 = Math.max(p.x1, q.x1); p.y0 = Math.min(p.y0, q.y0); p.y1 = Math.max(p.y1, q.y1); walls.splice(j, 1); again = true; break; } } }
   /* the plate's rows run back to front and each row left to right, as the plan's pieces do */
   walls.sort((a, b) => Math.abs(a.y0 - b.y0) > 10 ? b.y0 - a.y0 : a.x0 - b.x0);
   const vals = parts.map((p) => +p.over[key]);
   const got = walls.map((w, i) => {
-    const s = supMv.filter((m) => m.x > w.x0 - 6 && m.x < w.x1 + 6 && m.y < w.y0 + 2 && m.y > w.y0 - 22);
+    const s = id === 'supxy' ? supMv.filter((m) => m.x > w.x0 && m.x < w.x1 && m.y < w.y1 && m.y > w.y0 - 3) : supMv.filter((m) => m.x > w.x0 - 6 && m.x < w.x1 + 6 && m.y < w.y0 + 2 && m.y > w.y0 - 22);
     if (!s.length) return null;
     const zTop = Math.max(...s.map((m) => m.z)), low = s.reduce((a, m) => (m.z - m.lh < a.z - a.lh ? m : a));
     /* the support beside the wall, up to its top under the shelf (the wall runs up to the shelf): its nearest bead's edge to the wall's outer bead's edge */
     const mid = s.filter((m) => m.z > SLAB + 1.5), near = Math.max(...mid.map((m) => Math.max(m.y, m.y0)));
     const nb = mid.find((m) => Math.max(m.y, m.y0) === near);
+    if (id === 'supxy') {
+      /* THE POCKET: the walls' outer beads run 0.21 inside its outside (w: their centrelines), the walls 3 mm thick - the support's nearest
+         bead edge to the left wall, the right wall and the back wall */
+      const h = (m) => m.lw / 2, L = Math.min(...mid.map((m) => Math.min(m.x, m.x0) - h(m))) - (w.x0 - 0.21 + 3), R = (w.x1 + 0.21 - 3) - Math.max(...mid.map((m) => Math.max(m.x, m.x0) + h(m))),
+        B = (w.y1 + 0.21 - 3) - Math.max(...mid.map((m) => Math.max(m.y, m.y0) + h(m)));
+      return { top: +(SHELF - zTop).toFixed(3), foot: 0, xy: +Math.min(L, R, B).toFixed(3), sides: [L, R, B].map((v) => +v.toFixed(3)) };
+    }
     return { top: +(SHELF - zTop).toFixed(3), foot: onPart ? +(low.z - low.lh - SLAB).toFixed(3) : 0, xy: +(w.y0 - 0.21 - near - (nb ? nb.lw / 2 : 0.21)).toFixed(3) };
   });
   if (VERBOSE) console.log('   ' + id + ' ' + JSON.stringify(vals) + '\n   ' + JSON.stringify(got));
   const k = key === 'supTopZ' ? 'top' : key === 'supBottomZ' ? 'foot' : 'xy';
   check(id + ': ' + vals.length + ' pieces, each as its tab says - ' + vals.join(', ') + ' mm (printed ' + got.map((q) => q && q[k]).join(', ') + ')',
-    walls.length === vals.length && got.every((q, i) => q && Math.abs(q[k] - vals[i]) <= tol), JSON.stringify(got));
+    walls.length === vals.length && got.every((q, i) => q && Math.abs(q[k] - vals[i]) <= tol && (!q.sides || q.sides.every((v) => Math.abs(v - vals[i]) <= tol))), JSON.stringify(got));
   const others = k === 'top' ? ['foot', 'xy'] : k === 'foot' ? ['top', 'xy'] : ['top', 'foot'];
   check('   ...and the other two distances the same on every piece (' + others.map((o) => o + ' ' + [...new Set(got.map((q) => q && q[o]))].join('/')).join(', ') + ')',
     others.every((o) => { const v = got.map((q) => q && q[o]); return Math.max(...v) - Math.min(...v) <= (o === 'xy' ? 0.06 : 0.012); }), JSON.stringify(got));

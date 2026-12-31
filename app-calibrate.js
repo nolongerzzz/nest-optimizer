@@ -852,32 +852,41 @@
    * at the back, a shelf out over the slab, the shelf's underside SUPC.open above the slab's top. The support stands on the slab (the bottom
    * distance), holds the shelf (the top distance) and runs beside the wall (the xy distance); open at the front and both sides for fingers.
    */
-  var SUPC = { w: 20, shelf: 15, wall: 3, slab: 2, open: 10, top: 2, margin: 8, lip: 3, gap: 6 };
-  /** One piece about x = 0, its front at y = 0, `text` raised on the shelf's top. noSlab: the wall and the shelf alone, on the plate. { soup, w, d, h } */
+  var SUPC = { w: 20, shelf: 15, wall: 3, slab: 2, open: 10, top: 2, lip: 3, gap: 6 };
+  /** One piece about x = 0, its front at y = 0, `text` raised on its top. kind 'top' / 'bottom' / 'xy'. { soup, w, d, h } */
   function supportC(text, style, kind) {
-    /* THE SLAB PAST THE SHELF ALL ROUND (SUPC.margin): a tree goes to the plate when it can reach it, round the edge of a slab the shelf's
-       own size (measured 2026-12-31) - 8 mm of slab past the shelf and it stands on the part, where the bottom distance is.
-       NO SLAB FOR THE TOP DISTANCE, AND NO TAB (the owner, 2026-12-31, the plate cut at 2.2 mm: "This is all we need for the top Z test.
-       A little too much plastic ... The labels can go right on top of the pieces"): the wall and the shelf, the support on the plate */
-    /* kind 'top': no slab. 'bottom': the slab the shelf's own footprint and SUPC.lip in front (the owner, 2026-12-31, the slab cut back
-       to the shelf: "Bottom Z just needs a little trimming of the excess fat"). Otherwise the slab SUPC.margin past the shelf all round */
-    var noSlab = kind === 'top' || kind === true, trim = kind === 'bottom';
-    var C = SUPC, M = noSlab || trim ? 0 : C.margin, F = trim ? C.lip : M, x = C.w / 2, D = C.shelf + C.wall, z1 = noSlab ? 0 : C.slab, z2 = z1 + C.open, H = z2 + C.top, out = [];
-    if (!noSlab) box(-x - M, 0, 0, x + M, F + D + M, z1, out);     /* the slab */
+    /* 'top': NO SLAB, AND NO TAB (the owner, 2026-12-31, the plate cut at 2.2 mm: "This is all we need for the top Z test. A little too much
+       plastic ... The labels can go right on top of the pieces"): the wall and the shelf, the support on the plate.
+       'bottom': the slab the shelf's own footprint and SUPC.lip in front ("Bottom Z just needs a little trimming of the excess fat"); the
+       tree is planned the part first, so it stands on the slab (app-supports-card.js ownOpts).
+       'xy': A POCKET (the owner's box, 2026-12-31: "for the xy distance, I'm thinking a something like this would really find the sweet
+       spot") - a roof on three walls, open at the front and underneath, the support boxed in by a wall on three sides, on the plate */
+    var C = SUPC, x = C.w / 2, D = C.shelf + C.wall, out = [];
+    if (kind === 'xy') {
+      var X = x + C.wall, Hx = C.open + C.top;
+      box(-X, 0, 0, -x, D, C.open, out);                 /* the left wall */
+      box(x, 0, 0, X, D, C.open, out);                   /* the right wall */
+      box(-x, C.shelf, 0, x, D, C.open, out);            /* the back wall */
+      box(-X, 0, C.open, X, D, Hx, out);                 /* the roof */
+      faceTagFlat(text, 0, D / 2, Hx, Hx + 0.4, TAG.px, C.w - 3, out);
+      return { soup: out, w: 2 * X, d: D, h: Hx };
+    }
+    var slab = kind === 'bottom', F = slab ? C.lip : 0, z1 = slab ? C.slab : 0, z2 = z1 + C.open, H = z2 + C.top;
+    if (slab) box(-x, 0, 0, x, F + D, z1, out);           /* the slab */
     box(-x, F + C.shelf, z1, x, F + D, z2, out);          /* the wall at the back */
     box(-x, F, z2, x, F + D, H, out);                     /* the shelf */
     faceTagFlat(text, 0, F + D / 2, H, H + 0.4, TAG.px, C.w - 3, out);
-    return { soup: out, w: C.w + 2 * M, d: F + D + M, h: H };
+    return { soup: out, w: C.w, d: F + D, h: H };
   }
   /* The three support tests: which distance each C carries as its part's own (printOver), and what the others are called in the words */
   var SUPTEST = {
     supTopZ: { name: 'top Z', words: 'top Z distance - the gap between the support\'s top and the shelf\'s underside' },   /* (no slab: supportC) */
     supBottomZ: { name: 'bottom Z', words: 'bottom Z distance - the gap between the slab and the support\'s foot' },
-    supXy: { name: 'XY', words: 'support/object XY distance - the gap between the support and the wall at the back' }
+    supXy: { name: 'XY', words: 'support/object XY distance - the gap between the support and the three walls round it' }
   };
   /** A C for each value side by side, each with `key` (supTopZ / supBottomZ / supXy) as its own; tree supports on, standing on the slab. */
   function supportPlan(ctx, key, vals) {
-    var T = SUPTEST[key], G = SUPC.gap, noSlab = key === 'supTopZ', kind = noSlab ? 'top' : key === 'supBottomZ' ? 'bottom' : 'full', one = supportC('0', ctx.tagStyle, kind), bed = (ctx.bedMm || 180) - 30;
+    var T = SUPTEST[key], G = SUPC.gap, kind = key === 'supTopZ' ? 'top' : key === 'supBottomZ' ? 'bottom' : 'xy', noSlab = kind !== 'bottom', one = supportC('0', ctx.tagStyle, kind), bed = (ctx.bedMm || 180) - 30;
     var fitX = Math.max(1, Math.floor((bed + G) / (one.w + G))), fitY = Math.max(1, Math.floor((bed + G) / (one.d + G))), cut = vals.slice(fitX * fitY);
     vals = vals.slice(0, fitX * fitY);
     var n = vals.length, rows = Math.ceil(n / fitX), perRow = Math.ceil(n / rows);
@@ -892,9 +901,10 @@
       /* tree supports that may stand on the part; on their own layers and to the dot, so a distance that is no whole layer prints as typed */
       rows: Object.assign({}, TEST_ROWS, { supStyle: 'tree', supRest: !noSlab, supIndep: true, supExactGap: true, supZOverXy: false }),
       bands: vals.map(function (v) { return { label: v + ' mm', value: v }; }),
-      words: n + ' piece' + (n === 1 ? '' : 's') + ', each ' + (noSlab ? 'a wall and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the plate, with a tree support under the shelf standing on the plate. '
+      words: n + ' piece' + (n === 1 ? '' : 's') + ', each ' + (kind === 'xy' ? 'a pocket ' + SUPC.w + ' mm wide, ' + SUPC.shelf + ' deep and ' + SUPC.open + ' high - a roof on three walls, open at the front and underneath - with a tree support inside it standing on the plate, a wall on three sides of it. '
+          : noSlab ? 'a wall and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the plate, with a tree support under the shelf standing on the plate. '
           : 'a slab, a wall at the back and a shelf ' + SUPC.w + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the slab, with a tree support under the shelf standing on the slab. ') +
-        'Each has its own ' + T.words + ': ' + vals.join(', ') + ' mm. The other ' + (noSlab ? 'distances are' : 'two distances are') + ' the Supports rows\' for every piece. Supports are on for this test: Tree, ' + (noSlab ? '' : 'May rest on the part, ') + 'on their own layers, the gaps exact. Slice builds them. The value is on top of each shelf.' +
+        'Each has its own ' + T.words + ': ' + vals.join(', ') + ' mm. The other ' + (noSlab ? 'distances are' : 'two distances are') + ' the Supports rows\' for every piece. Supports are on for this test: Tree, ' + (noSlab ? '' : 'May rest on the part, ') + 'on their own layers, the gaps exact. Slice builds them. The value is on top of each piece.' +
         (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' mm - no room. Raise Step, or print them as a second plate.' : '')
     };
   }
@@ -2234,9 +2244,9 @@
       params: function () { return { start: 0.1, step: 0.05, bands: 7 }; },
       read: 'Look at each foot before you pull: one that came loose or leaned during the print has too much distance. Then pull the supports and look at the slab where each stood. Too small: the foot will not let go, or leaves a patch torn into the slab. Pick the smallest distance whose foot held through the print and came off the slab clean.' }),
     supportTest('supxy', 'supXy', 'Support: XY distance', { lo: 0.2, hi: 3,
-      fixes: 'Supports fused to the wall beside them, or standing so far off that the overhang next to the wall droops. A wall for each support/object XY distance, the support beside it.',
+      fixes: 'Supports fused to the walls beside them, or standing so far off that the overhang next to a wall droops. A pocket for each support/object XY distance, the support boxed in by its three walls.',
       params: function () { return { start: 0.2, step: 0.1, bands: 7 }; },
-      read: 'Pull each support and look at the wall at the back and at the shelf\'s underside along it. Too small: the support is stuck to the wall or leaves marks down it. Too large: the strip of shelf beside the wall had nothing under it and droops. Pick the smallest distance that leaves the wall clean. The least a support stands off a wall here is 0.2 mm (measured: 0.05, 0.1 and 0.15 all print as 0.2), so the test starts there.' }),
+      read: 'Pull each support out of its pocket by the front, the largest distance first, and feel how it comes: too small and it is wedged or stuck to the walls, and leaves marks down them. Then look at the roof\'s underside along the three walls: too large and the strip beside each wall had nothing under it and droops. Pick the smallest distance whose support slides out and leaves the walls clean. The least a support stands off a wall here is 0.2 mm (measured: 0.05, 0.1 and 0.15 all print as 0.2), so the test starts there.' }),
     /*
      * FIRST LAYERS FAN (the owner, 2026-12-08: "a cooling by layer test, so I can find the sweet spot for each filament ... I think the matte
      * likes more cooling than the standard petg on the initial layers"): tiles, each its own fan on the layers the filament holds its fan back

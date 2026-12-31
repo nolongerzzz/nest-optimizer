@@ -1144,3 +1144,9 @@ the excess fat"*, and of the tree going round it: *"That's because of a rule tha
 the shelf's own footprint and 3 mm in front (`supportC(text, style, 'bottom')`, `SUPC.lip`). On a slab that size the tree went partly to
 the plate (the planner takes the plate's way down wherever it has one), so a part with its own bottom distance is planned the part first
 (`flowKnobs.restFirst` -> nso_support_flow.js `o.restFirst`: no branch looks for the plate's own way down). Nothing else uses it.
+
+**The XY piece is a pocket (2026-12-31).** The owner, with a box cut open at the front and underneath: *"for the xy distance, I'm thinking
+a something like this would really find the sweet spot."* `supportC(text, style, 'xy')`: a 2 mm roof on three 3 mm walls 10 mm tall, 20 x
+15 mm inside, open at the front and underneath, on the plate - the tree boxed in by a wall on three sides, so how it pulls out is the
+reading. No slab on it (May rest on the part off); the wide slab is gone from every piece (`SUPC.margin` removed). Read from the G-code:
+the support's nearest bead to the left, right and back walls, each the value on the piece, 0.2 to 0.8.
