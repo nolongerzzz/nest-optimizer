@@ -580,7 +580,7 @@ async function main() {
   await put('efoot');
   check('...the next test: the infill, walls and speed back as they were', [await val('slice-set-density'), await val('slice-set-walls'), await val('slice-set-speed-pct')], [clRowsWas[0], clRowsWas[1], clRowsWas[2]]);
   console.log('-- waves: the wide band at one value of each lever');
-  await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; });
+  await page.evaluate(() => { document.getElementById('cal-sec-special').open = true; document.getElementById('cal-sec-overhangs').open = true; });
   check('PETG on the A1 mini starts at 4 mm/s, 300, fan 35, 0.35 / 0.15', await page.evaluate(() => ['speed', 'accel', 'fan', 'spacing', 'flow'].map((k) => document.getElementById('cal-waves-' + k).value)), ['4', '300', '35', '0.35', '0.15']);
   const own = await page.evaluate(() => ['temp', 'floorFan', 'floorSpeed', 'floorWallSpeed', 'floorWalls', 'capSpeed'].map((k) => { const el = document.getElementById('cal-waves-' + k); return [el.value, el.placeholder]; }));
   check('...the fields on "the profile\'s" empty, the number they stand for in grey (the owner, 2026-12-20: "a reference point to adjust from")',

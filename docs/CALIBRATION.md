@@ -1073,3 +1073,10 @@ followed by a few layers of solid, on repeat. I'm thinking that alone will be th
   the order the card says - solid, then (5 sparse, a bridge, 2 solid) three times.
 - **The dial-in follows the card top to bottom:** temperature, first layers fan, cooling, flow ratio, first layer flow, top surface, max
   flow, pressure advance, retraction, waves - ten steps. The bed is optional and no longer one of them.
+
+## An Overhangs section; Special below Reference (2026-12-30)
+
+The owner: *"I want to make an Overhangs section to put waves in ... Thinking Just Waves and wave Stair move. Stick the Special section
+below the new Reference Tests."* The card's sections, top to bottom: Temp, Flow, Pressure advance, Wall speed, Retraction, Overhangs (Waves,
+Wave stair), Reference tests, Special tests (Step-back limit, Nonplanar domes, the two Ironing tests, Torture test, Clarity). The printer's
+own overhang-limit and support Z-gap tests are still to be designed into Overhangs.

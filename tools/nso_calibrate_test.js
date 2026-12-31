@@ -1422,21 +1422,25 @@ async function main() {
     check('app-calibrate.js loads after app-print.js', sA > 0 && sC > sA);
     const quickAt = html.indexOf('id="cal-group-quick"'), wrongAt = html.indexOf('id="cal-group-wrong"');
     const refAt = html.indexOf('id="cal-sec-reference"');
-    const secAt = ['temp', 'flow', 'pa', 'retract', 'special'].map(k => html.indexOf('id="cal-sec-' + k + '"'));
-    const within = (id, k) => { const a = html.indexOf('id="cal-test-' + id + '"'), i = ['temp', 'flow', 'pa', 'retract', 'special'].indexOf(k); return a > secAt[i] && (i === 4 || a < secAt[i + 1]); };
-    check('Dial in first and open, its sections Temp, Flow, Pressure advance, Retraction, Special in that order, every test in its own, then What\'s wrong?',
-      quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAt.every((a, i) => a > quickAt && (i === 0 || a > secAt[i - 1])) && wrongAt > secAt[4] && html.indexOf('id="cal-group-fine"') < 0 &&
+    /* the sections, top to bottom (the owner, 2026-12-30: an Overhangs section for Waves and the Wave stair; "Stick the Special section below the new Reference Tests") */
+    const SECS = ['temp', 'flow', 'pa', 'speed', 'retract', 'overhangs', 'reference', 'special'];
+    const secAll = SECS.map(k => html.indexOf('id="cal-sec-' + k + '"')), secAt = secAll;
+    const within = (id, k) => { const a = html.indexOf('id="cal-test-' + id + '"'), i = SECS.indexOf(k); return a > secAll[i] && (i === SECS.length - 1 ? a < wrongAt : a < secAll[i + 1]); };
+    check('Dial in first and open, its sections Temp, Flow, Pressure advance, Wall speed, Retraction, Overhangs, Reference, Special in that order, every test in its own, then What\'s wrong?',
+      quickAt > 0 && /id="cal-group-quick" open/.test(html) && secAll.every((a, i) => a > quickAt && (i === 0 || a > secAll[i - 1])) && wrongAt > secAll[7] && html.indexOf('id="cal-group-fine"') < 0 &&
         within('qtemp', 'temp') && html.indexOf('id="cal-test-temp"') < 0 && html.indexOf('id="cal-test-qfan"') < 0 && within('fan', 'temp') && within('qflow', 'flow') && html.indexOf('id="cal-test-flow"') < 0 &&
         within('maxflow', 'flow') && within('first', 'flow') && within('qtop', 'flow') && within('pa', 'pa') && within('paline', 'pa') && within('retract', 'retract') && within('retcone', 'retract') &&
-        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'special') && within('stair', 'special') && within('torture', 'special') && within('clarity', 'special'));
+        within('wallout', 'speed') && within('wallin', 'speed') && within('smallperim', 'speed') &&
+        within('firstfan', 'temp') && within('bed', 'temp') && within('efoot', 'flow') && within('waves', 'overhangs') && within('stair', 'overhangs') && html.indexOf('id="cal-test-waves"') < html.indexOf('id="cal-test-stair"') &&
+        within('wavestep', 'special') && within('npdome', 'special') && within('ironflat', 'special') && within('ironcurve', 'special') && within('torture', 'special') && within('clarity', 'special'));
     check('the Temp section in the owner\'s order (2026-12-30): Nozzle temperature, Cooling: first layers, Cooling: full part, Bed temperature (optional)',
       ['qtemp', 'firstfan', 'fan', 'bed'].map(i => html.indexOf('id="cal-test-' + i + '"')).every((a, i, arr) => a > secAt[0] && a < secAt[1] && (i === 0 || a > arr[i - 1])) &&
         ['sparse', 'solid', 'repeats', 'gap', 'start', 'step', 'stop'].every(k => html.indexOf('id="cal-fan-' + k + '"') > 0) && html.indexOf('id="cal-fan-shape"') < 0);
     check('the Flow section in the owner\'s order (2026-12-30): Flow ratio, First layer, Top surface, Max flow, Elephant foot - one flow ratio test, the long one off the card but still what it is built on',
       ['qflow', 'first', 'qtop', 'maxflow', 'efoot'].map(i => html.indexOf('id="cal-test-' + i + '"')).every((a, i, arr) => a > secAt[1] && a < secAt[2] && (i === 0 || a > arr[i - 1])) &&
         CAL.test('qflow').title === 'Flow ratio' && !CAL.ALL.some(t => t.id === 'flow') && !!CAL.test('flow') && CAL.catOf(CAL.test('qflow')) === 'flow');
-    check('Reference tests, the last section: the fuzzy skin wall and the walls and infill grid, neither with a pick or a lock on the page (the owner, 2026-12-30)',
-      refAt > secAt[4] && refAt < wrongAt && html.indexOf('id="cal-test-clarity"') < refAt && html.indexOf('id="cal-test-fuzzy"') > refAt && html.indexOf('id="cal-test-wallfill"') > refAt && html.indexOf('id="cal-test-wallfill"') < wrongAt &&
+    check('Reference tests, above Special: the fuzzy skin wall and the walls and infill grid, neither with a pick or a lock on the page (the owner, 2026-12-30)',
+      within('fuzzy', 'reference') && within('wallfill', 'reference') && refAt < wrongAt &&
         html.indexOf('cal-sec-surface') < 0 && !/id="cal-(fuzzy|wallfill)-(pick|lock|narrow|unlock|relock)"/.test(html));
     check('the page has every test\'s words (node tools/nso_calibrate_markup.js)', require('./nso_calibrate_markup.js').sync(html).changed.length === 0);
     check('each quick print\'s time on the page is its own (the slicer\'s estimate with the warm-up)', CAL.QUICK.every(t => html.includes(t.title + ' <span class="cal-min">about ' + t.minutes + ' min</span>')));
