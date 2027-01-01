@@ -69,6 +69,26 @@ withApp(async (page, logs) => {
     check('...and the exported G-code has 0.27 under and over it', sp.length === 3 && Math.abs(sp[0][0] - sp[0][1] - 20 - 0.27) < 0.011 && Math.abs(up[0] - up[1] - sp[2][0] - 0.27) < 0.011, JSON.stringify(near));
   }
 
+  /* THE PRINT CARD'S OWN SLICE BUTTON (2027-01-02: the checks above call the slicer; the button, with Supports unticked, first took every
+     support off the plate - the separators with them - and three tiers were sliced into one) */
+  await page.evaluate(() => { if (NSO_MICROSCOPE.isOpen && NSO_MICROSCOPE.isOpen()) NSO_MICROSCOPE.close(); });
+  await page.evaluate(() => { document.getElementById('opt-stack').value = '3'; document.getElementById('opt-fill').value = 'off'; return runOptimize(); });
+  const was = await look();
+  for (const on of [false, true]) {
+    await page.evaluate(on => { const m = document.getElementById('menu-supports'); m.open = true; const b = document.getElementById('sup-on'); if (b.checked !== on) b.click(); }, on);
+    await page.waitForFunction(() => !document.getElementById('btn-sup-all').disabled, null, { timeout: 15000 });
+    const before = await page.evaluate(() => { const r = NSO_Print.card.state().result; window.__was = r; return !!r; });
+    await page.evaluate(() => document.getElementById('btn-sup-all').click());
+    await page.waitForFunction(() => { const s = NSO_Print.card.state(); return !s.busy && s.result && s.result !== window.__was; }, null, { timeout: 60000 }).catch(() => {});
+    const now = await look(), bytes = await page.evaluate(() => { const r = NSO_Print.card.state().result; return r && r !== window.__was ? Array.from(r.bytes) : null; });
+    let top = 0, support = false;
+    if (bytes) { const zip = R3.openZip(Uint8Array.from(bytes)), g = new TextDecoder().decode(await zip.read(zip.names().find(n => /plate_1\.gcode$/.test(n))));
+      g.split('\n').forEach(l => { const m = /^; Z_HEIGHT: ([\d.]+)/.exec(l); if (m) top = Math.max(top, +m[1]); if (/^; FEATURE: Support interface/.test(l)) support = true; }); }
+    check('Slice pressed with Supports ' + (on ? 'ticked' : 'unticked') + ': the separators stay, all three tiers are in the file', now.n === was.n && now.sep === 2 && Math.abs(top - 62) < 0.25 && support, JSON.stringify([was.n, now.n, now.sep, top, support]));
+  }
+  const gone = await page.evaluate(() => { const ids = state.models.filter(m => m.nsoStack && m.nsoStack.separator).map(m => m.id); window.__keep = state.placed; state.placed = state.placed.filter(p => !ids.includes(p.sourceId)); return NSO_Print.card.slice().then(r => { state.placed = window.__keep; return r; }).then(r => ({ ok: r.ok, reason: r.reason })); });
+  check('with the separators gone, Slice refuses instead of dropping tiers into each other', !gone.ok && /same place/.test(gone.reason), gone.reason);
+
   // every piece locked: the arrangement is kept and stacked as it stands
   await page.evaluate(() => { if (NSO_MICROSCOPE.isOpen && NSO_MICROSCOPE.isOpen()) NSO_MICROSCOPE.close(); });
   await page.evaluate(() => { document.getElementById('opt-stack').value = 'off'; runOptimize(); });

@@ -586,10 +586,12 @@ var NSO_SUPPORTS_CARD = (function () {
 
   /* The supports standing on the plate for a piece. The app's own Remove
      takes a piece off the plate and keeps its model, so the model list
-     alone would still count it. */
+     alone would still count it.
+     A STACK'S SEPARATORS (app-nest.js) are not among them: they are Optimize's, part of how the plate stands, not supports this card
+     built. Counted here, Slice with Supports unticked took them off, and the tiers over them fell into the first (2027-01-02). */
   function supportsOf(hostId) {
     return (state.models || []).filter(function (m) {
-      return m && m.nsoSupport && m.nsoSupport.hostSourceId === hostId && !!placedOf(m.id);
+      return m && m.nsoSupport && !m.nsoSupport.stack && m.nsoSupport.hostSourceId === hostId && !!placedOf(m.id);
     });
   }
   function cardSupports(hostId, regionId) {
@@ -2523,6 +2525,8 @@ var NSO_SUPPORTS_CARD = (function () {
   function printCard() { return !!$('sup-on'); }
   function supportsOn() { var b = $('sup-on'); if (b) return !!b.checked; var st = $('sup-style'); return !(st && st.value === 'none'); }
   function styleNone() { return !supportsOn(); }
+  /* the plate is stacked (Optimize's Stack): its separators stand on it */
+  function stacked() { return (state.models || []).some(function (m) { return m && m.nsoSupport && m.nsoSupport.stack && !!placedOf(m.id); }); }
   /* STYLE NONE: no supports are built - Generate slices the plate as it stands (the raft, if it has layers, under it), ready for Preview */
   function sliceOnly() {
     var P = window.NSO_Print && window.NSO_Print.card;
@@ -2531,7 +2535,7 @@ var NSO_SUPPORTS_CARD = (function () {
     S.sliceWhy = null; SL.busy = true; sync(); sliceLine('Slicing the plate', false);
     return P.slice({ onStage: function (t) { if (SL.busy) sliceLine(t, false); } }).then(function (r) {
       SL.busy = false; SL.last = r;
-      if (r.ok) sliceLine((supportsOn() ? 'Sliced: ' : 'Sliced, no supports built: ') + r.line + '. Preview opens it.', false);
+      if (r.ok) sliceLine((stacked() ? 'Sliced, the stack on its separators' + (supportsOn() ? ' (no other supports are built on a stacked plate)' : '') + ': ' : supportsOn() ? 'Sliced: ' : 'Sliced, no supports built: ') + r.line + '. Preview opens it.', false);
       else sliceLine(r.reason, !r.cancelled);
       sync();
       return r;
@@ -2573,6 +2577,9 @@ var NSO_SUPPORTS_CARD = (function () {
     var ids = realIds();
     if (!ids.length) { S.msg = { text: 'Nothing on the plate to slice.', bad: true }; sync(); return Promise.resolve({ ok: false, reason: 'empty plate' }); }
     if (!supportsOn()) { plateTakeOff(); return sliceOnly(); }
+    /* A stacked plate is held by its separators. Read piece by piece, every upper tier "hangs" over its whole underside, and trees
+       would be built up through the tiers to hold it. */
+    if (stacked()) return sliceOnly();
     if (S.printSig && S.printSig === printSig()) return sliceOnly();
     var done = function (r) {
       if (r && r.ok) { S.printSig = printSig(); return r; }
@@ -2611,7 +2618,7 @@ var NSO_SUPPORTS_CARD = (function () {
   }
   function generate(pre) {
     if (printCard()) return printSlice(pre);
-    if (styleNone()) return sliceOnly();
+    if (styleNone() || stacked()) return sliceOnly();
     if (S.wide) return generateWide();
     if (S.hostId == null) return Promise.resolve({ ok: false, reason: 'no piece' });
     var badKnob = S.mode === 'custom' ? knobBad() : null;

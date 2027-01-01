@@ -1802,6 +1802,32 @@
       ' into the printer\'s no-print area (the ' + (x1 - x0) + ' x ' + (y1 - y0) + ' mm corner at the front left, where its wiper works). Move ' + (hit.length === 1 ? 'it' : 'them') + ' out of that corner, then Slice again.';
   }
 
+  /**
+   * Why offBed's floating pieces cannot be set down, or null: one that stands over another piece would land inside it, the two printed in one
+   * place (a stack whose separators were gone: three discs sliced as one, 2027-01-02). `up` is how far each would drop.
+   */
+  function dropsInto(objects, floating) {
+    if (!floating || !floating.length) return null;
+    var drop = {}, box = objects.map(function (o) {
+      var b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], s = o.soup;
+      for (var i = 0; i < s.length; i++) { var k = i % 3; if (s[i] < b[k]) b[k] = s[i]; if (s[i] > b[k + 3]) b[k + 3] = s[i]; }
+      return b;
+    });
+    floating.forEach(function (f) { drop[f.index] = f.up; });
+    for (var q = 0; q < floating.length; q++) {
+      var n = floating[q].index, a = box[n];
+      for (var m = 0; m < objects.length; m++) {
+        var b = box[m];
+        if (m === n || objects[m].role === 'brim' || a[2] < b[5] - 0.05) continue;                     /* not wholly over it now */
+        if (Math.min(a[3], b[3]) - Math.max(a[0], b[0]) < 0.5 || Math.min(a[4], b[4]) - Math.max(a[1], b[1]) < 0.5) continue;
+        if (a[2] - drop[n] < b[5] - (drop[m] || 0) - 0.05)
+          return objects[n].name + ' stands ' + (Math.round(a[2] * 100) / 100) + ' mm up with nothing under it, over ' + objects[m].name + ': set down on the bed, the two would print in the same place. ' +
+            'If the plate was stacked, its separators are gone - press Optimize to build the stack again. Otherwise move the piece clear, then Slice again.';
+      }
+    }
+    return null;
+  }
+
   /** offBed's floating pieces set down on the bed (their soups moved down); what was set down, in words, or ''. */
   function setDownFloating(objects, floating) {
     if (!floating || !floating.length) return '';
@@ -3353,6 +3379,8 @@
       if (where.straddle) return { ok: false, reason: where.straddle };
       var excl = inExcludeArea(objects.filter(function (o, i) { return where.away.indexOf(i) < 0; }), assets.config);
       if (excl) return { ok: false, reason: excl };
+      var into = dropsInto(objects, where.floating);
+      if (into) return { ok: false, reason: into };
       S.setDown = setDownFloating(objects, where.floating);
       if (where.away.length) {
         if (where.away.length === objects.length) return { ok: false, reason: 'Every piece sits off the ' + assets.printer.bed.x + ' x ' + assets.printer.bed.y + ' mm bed - move them onto it (or Optimize), then Slice again.' };

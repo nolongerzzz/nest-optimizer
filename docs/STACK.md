@@ -39,6 +39,12 @@ Copies are pieces of their own (`m.nsoStack`), separators are support pieces (`m
 One Undo. Optimize again takes the stack off and rebuilds it. Lock every piece and Stack keeps your own
 arrangement. Held to 600 pieces / 3 million triangles.
 
+## Supports on the Print card
+
+Leave Supports unticked. The separators are not supports the card built, so its Slice button neither takes them off (unticked)
+nor builds trees up through the tiers (ticked). Overhangs on a stacked plate get no supports of their own. Slice refuses a piece
+in the air over another with nothing between: set down, it would print inside it.
+
 ## Not proven yet
 
 The seam is checked in G-code, not in plastic. Release depends on filament: if tiers fuse, raise the Z
