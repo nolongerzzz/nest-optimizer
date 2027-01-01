@@ -2045,6 +2045,18 @@
          = 220,220,220 where the project has six) */
       over[k] = perFil && v.length === 2 * n ? v.filter(function (x, i) { return i % 2 === 0; }) : cfg[k];
     });
+    /* A PROJECT THAT LISTS ONLY SOME OF ITS FILAMENTS' SETTINGS (MakerLab's image-to-3D export, 2026-12-31: 123 of the 153 filament keys -
+       the slice went all the way and was then refused, "The template has no per-filament enable_overhang_bridge_fan to overlay"): each key
+       it leaves out is the template's own filament's, once a filament, as the card's filaments are listed (expandFilaments) */
+    FIL_KEYS.forEach(function (k) {
+      var t = tpl[k];
+      if (Object.prototype.hasOwnProperty.call(over, k) || !Array.isArray(t) || !t.length || t.length % tn) return;
+      var per = t.length / tn, out = [];
+      for (var j = 0; j < n; j++) for (var i = 0; i < per; i++) out.push(t[i]);
+      cfg[k] = out;
+      over[k] = per > 1 ? out.filter(function (x, i) { return i % per === 0; }) : out;
+    });
+    if (Array.isArray(tpl.filament_map) && !Array.isArray(proj.filament_map)) { cfg.filament_map = []; for (var fm = 0; fm < n; fm++) cfg.filament_map.push('1'); }
     /* which settings each filament changed from its preset: the project's, one entry a filament between the process's and the printer's */
     var pd = proj.different_settings_to_system, td = tpl.different_settings_to_system;
     if (Array.isArray(pd) && pd.length === n + 2 && Array.isArray(td) && td.length >= 2) cfg.different_settings_to_system = [td[0]].concat(pd.slice(1, n + 1), [td[td.length - 1]]);
