@@ -2085,6 +2085,7 @@
                       <option value="profile">Profile (Bambu)</option>
                       <option value="bridge">Square to bridge</option>
                       <option value="studio36" selected>3.6&deg; (Studio 2.9)</option>
+                      <option value="straight" title="The part's first layer over its supports laid straight along the plate's X, not at 3.6 degrees; the support's top layer square to it.">Straight 0&deg;</option>
                       <option value="crosshatch">Crosshatch 45/135</option>
                     </select></label>
                   <details class="vp-sec sup-tree-sec" id="sup-tree-sec">
@@ -5906,7 +5907,7 @@
   <script src="nso-gcode-lines.js?v=e5bc64ca"></script>
   <script src="nso-gscope-diff.js?v=937f4953"></script>
   <script src="nso-gcode-solid.js?v=ac1a4f02"></script>
-  <script src="nso_slicer.js?v=371163a3"></script>
+  <script src="nso_slicer.js?v=86a7821c"></script>
   <script src="nso_raster_lines.js?v=461ca449"></script>
   <!-- The support interface: the crosshatch's one-direction layers, and the
        sheet a support tree's tips carry under the part (flat caps on the
@@ -6169,9 +6170,9 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <!-- the owner's shipped filament presets (app-print.js presetFromStudio) -->
   <script src="nso-owner-presets.js?v=9c369b2c"></script>
-  <script src="app-print.js?v=98dde0c1"></script>
+  <script src="app-print.js?v=b1dab123"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
-  <script src="app-calibrate.js?v=136064d1"></script>
+  <script src="app-calibrate.js?v=bba55b0e"></script>
   <!-- Lift: details off a face, the face left as it was round them. After
        nso_lift.js (Phase 1: a flat face), nso_lift_curved.js (Lift 3: the
        repair under a detail lifted off a curved base), nso_lift_auto.js

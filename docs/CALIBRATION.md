@@ -1226,3 +1226,10 @@ thinking the test can be chopped down a bit further.. Enough to hold the labels.
 piece is 10 mm wide (`SUPC.wTop`; the bottom Z piece and the XY pocket keep 20), its value on top without the leading 0 (.15 is 0.15 mm)
 so it still reads at about 8 x 4.4 mm. Seven pieces on the default profile: 43 min and 8.5 g, from 1 h 00 and 15.5 g.
 Its shelf's underside is laid as the slicer lays any underside over supports: Bridge lines and overhang walls (nso_slicer.js).
+
+**The undersides over supports laid straight (2027-01-01).** The owner, the top Z pieces beside a wave: *"the lines are also slightly
+angled as opposed to just straight to the piece"*, then *"Straighten the lines."* The angle was the column rule's 3.6 degrees (Studio
+02.09's bridge over supports). A fifth Interface angle on the Supports card, **Straight 0°** (`supportInterfaceAngle: 'straight'`,
+nso_slicer.js): a part's bridge over its supports along X, the support's top layer square to it, a quarter turn a layer down. The three
+support tests set it (`rows.ifaceAngle`, put back after the test as every test row); the card's own default is still 3.6° (Studio 2.9).
+Checked in `print:calibrate-supports`: the shelf's first layer's bridge lines 0.00 degrees off X on all three tests, the distances as before.

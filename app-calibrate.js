@@ -902,7 +902,8 @@
       }),
       supports: true,
       /* tree supports that may stand on the part; on their own layers and to the dot, so a distance that is no whole layer prints as typed */
-      rows: Object.assign({}, TEST_ROWS, { supStyle: 'tree', supRest: !noSlab, supIndep: true, supExactGap: true, supZOverXy: false }),
+      /* ...and the shelf's underside laid straight along it, not at Studio's 3.6 degrees (the owner, 2027-01-01: "Straighten the lines") */
+      rows: Object.assign({}, TEST_ROWS, { supStyle: 'tree', supRest: !noSlab, supIndep: true, supExactGap: true, supZOverXy: false, ifaceAngle: 'straight' }),
       bands: vals.map(function (v) { return { label: v + ' mm', value: v }; }),
       words: n + ' piece' + (n === 1 ? '' : 's') + ', each ' + (kind === 'xy' ? 'a pocket ' + SUPC.w + ' mm wide, ' + SUPC.shelf + ' deep and ' + SUPC.open + ' high - a roof on three walls, open at the front and underneath - with a tree support inside it standing on the plate, a wall on three sides of it. '
           : noSlab ? 'a wall and a shelf ' + SUPC.wTop + ' x ' + SUPC.shelf + ' mm, ' + SUPC.open + ' mm over the plate, with a tree support under the shelf standing on the plate, its value on top (.15 is 0.15 mm). '
@@ -3382,7 +3383,7 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  var ROW_OF = { shrink: 'slice-set-shrink', supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
+  var ROW_OF = { ifaceAngle: 'slice-set-iface-angle', shrink: 'slice-set-shrink', supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
                  nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', outerSpeedTest: 'slice-set-outer-speed-test', innerSpeedTest: 'slice-set-inner-speed-test',
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */

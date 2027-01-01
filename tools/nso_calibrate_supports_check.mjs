@@ -65,6 +65,10 @@ for (const [id, key, tol] of [['suptop', 'supTopZ', 0.012], ['supbot', 'supBotto
     return { g: new TextDecoder().decode(d), ms, say: document.getElementById('cal-' + 'msg') ? document.getElementById('cal-msg').textContent : '' };
   });
   const parts = out.ms.filter((m) => !m.sup), sups = out.ms.filter((m) => m.sup && !m.brim);
+  { /* the shelves' undersides: the bridge lines over the supports straight along X (the owner, 2027-01-01: "Straighten the lines") */
+    const br = read(out.g).filter((m) => m.ft === 'Bridge' && Math.hypot(m.x - m.x0, m.y - m.y0) > 3 && Math.abs(m.z - (SHELF + 0.2)) < 0.11)      /* (the shelf's first layer: the bridge inside it, over its infill, is the layer's own) */, worst = Math.max(0, ...br.map((m) => Math.abs(Math.atan2(m.y - m.y0, m.x - m.x0) * 180 / Math.PI)).map((a) => Math.min(a, 180 - a)));
+    check(id + ': the undersides over the supports are laid straight along the piece, not at 3.6 degrees (' + br.length + ' bridge lines, the most off ' + worst.toFixed(2) + ' deg)', br.length > 50 && worst < 0.2, JSON.stringify([br.length, worst]));
+  }
   check(id + ': a tree support for each of the ' + parts.length + ' pieces, every one standing on ' + (onPart ? 'its slab' : 'the plate'), parts.length >= 5 && parts.every((p) => sups.some((s) => s.name.startsWith(p.name))) && sups.every((s) => (s.landing === 'rest') === onPart),
     JSON.stringify(sups.map((s) => [s.name.slice(0, 40), s.landing])));
   /* each piece by where its wall stands: the part's outer wall between the slab and the shelf is the wall alone */

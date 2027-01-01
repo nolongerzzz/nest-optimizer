@@ -4421,6 +4421,9 @@
              bridge_angle 0), a part's bridge over its supports at 3.6, the supports' top square to it */
           var bridgeAt = null;
           if (o.bridgeAngleDeg) bridgeAt = o.bridgeAngleDeg * Math.PI / 180;
+          /* STRAIGHT (the owner, 2027-01-01, the top Z pieces' undersides: "the lines are also slightly angled as opposed to just straight to
+             the piece" ... "Straighten the lines"): 'straight' - a part's bridge over its supports along X, the supports' top square to it */
+          else if (o.supportInterfaceAngle === 'straight' && o.supportInterfaceRule === 'column' && P.role === 'part' && objs.some(function (ob) { return ob.role === 'support'; })) bridgeAt = 0;
           else if ((o.supportInterfaceAngle === 'studio36' || o.supportInterfaceAngle === 'profile') && o.supportInterfaceRule === 'column' && P.role === 'part' && objs.some(function (ob) { return ob.role === 'support'; })) bridgeAt = STUDIO36_DEG * Math.PI / 180;
           var sa0 = solidAngle;
           /* A FREE BRIDGE IS LAID ACROSS ITS GAP (docs/SLICER.md "A free bridge's direction"). A bridge line holds only if both its ends
@@ -7927,6 +7930,7 @@
       if (R) {
         var mode = o.supportInterfaceAngle || 'bridge', ang;
         if (mode === 'studio36') ang = stackIdx[j] === 0 ? Math.PI / 2 : (STUDIO36_DEG * Math.PI / 180) + Math.PI / 2 + (up[j] % 2) * Math.PI / 2;
+        else if (mode === 'straight') ang = Math.PI / 2 + (stackIdx[j] === 0 ? 0 : (up[j] % 2) * Math.PI / 2);      /* (the top square to the bridge at 0, a quarter turn a layer down) */
         else if (mode === 'profile') ang = stackIdx[j] === 0 ? ((o.supportAngleDeg || 0) + 90) * Math.PI / 180 : ((o.bridgeAngleDeg || STUDIO36_DEG) + 90 + (up[j] % 2) * 90) * Math.PI / 180;
         else if (mode === 'crosshatch') ang = stackIdx[j] === 0 ? 110 * Math.PI / 180 : (stackIdx[j] % 2 === 1 ? aD : aD + Math.PI / 2);
         else {
@@ -7969,7 +7973,7 @@
              Concentric rings in from the region's edge */
           var ipat = o.supportInterfacePattern || 'default';
           if (ipat !== 'default') {
-            var a0 = mode === 'profile' ? ((o.supportAngleDeg || 0) + 90) * Math.PI / 180 : mode === 'studio36' ? Math.PI / 2 : 110 * Math.PI / 180;
+            var a0 = mode === 'profile' ? ((o.supportAngleDeg || 0) + 90) * Math.PI / 180 : mode === 'studio36' || mode === 'straight' ? Math.PI / 2 : 110 * Math.PI / 180;
             if (ipat === 'concentric') {
               concentricFill(g, inner, wI, SP[j].h || 0.2, pj, false, null).forEach(function (pth) {
                 if (pth.pts.length > 1) out.push({ feature: rg[1], width: wI, closed: !!pth.closed, pts: pth.pts, sheetFill: true, colPlate: true });
