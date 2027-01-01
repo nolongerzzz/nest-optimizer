@@ -990,6 +990,7 @@ var NSO_GSCOPE_SUPPORT = (function () {
     if (!all.length) return false;
     var hit = all[0].object.userData.object;
     if (!hit || !isSupportId(hit.sourceId)) return false;
+    if (modelOf(hit.sourceId).nsoSupport.stack) return false;      // a stack's separator (app-nest.js): Optimize's to change, not this card's
     selectSupport(hit.sourceId, e);
     return true;
   }

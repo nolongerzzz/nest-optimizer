@@ -6,6 +6,8 @@
   "scripts": {
     "qa:tour": "node tools/nso_qa_tour.js",
     "nest:test": "node tools/nso_nest_test.js",
+    "stack:test": "node tools/nso_stack_test.js",
+    "stack:drive": "node tools/nso_stack_drive.js",
     "cth:unit": "sh tools/cth-test/run-all.sh",
     "cth:capture": "node tools/cth-test/capture-check.mjs",
     "cth:drive": "node tools/cth-test/drive-check.mjs",

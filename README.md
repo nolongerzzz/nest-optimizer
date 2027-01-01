@@ -20,7 +20,9 @@ Smart build-plate packing for 3D printing.
   their real footprint (not their bounding box) at any heading about the vertical, so
   star points go between neighbours' points. **Gap** and **Edge** (mm), **Fill** (Off /
   All / Selected: add copies while any fits, biggest shape first so small ones fill the
-  gaps) and **Effort**. It recognises copies of the same outline even when they were turned
+  gaps) and **Effort**. **Stack** prints the nested plate again on top of itself, 2 to 10
+  high or as many as fit the build height, with break-away separators between tiers
+  ([docs/STACK.md](docs/STACK.md)). It recognises copies of the same outline even when they were turned
   differently, keeps position-locked pieces where they are, and the whole run is one
   Undo. Glow stars on an A1 Mini at 1 mm gap: 39 small (a box grid fits 25), or
   11 large + 2 medium + 3 small. Engine `nso_nest.js` (`npm run nest:test`), card `app-nest.js`

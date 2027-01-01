@@ -2310,7 +2310,7 @@
       var pm = placed && (state.models || []).find(function (x) { return x && x.id === placed.sourceId; });
       /* a support the supports card drew as it prints is sliced as the tree it was built as (nsoSupportSliceSoup) */
       var soup = sup && typeof root.nsoSupportSliceSoup === 'function' ? root.nsoSupportSliceSoup(m, o.positions) : o.positions;
-      return { name: o.name, file: m && m.sourceFile ? m.sourceFile : null, soup: soup, sourceId: o.sourceId, support: !!sup, brim: !!(sup && sup.brim), hostSourceId: sup ? sup.hostSourceId : undefined, interfaceLayers: sup ? sup.interfaceLayers : undefined, sheetLayerMm: sup ? sup.sheetLayerMm : undefined,
+      return { name: o.name, file: m && m.sourceFile ? m.sourceFile : null, soup: soup, sourceId: o.sourceId, support: !!sup, brim: !!(sup && sup.brim), hostSourceId: sup && !sup.stack ? sup.hostSourceId : undefined /* a stack's separator holds every piece over it */, interfaceLayers: sup ? sup.interfaceLayers : undefined, sheetLayerMm: sup ? sup.sheetLayerMm : undefined,
                nonSolid: !!(pm && typeof root.nsoNonSolid === 'function' && root.nsoNonSolid(pm)),
                /* its painted colours, while its triangles are the ones they were read with (the soup keeps the piece's order) */
                paint: !sup && m && m.paint && root.NSO_Paint && root.NSO_Paint.fits(m.paint, (o.positions || []).length) ? m.paint : null,
@@ -3297,6 +3297,14 @@
     if (pieces === null) return Promise.resolve(stop('The plate reader (G-scope\'s) did not load - check console.'));
     if (!pieces.length) return Promise.resolve(stop('Nothing on the plate to slice.'));
     var settings = readSettings();
+    /* A STACK (app-nest.js) stands on whole layers of the height it was built for: at another, its air gaps round to none (a fused tier)
+       or to two (a drooping one). The same for a wider support gap than it was given: the slicer would cut the separator thinner for it. */
+    var built = (state.models || []).filter(function (m) { return m && m.nsoSupport && m.nsoSupport.stack && state.placed.some(function (q) { return q && q.sourceId === m.id; }); })[0];
+    if (built) {
+      var bs = built.nsoSupport, lh = settings && settings.layer > 0 ? settings.layer : 0.2;
+      if (Math.abs(lh - bs.layerMm) > 1e-6 || (settings && (settings.supTopZ > bs.topGapMm + 1e-6 || settings.supBottomZ > bs.bottomGapMm + 1e-6)))
+        return Promise.resolve(stop('This plate is stacked for ' + bs.layerMm.toFixed(2) + ' mm layers and a ' + bs.topGapMm.toFixed(2) + ' / ' + bs.bottomGapMm.toFixed(2) + ' mm support gap (top / bottom), and the settings have changed since. Press Optimize to build the stack again for them, then Slice.'));
+    }
     /* THE FILE CARRIES ITS CALIBRATION (the owner, 2026-12-02): what was dialed in for this printer, nozzle, filament and spool rides into
        the .gcode.3mf as Metadata/nso_calibration.json - opened in NSO anywhere, it is taken in where that browser has none of its own */
     var calNow = typeof root.nsoCalibrationNow === 'function' ? (function () { try { return root.nsoCalibrationNow(); } catch (err) { return null; } })() : null;

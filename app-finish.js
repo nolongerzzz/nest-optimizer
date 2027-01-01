@@ -7250,9 +7250,12 @@ function paintJoinHighlights() {
   (state.placed || []).forEach(function (pl) {
     if (!pl || !pl.mesh || !pl.mesh.material || !pl.mesh.material.color) return;
     const selected = grp.length ? grp.indexOf(pl) >= 0 : pl.sourceId === state.editId;
-    pl.mesh.material.color.setHex(selected ? SELECT_COLOR : PIECE_COLOR);
+    // a stack's separator (app-nest.js) is amber: it comes off, it is not a part
+    const sm = !selected && (state.models || []).some(function (m) { return m.nsoStack; }) && state.models.find(function (m) { return m.id === pl.sourceId; });
+    const sep = !!(sm && sm.nsoStack && sm.nsoStack.separator);
+    pl.mesh.material.color.setHex(selected ? SELECT_COLOR : sep ? 0xf59e0b : PIECE_COLOR);
     if (pl.mesh.material.emissive) {
-      pl.mesh.material.emissive.setHex(selected ? 0x9f1239 : 0x0a3a5c);
+      pl.mesh.material.emissive.setHex(selected ? 0x9f1239 : sep ? 0x3a2205 : 0x0a3a5c);
       pl.mesh.material.emissiveIntensity = selected ? 0.4 : 0.2;
     }
   });

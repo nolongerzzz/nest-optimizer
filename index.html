@@ -2367,6 +2367,20 @@
                   <option value="thorough">Thorough</option>
                 </select>
               </div>
+              <div class="edit-row opt-row">
+                <label for="opt-stack">Stack</label>
+                <select id="opt-stack" title="Print the nested plate again on top of itself, this many tiers high, to use the build height. A thin break-away separator (support interface, an air gap under and over it) goes between tiers. For pieces with a flat top and a flat underside; the rest stay one high and are named. Max: as many as fit the printer's height.">
+                  <option value="off">Off</option>
+                  <option value="2">2 high</option>
+                  <option value="3">3 high</option>
+                  <option value="4">4 high</option>
+                  <option value="5">5 high</option>
+                  <option value="6">6 high</option>
+                  <option value="8">8 high</option>
+                  <option value="10">10 high</option>
+                  <option value="max">Max</option>
+                </select>
+              </div>
               <!-- OPTIMIZE itself, under its settings (it was the slab under Export). A press
                    while it runs is Stop: the best plate so far is kept. -->
               <button id="btn-optimize" class="btn btn-primary opt-go" type="button" disabled
@@ -5904,8 +5918,9 @@
   <script src="nso-bounds.js?v=85e73836"></script>
   <!-- Optimize's nester: headless (nso_nest.js), then its card (app-nest.js). -->
   <script src="nso_nest.js?v=4cf50a09"></script>
+  <script src="nso_stack.js?v=18c938d2"></script>
   <script src="app-core.js?v=c1d1fce3"></script>
-  <script src="app-nest.js?v=1ee07cdc"></script>
+  <script src="app-nest.js?v=49a48755"></script>
   <!-- Clone's shape-aware fallback: fits a copy between the real outlines, turned if need be. -->
   <script src="app-clone-fit.js?v=23f4d883"></script>
   <!-- A painted piece shown in its filament colours (nso_paint.js). After app-core.js. -->
@@ -5927,7 +5942,7 @@
   <script src="app-cut-plate.js?v=187bdbdd"></script>
   <!-- Cut card, Plane blade: shave the nearer end off flat, no 1 mm minimum. After app-cut.js (cutSplitAt) and app-cut-plate.js. -->
   <script src="app-cut-plane.js?v=0aa7d315"></script>
-  <script src="app-finish.js?v=72b86a99"></script>
+  <script src="app-finish.js?v=5c53c0cf"></script>
   <script src="app-sculpt.js?v=f522aee3"></script>
   <script src="app-extend.js?v=e24e3562"></script>
   <!-- Mirror: exact reflection across the cut plane. After app-extend.js,
@@ -6126,7 +6141,7 @@
        edit / remove. After app-microscope.js, whose hooks it uses, and after
        nso_support_aim.js / nso_support_tree.js / app-join.js, whose
        detection, generators and union it calls. See docs/GCODE-SUPPORTS.md. -->
-  <script src="app-gscope-support.js?v=5a6066dd"></script>
+  <script src="app-gscope-support.js?v=4b639916"></script>
   <!-- The Supports card on the main page: the same detection and planner,
        after app-core.js / app-join.js, whose ingest and soups it uses. -->
   <!-- Supports Blockers: boxes on the plate that no support is made in. The pure half first (the card reads it), then the boxes'
@@ -6134,7 +6149,7 @@
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
   <script src="app-supports-card.js?v=f7fa7f89"></script>
-  <script src="app-gscope-slice.js?v=ff1ae633"></script>
+  <script src="app-gscope-slice.js?v=87d103f4"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for
        its slice worker (which importScripts them from these tags); no G-scope file
@@ -6149,7 +6164,7 @@
   <script src="nso-bambu-filaments.js?v=857ed5fc"></script>
   <!-- the owner's shipped filament presets (app-print.js presetFromStudio) -->
   <script src="nso-owner-presets.js?v=9c369b2c"></script>
-  <script src="app-print.js?v=8732d5bc"></script>
+  <script src="app-print.js?v=697abe8f"></script>
   <!-- the Print card's Calibrate section: tests per printer x nozzle x filament x spool (docs/CALIBRATION.md) -->
   <script src="app-calibrate.js?v=c590357d"></script>
   <!-- Lift: details off a face, the face left as it was round them. After

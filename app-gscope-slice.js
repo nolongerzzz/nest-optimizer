@@ -244,7 +244,7 @@ var NSO_GSCOPE_SLICE = (function () {
       /* a support the supports card drew as it prints is sliced as the tree it was built as */
       var soup = sup && typeof window.nsoSupportSliceSoup === 'function' ? window.nsoSupportSliceSoup(modelOfObject(o), o.positions) : o.positions;
       return { name: o.name, soup: soup, gapCloseMm: ns ? 0 : undefined, key: o.sourceId,
-               role: sup ? (sup.brim ? 'brim' : 'support') : 'part', hostKey: sup ? sup.hostSourceId : undefined };
+               role: sup ? (sup.brim ? 'brim' : 'support') : 'part', hostKey: sup && !sup.stack ? sup.hostSourceId : undefined };   // (a stack's separator holds every piece over it)
     });
     var source = { label: d.name, objects: d.objects, docSource: d.source, subtitle: d.subtitle };
     busy = true;
