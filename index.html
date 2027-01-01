@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=4571947c" />
+  <link rel="stylesheet" href="styles.css?v=52211aa1" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -1985,6 +1985,12 @@
                             title="Start drawing landing circles on the plate; press again (or Esc) to stop and orbit. Orbit to a good view first.">Circles</button>
                     <button id="sup-tool-erase" class="sup-seg" type="button" aria-pressed="false" disabled
                             title="After a Generate: hover a built member to light it and what it holds up; click to remove it and plan again. Press again (or Esc) to stop.">Erase</button>
+                  </div>
+                  <!-- RESET (2027-01-01): the piece's hand-made inputs forgotten in one step - the Supports card's REMOVE ALL went with the Print card, and
+                       nothing short of Clear plate forgot an erasure. Assisted and Custom only; app-supports-card.js removeAll. -->
+                  <div id="sup-reset-row" class="sup-tools sup-reset-row" role="group" aria-label="Start this piece's supports over" hidden>
+                    <button id="sup-reset" class="sup-seg" type="button" disabled
+                            title="Start this piece over: the tips you placed, the spots you turned off, the landing circles and the erased members are forgotten, and its supports come off. The next Slice builds from the detected spots again. One Undo puts everything back.">Reset tips and circles</button>
                   </div>
                   <div id="sup-paint-row" class="sup-tools sup-paint-row" role="group" aria-label="Paint where supports are missing" hidden>
                     <button id="sup-paint" class="sup-seg" type="button" aria-pressed="false" disabled
@@ -6074,7 +6080,7 @@
        own page code, which listens for the press before the card does. After nso-helpers.js, app-core.js. docs/SUPPORT-BLOCKERS.md. -->
   <script src="nso_support_blockers.js?v=6962a81c"></script>
   <script src="app-support-blockers.js?v=73c8125d"></script>
-  <script src="app-supports-card.js?v=b717a137"></script>
+  <script src="app-supports-card.js?v=8eb51bd3"></script>
   <script src="app-gscope-slice.js?v=ff1ae633"></script>
   <!-- The Slice card (left bar): the plate sliced for its printer, the .gcode.3mf
        it makes. The print planner and the packager are loaded here for it and for

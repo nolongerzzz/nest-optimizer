@@ -39,8 +39,8 @@
  *   6  SURVIVE, FORGET. Tips, toggles, circles and erasures outlive a second
  *      build (the same members come back) and the Print card's own way of taking
  *      supports off (the Supports tick off, then Slice: one Undo step). The card's
- *      reset forgets them (one Undo puts them back) - REMOVE ALL has no button on
- *      the Print card, so it is called by name; CLEAR PLATE is a fresh start: the
+ *      reset - RESET TIPS AND CIRCLES (#sup-reset), shown in Assisted and Custom -
+ *      forgets them and takes the supports off (one Undo puts all back); CLEAR PLATE is a fresh start: the
  *      piece goes, and they with it.
  *   7  THE MARKERS own the pointer: they draw over everything, a press on one does
  *      not select or move the piece, and a press on bare plate with no tool on
@@ -178,10 +178,16 @@ async function main() {
     (function tick() { requestAnimationFrame(() => { const now = at(); still = now === last ? still + 1 : 0; last = now; if (still >= 5 || ++n > 900) done(still >= 5); else tick(); }); })();
   }));
   const undo = async () => { await click('#btn-undo'); await frames(page); };
-  /* THE CARD'S RESET has no button on the Print card (docs/PRINT-CARD.md "Gone: Generate, None, Remove": REMOVE ALL was #btn-sup-none). The
-     card still has it (removeAll: the piece's supports off and its tips, toggles, circles and erasures forgotten, one Undo step) and this
-     check still holds what it does, called by name; what the page itself offers - Supports unticked, then Slice - is held in section 6. */
-  const resetPiece = async () => { await page.evaluate(() => window.NSO_SUPPORTS_CARD.removeAll()); await frames(page); };
+  /* THE CARD'S RESET is RESET TIPS AND CIRCLES (#sup-reset, 2027-01-01; it was REMOVE ALL, #btn-sup-none, which went with the Print card): the
+     piece's supports off and its tips, toggles, circles and erasures forgotten, one Undo step. The button is Assisted's and Custom's; where this
+     check clears up in Auto, where it is not shown, the card's reset is called by name. Section 6 holds what the button does. */
+  const resetState = () => page.evaluate(() => { const row = document.getElementById('sup-reset-row'), b = document.getElementById('sup-reset'); return { shown: !row.hidden && b.getBoundingClientRect().width > 0, on: !b.disabled, text: b.textContent }; });
+  const resetPiece = async () => {
+    const r = await resetState();
+    if (r.shown && r.on) await page.click('#sup-reset');
+    else if (!r.shown) await page.evaluate(() => window.NSO_SUPPORTS_CARD.removeAll());
+    await frames(page);
+  };
 
   /** Look at world point `at` (Z up) from direction `d`, then slide the view so `at` sits at screen x `sx`. */
   async function look(at, d, dist, sx = 820) {
@@ -410,7 +416,7 @@ async function main() {
     const depR = await depth();
     await resetPiece(); await frames(page);
     const tR = await T();
-    check('REMOVE ALL: one Undo step, the fields stay, nothing stands so nothing is stale', [await depth(), tR.values.trunkTipMm, tR.builtWith, tR.stale, (await dom()).readoutStale], [depR + 1, 3, null, false, false]);
+    check('RESET TIPS AND CIRCLES: one Undo step, the fields stay, nothing stands so nothing is stale', [await depth(), tR.values.trunkTipMm, tR.builtWith, tR.stale, (await dom()).readoutStale], [depR + 1, 3, null, false, false]);
     await undo();
     check('...and Undo puts the build back, which is again as current as the fields', [(await sups()).length > 0, (await T()).builtWith, (await T()).stale], [true, JSON.stringify({ trunkTipMm: 3 }), false]);
     await click('#sup-tune-defaults');
@@ -447,7 +453,7 @@ async function main() {
   });
   const d0 = await depth();
   const u0 = await ui();
-  check('the card opens on Auto: the three-way switch is there, no tools row', [u0.mode, u0.modesShown, u0.toolsShown], ['auto', [true, true, true], false]);
+  check('the card opens on Auto: the three-way switch is there, no tools row, no Reset', [u0.mode, u0.modesShown, u0.toolsShown, (await resetState()).shown], ['auto', [true, true, true], false, false]);
   check('...Auto is the card as it was: the areas outlined, no points, the old hint, the old readout',
     [u0.outline, u0.points, u0.hint, await line()], [true, false, AUTO_HINT, '1 hanging area at 30° on box']);
   await click('#btn-sup-all'); await idle();
@@ -461,6 +467,7 @@ async function main() {
      it lands where it can and has no members, so there are no Circles, no Erase and no Tune. The lattice planner's types keep them: the rest of
      this check is driven on Gecko Hands (LATTICE). */
   const ut = await ui();
+  check('Assisted shows RESET TIPS AND CIRCLES, under the Tree type too; off with nothing to forget', await resetState(), { shown: true, on: false, text: 'Reset tips and circles' });
   check('Assisted under the Tree type (the flow tree): the points are drawn, and there is no tools row', [ut.mode, await page.evaluate(() => document.getElementById('sup-style').value), ut.points, ut.toolsShown], ['assisted', 'tree', true, false]);
   await page.selectOption('#sup-style', LATTICE); await frames(page);
   const ua = await ui();
@@ -703,11 +710,12 @@ async function main() {
   await undo();
   await page.check('#sup-on'); await frames(page);
   check('...Undo stands them up again', [(await sups()).length, await feedOf()], [supOff, f1]);
-  const dr = await depth();
+  const dr = await depth(), rs6 = await resetState();
   await resetPiece();
-  check('REMOVE ALL (the card\'s reset) forgets them, in one Undo step', [await feedOf(), await depth()], [NONE, dr + 1]);
+  check('RESET TIPS AND CIRCLES was on offer, and pressed it forgets them and takes the supports off, in one Undo step; then it is off again',
+    [rs6, await feedOf(), (await sups()).length, await depth(), (await resetState()).on], [{ shown: true, on: true, text: 'Reset tips and circles' }, NONE, 0, dr + 1, false]);
   await undo();
-  check('...and Undo puts them back', await feedOf(), f1);
+  check('...and Undo puts them back, the supports too', [await feedOf(), (await sups()).length], [f1, supOff]);
   await click('#btn-clear-plate'); await frames(page);
   /* it was "(the piece stays in the list)": with one plate in play Clear plate is a fresh start now (app-core.js clearPlateOnly) - the piece
      leaves the list too, and the card is told to forget (forgetAll): no host, no marker left drawn */

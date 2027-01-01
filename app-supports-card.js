@@ -1068,6 +1068,14 @@ var NSO_SUPPORTS_CARD = (function () {
       if (hint.dataset.auto == null) hint.dataset.auto = hint.textContent;
       hint.textContent = S.wide ? HINT.plate : S.paint ? HINT.paint : !fed ? hint.dataset.auto : S.tool === 'tips' ? HINT[S.mode] : HINT[S.tool];
     }
+    /* RESET: the piece's own tips, turned-off spots, circles and erasures forgotten, its supports off (removeAll - the card's reset, which lost its
+       button with the Print card). One piece's, so Assisted and Custom only and not on the plate; on offer when there is something to forget. */
+    var rr = $('sup-reset-row'), rb = $('sup-reset');
+    if (rr) rr.hidden = !fed || !!S.wide || !S.open;
+    if (rb) {
+      var rm0 = hasHost ? memOf(S.hostId) : null, rh = hasHost ? modelOf(S.hostId) : null;
+      rb.disabled = !!S.busy || SL.busy || !hasHost || !(supportsOf(S.hostId).length || rm0.built || Object.keys(rm0.unreach).length || (rh && !feedEmpty(rh.nsoSupportFeed)));
+    }
     var pb = $('sup-paint'), pc = $('sup-paint-clear'), pr = $('sup-paint-row');
     if (pr) pr.hidden = !!S.wide || !S.open;
     if (pb) { pb.classList.toggle('is-on', !!S.paint); pb.setAttribute('aria-pressed', S.paint ? 'true' : 'false'); pb.disabled = !!S.busy || !hasHost || !!S.wide; }
@@ -3749,6 +3757,7 @@ var NSO_SUPPORTS_CARD = (function () {
     on('btn-sup-slice-cancel', 'click', function () { cancelSlice(); });
     on('sup-paint', 'click', function () { setPaint(!S.paint); });
     on('sup-paint-clear', 'click', function () { clearPaint(); });
+    on('sup-reset', 'click', function () { removeAll(); });
     window.addEventListener('keydown', onKey, true);
     sync();
   }
