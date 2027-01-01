@@ -1066,6 +1066,30 @@ async function main() {
   await T.failed('the refusal after it', before, 'seam done');
   await page.evaluate(() => window.NSO_SUPPORTS_CARD.setPlanner(null));
   await page.close();
+
+  // =======================================================================
+  console.log('\n--- 10b. A PIECE LIFTED OFF THE PLATE: its supports stand on the plate ---');
+  // =======================================================================
+  /* the owner, 2027-01-01: a piece floated 20 mm up had its support and brim built from its own lowest point, in the air with it (the detector
+     takes the piece's bottom for the plate unless it is told). Lifted, the plate is where the plate is. */
+  page = await freshPage([['tilted.stl', TILTED]]);
+  T = tools(page);
+  const heights = () => page.evaluate(() => state.placed.map((p) => { const m = state.models.find((q) => q.id === p.sourceId), b = new THREE.Box3().setFromObject(p.mesh);
+    return { kind: !m.nsoSupport ? 'piece' : m.nsoSupport.brim ? 'brim' : 'support', lo: +b.min.y.toFixed(2), hi: +b.max.y.toFixed(2), lift: +(p.liftY || 0).toFixed(2) }; }));
+  const onPlate = (await heights())[0];
+  await page.evaluate(() => { selectPlaced(0); for (let i = 0; i < 10; i++) liftSelected(1); selectPlaced(-1); });
+  await page.click('#menu-supports > summary');
+  await openPrintSection(page);
+  await page.waitForFunction(() => /hanging area/.test(window.NSO_SUPPORTS_CARD.view().count), null, { timeout: 30000 });
+  await page.click('#btn-sup-all');
+  await page.waitForFunction(() => !window.NSO_SUPPORTS_CARD.busy() && !window.NSO_Print.card.state().busy && window.NSO_Print.card.fresh(), null, { timeout: 180000 });
+  const up = await heights(), upPiece = up.find((h) => h.kind === 'piece'), upSup = up.filter((h) => h.kind !== 'piece');
+  check('the piece is 20 mm up, and stays there through the build and the slice', [upPiece.lift, +(upPiece.lo - onPlate.lo).toFixed(2)], [20, 20]);
+  check('its support (and the brim round its foot) stand on the plate, lifted by nothing', [upSup.some((h) => h.kind === 'support'), upSup.every((h) => h.lift === 0 && h.lo === onPlate.lo)], [true, true]);
+  check('...and the support reaches up to the piece: its top is above the piece\'s lowest point', upSup.filter((h) => h.kind === 'support').every((h) => h.hi > upPiece.lo), true);
+  const lay = await page.evaluate(() => Number((document.getElementById('slice-readout').textContent.match(/^(\d+) layers/) || [])[1]));
+  check('the slice is the piece where it floats: more layers than the piece alone is tall (it is not set down on the bed)', lay * 0.2 > (upPiece.hi - upPiece.lo) + 10, true);
+  await T.shot('10b-lifted-on-the-plate.png');
   }
 
   if (RUN.builds) {

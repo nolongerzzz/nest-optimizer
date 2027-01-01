@@ -370,6 +370,12 @@ var NSO_SUPPORTS_CARD = (function () {
     var soup = worldUp(p.mesh), sk = skipListFor(m, p, soup);
     /* beaconInsetMm: a spot stands at least this far in from the edge of the surface it holds (docs/SUPPORT-FOOTPRINT.md) */
     var SBm = window.NSO_SupportBeacons, opts = { skipList: sk.list, angleDeg: S.angle, occluders: occ.map(occluderSoup), beaconInsetMm: SBm && SBm.INSET_PRODUCT_MM || 0, beaconSeedMm: SBm && SBm.SEED_PITCH_PRODUCT_MM || 0, beaconBridgeMinMm: SBm && SBm.BRIDGE_MIN_PRODUCT_MM || 0 };
+    /* A PIECE HELD UP OFF THE PLATE (liftY: Lift, a bridge's or a seat's hold): the plate is where the plate is, not the piece's own lowest point -
+       which is what the detector takes when it is not told, right for every piece that sits on the plate. Left at that, a lifted piece's supports
+       and its brim were planned down to the piece's own bottom and stood in the air with it (the owner, 2027-01-01). A piece on the plate is not
+       told anything: its read is what it was. */
+    var upMm = +p.liftY || 0;
+    if (upMm > 1e-6) opts.plateZ = boundsOf(soup).lo[2] - upMm;
     if (Math.abs(bridgeNow() - BRIDGE_DEFAULT) > 1e-9) opts.bridgeMm = bridgeNow();     /* Max bridge length: the span the detector calls a bridge (its own 5 mm when the row is left alone) */
     /* A BIG piece is read in a worker (detection is 10 s of JS on the vase, and
        the card used to freeze the page for all of it on opening). The card
@@ -396,6 +402,7 @@ var NSO_SUPPORTS_CARD = (function () {
     var err = reason || (det && !det.ok ? det.reason : null) ||
       (det && !det.beacons ? (det.beaconsReason || 'no beacon grid') : null);
     S.det = { key: key, soup: soup, opts: opts, det: det, error: err, minZ: boundsOf(soup).lo[2] };
+    S.det.plateZ = opts && opts.plateZ != null ? opts.plateZ : S.det.minZ;       /* the plate under the piece: its own bottom unless it is lifted */
     if (id != null) S.dets[id] = S.det;
     return S.det;
   }
@@ -1576,7 +1583,7 @@ var NSO_SUPPORTS_CARD = (function () {
       return [all];
     }
     /* under the column rule a head's areas at any height are one tree (its shoulders' horns join the trunk under its overhang): no height window */
-    var groups = GP.oneTrunkGroups(regs.map(function (r) { return { id: r.id, pts: r.beacons.filter(function (b) { return !b.off; }) }; }), columnRule() ? { zWindowMm: 1e9, reachByHeight: true, plateZ: S.det && S.det.minZ != null ? S.det.minZ : 0 } : undefined);
+    var groups = GP.oneTrunkGroups(regs.map(function (r) { return { id: r.id, pts: r.beacons.filter(function (b) { return !b.off; }) }; }), columnRule() ? { zWindowMm: 1e9, reachByHeight: true, plateZ: S.det && S.det.plateZ != null ? S.det.plateZ : 0 } : undefined);
     return groups.map(function (g) { return g.map(function (i) { return regs[i]; }); });
   }
   /* One area through the planner: the PLANNING step. Resolves { result } when
