@@ -52,6 +52,23 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   });
   const two = gaps(4, 0.2, 0.33, 0.2, {});
   check('a gap over that differs from the one under', two.out.every(e => Math.abs(e[0] - 0.2) < 0.005 && Math.abs(e[1] - 0.33) < 0.005), JSON.stringify(two.out));
+  // ---- what touches the piece below (the first printed stack welded: its lowest layer was a solid sheet)
+  {
+    const P = [{ key: 0, name: 'd', soup: prism(Array.from({ length: 64 }, (_, i) => [23 * Math.cos(i * Math.PI / 32), 23 * Math.sin(i * Math.PI / 32)]), 4, 60, 60) }, { key: 1, name: 'small', soup: prism(sq(2.6), 4, 100, 60) }];
+    const pl = K.plan(W, P, { layerMm: 0.2, firstLayerMm: 0.2, tiers: 2, maxZ: 180, topGapMm: 0.33, bottomGapMm: 0.33 }), ob = P.map(p => ({ name: p.name, soup: p.soup, key: p.key, role: 'part' }));
+    pl.tiers.forEach((t, i) => ob.push({ name: 't', soup: P[t.key].soup.map((v, j) => j % 3 === 2 ? v + t.z : v), key: 10 + i, role: 'part' }));
+    pl.separators.forEach((s, i) => ob.push({ name: 's', soup: s.soup, key: 50 + i, role: 'support', slabLayers: K.LAYERS, supportGapMm: 0.33, supportBottomGapMm: 0.33 }));
+    const r = SL.sliceObjects(ob, SL.defaultsFor(0.4, { supportInterfaceRule: 'column', supportInterfaceLayers: 2, supportInterfaceAngle: 'studio36' }), W);
+    const L = r.objects.find(q => q.slab).layers.filter(l => (l.paths || []).length), len = (p, f) => { let d = 0; for (let i = 1; i < p.pts.length; i++) { const a = p.pts[i - 1], b = p.pts[i]; if (!f || f(a, b)) d += Math.hypot(b[0] - a[0], b[1] - a[1]); } return d; };
+    const big = p => p.pts[0][0] < 90, cover = L[0].paths.filter(big).reduce((n, p) => n + len(p), 0) * 0.42 / (Math.PI * 23 * 23);
+    check('the separator stands on feet: under a quarter of the piece below is touched', L.length === 3 && cover > 0.1 && cover < 0.25, (100 * cover).toFixed(0) + ' %');
+    const dir = l => { let b = 0, a = 0; l.paths.filter(big).forEach(p => { for (let i = 1; i < p.pts.length; i++) { const dx = p.pts[i][0] - p.pts[i - 1][0], dy = p.pts[i][1] - p.pts[i - 1][1], d = Math.hypot(dx, dy); if (d > b) { b = d; a = Math.atan2(dy, dx); } } }); return a; };
+    check('...which cross the lines of the sheet over them', Math.abs(Math.cos(dir(L[0]) - dir(L[1]))) < 0.05);
+    const ys = []; L[0].paths.filter(big).forEach(p => { for (let i = 1; i < p.pts.length; i++) if (Math.abs(Math.cos(Math.atan2(p.pts[i][1] - p.pts[i - 1][1], p.pts[i][0] - p.pts[i - 1][0]) - dir(L[0]))) > 0.999) ys.push(-p.pts[i][0] * Math.sin(dir(L[0])) + p.pts[i][1] * Math.cos(dir(L[0]))); });
+    ys.sort((a, b) => a - b);
+    check('...no span over 2.5 mm, and the outermost at the edge', Math.max(...ys.slice(1).map((y, i) => y - ys[i])) <= 2.51 && ys[ys.length - 1] - ys[0] > 44.5, ys.length + ' feet');
+    check('a small piece gets feet too', L[0].paths.some(p => !big(p)));
+  }
   const full = K.levels(1.6, 0, 180, o);
   check('Max fills the height and never passes it', full.tiers[full.count - 1] + 1.6 <= 180 && full.tiers[full.count - 1] + full.step + 1.6 > 180, full.count + ' high');
 

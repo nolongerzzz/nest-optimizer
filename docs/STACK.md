@@ -10,7 +10,7 @@ stack:drive` (the page, and the G-code it exports).
 | --- | --- |
 | tier 1's top surface | |
 | air, the Z gap | 0.2 |
-| separator: support, interface, interface | 3 x 0.2 |
+| separator: feet, interface, interface | 3 x 0.2 |
 | air, the Z gap | 0.2 |
 | tier 2's first layer, printed as a bridge | |
 
@@ -45,8 +45,19 @@ Leave Supports unticked. The separators are not supports the card built, so its 
 nor builds trees up through the tiers (ticked). Overhangs on a stacked plate get no supports of their own. Slice refuses a piece
 in the air over another with nothing between: set down, it would print inside it.
 
-## Not proven yet
+## What lets go
 
-The seam is checked in G-code, not in plastic. Release depends on filament: if tiers fuse, raise the Z
-gap a few hundredths; if the underside droops, lower it. The plain 3MF export carries the separators as solid sheets for
-Studio to slice: Studio would round the gap to its own layers. Use the sliced .gcode.3mf for the gap as typed.
+The first print (2027-01-03: three 8 mm discs, PETG Basic, A1 mini, Z gap 0.33) had to be pried apart, the separator welded to
+every face. Its G-code: the separator's lowest layer was a solid sheet, 100 % of the disc under it, laid in the air. Nothing held
+those lines up, so they sagged the 0.33 mm and stuck; and the fan ran at 36 - 50 %. Since then (`slabFeet` in `nso_slicer.js`):
+
+- the lowest layer is **feet**: single strands at most 2.5 mm apart (about 17 % of the face), 30 mm/s, a nozzle's own strand thick,
+  across the lines of the layer over them, which spans from foot to foot;
+- no loop round the feet, so a blade goes in at the edge;
+- **full fan** on the separator and the first layer over it (ABS, ASA, PC and PA keep to their overhang fan).
+
+Not printed yet. If it still grips under, the feet can go further apart; over, a bigger Z gap or Top interface spacing. If the
+underside over it droops, a smaller Z gap.
+
+The plain 3MF export carries the separators as solid sheets for Studio to slice: Studio would round the gap to its own layers and
+print them solid. Use the sliced .gcode.3mf.

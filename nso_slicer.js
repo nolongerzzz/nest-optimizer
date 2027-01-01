@@ -3743,7 +3743,7 @@
                  botGapMm: ob.role === 'support' && ob.supportBottomGapMm >= 0 ? +ob.supportBottomGapMm : null,
                  /* A SLAB OF ITS OWN LAYERS (ob.slabLayers; a stack's separator, nso_stack.js): cut in that many equal layers from its mesh's own bottom to
                     its own top, whatever the parts' grid is - so its gaps are the ones it was built with, to the dot, not whole part layers */
-                 slab: ob.role === 'support' && ob.slabLayers > 0 ? Math.round(ob.slabLayers) : 0,
+                 slab: ob.role === 'support' && ob.slabLayers > 0 ? Math.round(ob.slabLayers) : 0, nozzleMm: o.nozzleMm,
                  xyMm: ob.role === 'support' && ob.supportXyMm >= 0 ? +ob.supportXyMm : null,
                  /* ...and its own interface (ob.supportOptions: supportInterfaceSpacingMm, supportInterfacePattern), over the slice's */
                  optOver: ob.role === 'support' && ob.supportOptions ? (function (so) { var out = {};
@@ -5040,7 +5040,7 @@
             st.closedByGap += s.closedByGap; st.droppedChains += s.droppedChains;
           });
           return {
-            id: P.id, name: P.name, flipped: P.flipped, nonSolid: P.nonSolid, role: P.role,
+            id: P.id, name: P.name, flipped: P.flipped, nonSolid: P.nonSolid, role: P.role, slab: P.slab || undefined,
             /* a part with curved layers is on a grid of its own: the shared one and, after it, each curved layer at its highest point */
             planes: P.npLayers && P.npLayers.length ? planes.concat(P.npLayers.map(function (L) { return { printZ: L.printZ, h: L.h, nonplanar: true }; })) : P.planes || null,
             nonplanar: P.np ? { layers: P.npLayers.length, zones: P.np.zones, mm2: +g.area(P.np.F).toFixed(1) } : undefined,
@@ -7275,6 +7275,37 @@
    */
   /* A slab is its own stack: its top layers the interface, what is under them Support - no column rule, which would ask again which of its
      layers may print (its gaps are built in) and, a gap being less than a part layer, laid one more on the empty plane under it. */
+  /* A SLAB STANDS ON FEET (the owner's first printed stack, 2027-01-03: PETG, 0.33 mm gap, the separator welded to every face). Its lowest
+     layer was a solid sheet, 3 m of line over a 46 mm disc, laid in the air over the disc's top: with nothing under them the lines sagged the
+     0.33 mm and stuck, all of them - a gap under a layer that nothing holds up is not a gap. So that layer is a few lines SLAB_FOOT_PITCH_MM
+     apart, across the lines of the layer over them, which spans from foot to foot and never comes down. A foot is a free strand, as thick as the
+     nozzle lets out (a thick bridge's), slow: it reaches the piece under it and holds the next layer at its height. No loop round them: the edge
+     stays open to a blade. */
+  var SLAB_FOOT_PITCH_MM = 2.5, SLAB_FOOT_SPEED = 30, SLAB_SPAN_SPEED = 50;
+  function slabFeet(g, P, w, SP) {
+    var L = P.layers[1], over = P.layers[2], R = P.S[1];
+    if (!L || g.isEmpty(R)) return;
+    var ang = 0, best = 0;
+    ((over && over.paths) || []).forEach(function (p) {
+      p.floorSpeed = SLAB_SPAN_SPEED;                          /* hung from foot to foot: a bridge's speed */
+      for (var q = 1; q < p.pts.length; q++) { var dx = p.pts[q][0] - p.pts[q - 1][0], dy = p.pts[q][1] - p.pts[q - 1][1], l = Math.hypot(dx, dy); if (l > best) { best = l; ang = Math.atan2(dy, dx); } }
+    });
+    var d = P.nozzleMm || 0.4, area = Math.PI * d * d / 4, out = [];
+    /* each island its own feet, its lines set from its middle: a small one is never missed by the spacing */
+    g.parts(R).forEach(function (pc) {
+      var inn = g.offset(pc, -w / 2);
+      if (g.isEmpty(inn)) inn = pc;
+      var ps = g.polys(inn), a = ang + Math.PI / 2, c = Math.cos(a), s = Math.sin(a), lo = Infinity, hi = -Infinity;
+      ps.forEach(function (pl) { pl.forEach(function (q) { var y = -q[0] * s + q[1] * c; if (y < lo) lo = y; if (y > hi) hi = y; }); });
+      /* the outermost feet half a line in from the edge, the rest evenly between, so no edge of the sheet hangs over more than one span */
+      var span = Math.max(0, hi - lo - 0.2), n = Math.max(1, Math.ceil(span / SLAB_FOOT_PITCH_MM)), pitch = span / n, segs = span > 0.5 ? scanFill(ps, a, pitch, (lo + 0.1) % pitch) : [];
+      if (!segs.length) segs = scanFill(ps, a, 1e6, (lo + hi) / 2);
+      connect(segs, 1.5 * Math.max(pitch, w), g.polys(g.offset(pc, 1e-3))).forEach(function (p) {
+        out.push({ feature: 'Support', width: w, closed: false, pts: p.pts, sheetFill: true, colPlate: true, strandArea: area, floorSpeed: SLAB_FOOT_SPEED, overhangMm: 0, overhangRuns: [] });
+      });
+    });
+    L.paths = out;
+  }
   function slabType(g, P, o) {
     var n = P.S.length, NI = Math.min(n - 2, o.supportInterfaceLayers != null ? o.supportInterfaceLayers : CONSTANTS.supportSheet.interfaceLayers);
     var none = P.S.map(function () { return null; }), I = P.S.map(function (s, j) { return j >= n - NI && !g.isEmpty(s) ? s : null; });
@@ -8020,6 +8051,7 @@
       out.forEach(function (p) { p.overhangMm = p.overhangMm || 0; p.overhangRuns = p.overhangRuns || []; counts[p.feature] = (counts[p.feature] || 0) + 1; });
       L.paths = out;
     });
+    if (P.slab) slabFeet(g, P, wI, SP);
     if (typeof process !== 'undefined' && process.env && process.env.NSO_COLUMN_DEBUG) console.log('column sheets ' + P.name + ' (' + (P.planes ? 'own grid' : 'shared grid') + '): tops at ' + sheets.map(function (sh) { return sh.zHi.toFixed(3) + ' (' + sh.areaMm2.toFixed(2) + ' mm2)'; }).join(', '));
     P.sheet = {
       hostName: host ? host.name : null, hostFound: !!host, sheets: sheets, tips: 0,

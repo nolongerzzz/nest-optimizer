@@ -1102,6 +1102,8 @@
           if (full > 4 * S.retract.seamGapMm) { loop = pts; pts = trimEnd(pts, S.retract.seamGapMm); }
         }
         var bead = beadOf(S, p.feature, p.width, L.h || plane.h, !!p.free);
+        /* a free strand of a given size (the slicer's path.strandArea: a separator's feet) */
+        if (p.strandArea > 0) bead = { w: bead.w, h: bead.h, area: p.strandArea };
         var fs = featureSpeed(S, p.feature, first);
         /* IRONING at its part's own flow and speed (the slicer's path.ironFlow, path.ironSpeed: Calibrate's ironing tiles) */
         if (p.feature === 'Ironing') {
@@ -2741,6 +2743,14 @@
         }
       });
     }
+    var seamAt = {};
+    res.objects.forEach(function (ob) {
+      if (!ob.slab) return;
+      var zTop = null;
+      printing.forEach(function (li, q) { var L = ob.layers[li]; if (L && L.paths && L.paths.length) { seamAt[q] = true; zTop = res.planes[li].printZ; } });
+      if (zTop == null) return;
+      for (var q = 0; q < printing.length; q++) { var pq = res.planes[printing[q]]; if (pq.printZ - pq.h > zTop) { seamAt[q] = true; break; } }
+    });
     if (top > bed.z) return { ok: false, reason: 'the print is ' + top.toFixed(1) + ' mm tall; the ' + Pr.printer + ' prints ' + bed.z + ' mm' };
     var vals = { bedType: S.temp.bedType, nozzle: S.temp.nozzleInitial, nozzleT: S.temp.nozzle, bed: S.temp.bedInitial, bedMax: Math.max(S.temp.bed, S.temp.bedInitial), box: box,
                  cy: box.y + box.h / 2, maxZ: top,
@@ -3405,6 +3415,9 @@
       // reduce_fan_stop_start_freq: a layer keeps the fan it has unless the new one is 2 % or more away
       if (fanTestNow == null && st.layerFan != null && pj >= S.fan.closeFirst + 1 && S.cooling.reduce_fan_stop_start_freq && Math.abs(fan - st.layerFan) < 2.55 * 2) fan = st.layerFan;
       st.layerFan = fan;
+      /* A STACK'S SEAM: full fan on a separator's layers and on the first of the piece over it - set hard before the next hot line lies on it, it
+         bonds less (the owner's first stack, PETG at 36 - 50 %, welded). A filament that warps or splits in a draught keeps to its overhang fan. */
+      if (seamAt[pj] && fanTestNow == null && pj >= S.fan.closeFirst) fan = Math.max(fan, Math.round((/^(ABS|ASA|PC|PA|PPA|PPS|HIPS)/i.test(F.type || '') ? S.cooling.overhang_fan_speed || 0 : 100) * 255) / 100);
       var aux = auxFanFor(S, pj);
       /* (a wall speed test's layer: every line's speed before the slowing for the layer's time, put back below) */
       if (wallTests.length && !first) items.forEach(function (it) { it.vPre = it.v; });

@@ -66,6 +66,8 @@ withApp(async (page, logs) => {
     const zip = R3.openZip(Uint8Array.from(gz)), g = new TextDecoder().decode(await zip.read(zip.names().find(n => /plate_1\.gcode$/.test(n))));
     const ls = []; let z = 0; g.split('\n').forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1]; else if ((m = /^; LAYER_HEIGHT: ([\d.]+)/.exec(l))) ls.push([z, +m[1]]); });
     const near = ls.filter(q => q[0] > 19.9 && q[0] < 21.7), sp = near.filter(q => q[0] > 20.01 && q[0] < 21.01), up = near.find(q => q[0] > 21.01);
+    let fan = 0, zz = 0, ok = true, seen = 0; g.split('\n').forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) zz = +m[1]; else if ((m = /^M106 S([\d.]+)/.exec(l))) fan = +m[1]; else if (/^G1 .*X.* E\.?\d/.test(l) && zz > 20.01 && zz < 21.25) { seen++; if (fan < 254) ok = false; } });
+    check('...with the fan full on through the seam and the first layer over it', ok && seen > 100, seen + ' lines');
     check('...and the exported G-code has 0.27 under and over it', sp.length === 3 && Math.abs(sp[0][0] - sp[0][1] - 20 - 0.27) < 0.011 && Math.abs(up[0] - up[1] - sp[2][0] - 0.27) < 0.011, JSON.stringify(near));
   }
 
