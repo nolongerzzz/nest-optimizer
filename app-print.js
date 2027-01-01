@@ -2031,7 +2031,6 @@
         var nf = settings ? 1 + (settings.extraFil || []).length : 1, hi = Math.max(0, (assets.cardPaint || 1) - 1);
         objects.forEach(function (ob) { if (ob.slot > hi) hi = ob.slot; });
         if (hi >= nf) throw new Error('A part prints in filament ' + (hi + 1) + ', but the card has ' + nf + ' filament' + (nf === 1 ? '' : 's') + ' (Printer and filament > Filaments).');
-        if (/A1 mini/i.test(cfgRaw(config, 'printer_model') || '')) throw new Error('Filament changes on the A1 mini (its AMS lite) are not written yet - its change block is not matched to Studio\'s. The P1S is. A Studio slice of a two-colour plate on the A1 mini is what it needs.');
         var mf = expandFilaments(config, settings);
         config = mf.config; over = Object.assign({}, over, mf.over);
       }

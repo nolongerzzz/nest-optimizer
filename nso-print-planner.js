@@ -1450,6 +1450,18 @@
         continue;
       }
       if (c === '[') {
+        /* [list[index]]: one entry of a list, the index a variable (the A1 mini's change block: M109 S[flush_temperatures[next_extruder]]) */
+        var ma2 = /^\[([A-Za-z_][A-Za-z0-9_]*)\[([A-Za-z_][A-Za-z0-9_]*)\]\]/.exec(text.slice(i, i + 160));
+        if (ma2) {
+          if (live()) {
+            if (!Object.prototype.hasOwnProperty.call(vars, ma2[1])) throw new Error('template: no value for ' + ma2[1]);
+            if (!Object.prototype.hasOwnProperty.call(vars, ma2[2])) throw new Error('template: no value for ' + ma2[2]);
+            var la = vars[ma2[1]], ia = vars[ma2[2]];
+            out += studioNumber(Array.isArray(la) ? la[Array.isArray(ia) ? ia[0] : ia] : la);
+          }
+          i += ma2[0].length;
+          continue;
+        }
         var mv = /^\[([A-Za-z_][A-Za-z0-9_]*)\]/.exec(text.slice(i, i + 80));
         if (mv) {
           if (live()) {
@@ -1515,7 +1527,9 @@
       initial_layer_print_height: num(list('initial_layer_print_height')[0]),
       initial_layer_acceleration: num(list('initial_layer_acceleration')[0]),
       default_acceleration: num(list('default_acceleration')[0]),
-      x_after_toolchange: 0, y_after_toolchange: 0, z_after_toolchange: 0
+      x_after_toolchange: 0, y_after_toolchange: 0, z_after_toolchange: 0,
+      /* the A1 mini's change block reads these two as well (its M620.10 ... H, its M9833 F) */
+      nozzle_diameter: S.nozzleMm, outer_wall_volumetric_speed: S.filament.outerWallVolumetric
     };
     var tp = travelPoints(config, res);
     base.travel_point_1_x = tp[0][0]; base.travel_point_1_y = tp[0][1];
@@ -2855,8 +2869,7 @@
       }).filter(function (b) { return isFinite(b.x0); });
       var tw = primeTower(opts.config, S, MC, printing.map(function (li0) { return res.planes[li0]; }), colourPlan, objBoxes, bed, OFF);
       if (tw && tw.error) return { ok: false, reason: tw.error };
-      if (tw && !hookAtStart) towerNote = 'the prime tower is written for the P1S so far: this ' + Pr.printer + ' plate changes filament without one';
-      else TW = tw;
+      TW = tw;
     }
     if (TW) {
       /* the bed-mesh box takes the tower and its brim in (Studio's G29 on the pyramid with the tower: X56.5786, from the brim's edge) */
@@ -3029,15 +3042,30 @@
      * the old filament's end G-code, the template's change block (MC.block: the purge from its table, the cut, the new slot loaded), the fans
      * and the nozzle temperature put back, and the new filament's start G-code. Ends lifted 3 mm, retracted by the new filament's change length.
      */
-    function changeFilament(to, z, first) {
+    function changeFilament(to, z, first, liftFirst) {
       var from = st.slot;
       if (!st.retracted) { put('G1 E-' + fe(R.length) + ' F' + fmt(R.speed * 60, 0)); st.retracted = true; st.retractLen = R.length; }
       var have = st.retractLen != null ? st.retractLen : R.length, more = MC.toolchangeLength(from) - have, fIn = null;
-      if (more > 1e-9) { put('G1 E-' + fe(more) + ' F' + fmt(R.speed * 60, 0)); fIn = R.speed * 60; }
+      if (more > 1e-9) {
+        /* the F the last move left in force is not written again (Studio's cooling buffer): on the A1 mini the rest of the retraction
+           follows the wipe's own "G1 E-.04 F1800" and is a bare "G1 E-1.2"; on the P1S the lift's F30000 is between them */
+        var fWas = null;
+        for (var bk = W.lines.length - 1; bk >= 0 && bk > W.lines.length - 400 && fWas == null; bk--) {
+          var mF = /^G[0-3]\b[^;]*\sF(\d+(?:\.\d+)?)/.exec(W.lines[bk]);
+          if (mF) fWas = +mF[1];
+        }
+        put('G1 E-' + fe(more) + (fWas === R.speed * 60 ? '' : ' F' + fmt(R.speed * 60, 0)));
+        fIn = R.speed * 60;
+      }
       MC.endLines(from).forEach(put);
+      /* THE LIFT BEFORE THE CHANGE (liftFirst): a bed-slinger's layer change does not lift (the P1S's does, at its timelapse hook), so
+         Studio lifts here, after the old filament's end and before the block - the travel's acceleration, then the spiral (the owner's
+         four-colour pyramid on the A1 mini, 2026-12-31: M204 S10000, G17, G3 Z15.6 ... F42000). Its writer does not read the block, so
+         the acceleration it believes in after the block is still the travel's. */
+      if (liftFirst) { accel(travelA(first)); spiral(Math.max(st.z, st.builtZ || 0) + R.hop, first); }   /* from where the nozzle is: the layer under */
       var blk = MC.block(from, to, z, first, fIn);
       blk.lines.forEach(put);
-      if (blk.accel != null) st.A = fmt(blk.accel, 0);
+      if (blk.accel != null && !liftFirst) st.A = fmt(blk.accel, 0);
       if (blk.z != null) st.z = blk.z;
       st.bySlot[to] = (st.bySlot[to] || 0) + blk.extruded;
       st.extruded += blk.extruded;
@@ -3109,8 +3137,8 @@
           accel(travelA(first));
           spiral(z + R.hop, first);
           put('G1 X' + gx(sp[0]) + ' Y' + gy(sp[1]) + ' Z' + fx(z + R.hop));
-        } else if (first) { put('G1 X' + gx(sp[0]) + ' Y' + gy(sp[1])); put('M204 S' + fmt(travelAcc, 0)); }
-        else { put('M204 S' + fmt(travelAcc, 0)); put('G1 X' + gx(sp[0]) + ' Y' + gy(sp[1])); }
+        } else if (first) { put('G1 X' + gx(sp[0]) + ' Y' + gy(sp[1]) + (st.hookMovedF ? ' F' + fmt(st.hookMovedF, 0) : '')); put('M204 S' + fmt(travelAcc, 0)); }
+        else { put('M204 S' + fmt(travelAcc, 0)); put('G1 X' + gx(sp[0]) + ' Y' + gy(sp[1]) + (st.hookMovedF ? ' F' + fmt(st.hookMovedF, 0) : '')); }
         st.A = fmt(travelAcc, 0);
         put('G1 Z' + fx(z));
         deretract();
@@ -3149,7 +3177,7 @@
         /* the way to the purge's start, round the tower (generate_path_to_wipe_tower), from where the block left the nozzle */
         var lx = null, ly = null;
         blk.lines.forEach(function (l) {
-          var m = /^G[01]\b([^;]*)/.exec(l);
+          var m = /^\s*G[01]\b([^;]*)/.exec(l);      /* (indented lines too: the A1 mini's block ends inside an M622 branch, "  G1 X0 F12000") */
           if (!m) return;
           var mx = /X(-?[\d.]+)/.exec(m[1]), my = /Y(-?[\d.]+)/.exec(m[1]);
           if (mx) lx = +mx[1]; if (my) ly = +my[1];
@@ -3209,7 +3237,10 @@
       put('; WIPE_START');
       put('G1 F' + fmt(wipeF, 3));
       st.lastF = wipeF;
-      if (first) { put('M204 S' + fmt(S.accel.first, 0)); }
+      /* the wipe runs at the layer's printing acceleration and the lift after it at the travel's; Studio's writer came to the tower at the
+         travel's, so each is written where it differs (the first layer everywhere; every layer on the A1 mini: 6000, then 10000) */
+      var wipeAcc = first ? S.accel.first : S.accel.def, accMoves = fmt(wipeAcc, 0) !== fmt(travelAcc, 0);
+      if (accMoves) { put('M204 S' + fmt(wipeAcc, 0)); }
       for (var q = 1; q < wp.length; q++) {
         var share = +fe(R.length * RETRACT_DURING_WIPE * dist(wp[q - 1], wp[q]) / wl);
         put('G1 X' + gx(wp[q][0]) + ' Y' + gy(wp[q][1]) + (share > 0 ? ' E-' + fe(share) : ''));
@@ -3219,7 +3250,7 @@
       var tail = +(R.length - spent).toFixed(5);
       if (tail > 0) put('G1 E-' + fe(tail) + ' F' + fmt(R.speed * 60, 0));
       st.retracted = true; st.retractLen = R.length;
-      if (first) put('M204 S' + fmt(travelAcc, 0));
+      if (accMoves) put('M204 S' + fmt(travelAcc, 0));
       put('G17');
       put('G3 Z' + fx(z + R.hop) + ' I' + fx(SPIRAL_R) + ' J0 P1  F' + fmt(TW.liftF, 0));
       st.z = z + R.hop; st.wipeLifted = false;
@@ -3317,7 +3348,11 @@
       var vaseHere = vaseOn[pj], vaseNext = !lastLayer && vaseOn[pj + 1];
       items[items.length - 1].retractAfter = lastLayer ? true : vaseNext ? false : R.onLayerChange;
       /* (a spiral layer, or the one a spiral runs on from: no photo - it would leave the mark on the wall the spiral is there to avoid) */
-      var hookAt = vaseHere || vaseNext ? -3 : hookAtStart ? -2 : !flags.timelapse ? -1 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
+      /* A TOWER'S LAYERS CHANGE AS A CORE-XY'S DO, on a bed-slinger too: with a prime tower Studio takes the photo at the layer change,
+         before the tower, up to the tower's last layer - and after its first walls again above it (the owner's four-colour pyramid on
+         the A1 mini, 2026-12-31) */
+      var hookStart = hookAtStart || !!(TW && pj <= TW.last);
+      var hookAt = vaseHere || vaseNext ? -3 : hookStart ? -2 : !flags.timelapse ? -1 : hookAfter(items);      /* -2: the timelapse goes at the layer change (HOOK_AT_LAYER_START) */
       if (hookAt >= 0) items[hookAt].retractAfter = true;
       if (MC) for (var kc = 1; kc < items.length; kc++) if (items[kc].slot !== items[kc - 1].slot) items[kc - 1].retractAfter = true;
       /* the layer's filament changes, timed (their moves, as the cooling counts the layer's) */
@@ -3620,7 +3655,7 @@
           openObject(it.obj);
           if (Math.hypot(pt[0] - st.x, pt[1] - st.y) > 1e-3) put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]));
           vaseStat.layers++;
-        } else if (k === 0 && hookAtStart && hookAt !== -3) {
+        } else if (k === 0 && hookStart && hookAt !== -3) {
           /* STUDIO'S CORE-XY LAYER CHANGE (the P1S): lift - on the first layer straight up from the bed, after it the spiral - then the
              timelapse, then a filament change if the layer starts on another, then the object, the travel (its F dropped when the lift's is
              in force, as Studio's cooling buffer drops it) and down to the layer */
@@ -3633,6 +3668,13 @@
           if (lifted) { if (first) put('G1 Z' + fx(zOff) + ' F' + fmt(liftF, 0)); else spiral(zOff, false); }
           if (!(MC && it.slot !== st.slot)) fanAhead(it, t.from, pt, lifted ? zOff : null);   /* (a filament change: the fan on arrival) */
           emitHook(li, z);
+          /* A BED-SLINGER'S HOOK MOVES THE HEAD (the A1 mini's goes to its purge spot for the photo): Studio then names the lift's height
+             again, three decimals as its tower code writes it, and the travel after it carries its F (G1 Z15.400, then G1 X80.473 Y84.181
+             F42000 - the owner's four-colour pyramid with the tower, 2026-12-31). A core-XY's hook stays where it is: neither. */
+          var hookMoved = !hookAtStart && lifted;
+          /* (the third layer's frozen hook ends with that line already: its nozzle check moves the head on every plate) */
+          if (hookMoved && !/^G1 Z\d*\.\d{3}$/.test(W.lines[W.lines.length - 1])) put('G1 Z' + zOff.toFixed(3));
+          st.hookMovedF = hookMoved ? liftF : null;
           var towerNow = TW && pj <= TW.last && (!TW.layers[pj].changes.length || it.slot !== st.slot);
           if (towerNow) {
             /* the tower first - on a layer with no change, or one that starts on another filament - then the object, from the tower's slow
@@ -3646,15 +3688,16 @@
             st.towerK = 0;
             var changed = MC && it.slot !== st.slot ? changeFilament(it.slot, z, first) : false;
             openObject(it.obj);
-            put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + (lifted && !changed ? '' : ' F' + fmt(liftF, 0)));
+            put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + (lifted && !changed && !hookMoved ? '' : ' F' + fmt(liftF, 0)));
           }
+          st.hookMovedF = null;
           put('G1 Z' + fx(z));
           /* (a curved line first on its layer or its part: down to its own start before the filament is pushed back - the owner's nonplanar domes,
              2026-12-24, primed at the layer's top, 3.4 mm over the lowest dome's rim) */
           if (it.np && it.dz) { put('G1 Z' + fx(z + it.dz[0])); npDown = true; }
           deretract();
         } else if (k === 0) {
-          var changed0 = MC && it.slot !== st.slot ? changeFilament(it.slot, z, first) : false;
+          var changed0 = MC && it.slot !== st.slot ? changeFilament(it.slot, z, first, R.hop > 0) : false;
           openObject(it.obj);
           if (first) {
             accel(S.accel.firstTravel);

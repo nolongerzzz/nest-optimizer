@@ -1,4 +1,4 @@
-# Multi-colour printing (AMS, P1S)
+# Multi-colour printing (AMS: P1S, A1 mini)
 
 The way in, step by step, each checked against the owner's own Studio slices of a
 3-colour test pyramid (Studio 02.09.01.70, P1S with AMS, 2026-11-22):
@@ -36,8 +36,7 @@ is built on 108 of the 148 layers (Studio's 150).
    it back. **Yellow -> filament** does the same for every face already marked yellow (Paint Excluded) and takes the yellow
    off them. **Clear colours** puts the whole piece back in its own filament. One Undo a click.
 3. Slice. The P1S slices it as it slices a painted Studio project (the colours on one layer, the changes, the purges, the
-   prime tower when the project's is on). The A1 mini refuses, as for a part in slot 2: its AMS lite change block is not
-   matched yet. **Export** writes a project 3MF with the faces painted (`paint_color`) and the card's filaments listed, so
+   prime tower when the project's is on), and so does the A1 mini (below, "The A1 mini"). **Export** writes a project 3MF with the faces painted (`paint_color`) and the card's filaments listed, so
    Bambu Studio opens it coloured and slices it for either printer.
 
 It is written as Studio's own colour paint (`model.paint`: a whole-triangle leaf code, `NSO_Paint.leafCode`: state << 2, 3 and
@@ -45,7 +44,7 @@ up as `C` with the state less 3 before it), so the view, the slicer and the plan
 open for the piece, the card's Filaments are the plate's (`withProjectFilaments` -> `cardPaint`; `expandFilaments`), and a
 card with fewer filaments than the paint uses is refused in words. A face of a piece in another slot (the Object scope) is
 given back to that slot, not to 1. Checked in `paint:filament` (a ribbed card, its rib tops in filament 2: the colours drawn,
-a P1S slice changing to slot 2, the A1 mini's refusal, the project's `paint_color="8"` on the 10 rib-top triangles).
+a P1S slice changing to slot 2, the A1 mini's the same, the project's `paint_color="8"` on the 10 rib-top triangles).
 
 ## The paint (`nso_paint.js`)
 
@@ -208,9 +207,41 @@ filaments are the ones that print on it, ranges joined with `,` as Studio's), fo
 from it. Studio's per-slot totals differ from a recount of its own moves by about
 16 mm a slot; NSO's are its moves.
 
+## The A1 mini (2026-12-31)
+
+Matched to the owner's two Studio slices (02.09.02.65) of the pyramid in four colours on the
+A1 mini 0.4 - an AMS 2 Pro on the hub; the change block is the printer's, whichever AMS feeds
+it - prime tower off and on (`fixtures/multicolor/pyramid-4colors-a1mini-*.slim.gcode.3mf`).
+What differs from the P1S:
+
+- **The change block's values**: the A1 mini's `change_filament_gcode` reads `nozzle_diameter`,
+  `outer_wall_volumetric_speed` and one entry of a list by a variable,
+  `M109 S[flush_temperatures[next_extruder]]` (`studioTemplate`) - it was refused for want of them.
+- **No tower: the lift is at the change.** A bed-slinger's layer change does not lift before
+  the first travel, so after the old filament's end G-code Studio writes the travel's
+  acceleration and the spiral lift, then the block; after it the travel carries no
+  acceleration line (`changeFilament(..., liftFirst)`).
+- **The rest of the retraction has no F** when the wipe's `G1 E-.04 F1800` left 1800 in force
+  (`G1 E-1.2`); on the P1S the lift's F30000 is between them and the F is written.
+- **With a tower the layers change as a core-XY's do**: the photo at the layer change, before
+  the tower, on every layer up to the tower's last (`hookStart`). The A1 mini's hook moves the
+  head away for the photo, so Studio names the lift's height again after it (`G1 Z15.400`) and
+  the travel to the tower carries its F. Leaving the tower, the wipe's acceleration (6000) and
+  the lift's (10000) are written on every layer - on the P1S they are the same number after the
+  first. The way round the tower starts from where the block left the nozzle, X0 Y90 (its last
+  moves are indented, inside an `M622` branch).
+
+Checked in `print-slice-check` 5d-2: the three changes without a tower and all 108 tower layers
+are Studio's line for line, less what is NSO's own on every plate (the spiral's radius and
+height, the object's id, the part fan's value, the line-width comment). Not matched: above the
+tower's last layer Studio takes the photo at the layer's end; NSO takes it after the first
+walls, as on a plate with no tower. The card's own filaments (a part in slot 2, painted faces)
+slice on the A1 mini with the same code; only the project's path was compared with Studio's.
+Not printed yet.
+
 ## The prime tower (step 5: nso-print-planner.js `primeTower`, `towerVisit`)
 
-When the project has `enable_prime_tower` on and the plate changes filament, the P1S
+When the project has `enable_prime_tower` on and the plate changes filament, the printer
 prints Studio 02.09's rectangular tower, written as Studio's WipeTower writes it
 (single precision, its moves rewritten into plate coordinates as Studio's
 post-processing rewrites them, an F the line before left in force dropped as its
@@ -244,8 +275,7 @@ cooling buffer drops it). The project's tower settings come in with its filament
   tower's wall in the old filament does not count, as in Studio's).
 
 Not written: rib walls (refused in words), two materials Studio keeps apart on the tower,
-the side scrape, interface features, a tower on the A1 mini (its plate changes filament
-without one, and the card says so). A layer that prints two filaments is refused with a
+the side scrape, interface features. A layer that prints two filaments is refused with a
 tower, as without one.
 
 Checked in `print-slice-check` 5d: every tower layer of the pyramid is Studio's line for
@@ -283,6 +313,5 @@ colours (`flushVolume`: Studio's FlushVolCalculator as its numbers show it - the
 in its slot (`layerSlots`: `L.slot`); the planner's change block, purge and prime tower are the ones the painted pyramid was matched
 with (the tower plain: `prime_tower_rib_wall` 0).
 
-Limits: the **P1S** only - the A1 mini's AMS lite change block asks for values NSO does not give it yet (its own Studio slice of a
-two-colour plate is what matching it needs), so the A1 mini refuses, saying so. One material on a tower (PLA with PLA): two
+Both printers (the A1 mini since 2026-12-31, "The A1 mini" above). One material on a tower (PLA with PLA): two
 materials are refused by the planner, as before. A project 3MF writes the filaments and each part's as Studio's object `extruder`.
