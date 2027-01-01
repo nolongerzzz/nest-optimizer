@@ -1037,7 +1037,7 @@
    */
   /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
      this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome)|Support test)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Z offset disc|Shrinkage piece|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome)|Support test)\b/;
   var STEP_MAX_LEVELS = 20;
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
@@ -1411,6 +1411,25 @@
 
   /* the layers the First layers fan test covers, and the layer the cooling tiles' own fan starts after (the owner, 2026-12-10) */
   var FIRST_FAN_LAYERS = 2;
+  /* the Z offset test's disc and the shrinkage piece (the owner, 2026-12-31) */
+  var ZDISC = { d: 40, tab: 7, tabW: 16, gap: 4 };
+  function zDisc(text, h) {
+    var R = ZDISC.d / 2, poly = [], out = [];
+    for (var k = 0; k < 96; k++) { var a = 2 * Math.PI * k / 96; poly.push([R * Math.cos(a), R * Math.sin(a)]); }
+    prismZ(poly, 0, h, out);
+    box(-ZDISC.tabW / 2, -R - ZDISC.tab, 0, ZDISC.tabW / 2, -R + 3, h, out);            /* the tab at the front, into the disc's edge */
+    faceTagFlat(text, 0, -R - ZDISC.tab / 2 + 0.5, h, h + 0.4, TAG.px, ZDISC.tabW - 2, out);
+    return out;
+  }
+  var SHRINK = { len: 40, wid: 20, h: 10, pillar: 10, base: 1, band: 2 };
+  function shrinkPiece() {
+    var C = SHRINK, x = C.len / 2, y = C.wid / 2, out = [];
+    box(-x, -y, 0, x, y, C.base, out);                                /* the strip along the bottom */
+    box(-x, -y, C.base, -x + C.pillar, y, C.h - C.band, out);         /* the two pillars */
+    box(x - C.pillar, -y, C.base, x, y, C.h - C.band, out);
+    box(-x, -y, C.h - C.band, x, y, C.h, out);                        /* the band across the top */
+    return out;
+  }
   var TEST_ROWS = { tempStep: 0, flowTest: '', paTest: '', fanTest: '', retractTest: '', outerSpeedTest: '', innerSpeedTest: '' };
   /* FLOW FROM START TO STOP (the owner, 2026-12-10: "allow all of the flow tests to have a start and stop point too. Can't seem to ever land
      on the numbers I want to test without extra numbers I don't need on the plate. Most tests are ranging from 90-120%"): a flow test's
@@ -2316,6 +2335,75 @@
       resultWords: function (r) { return 'elephant foot ' + r.efComp + ' mm'; }
     },
     /*
+     * Z OFFSET (the owner, 2026-12-31: "Z-Offset test (40mm flat disc)" ... "If you can do a set of discs each with their own z offset,
+     * that'd be great ... Groups always preferred"): 40 mm discs one first layer thick, each printed with its own Z offset (printOver.zOffset:
+     * nso-print-planner.js zLine) and tagged with it - as many as the plate holds (nine on the A1 mini).
+     */
+    {
+      id: 'zoff', title: 'Z offset', brim: 'none',                 /* the first layer is the reading */
+      fixes: '40 mm discs one layer thick, each printed a little higher or lower than the one before and tagged with how much: the first layer\'s squash, found in one print.',
+      params: function () { return { start: -0.08, step: 0.02, bands: 9 }; },
+      plan: function (ctx, p) {
+        var h = num(ctx.firstLayerMm, 0.2), lo = -round(Math.max(0, h - 0.06), 2), n = clamp(Math.round(p.bands), 1, 40), vals = [];
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, lo, 0.5), 3); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, lo, 0.5), 3); });
+        var D = ZDISC.d, G = ZDISC.gap, cellW = D, cellD = D + ZDISC.tab, room = num(ctx.bedMm, 180) - 12;
+        var perRow = Math.max(1, Math.floor((room + G) / (cellW + G))), maxRows = Math.max(1, Math.floor((room + G) / (cellD + G)));
+        var cut = vals.slice(perRow * maxRows); vals = vals.slice(0, perRow * maxRows);
+        var m = vals.length, rows = Math.ceil(m / perRow);
+        var tag = function (v) { return (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(Math.abs(v * 100 % 1) > 1e-6 ? 3 : 2).replace(/^0\./, '.'); };
+        var words = function (v) { return (v > 0 ? '+' : '') + v.toFixed(Math.abs(v * 100 % 1) > 1e-6 ? 3 : 2); };
+        return {
+          pieces: vals.map(function (v, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
+            return { name: 'Z offset disc ' + words(v) + ' mm', soup: zDisc(tag(v), h), printOver: { zOffset: v },
+                     at: [(c - (cols - 1) / 2) * (cellW + G), ((rows - 1) / 2 - r) * (cellD + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS),
+          bands: vals.map(function (v) { return { label: words(v) + ' mm', value: v }; }),
+          words: m + ' discs, ' + D + ' mm across and one first layer (' + h + ' mm) thick, each printed with a Z offset of its own: ' + vals.map(words).join(', ') +
+            ' mm. + is higher (looser), - is lower (pressed harder). Each tab says its value (-.02 is -0.02 mm). Print them at the bed temperature you have locked.' +
+            (cut.length ? ' Not on the plate: ' + cut.map(words).join(', ') + ' mm - no room. Raise Step, or print them as a second plate.' : '')
+        };
+      },
+      read: 'Look at each disc on the plate and again off it, both faces in raking light. Too high: the lines lie round and apart, with gaps you can see through, and the disc peels up easily. Too low: the top is rough or rippled, ridges stand between the lines, the edge has a lip, or the lines are see-through thin. Pick the disc whose lines have just closed into one smooth sheet, flat on top and even underneath.',
+      unit: 'mm', step: 0.01,
+      result: function (ctx, v) { return { zOffset: round(clamp(v, -0.5, 0.5), 3) }; },
+      resultWords: function (r) { return 'Z offset ' + (r.zOffset > 0 ? '+' : '') + r.zOffset + ' mm'; }
+    },
+    /*
+     * SHRINKAGE (the owner, 2026-12-31: "Shrinkage test (20mmX40mmX10mm piece) 2-10mmX20mmX10mm tall pillars connected as the base, and by
+     * a wave band at the top" ... "Shrinkage will be measured by calipers, and noted for shrinkage compensation when needed"): ONE PIECE,
+     * MEASURED - no bands to tick. Its length and width by calipers go in the two boxes under it; Lock puts what they come to in the
+     * Shrinkage row (measure). Printed at Shrinkage 100, whatever the row holds, so the reading is the filament's own.
+     */
+    {
+      id: 'shrink', title: 'Shrinkage', brim: 'none', fields: [],
+      fixes: 'One piece ' + SHRINK.len + ' x ' + SHRINK.wid + ' x ' + SHRINK.h + ' mm - two pillars joined along the bottom and by a band of waves across the top - to measure with calipers: how much this filament shrinks, for the Shrinkage row.',
+      params: function () { return {}; },
+      plan: function () {
+        var C = SHRINK;
+        return {
+          pieces: [{ name: 'Shrinkage piece ' + C.len + ' x ' + C.wid, soup: shrinkPiece(), at: [0, 0] }],
+          rows: Object.assign({}, TEST_ROWS, { shrink: 100, waveOverhangs: true, waveBridges: true }),
+          bands: [],
+          words: 'One piece ' + C.len + ' mm long, ' + C.wid + ' wide and ' + C.h + ' tall: two pillars ' + C.pillar + ' x ' + C.wid + ' mm standing ' + (C.len - 2 * C.pillar) + ' mm apart, joined by a ' + C.base +
+            ' mm strip along the bottom and a ' + C.band + ' mm band across the top, laid as waves out from the pillars. Printed at Shrinkage 100 (none made up for), so what you measure is the filament\'s own.'
+        };
+      },
+      read: 'Let it cool to the room, then measure with calipers: the length across the two pillars\' outer faces (drawn ' + SHRINK.len + ' mm), and the width across a pillar (drawn ' + SHRINK.wid + ' mm) - half way up, clear of the first layer\'s foot, a few times each, and take the middle. Type them in the two boxes. Lock puts the shrinkage in the Shrinkage row: every part is then grown that much in X and Y.',
+      unit: '%', step: 0.01,
+      /* what the two boxes come to, %: the measured over the drawn, both together (one alone: that one). null when neither holds a length */
+      measure: function () {
+        var L = parseFloat(($('cal-shrink-mlen') || {}).value), Wd = parseFloat(($('cal-shrink-mwid') || {}).value), got = 0, drawn = 0, parts = [];
+        if (L > SHRINK.len * 0.9 && L < SHRINK.len * 1.1) { got += L; drawn += SHRINK.len; parts.push('length ' + L + ' of ' + SHRINK.len + ' mm (' + round(L / SHRINK.len * 100, 2) + ' %)'); }
+        if (Wd > SHRINK.wid * 0.9 && Wd < SHRINK.wid * 1.1) { got += Wd; drawn += SHRINK.wid; parts.push('width ' + Wd + ' of ' + SHRINK.wid + ' mm (' + round(Wd / SHRINK.wid * 100, 2) + ' %)'); }
+        return drawn ? { value: round(got / drawn * 100, 2), words: parts.join(', ') } : null;
+      },
+      result: function (ctx, v) { return { shrink: round(clamp(v, 90, 110), 2) }; },
+      resultWords: function (r) { return 'shrinkage ' + r.shrink + ' %'; }
+    },
+    /*
      * BED TEMPERATURE (the owner, 2026-12-08: "Single layer print for now is good. Looking to see how it effects the first layer adherence as
      * well as quality. Have some cold plates coming soon"): ONE VALUE A PRINT - the bed is the plate's, not a tile's. A single-layer pad at
      * the Bed row's value; each print is kept, and the ones printed are the choices to tick.
@@ -2871,6 +2959,7 @@
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len',
                       firstFan: 'slice-set-first-fan', fanOff: 'slice-set-fan-off', efComp: 'slice-set-ef-comp',
+                      zOffset: 'slice-set-z-offset', shrink: 'slice-set-shrink',
                       supTopZ: 'slice-set-sup-topz', supBottomZ: 'slice-set-sup-bottomz', supXy: 'slice-set-sup-xy',
                       smallPerimSpeed: 'slice-set-small-perim-speed', smallPerimR: 'slice-set-small-perim-r',
                       /* the Waves test's winner: this filament's wave settings */
@@ -2910,6 +2999,8 @@
     if (rec.fanMax != null) p.push('fan at most ' + rec.fanMax + ' %');
     if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
+    if (rec.zOffset != null) p.push('Z offset ' + (rec.zOffset > 0 ? '+' : '') + rec.zOffset + ' mm');
+    if (rec.shrink != null) p.push('shrinkage ' + rec.shrink + ' %');
     if (rec.supTopZ != null) p.push('support top Z ' + rec.supTopZ + ' mm');
     if (rec.supBottomZ != null) p.push('support bottom Z ' + rec.supBottomZ + ' mm');
     if (rec.supXy != null) p.push('support XY ' + rec.supXy + ' mm');
@@ -3288,7 +3379,7 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  var ROW_OF = { supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
+  var ROW_OF = { shrink: 'slice-set-shrink', supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
                  nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', outerSpeedTest: 'slice-set-outer-speed-test', innerSpeedTest: 'slice-set-inner-speed-test',
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */
@@ -3485,7 +3576,7 @@
     render();
     var said = (p.lockedOnly ? 'The locked value on the plate, for a last look: ' : r > 1 ? 'Round ' + r + ' on the plate: ' : 'On the plate: ') + plan.words + (gone ? ' The earlier test piece' + (gone === 1 ? ' was' : 's were') + ' taken off (Undo puts ' + (gone === 1 ? 'it' : 'them') + ' back).' : '') +
         (others ? ' The plate also has ' + others + ' other piece' + (others === 1 ? '' : 's') + ': ' + (others === 1 ? 'it prints' : 'they print') + ' with these settings too.' : '') +
-        (test.noPick || test.historyOff || p.lockedOnly ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
+        (test.measure ? ' Press Slice beside it and print it. Then measure it, type the two lengths under it and Lock.' : test.noPick || test.historyOff || p.lockedOnly ? ' Press Slice beside it and print it.' : test.history ? ' Press Slice beside it and print it. Change a value and print again, then tick the best print and Lock it.'
           : ' Press Slice beside it and print it. Then tick the one that printed best and Lock it.');
     say(said, false);
     return { ok: true, ids: ids, plan: plan, round: r, said: said };
@@ -3597,7 +3688,7 @@
   function boxesOf(test) {
     var sec = $('cal-test-' + test.id);
     if (!sec || !sec.querySelectorAll) return [];
-    return Array.prototype.filter.call(sec.querySelectorAll('input, select'), function (el) { return !(el.closest && el.closest('.cal-pick')); });
+    return Array.prototype.filter.call(sec.querySelectorAll('input, select'), function (el) { return !(el.closest && (el.closest('.cal-pick') || el.closest('.cal-measure'))); });    /* (not the ticks, nor a measured test's readings) */
   }
   function inputSig(test) {
     return boxesOf(test)
@@ -4107,7 +4198,17 @@
     ALL.forEach(function (t) {
       var put = $('cal-' + t.id + '-put'), lb = $('cal-' + t.id + '-lock'), ub = $('cal-' + t.id + '-unlock');
       if (put) put.addEventListener('click', function () { putOnPlate(t); });
-      if (lb) lb.addEventListener('click', function () { lockWinner(t); });
+      if (lb) lb.addEventListener('click', function () { if (t.measure) { var mv = t.measure(); if (mv) lockWinner(t, mv.value); } else lockWinner(t); });
+      /* A MEASURED TEST (Shrinkage): its boxes are the reading - Lock is live while they hold one, and the line under them says what it comes to */
+      if (t.measure) {
+        var mSync = function () {
+          var mv = t.measure(), ln = $('cal-' + t.id + '-calc');
+          if (lb) lb.disabled = !mv;
+          if (ln) { ln.hidden = !mv; ln.textContent = mv ? 'Measured: ' + mv.words + '. ' + t.title + ' ' + mv.value + ' ' + t.unit + ' - Lock puts it in the ' + t.title + ' row.' : ''; }
+        };
+        Array.prototype.forEach.call(document.querySelectorAll('#cal-test-' + t.id + ' .cal-measure input'), function (el) { ['input', 'change'].forEach(function (ev) { el.addEventListener(ev, mSync); }); });
+        mSync();
+      }
       if (ub) ub.addEventListener('click', function () { unlock(t); });
       var rlb = $('cal-' + t.id + '-relock');
       if (rlb) rlb.addEventListener('click', function () { printLocked(t); });

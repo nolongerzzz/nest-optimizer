@@ -1182,3 +1182,36 @@ waves where the redline goes, just below put on plate/slice. After hitting slice
 up."* While the plate's supports build or it slices, the test on the plate carries the card's own bar (`.sup-progress.is-indeterminate`)
 and its stage line ("Slicing 1 object - 4 s", copied from `#slice-stage`) under its two buttons (`syncWait`, `#cal-<id>-wait`). Gone when
 the slice is done and the button says Preview. The card's own bar at the foot is unchanged.
+
+## Z offset and Shrinkage (2026-12-31)
+
+The owner: *"I'd like to add a few more quality tests. Z-Offset test (40mm flat disc). Shrinkage test (20mmX40mmX10mm piece) 2-10mmX20mmX10mm
+tall pillars connected as the base, and by a wave band at the top."* Then: *"New rows. Your proposed location in flow is good. Shrinkage
+will be measured by calipers, and noted for shrinkage compensation when needed. If you can do a set of discs each with their own z offset,
+that'd be great as well. I wasn't sure if it could be done or needed to be a g-code command for the whole plate. Groups always preferred."*
+
+**Two new Print card rows** (beside Elephant foot):
+
+- **Z offset** (`slice-set-z-offset`, `zOffset`, `nso_z_offset`; mm, -0.5 to 0.5, 0 none): every Z the print's body moves to is written that
+  much higher (+) or lower (-). No printer command: the heights themselves (nso-print-planner.js `zLine`, in the writer's `put`); the start
+  and end blocks, the layer comments and the clock are as without it. A part can have its own (`PART_KEYS`, `objectZOffsetOf` ->
+  `opts.objectZOffset`): going to a part with another offset the head travels at the higher of the two and is set to the part's own height
+  only there, before its first plastic, with a `; NSO Z offset: ...` comment. Never under 0.02 mm.
+- **Shrinkage** (`slice-set-shrink`, `shrink`, `nso_xy_shrinkage`; %, 90 to 110, 100 none): what a length comes out at, as Studio's
+  filament Shrinkage reads. Every part is grown by 100 / it in X and Y about its own middle before slicing (`shrinkScale` in `build`; its
+  supports and brim about their part's middle). Z is not touched.
+
+**Z offset test** (`zoff`, top of Flow): 40 mm discs one first layer thick, a tab in front with the value raised on it, each with its own
+`printOver.zOffset`. -0.08 to +0.08 by 0.02 to begin with; Start, Step and Stop as every test. As many as the plate holds (nine on the A1
+mini, twenty on the P1S), the rest named as not on the plate. Never lower than the first layer less 0.06 mm. Tick one, Lock: the Z offset
+row.
+
+**Shrinkage test** (`shrink`, end of Flow): one piece 40 x 20 x 10 mm - two pillars 10 x 20 mm standing 20 mm apart, a 1 mm strip along
+the bottom, a 2 mm band across the top laid as waves (the rows Wave overhangs and Waves on bridges on). Printed at Shrinkage 100 whatever
+the row holds, so the reading is the filament's own. **Measured, not ticked** (`measure`): two boxes under it, Measured length (drawn 40)
+and Measured width (drawn 20); the line under them says what they come to (both together; one alone if only one is filled), and Lock puts
+it in the Shrinkage row. The two boxes are readings, not the piece's boxes: typing in them does not grey Slice.
+
+Checked by `npm run print:calibrate-quality` (tools/nso_calibrate_quality_check.mjs): in the real page, every line of each disc at its
+layer's height plus the offset on its tab; the row at 0.05 moves a whole print and leaves the start and end blocks alone; the piece 40 x 20
+over its walls and 10 tall, its band's first layer waves; the row at 99 grows it to 40.40 x 20.20; the boxes and Lock.
