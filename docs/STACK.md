@@ -4,19 +4,28 @@ Optimize's **Stack** row (`app-nest.js`; engine `nso_stack.js`): the nested plat
 itself, with a break-away separator between tiers. `npm run stack:test` (headless, sliced), `npm run
 stack:drive` (the page, and the G-code it exports).
 
-## One seam, 0.2 mm layers
+## One seam, 0.2 mm layers and a 0.2 mm Z gap
 
-| what | layers |
+| what | mm |
 | --- | --- |
 | tier 1's top surface | |
-| air (Print card, Bottom Z distance) | 1 |
-| separator: support, interface, interface | 3 |
-| air (Print card, Top Z distance) | 1 |
+| air, the Z gap | 0.2 |
+| separator: support, interface, interface | 3 x 0.2 |
+| air, the Z gap | 0.2 |
 | tier 2's first layer, printed as a bridge | |
 
-1.0 mm a seam. The gaps are the Print card's, rounded up to whole layers (PETG's 0.33 mm is two), and every
-tier starts on a layer boundary. A stack is built for one layer height: Slice refuses it at another, or with
-wider support gaps than it was built with, and says to press Optimize again.
+## Z gap
+
+The break point, and it differs by filament. The **Z gap** row (shown with Stack on; 0.05 - 1 mm) is the air over and under
+every separator. Empty, it follows the Print card's support Top / Bottom Z distance, shown greyed.
+
+It prints as typed, not rounded to layers: tiers stand on whole layers, and the separator between them is cut in three layers
+of its own (`ob.slabLayers` in `nso_slicer.js`, `slabGrid`), 0.15 mm or thicker. The slicer measures the gap from the layers
+that really print over and under it. `stack:test` holds 0.10 - 0.33 to 0.005 mm; `stack:drive` reads 0.27 back from the
+exported G-code.
+
+Slice refuses a stack when the layer height has changed since it was built, or when its gap followed the Print card and the
+card's distance has changed: press Optimize again.
 
 ## What can be stacked
 
@@ -32,6 +41,6 @@ arrangement. Held to 600 pieces / 3 million triangles.
 
 ## Not proven yet
 
-The seam is checked in G-code, not in plastic. Release depends on filament: if tiers fuse, raise the Top and
-Bottom Z distance one layer; if the underside droops, lower them. The 3MF export carries the separators as
-solid sheets for Studio to slice; how Studio prints them has not been checked.
+The seam is checked in G-code, not in plastic. Release depends on filament: if tiers fuse, raise the Z
+gap a few hundredths; if the underside droops, lower it. The plain 3MF export carries the separators as solid sheets for
+Studio to slice: Studio would round the gap to its own layers. Use the sliced .gcode.3mf for the gap as typed.

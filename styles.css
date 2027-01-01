@@ -6050,3 +6050,5 @@ select.ms-colour-by[hidden] { display: none; }
 
 /* rows kept in the page but not shown (the row's own display rule would beat [hidden]) */
 #cal-panel > label[hidden], #filament-own > label[hidden] { display: none !important; }
+#menu-optimize .opt-row[hidden] { display: none; }
+#opt-zgap-row label { white-space: nowrap; }

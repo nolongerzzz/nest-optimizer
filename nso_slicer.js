@@ -3741,6 +3741,9 @@
                  gapMm: ob.role === 'support' && ob.supportGapMm > 0 ? +ob.supportGapMm : null,
                  /* ...its own bottom distance and xy distance (ob.supportBottomGapMm, ob.supportXyMm: Calibrate's support tests, a piece a value) */
                  botGapMm: ob.role === 'support' && ob.supportBottomGapMm >= 0 ? +ob.supportBottomGapMm : null,
+                 /* A SLAB OF ITS OWN LAYERS (ob.slabLayers; a stack's separator, nso_stack.js): cut in that many equal layers from its mesh's own bottom to
+                    its own top, whatever the parts' grid is - so its gaps are the ones it was built with, to the dot, not whole part layers */
+                 slab: ob.role === 'support' && ob.slabLayers > 0 ? Math.round(ob.slabLayers) : 0,
                  xyMm: ob.role === 'support' && ob.supportXyMm >= 0 ? +ob.supportXyMm : null,
                  /* ...and its own interface (ob.supportOptions: supportInterfaceSpacingMm, supportInterfacePattern), over the slice's */
                  optOver: ob.role === 'support' && ob.supportOptions ? (function (so) { var out = {};
@@ -4779,7 +4782,8 @@
       /* claims (columnRule: one stack, one owner) in the pass whose sections print: the shared grid's when the supports keep it, else the own grids'
          below - the shared pass then finds each support's tops with the whole stack over it, so every support's grid runs up to the stack (with the
          claims there, the second support's grid stopped under its tips and the stack laid on another grid: 140 layers more, a gap under the sheet) */
-      var ownPass = o.supportLayerMaxMm > 0 && perObject.some(function (P) { return P.role === 'support'; });
+      var slabs = perObject.some(function (P) { return P.slab; });
+      var ownPass = slabs || o.supportLayerMaxMm > 0 && perObject.some(function (P) { return P.role === 'support'; });
       perObject._colClaim = ownPass ? null : [];
       /* a support's first layer stands its first-layer gap off the part's (Bambu's Support/object first layer gap) - on the shared grid and on a
          support's own (below) */
@@ -4888,19 +4892,20 @@
          flat sheet, so the plate's 2 + 3 layers are 1.38 mm thick, not 1.0 - and the grid is the part's again where a stair's tops follow each other
          closer than that. The tops are found by typing the supports once on the shared grid; each support is then cut again on its own. */
       var ownGrids = false;
-      if (o.supportLayerMaxMm > 0 && perObject.some(function (P) { return P.role === 'support'; })) {
-        typeSupports(g, perObject, planes, o, minOver);
+      if (ownPass) {
+        if (o.supportLayerMaxMm > 0) typeSupports(g, perObject, planes, o, minOver);
         perObject._colClaim = [];
         perObject.forEach(function (P, k) {
           if (P.role !== 'support') return;
-          var own = supportGrid(P, planes, o.supportLayerMaxMm, shiftZ);
-          if (!own) return;
+          var own = P.slab ? slabGrid(g, P, perObject, planes, shiftZ) : o.supportLayerMaxMm > 0 ? supportGrid(P, planes, o.supportLayerMaxMm, shiftZ) : null;
+          /* (a support left on the shared grid beside a slab: its stack laid again, now with the claims) */
+          if (!own) { if (slabs && !(o.supportLayerMaxMm > 0)) { colRule(P); P.layers = []; buildLayers(P); } return; }
           var P2 = makeP(objs[k], k, own);
-          firstGap(P2);
+          if (!P.slab) firstGap(P2);             /* (a slab's first layer is not on the bed) */
           var claims = perObject._colClaim;
           perObject[k] = P2;
           perObject._colClaim = claims;
-          colRule(P2);
+          if (P2.slab) slabType(g, P2, o); else colRule(P2);
           buildLayers(P2);
           ownGrids = true;
         });
@@ -7268,6 +7273,36 @@
    * A support's own layers (Bambu's independent support layer height): from the first layer up through each top of its sheets (P.sheet.sheets[].zHi,
    * found on the shared grid) and its last layer, each stretch in the fewest equal steps of at most maxH. Planes in the slicer's own shape.
    */
+  /* A slab is its own stack: its top layers the interface, what is under them Support - no column rule, which would ask again which of its
+     layers may print (its gaps are built in) and, a gap being less than a part layer, laid one more on the empty plane under it. */
+  function slabType(g, P, o) {
+    var n = P.S.length, NI = Math.min(n - 2, o.supportInterfaceLayers != null ? o.supportInterfaceLayers : CONSTANTS.supportSheet.interfaceLayers);
+    var none = P.S.map(function () { return null; }), I = P.S.map(function (s, j) { return j >= n - NI && !g.isEmpty(s) ? s : null; });
+    var R0 = none.slice(); if (NI > 0) R0[n - 1] = I[n - 1];
+    P.col = { I: I, T: none, D: null, R0: R0, NI: NI, NT: 0, footprint: P.S[n - 1], blocked: none, blockedHard: none, rank: null, exactTop: null };
+  }
+  function slabGrid(g, P, perObject, planes, shiftZ) {
+    var lo = Infinity, hi = -Infinity, s = P.soup, n = P.slab;
+    for (var i = 2; i < s.length; i += 3) { if (s[i] < lo) lo = s[i]; if (s[i] > hi) hi = s[i]; }
+    /* ITS GAPS ARE FROM WHAT PRINTS: a piece whose top falls on the middle of a layer may print that layer or not (a float's last digit), and the
+       slab was built for one of the two. So its bottom is the gap over the last layer printed under it, its top the gap under the first over it. */
+    var F = g.unionAll(P.S), below = null, above = null, mid = (lo + hi) / 2;
+    if (!g.isEmpty(F)) planes.forEach(function (pl, k) {
+      var under = pl.sliceZ < mid;
+      if (under ? pl.sliceZ < lo - 3 * pl.h : above != null || pl.sliceZ > hi + 3 * pl.h) return;
+      if (!perObject.some(function (Q) { return Q.role === 'part' && Q.S[k] && !g.isEmpty(Q.S[k]) && g.area(g.inter(Q.S[k], F)) > 1; })) return;
+      if (under) below = pl.printZ - shiftZ; else above = pl.printZ - pl.h - shiftZ;
+    });
+    if (below != null && P.botGapMm > 0) lo = below + P.botGapMm;
+    if (above != null && P.gapMm > 0) hi = above - P.gapMm;
+    var h = (hi - lo) / n;
+    if (!(h > 0.02)) return null;
+    var cut = mid;                       /* a slab is the same all the way up: every layer is its middle's section */
+    /* an empty layer under it: index 0 is a print's first layer everywhere else (its density, its speed), and a slab has none */
+    var out = [{ index: 0, printZ: lo + shiftZ, sliceZ: mid - 1000, h: h }];
+    for (var k = 1; k <= n; k++) out.push({ index: k, printZ: Math.round((lo + k * h + shiftZ) * 1e5) / 1e5, sliceZ: cut, h: h });
+    return out;
+  }
   function supportGrid(P, planes, maxH, shiftZ) {
     var z0 = planes[0].printZ, zEnd = z0, anchors = [];
     P.layers.forEach(function (L) { if (L.areaMm2 > 0 && L.printZ > zEnd) zEnd = L.printZ; });

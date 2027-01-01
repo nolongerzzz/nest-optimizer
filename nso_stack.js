@@ -7,16 +7,17 @@
 // again over itself, as many times as asked (or as fit), with a break-away SEPARATOR between:
 //
 //      piece, tier 2        its first layer prints as a bridge over the separator
-//      air                  the top gap       (the Print card's Top Z distance, in whole layers)
+//      air                  the top gap       (the card's Z gap, or the Print card's Top Z distance)
 //      separator            LAYERS layers: support, then interface - a support piece of its own
-//      air                  the bottom gap    (the Print card's Bottom Z distance, in whole layers)
+//      air                  the bottom gap    (the same, or its Bottom Z distance)
 //      piece, tier 1        its solid top surface
 //
 // The separator is the support interface the Supports card's trees carry, laid straight on the
 // piece below: the slicer types a support piece's layers itself (nso_slicer.js columnRule).
 //
-// EVERYTHING ON WHOLE LAYERS. A gap that is not a whole number of layers is rounded by the slicer,
-// and a rounded gap is a fused or a drooping one. So each tier starts on a layer boundary.
+// THE GAP IS WHAT WAS ASKED FOR. The break point differs by filament, in steps finer than a layer. So
+// only the tiers stand on whole layers; the separator between them prints on layers of its own (the
+// slicer's ob.slabLayers), its bottom and top exactly the gap from the pieces.
 //
 // WHAT CAN BE STACKED. A tier stands on the one below it, so the piece's flat underside has to lie
 // over its flat top (within HOLD_MM, which a line bridges). A box, a star, a tile can. A dome or an
@@ -32,6 +33,8 @@
 
   var LAYERS = 3;        // layers of separator: 1 support + 2 interface
   var INTERFACE = 2;
+  var SHEET_MIN = 0.15;  // the thinnest layer of it, mm
+  var GAP_MIN = 0.05, GAP_MAX = 1;
   var FLAT_MM = 0.05;    // a face this close to the piece's top (or bottom) is its top (or bottom)
   var HOLD_MM = 1.5;     // how far past the top below it an underside may reach
   var JOIN_MM = 1.0;     // half the widest gap one sheet spans
@@ -48,12 +51,14 @@
     return b;
   }
 
-  /* The layers of one tier step: the piece, the two gaps, the separator. */
+  /* One seam, from the printed top below to the next tier's underside: `seam` whole layers of the print, so every tier starts
+     on a layer, and in it the two gaps exactly as asked with the separator filling the rest in LAYERS layers of its own. As few
+     layers as leave the separator's at least SHEET_MIN mm thick. */
   function recipe(o) {
-    var h = o.layerMm > 0 ? o.layerMm : 0.2;
-    var first = o.firstLayerMm > 0 ? o.firstLayerMm : h;
-    function whole(g) { return Math.max(1, Math.ceil(g / h - 0.01)); }
-    return { h: h, first: first, top: whole(o.topGapMm != null ? o.topGapMm : 0.2), bottom: whole(o.bottomGapMm != null ? o.bottomGapMm : 0.2) };
+    var h = o.layerMm > 0 ? o.layerMm : 0.2, first = o.firstLayerMm > 0 ? o.firstLayerMm : h;
+    function gap(g) { return g == null || !isFinite(g) ? 0.2 : Math.max(GAP_MIN, Math.min(GAP_MAX, +g)); }
+    var t = gap(o.topGapMm), b = gap(o.bottomGapMm), seam = Math.ceil((t + b + LAYERS * SHEET_MIN) / h - 1e-6);
+    return { h: h, first: first, top: t, bottom: b, seam: seam, sheetLayer: (seam * h - t - b) / LAYERS };
   }
   function r6(v) { return Math.round(v * 1e6) / 1e6; }
 
@@ -64,13 +69,10 @@
   function levels(height, want, maxZ, o) {
     var R = recipe(o), z = 0, out = { tiers: [0], separators: [], count: 1, step: 0 };
     for (var guard = 0; guard < 2000 && (!want || out.count < want); guard++) {
-      var top = z + height;
-      // the printed top: the layer boundary at or over the piece's own top
-      var n = Math.max(1, Math.ceil((top - R.first) / R.h - 0.05) + 1);
-      var k = function (m) { return r6(R.first + (m - 1) * R.h); };
-      var s0 = k(n + R.bottom), s1 = k(n + R.bottom + LAYERS), next = k(n + R.bottom + LAYERS + R.top);
+      // the top as it PRINTS: the last layer whose middle is in the piece (a tie, or a hair over it, counts as printed: never less than the gap)
+      var n = Math.max(0, Math.floor((z + height - R.first) / R.h + 0.5 + 0.02)), top = R.first + n * R.h, next = r6(top + R.seam * R.h);
       if (next + height > maxZ + 1e-6) break;
-      out.separators.push({ z0: s0, z1: s1 });
+      out.separators.push({ z0: r6(top + R.bottom), z1: r6(next - R.top) });
       out.tiers.push(next);
       out.count++;
       if (!out.step) out.step = next;
@@ -177,7 +179,7 @@
     }
   }
 
-  var api = { plan: plan, levels: levels, recipe: recipe, bounds: bounds, LAYERS: LAYERS, INTERFACE: INTERFACE };
+  var api = { plan: plan, levels: levels, recipe: recipe, bounds: bounds, LAYERS: LAYERS, INTERFACE: INTERFACE, GAP_MIN: GAP_MIN, GAP_MAX: GAP_MAX };
   root.NSO_Stack = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

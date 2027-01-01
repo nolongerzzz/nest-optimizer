@@ -25,15 +25,33 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   const o = { layerMm: 0.2, firstLayerMm: 0.2, maxZ: 180 };
 
   // ---- the levels
-  [[1.6, 0.2], [4, 0.2], [20, 0.2], [3.1, 0.2], [1.6, 0.28], [5, 0.12]].forEach(([H, h]) => {
-    const lv = K.levels(H, 4, 180, { layerMm: h, firstLayerMm: 0.2 });
-    const g = Math.ceil(0.2 / h - 0.01) * h;      // the 0.2 mm gap in whole layers
+  [[1.6, 0.2, 0.2], [4, 0.2, 0.33], [20, 0.2, 0.25], [3.1, 0.2, 0.2], [1.6, 0.28, 0.2], [5, 0.12, 0.27]].forEach(([H, h, g]) => {
+    const o = { layerMm: h, firstLayerMm: 0.2, topGapMm: g, bottomGapMm: g }, lv = K.levels(H, 4, 180, o), R = K.recipe(o);
     const whole = z => { const n = (z - 0.2) / h; return Math.abs(n - Math.round(n)) < 1e-4; };
-    const air = lv.separators.every((s, i) => s.z0 - (lv.tiers[i] + H) >= g - 0.05 * h && s.z0 - (lv.tiers[i] + H) < g + h && near(lv.tiers[i + 1] - s.z1, g));
-    check('levels: ' + H + ' mm at ' + h + ': every tier on a layer, the gap of air both sides', lv.count === 4 && lv.tiers.slice(1).every(whole) && air, JSON.stringify(lv.tiers));
+    check('levels: ' + H + ' mm at ' + h + ', gap ' + g + ': every tier on a layer, the gap over each separator, its layers printable',
+      lv.count === 4 && lv.tiers.slice(1).every(whole) && lv.separators.every((s, i) => near(lv.tiers[i + 1] - s.z1, g)) && R.sheetLayer >= 0.15 - 1e-9 && R.sheetLayer <= 0.28, JSON.stringify(lv.tiers) + ' sheet layer ' + R.sheetLayer.toFixed(3));
   });
-  const wide = K.levels(4, 2, 180, { layerMm: 0.2, firstLayerMm: 0.2, topGapMm: 0.33 });
-  check('a 0.33 mm support gap (PETG) is two whole layers', near(wide.tiers[1] - wide.separators[0].z1, 0.4));
+
+  // ---- the Z gap, as sliced: to a hundredth of a millimetre, over and under every separator
+  const gaps = (H, h, top, bot, more) => {
+    const P = [{ key: 0, name: 'a', soup: prism(sq(8), H, 60, 60) }, { key: 1, name: 'b', soup: prism(sq(8), H, 77, 60) }], o = { layerMm: h, firstLayerMm: 0.2, tiers: 3, maxZ: 180, topGapMm: top, bottomGapMm: bot };
+    const pl = K.plan(W, P, o), ob = P.map(p => ({ name: p.name, soup: p.soup, key: p.key, role: 'part' }));
+    pl.tiers.forEach((t, i) => ob.push({ name: 't', soup: P[t.key].soup.map((v, j) => j % 3 === 2 ? v + t.z : v), key: 10 + i, role: 'part' }));
+    pl.separators.forEach((s, i) => ob.push({ name: 's', soup: s.soup, key: 50 + i, role: 'support', slabLayers: K.LAYERS, supportGapMm: top, supportBottomGapMm: bot }));
+    const r = SL.sliceObjects(ob, SL.defaultsFor(0.4, Object.assign({ layerMm: h, firstLayerMm: 0.2, supportInterfaceRule: 'column', supportInterfaceLayers: 2, supportGapMm: 0.2, supportInterfaceAngle: 'studio36', supportFirstLayerGapMm: 0.3 }, more)), W);
+    const L = []; r.objects.forEach(q => q.layers.forEach(l => { if ((l.paths || []).length) L.push({ lo: l.printZ - l.h, hi: l.printZ, sup: q.role === 'support', f: [...new Set(l.paths.map(p => p.feature))].join() }); }));
+    const s = L.filter(l => l.sup).sort((a, b) => a.hi - b.hi), p = L.filter(l => !l.sup), out = [];
+    for (let i = 0; i + 2 < s.length; i += 3) out.push([s[i].lo - Math.max(...p.filter(l => l.hi < s[i].hi).map(l => l.hi)), Math.min(...p.filter(l => l.lo > s[i + 2].lo).map(l => l.lo)) - s[i + 2].hi]);
+    return { out, n: s.length, typed: s.every((l, i) => l.f === (i % 3 ? 'Support interface' : 'Support')), clean: r.ok && !r.conflicts.length };
+  };
+  [[4, 0.2, 0.2], [4, 0.2, 0.22], [4, 0.2, 0.25], [4, 0.2, 0.27], [4, 0.2, 0.3], [4, 0.2, 0.33], [4, 0.2, 0.1], [1.5, 0.2, 0.25], [4.1, 0.2, 0.25], [4.07, 0.2, 0.33], [4.13, 0.2, 0.33], [4, 0.12, 0.25], [4.2, 0.28, 0.33]].forEach(([H, h, g]) => {
+    [0, 0.28].forEach(mx => {
+      const q = gaps(H, h, g, g, { supportLayerMaxMm: mx });
+      check('Z gap ' + g + ' (piece ' + H + ', layers ' + h + (mx ? ', supports on their own layers' : '') + ')', q.clean && q.n === 6 && q.typed && q.out.every(e => e.every(v => Math.abs(v - g) < 0.005)), q.out.map(e => e.map(v => v.toFixed(3)).join('/')).join(' '));
+    });
+  });
+  const two = gaps(4, 0.2, 0.33, 0.2, {});
+  check('a gap over that differs from the one under', two.out.every(e => Math.abs(e[0] - 0.2) < 0.005 && Math.abs(e[1] - 0.33) < 0.005), JSON.stringify(two.out));
   const full = K.levels(1.6, 0, 180, o);
   check('Max fills the height and never passes it', full.tiers[full.count - 1] + 1.6 <= 180 && full.tiers[full.count - 1] + full.step + 1.6 > 180, full.count + ' high');
 
@@ -45,7 +63,7 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
   check('the sheet spans the 1 mm gap between the boxes', pl.separators[0].areaMm2 > 20 * 41 + 200, pl.separators[0].areaMm2.toFixed(0) + ' mm2');
   const objs = pcs.map(p => ({ name: p.name, soup: p.soup, key: p.key, role: 'part' }));
   pl.tiers.forEach((t, i) => objs.push({ name: 't' + i, soup: pcs[t.key].soup.map((v, j) => j % 3 === 2 ? v + t.z : v), key: 100 + i, role: 'part' }));
-  pl.separators.forEach((s, i) => objs.push({ name: 'sep' + i, soup: s.soup, key: 200 + i, role: 'support' }));
+  pl.separators.forEach((s, i) => objs.push({ name: 'sep' + i, soup: s.soup, key: 200 + i, role: 'support', slabLayers: K.LAYERS, supportGapMm: 0.2, supportBottomGapMm: 0.2 }));
   const r = SL.sliceObjects(objs, SL.defaultsFor(0.4, { supportInterfaceRule: 'column', supportInterfaceLayers: K.INTERFACE, supportGapMm: 0.2, supportInterfaceAngle: 'studio36', supportLayerMaxMm: 0 }), W);
   const at = {}, len = {};
   r.objects.forEach(ob => ob.layers.forEach(L => (L.paths || []).forEach(p => { const k = L.printZ.toFixed(2); (at[k] = at[k] || new Set()).add((ob.role === 'support' ? '' : 'part ') + p.feature);

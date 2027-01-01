@@ -55,6 +55,20 @@ withApp(async (page, logs) => {
   const guard = await page.evaluate(() => { const m = state.models.find(x => x.nsoSupport && x.nsoSupport.stack); m.nsoSupport.layerMm = 0.28; return NSO_Print.card.sliceAndPreview().then(r => { m.nsoSupport.layerMm = 0.2; return r.reason; }); });
   check('sliced at another layer height than it was built for: refused, and says what to do', /Press Optimize/.test(guard), guard);
 
+  // the Z gap row: shows what it follows, a typed one is what prints
+  const ph = await page.evaluate(() => { const z = document.getElementById('opt-zgap'); return [z.value, z.placeholder, z.offsetParent !== null]; });
+  check('the Z gap row is up with Stack on and shows the distance it follows', ph[0] === '' && /^0\.\d\d$/.test(ph[1]) && ph[2], JSON.stringify(ph));
+  await page.evaluate(() => { if (NSO_MICROSCOPE.isOpen && NSO_MICROSCOPE.isOpen()) NSO_MICROSCOPE.close(); });
+  await page.evaluate(() => { const z = document.getElementById('opt-zgap'); z.value = '0.27'; z.dispatchEvent(new Event('change')); return runOptimize(); });
+  check('a typed gap is named in the status line', /0\.27 mm Z gap/.test(await statusOf(page)), await statusOf(page));
+  const gz = await page.evaluate(() => NSO_Print.card.sliceAndPreview().then(r => r.ok ? Array.from(NSO_Print.card.state().result.bytes) : r.reason));
+  if (typeof gz === 'string') check('the 0.27 stack slices', false, gz); else {
+    const zip = R3.openZip(Uint8Array.from(gz)), g = new TextDecoder().decode(await zip.read(zip.names().find(n => /plate_1\.gcode$/.test(n))));
+    const ls = []; let z = 0; g.split('\n').forEach(l => { let m; if ((m = /^; Z_HEIGHT: ([\d.]+)/.exec(l))) z = +m[1]; else if ((m = /^; LAYER_HEIGHT: ([\d.]+)/.exec(l))) ls.push([z, +m[1]]); });
+    const near = ls.filter(q => q[0] > 19.9 && q[0] < 21.7), sp = near.filter(q => q[0] > 20.01 && q[0] < 21.01), up = near.find(q => q[0] > 21.01);
+    check('...and the exported G-code has 0.27 under and over it', sp.length === 3 && Math.abs(sp[0][0] - sp[0][1] - 20 - 0.27) < 0.011 && Math.abs(up[0] - up[1] - sp[2][0] - 0.27) < 0.011, JSON.stringify(near));
+  }
+
   // every piece locked: the arrangement is kept and stacked as it stands
   await page.evaluate(() => { if (NSO_MICROSCOPE.isOpen && NSO_MICROSCOPE.isOpen()) NSO_MICROSCOPE.close(); });
   await page.evaluate(() => { document.getElementById('opt-stack').value = 'off'; runOptimize(); });

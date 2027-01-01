@@ -35,7 +35,7 @@
   function $(id) { return document.getElementById(id); }
 
   function load() {
-    var d = { gap: 1.0, edge: 0.5, fill: 'off', effort: 'normal', stack: 'off' };
+    var d = { gap: 1.0, edge: 0.5, fill: 'off', effort: 'normal', stack: 'off', zgap: '' };
     try {
       var s = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (s && typeof s === 'object') Object.keys(d).forEach(function (k) { if (s[k] != null) d[k] = s[k]; });
@@ -52,6 +52,8 @@
     if (f && f.value) s.fill = f.value;
     if (q && q.value) s.effort = q.value;
     if ($('opt-stack') && $('opt-stack').value) s.stack = $('opt-stack').value;
+    var z = $('opt-zgap');
+    if (z) { var zv = parseFloat(z.value); s.zgap = isFinite(zv) ? Math.max(0.05, Math.min(1, zv)) : ''; z.value = s.zgap; }
     return s;
   }
 
@@ -63,7 +65,14 @@
     if (e) e.value = s.edge;
     if (f) f.value = s.fill;
     if (q) q.value = s.effort;
-    [g, e, f, q, k].forEach(function (el) { if (el) el.addEventListener('change', function () { save(settings()); }); });
+    var z = $('opt-zgap');
+    if (z) z.value = s.zgap;
+    showGap();
+    // the card's filament or support settings may change any time: the number shown is read again as the pointer comes to it
+    if ($('menu-optimize')) ['pointerenter', 'focusin', 'change'].forEach(function (ev) { $('menu-optimize').addEventListener(ev, showGap); });
+    document.addEventListener('change', function () { setTimeout(showGap, 0); });
+    setTimeout(showGap, 3000);                       // the Print card has its printer's profile by then
+    [g, e, f, q, k, z].forEach(function (el) { if (el) el.addEventListener('change', function () { save(settings()); }); });
   }
 
   /* A piece's footprint as 2-D triangles (x, z) about its origin (p.x, p.z), as it stands.
@@ -145,12 +154,23 @@
   }
 
   /* The layers the plate will be sliced in, off the Print card: the gaps are whole layers of these. */
-  function layerSettings() {
+  function layerSettings(zgap) {
     var st = null;
     try { st = window.NSO_Print && NSO_Print.card && NSO_Print.card.settings(); } catch (e) { /* the card's defaults below */ }
     st = st || {};
     return { layerMm: st.layer > 0 ? st.layer : 0.2, firstLayerMm: 0.2,
-             topGapMm: st.supTopZ > 0 ? st.supTopZ : 0.2, bottomGapMm: st.supBottomZ > 0 ? st.supBottomZ : 0.2 };
+             topGapMm: zgap > 0 ? zgap : st.supTopZ > 0 ? st.supTopZ : 0.2, bottomGapMm: zgap > 0 ? zgap : st.supBottomZ > 0 ? st.supBottomZ : 0.2,
+             fromCard: !(zgap > 0), cardTop: st.supTopZ, cardBottom: st.supBottomZ };
+  }
+  /* The Z gap row: empty, it shows (greyed) the distance it follows, so what will print is always on the card. */
+  function showGap() {
+    var z = $('opt-zgap'), row = $('opt-zgap-row'), k = $('opt-stack');
+    if (!z) return;
+    if (row && k) row.hidden = k.value === 'off';
+    var L = layerSettings(0), two = Math.abs(L.topGapMm - L.bottomGapMm) > 1e-6;
+    z.placeholder = L.topGapMm.toFixed(2);
+    z.title = 'Air between each separator and the pieces over and under it, mm: where the tiers break apart. Bigger breaks easier and leaves a rougher underside; smaller grips more. ' +
+      'Empty follows the support Z distance on the Print card (now ' + (two ? L.topGapMm.toFixed(2) + ' over, ' + L.bottomGapMm.toFixed(2) + ' under' : L.topGapMm.toFixed(2)) + '). Press Optimize to build the stack with it.';
   }
 
   /* A piece's triangles where it stands, Z up, its underside on 0. */
@@ -171,8 +191,8 @@
   }
 
   /* Build the stack on the pieces `base` (on the bed, nested). Returns the words for the status line. */
-  function buildStack(wasm, base, want, plate) {
-    var L = layerSettings(), rec = NSO_Stack.recipe(L), prof = window.NSO_Printer ? NSO_Printer.resolve(state.plate, plate) : null;
+  function buildStack(wasm, base, want, plate, zgap) {
+    var L = layerSettings(zgap), rec = NSO_Stack.recipe(L), prof = window.NSO_Printer ? NSO_Printer.resolve(state.plate, plate) : null;
     var maxZ = (prof && prof.buildZ) || plate.h || 180;
     var tris = 0, pieces = base.map(function (p, i) {
       var soup = soupOf(p);
@@ -211,7 +231,8 @@
       m.nsoStack = { z: sp.z0, separator: true };
       // a support piece: the slicer lays it as support + interface, no export takes it for a part
       m.nsoSupport = { stack: true, hostSourceId: host, hostName: hm ? hm.name : '', regionId: -1, interfaceLayers: NSO_Stack.INTERFACE,
-                       layerMm: L.layerMm, topGapMm: rec.top * rec.h, bottomGapMm: rec.bottom * rec.h };
+                       layerMm: L.layerMm, topGapMm: rec.top, bottomGapMm: rec.bottom, slabLayers: NSO_Stack.LAYERS,
+                       gapFromCard: L.fromCard, cardTop: L.cardTop, cardBottom: L.cardBottom };
       // Bambu Studio's own slice of the 3MF: a solid sheet
       m.slicerSettings = { wall_loops: '1', top_shell_layers: '0', bottom_shell_layers: String(NSO_Stack.LAYERS), sparse_infill_density: '100%' };
       var e = placeModelMovable(m, 0, 0);
@@ -221,7 +242,8 @@
     var hs = Object.keys(pl.counts).map(function (k) { return pl.counts[k]; }), hi = Math.max.apply(null, hs), lo = Math.min.apply(null, hs);
     var words = pl.tiers.length
       ? 'Stacked ' + (lo === hi ? hi : lo + ' to ' + hi) + ' high: ' + (base.length + pl.tiers.length) + ' pieces, ' + pl.topZ.toFixed(1) + ' of ' + maxZ +
-        ' mm tall, ' + pl.separators.length + ' break-away separator' + (pl.separators.length === 1 ? '' : 's') + ' (for ' + L.layerMm.toFixed(2) + ' mm layers)'
+        ' mm tall, ' + pl.separators.length + ' break-away separator' + (pl.separators.length === 1 ? '' : 's') + ' with a ' + (Math.abs(rec.top - rec.bottom) < 1e-6 ? rec.top.toFixed(2) + ' mm Z gap' : rec.top.toFixed(2) + ' / ' + rec.bottom.toFixed(2) + ' mm Z gap over / under') +
+        (L.fromCard ? ' (from the Print card)' : '') + ', for ' + L.layerMm.toFixed(2) + ' mm layers'
       : 'Not stacked';
     if (held) words += '. Held to ' + cap + ' high: more copies than that would bog the page down';
     else if (Number(want) > hi && pl.tiers.length) words += '. ' + want + ' high is over the ' + maxZ + ' mm build';
@@ -350,7 +372,7 @@
       var base = state.placed.filter(function (p) { return p && p.mesh && lost.indexOf(p) < 0 && !(p.liftY > 0); });
       // all on one floor (an import rests 0.1 mm higher than a posed piece): a separator is one sheet over many
       base.forEach(function (p) { seat(p, p.x, p.z, p.rotY || 0); });
-      try { return buildStack(wasm, base, s.stack, plate); } catch (err) {
+      try { return buildStack(wasm, base, s.stack, plate, s.zgap); } catch (err) {
         console.error(err);
         return { copies: 0, words: 'Stack failed - check the console; Undo puts the plate back', bad: true };
       }

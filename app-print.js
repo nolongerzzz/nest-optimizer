@@ -1715,6 +1715,7 @@
                supportGapMm: p.support && p.supportGapMm > 0 ? p.supportGapMm : undefined,      /* a support's own top gap (nso_slicer.js) */
                supportOptions: p.support && p.supportOptions ? p.supportOptions : undefined,      /* ...and its own interface */
                sheetLayerMm: p.support ? p.sheetLayerMm : undefined,
+               slabLayers: p.support ? p.slabLayers : undefined, supportBottomGapMm: p.support && p.supportBottomGapMm > 0 ? p.supportBottomGapMm : undefined,   /* a stack's separator: its own layers and gaps */
                paint: p.support ? null : (p.paint || null),             /* its painted colours (nso_paint.js): the layers' filament slots */
                printOver: !p.support && p.printOver && Object.keys(p.printOver).length ? p.printOver : undefined,   /* its own settings (the card's Object scope) */
                slot: !p.support && p.slot > 0 ? Math.round(p.slot) : undefined };      /* the plate's filament it prints in, 0-based (the card's Filaments) */
@@ -2323,6 +2324,7 @@
       /* a support the supports card drew as it prints is sliced as the tree it was built as (nsoSupportSliceSoup) */
       var soup = sup && typeof root.nsoSupportSliceSoup === 'function' ? root.nsoSupportSliceSoup(m, o.positions) : o.positions;
       return { name: o.name, file: m && m.sourceFile ? m.sourceFile : null, soup: soup, sourceId: o.sourceId, support: !!sup, brim: !!(sup && sup.brim), hostSourceId: sup && !sup.stack ? sup.hostSourceId : undefined /* a stack's separator holds every piece over it */, interfaceLayers: sup ? sup.interfaceLayers : undefined, sheetLayerMm: sup ? sup.sheetLayerMm : undefined,
+               slabLayers: sup && sup.stack ? sup.slabLayers : undefined, supportGapMm: sup && sup.stack ? sup.topGapMm : undefined, supportBottomGapMm: sup && sup.stack ? sup.bottomGapMm : undefined,
                nonSolid: !!(pm && typeof root.nsoNonSolid === 'function' && root.nsoNonSolid(pm)),
                /* its painted colours, while its triangles are the ones they were read with (the soup keeps the piece's order) */
                paint: !sup && m && m.paint && root.NSO_Paint && root.NSO_Paint.fits(m.paint, (o.positions || []).length) ? m.paint : null,
@@ -3309,13 +3311,14 @@
     if (pieces === null) return Promise.resolve(stop('The plate reader (G-scope\'s) did not load - check console.'));
     if (!pieces.length) return Promise.resolve(stop('Nothing on the plate to slice.'));
     var settings = readSettings();
-    /* A STACK (app-nest.js) stands on whole layers of the height it was built for: at another, its air gaps round to none (a fused tier)
-       or to two (a drooping one). The same for a wider support gap than it was given: the slicer would cut the separator thinner for it. */
+    /* A STACK (app-nest.js) stands on whole layers of the height it was built for: at another, its tiers and gaps come out wrong (a fused
+       tier, a drooping one). And one whose Z gap follows the card's support distances was built for the ones the card had then. */
     var built = (state.models || []).filter(function (m) { return m && m.nsoSupport && m.nsoSupport.stack && state.placed.some(function (q) { return q && q.sourceId === m.id; }); })[0];
     if (built) {
-      var bs = built.nsoSupport, lh = settings && settings.layer > 0 ? settings.layer : 0.2;
-      if (Math.abs(lh - bs.layerMm) > 1e-6 || (settings && (settings.supTopZ > bs.topGapMm + 1e-6 || settings.supBottomZ > bs.bottomGapMm + 1e-6)))
-        return Promise.resolve(stop('This plate is stacked for ' + bs.layerMm.toFixed(2) + ' mm layers and a ' + bs.topGapMm.toFixed(2) + ' / ' + bs.bottomGapMm.toFixed(2) + ' mm support gap (top / bottom), and the settings have changed since. Press Optimize to build the stack again for them, then Slice.'));
+      var bs = built.nsoSupport, lh = settings && settings.layer > 0 ? settings.layer : 0.2, off = function (x, y) { return Math.abs(x - y) > 1e-6; };
+      if (off(lh, bs.layerMm)) return Promise.resolve(stop('This plate is stacked for ' + bs.layerMm.toFixed(2) + ' mm layers, and the layer height is now ' + lh.toFixed(2) + '. Press Optimize to build the stack again for it, then Slice.'));
+      if (bs.gapFromCard && settings && (off(settings.supTopZ, bs.cardTop) || off(settings.supBottomZ, bs.cardBottom)))
+        return Promise.resolve(stop('This stack\'s Z gap (' + bs.topGapMm.toFixed(2) + ' mm) followed the support Z distance, which has changed since. Press Optimize to build the stack again (or type a Z gap under Stack), then Slice.'));
     }
     /* THE FILE CARRIES ITS CALIBRATION (the owner, 2026-12-02): what was dialed in for this printer, nozzle, filament and spool rides into
        the .gcode.3mf as Metadata/nso_calibration.json - opened in NSO anywhere, it is taken in where that browser has none of its own */
