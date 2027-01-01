@@ -83,7 +83,7 @@ async function main() {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
     check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction, the three support distances, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,suptop,supbot,supxy,firstfan,efoot,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,suptop,supbot,supxy,firstfan,efoot,zoff,shrink,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -1411,7 +1411,7 @@ async function main() {
     const ids = ['print-mode-print', 'print-mode-cal', 'cal-panel', 'cal-filament', 'cal-for', 'cal-nozzle-material', 'cal-spool', 'cal-spools', 'cal-record', 'cal-use', 'cal-forget',
       'cal-group-quick', 'cal-group-wrong', 'cal-group-notes', 'cal-symptom', 'cal-symptom-why', 'cal-advice', 'cal-status', 'cal-done', 'cal-verified'];
     /* (a test of one value a print has no rounds - no Narrow or Widen; one with nothing to pick, no picks; one with its own boxes, those) */
-    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : ['round', 'pick', 'next', 'lock', 'unlock'])
+    CAL.ALL.forEach(t => ['put', 'slice', 'bands-list', 'done'].concat(t.noPick ? [] : t.measure ? ['mlen', 'mwid', 'calc', 'lock', 'unlock'] : ['round', 'pick', 'next', 'lock', 'unlock'])
       .forEach(k => ids.push('cal-' + t.id + '-' + k)));
     CAL.TESTS.forEach(t => (t.fields ? t.fields.map(f => f.k) : ['start', 'step', 'stop'].concat(t.sel || [])).forEach(k => ids.push('cal-' + t.id + '-' + k)));
     ['slice-set-pa', 'slice-set-fan-max', 'slice-set-fan-test', 'slice-set-pa-test'].forEach(id => ids.push(id));
@@ -1471,6 +1471,26 @@ async function main() {
       const st = pls[0].pieces[0].soup, tz = [...new Set(st.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b), tx = st.filter((v, i) => i % 3 === 0);
       check('...the top Z test\'s piece: no slab - the wall and the shelf on the plate, the underside 10 mm up, 20 mm wide, the value on top; its support on the plate',
         tz[0] === 0 && !tz.includes(2) && tz.includes(10) && tz.includes(12) && tz[tz.length - 1] === 12.4 && Math.min(...tx) === -10 && Math.max(...tx) === 10 && pls[0].rows.supRest === false && /standing on the plate/.test(pls[0].words), JSON.stringify(tz));
+      /* THE Z OFFSET DISCS AND THE SHRINKAGE PIECE (the owner, 2026-12-31) */
+      {
+        const zt = CAL.test('zoff'), c = ctxFor('profile'), zp = zt.plan(c, zt.params(c)), big = zt.plan(Object.assign({}, c, { bedMm: 256 }), { start: -0.1, step: 0.01, bands: 21 });
+        const ext = so => [0, 1, 2].map(k => { const v = so.filter((q, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; });
+        const e0 = ext(zp.pieces[0].soup);
+        check('the Z offset test: nine 40 mm discs one first layer thick (their tabs in front, the value raised on them), -0.08 to +0.08 by 0.02, each its own Z offset and nothing else; no room for more on an A1 mini, said; Lock gives the Z offset row',
+          zp.pieces.length === 9 && zp.pieces.map(q => q.printOver.zOffset).join() === '-0.08,-0.06,-0.04,-0.02,0,0.02,0.04,0.06,0.08' && zp.pieces.every(q => Object.keys(q.printOver).join() === 'zOffset') &&
+            Math.abs(e0[0][1] - e0[0][0] - 40) < 1e-6 && Math.abs(e0[1][1] - 20) < 1e-6 && e0[1][0] === -27 && e0[2][0] === 0 && Math.abs(e0[2][1] - 0.6) < 1e-6 &&
+            zp.pieces[0].name === 'Z offset disc -0.08 mm' && zp.pieces[8].name === 'Z offset disc +0.08 mm' && zp.bands[5].label === '+0.02 mm' &&
+            /Not on the plate: /.test(zt.plan(c, { start: -0.1, step: 0.02, bands: 11 }).words) && zt.plan(c, { start: -0.1, step: 0.02, bands: 11 }).pieces.length === 9 &&
+            big.pieces.length === 20 && JSON.stringify(zt.result(c, -0.04)) === '{"zOffset":-0.04}' && zt.resultWords({ zOffset: 0.02 }) === 'Z offset +0.02 mm' &&
+            zt.plan(c, { start: -0.3, step: 0.1, bands: 2 }).pieces[0].printOver.zOffset === -0.14,
+          JSON.stringify([zp.pieces.map(q => q.printOver), e0, big.pieces.length, zt.plan(c, { start: -0.3, step: 0.1, bands: 2 }).pieces[0].printOver]));
+        const sh = CAL.test('shrink'), sp = sh.plan(c, sh.params(c)), es = ext(sp.pieces[0].soup), so = sp.pieces[0].soup;
+        /* open through between the pillars: no triangle of the piece lies wholly inside the 20 x 20 x 7 window */
+        let inWin = 0; for (let t = 0; t < so.length; t += 9) { const X = [so[t], so[t + 3], so[t + 6]], Z = [so[t + 2], so[t + 5], so[t + 8]]; if (X.every(x => Math.abs(x) < 9.99) && Z.every(z => z > 1.01 && z < 7.99)) inWin++; }
+        check('the shrinkage test: one piece 40 x 20 x 10 mm - two 10 mm pillars 20 mm apart, a 1 mm strip along the bottom, a 2 mm band across the top, open between; printed at Shrinkage 100 with waves on; nothing to tick, Lock from its readings gives the Shrinkage row',
+          sp.pieces.length === 1 && JSON.stringify(es) === '[[-20,20],[-10,10],[0,10]]' && inWin === 0 && sp.rows.shrink === 100 && sp.rows.waveOverhangs === true && sp.rows.waveBridges === true && sp.bands.length === 0 &&
+            typeof sh.measure === 'function' && JSON.stringify(sh.result(c, 99.5)) === '{"shrink":99.5}' && sh.resultWords({ shrink: 99.5 }) === 'shrinkage 99.5 %', JSON.stringify([es, inWin, sp.rows]));
+      }
       /* the bottom distance's piece (the owner, 2026-12-31: "Bottom Z just needs a little trimming of the excess fat") */
       const sb = pls[1].pieces[0].soup, bx = sb.filter((v, i) => i % 3 === 0), by = sb.filter((v, i) => i % 3 === 1);
       check('...the bottom Z test\'s piece: the slab the shelf\'s own 20 mm wide, 3 mm past it in front and no more (21 mm deep), its support still on the part',

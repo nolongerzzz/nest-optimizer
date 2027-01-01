@@ -279,6 +279,13 @@
     { key: 'partFan', id: 'slice-set-part-fan', cfg: 'nso_fixed_fan_speed', kind: 'int', lo: -1, hi: 100, def: -1 },
     /* ELEPHANT FOOT COMPENSATION (Studio's Quality > Elephant foot compensation; the owner, 2026-12-08): the first layer pulled in, mm */
     { key: 'efComp', id: 'slice-set-ef-comp', cfg: 'elefant_foot_compensation', kind: 'num', lo: 0, hi: 1, def: 0 },
+    /* Z OFFSET (the owner, 2026-12-31, Calibrate's Z offset discs): every Z of the print this much higher (+) or lower (-), mm - the first
+       layer's squash. A part can have its own (PART_KEYS, nso-print-planner.js zLine). NSO's key */
+    { key: 'zOffset', id: 'slice-set-z-offset', cfg: 'nso_z_offset', kind: 'num', lo: -0.5, hi: 0.5, def: 0 },
+    /* SHRINKAGE (the owner, 2026-12-31, Calibrate's shrinkage piece: "measured by calipers, and noted for shrinkage compensation when
+       needed"): what a length comes out at, % of what was drawn - every part grown by 100 / this in X and Y about its own middle (build:
+       shrinkScale), as Studio's filament Shrinkage does. 100: none. NSO's key */
+    { key: 'shrink', id: 'slice-set-shrink', cfg: 'nso_xy_shrinkage', kind: 'num', lo: 90, hi: 110, def: 100 },
     /* FUZZY SKIN (Studio's Others > Fuzzy skin; the owner, 2026-12-17: Calibrate's fuzzy card): nso_slicer.js fuzzySkinPass, each part its own */
     { key: 'fuzzy', id: 'slice-set-fuzzy', cfg: 'fuzzy_skin', kind: 'enum', opts: ['none', 'external', 'all', 'allwalls'], def: 'none' },
     { key: 'fuzzyThick', id: 'slice-set-fuzzy-thick', cfg: 'fuzzy_skin_thickness', kind: 'num', lo: 0, hi: 1, def: 0.3 },
@@ -1540,6 +1547,41 @@
     });
     return objects;
   }
+  /** EACH PART'S Z OFFSET (the Z offset row, settings.zOffset, and a part's own: Calibrate's discs), mm; supports and the brim print at the
+      plate's. Null when there is none anywhere. */
+  function objectZOffsetOf(resObjects, settings, pieces) {
+    var plate = settings && isFinite(+settings.zOffset) ? +settings.zOffset : 0, any = !!plate;
+    var out = (resObjects || []).map(function (ob, i) {
+      var src = pieces && pieces[i] && (!ob || pieces[i].name === ob.name) ? pieces[i] : ob;
+      var own = ob && ob.role !== 'support' && ob.role !== 'brim' && src ? partOverKeys(src.printOver).zOffset : null;
+      if (own != null && isFinite(+own)) { any = true; return Math.max(-0.5, Math.min(0.5, +own)); }
+      return plate;
+    });
+    return any ? out : null;
+  }
+  /**
+   * SHRINKAGE: every object's triangles grown by 100 / settings.shrink in X and Y (a copy: the plate's own are untouched) - a part about its
+   * own middle, its supports and brim about their part's, so they stay under it.
+   */
+  function shrinkScale(objects, settings) {
+    var pct = settings && +settings.shrink;
+    if (!(pct >= 90 && pct <= 110) || Math.abs(pct - 100) < 1e-9) return objects;
+    var k = 100 / pct, mid = {};
+    var midOf = function (ob) {
+      var s = ob.soup, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (var i = 0; i + 2 < s.length; i += 3) { if (s[i] < x0) x0 = s[i]; if (s[i] > x1) x1 = s[i]; if (s[i + 1] < y0) y0 = s[i + 1]; if (s[i + 1] > y1) y1 = s[i + 1]; }
+      return [(x0 + x1) / 2, (y0 + y1) / 2];
+    };
+    (objects || []).forEach(function (ob) { if (ob && ob.soup && ob.role === 'part' && ob.key != null) mid[ob.key] = midOf(ob); });
+    (objects || []).forEach(function (ob) {
+      if (!ob || !ob.soup || !ob.soup.length || ob.nsoShrunk) return;      /* (once, however often the slice is built) */
+      ob.nsoShrunk = pct;
+      var c = ob.role !== 'part' && ob.hostKey != null && mid[ob.hostKey] ? mid[ob.hostKey] : midOf(ob), s = new Float32Array(ob.soup);
+      for (var i = 0; i + 2 < s.length; i += 3) { s[i] = c[0] + (s[i] - c[0]) * k; s[i + 1] = c[1] + (s[i + 1] - c[1]) * k; }
+      ob.soup = s;
+    });
+    return objects;
+  }
   /** EACH PART'S RETRACTION LENGTH (Calibrate's retraction cones, a set a length: printOver.retractLen), null for a part with none. */
   function objectRetractOf(resObjects, pieces) {
     var any = false;
@@ -1583,7 +1625,7 @@
    * through the same rows-to-slicer path as the plate's (slicerOptions); what comes out different is that part's (ob.sliceOver) - the
    * slicer builds its layers with it (nso_slicer.js P.partOver).
    */
-  var PART_KEYS = ['partFan', 'firstFan', 'retractLen', 'supTopZ', 'supBottomZ', 'supXy', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
+  var PART_KEYS = ['partFan', 'firstFan', 'zOffset', 'retractLen', 'supTopZ', 'supBottomZ', 'supXy', 'efComp', 'smallPerimSpeed', 'smallPerimR', 'fuzzy', 'fuzzyThick', 'fuzzyDist', 'fuzzyFirst', 'fuzzyNoise', 'fuzzyScale', 'fuzzyOctaves', 'fuzzyPersist', 'walls', 'density', 'pattern', 'topLayers', 'topThick', 'botLayers', 'botThick', 'wallGen', 'seamPos', 'seamAway',
                    'topSurf', 'topDens', 'botSurf', 'botDens', 'solidSurf', 'ironType', 'ironPattern', 'ironFlow', 'ironSpeed', 'ironSpacing', 'ironInset', 'ironAngle', 'ironAngleFixed',
                    'waveOverhangs', 'waveBridges', 'waveSpeed', 'waveSpacing', 'waveFlow', 'waveFan', 'waveCap', 'waveCapDepth', 'waveCapSpeed', 'waveBuildUp', 'waveBuildStep', 'waveBuildBack', 'waveBuildLead', 'waveWalls', 'wavePostSolid', 'waveWallSpeed', 'waveFloorLeads', 'waveBuildLayers', 'waveBuildPhase', 'waveInfillAll', 'waveInfillSpokes', 'waveInfillTeeth', 'waveInfillLeaf', 'waveBridgePattern', 'waveBuildTopLines', 'waveOutline', 'waveTie', 'waveAccel',
                    'waveSpeedStep', 'waveSpeedEvery', 'waveTurnLen', 'waveTurnSpeed', 'waveCoast', 'waveLinks',
@@ -2026,6 +2068,7 @@
       over = so.over; config = so.config;
       objectSliceOver(SL, PL, objects, assets, settings, so.o);
       supportDistancesFromHosts(objects);
+      shrinkScale(objects, settings);
       /* THE CARD'S FILAMENTS: a part in another slot than the first - the plate's filaments written as Studio's project lists them */
       if (!assets.filamentOver && (assets.cardPaint > 1 || objects.some(function (ob) { return ob.slot > 0; }))) {
         var nf = settings ? 1 + (settings.extraFil || []).length : 1, hi = Math.max(0, (assets.cardPaint || 1) - 1);
@@ -2064,7 +2107,7 @@
       var tagRef = { first: ex.firstLayerFlow || cfgK('initial_layer_flow_ratio'), top: ex.topSurfaceFlow || cfgK('top_solid_infill_flow_ratio'), ratio: settings ? ratioNow(config, settings) : cfgK('filament_flow_ratio') };
       var hookConfig = settings && !settings.timelapse ? withOverlay(config, { nso_layer_hook_blocks: '0' }) : config;
       return PL.toGcode3mf(res, { extraFiles: opts.calibration ? [{ name: 'Metadata/nso_calibration.json', text: JSON.stringify(opts.calibration, null, 1) }] : null, config: hookConfig, printer: assets.printer, configOver: over, cooling: ex.cooling, filamentStart: ex.filamentStart, tempSteps: ex.tempSteps, bridgeTemp: ex.bridgeTemp, bridgeTempFrom: ex.bridgeTempFrom, hangSpeed: ex.hangSpeed, coolWait: ex.coolWait, speedPct: ex.speedPct, speedRamp: ex.speedRamp, pauseAt: ex.pauseAt, flowTest: ex.flowTest, interfaceWait: ex.interfaceWait, coolPillarObj: pillar ? objects.length : undefined,
-                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, outerSpeedTest: ex.outerSpeedTest, innerSpeedTest: ex.innerSpeedTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects, tagRef) || undefined, objectFlow: objectFlowOf(res.objects, tagRef) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined, objectRetract: objectRetractOf(res.objects, objects) || undefined, objectSmallPerim: objectSmallPerimOf(res.objects, objects) || undefined }).then(function (out) {
+                                fanTest: ex.fanTest, paTest: ex.paTest, retractTest: ex.retractTest, outerSpeedTest: ex.outerSpeedTest, innerSpeedTest: ex.innerSpeedTest, pressureAdvance: ex.pressureAdvance, firstLayerFlow: ex.firstLayerFlow, topSurfaceFlow: ex.topSurfaceFlow, objectTopFlow: objectTopFlowOf(res.objects, tagRef) || undefined, objectFlow: objectFlowOf(res.objects, tagRef) || undefined, objectPA: objectPAOf(res.objects) || undefined, objectFan: objectFanOf(res.objects, settings, objects) || undefined, objectFirstFan: objectFirstFanOf(res.objects, objects) || undefined, objectRetract: objectRetractOf(res.objects, objects) || undefined, objectZOffset: objectZOffsetOf(res.objects, settings, objects) || undefined, objectSmallPerim: objectSmallPerimOf(res.objects, objects) || undefined }).then(function (out) {
         var seen = {};
         var labels = out.plan.labels.filter(function (l) { return !pillar || l.index !== objects.length; });   /* the pillar is no piece of the owner's */
         out.plan.layers.forEach(function (l) { l.features.forEach(function (f) { seen[f] = 1; }); });

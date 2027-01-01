@@ -372,6 +372,7 @@
     "import:plates-drive": {"weight":15000,"note":"a browser: the page, 240 cubes over six plates, the Print card opened"},
     "print:calibrate-labels": {"weight":300000,"note":"a browser: each banded calibration test put on and sliced, its labels read back from the G-code, and two preset slices; about 4 min on the cloud box"},
     "print:calibrate-supports": {"weight":320000,"note":"a browser: the three support distance tests put on, their tree supports built and sliced, each piece's top, foot and wall distance read back from the G-code"},
+    "print:calibrate-quality": {"weight":200000,"note":"a browser: the Z offset discs and the shrinkage piece put on and sliced, each disc's height and the piece's size read from the G-code, the two rows and the caliper boxes"},
     "print:calibrate-drive": {"weight":60000,"note":"a browser: the page, the Calibrate section, two slices in the worker (a 24 mm temperature tower and three flow squares), about 30 s on the cloud box"},
     "support:settings-drive": {"weight":120000,"note":"estimate (supports-advanced): a browser; the page loaded twice, the owner's Supporttest built once in the worker (27 s on the cloud box)"},
     "print:card": {"weight":60000,"note":"estimate (print-card): Node only; the shelter built eight times through the headless card"},

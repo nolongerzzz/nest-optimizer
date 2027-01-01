@@ -2632,6 +2632,15 @@
     var objRetract = Array.isArray(opts.objectRetract) ? opts.objectRetract.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(10, +v); }) : null;
     if (objRetract && !objRetract.some(function (v) { return v != null; })) objRetract = null;
     var objRetractNow = null, objRetractBase = null;
+    /* Z OFFSET (the Print card's Z offset row, and a part's own: the owner, 2026-12-31 - "a set of discs each with their own z offset ... I
+       wasn't sure if it could be done or needed to be a g-code command for the whole plate"): every Z the print's body moves to is written
+       this much higher (+) or lower (-), mm - opts.zOffset the plate's, opts.objectZOffset [mm per object, null: the plate's] a part's own.
+       A part with another offset than the one before it is moved to at the higher of the two, and the head set to the part's own height
+       only there, before its first line (zLine). The start and end blocks, the layer comments and the clock are as without it. */
+    var zPlate = isFinite(+opts.zOffset) ? Math.max(-1, Math.min(1, +opts.zOffset)) : 0;
+    var zObj = Array.isArray(opts.objectZOffset) ? opts.objectZOffset.map(function (v) { return v == null || !isFinite(+v) ? null : Math.max(-1, Math.min(1, +v)); }) : null;
+    if (zObj && !zObj.some(function (v) { return v != null; })) zObj = null;
+    var ZS = zPlate || zObj ? { on: false, off: zPlate, pending: null, want: zPlate, nominal: null } : null;
     var objFan = Array.isArray(opts.objectFan) ? opts.objectFan.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(100, +v); }) : null;
     if (objFan && !objFan.some(function (v) { return v != null; })) objFan = null;
     /* objectFirstFan [% per object, null: the filament's]: the fan an object's first layers get, the layers the filament holds its own fan
@@ -2881,7 +2890,20 @@
 
     // ---- the writer: every line with the print's clock at that line
     var W = { lines: [] };
-    var put = function (l) { W.lines.push(l); };
+    var put = function (l) { if (ZS && ZS.on && typeof l === 'string') l = zLine(l); W.lines.push(l); };
+    var zAt = function (z, off) { return fx(Math.max(0.02, z + off)); };
+    var zLine = function (l) {
+      if (!/^G[0-3]\b/.test(l)) return l;
+      var code = l.split(';')[0];
+      if (ZS.pending != null && /\sE\d*\.?\d/.test(code)) {           /* the part's first plastic (E is relative: a prime or a line) */
+        ZS.off = ZS.pending; ZS.pending = null;
+        if (ZS.nominal != null && !/\sZ-?\d*\.?\d/.test(code)) W.lines.push('G1 Z' + zAt(ZS.nominal, ZS.off));
+      }
+      var m = /\sZ(-?\d*\.?\d+)/.exec(code);
+      if (!m) return l;
+      ZS.nominal = +m[1];
+      return l.replace(m[0], ' Z' + zAt(ZS.nominal, ZS.pending != null ? Math.max(ZS.off, ZS.pending) : ZS.off));
+    };
     var st = { nozzleT: S.temp.nozzleInitial, x: null, y: null, z: 0, fan: null, layerFan: null, aux: null, A: null, feature: null, lw: null, lh: null, retracted: false,
                openObj: -1, objId: -1, pending: null, extruded: 0, slot: MC ? MC.initial : 0, retractLen: null, bySlot: {} };
     /** M204 only when the acceleration changes, as Studio writes it. */
@@ -2920,6 +2942,7 @@
       put('G1 Z' + fx(st.z) + ' F' + fmt(S.speed.travel * 60, 0));
     }
     var bodyFrom = W.lines.length;
+    if (ZS) ZS.on = true;
 
     var layers = [];
     var startPos = null;
@@ -3637,6 +3660,10 @@
       items.forEach(function (it, k) {
         var t = it.travel, glided = false, npDown = false;
         var pt = it.pts[0];
+        if (ZS) {
+          var zv = zObj && zObj[it.obj] != null ? zObj[it.obj] : zPlate;
+          if (zv !== ZS.want) { ZS.want = zv; ZS.pending = zv !== ZS.off ? zv : null; put('; NSO Z offset: ' + (zv > 0 ? '+' : '') + fx(zv) + ' mm' + (zObj && zObj[it.obj] != null ? ', this part\'s own' : '')); }
+        }
         if (objRetract) {
           if (objRetractBase == null) objRetractBase = R.length;
           var orL = objRetract[it.obj] != null ? objRetract[it.obj] : objRetractBase;
@@ -3944,6 +3971,7 @@
     if (R.hop > 0) spiral(top + R.hop, false);
     closeObject();
     if (remainingOn) putRemaining([]);
+    if (ZS) ZS.on = false;
     var bodyTo = W.lines.length;
     // the time, from the lines themselves
     var est = estimateLines(W.lines.slice(bodyFrom, bodyTo), { jerk: S.jerk, accel: S.accel.def });
