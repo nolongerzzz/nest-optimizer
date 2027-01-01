@@ -2,6 +2,10 @@
 /**
  * nest-optimizer / tools / nso_support_custom_drive_check.mjs   (npm run support:custom)
  *
+ * ON THE PRINT CARD (docs/PRINT-CARD.md): the Supports section is opened first (every section opens closed); the button is
+ * Slice ("GENERATE" below: it builds, then slices); under the Tree type Assisted and Custom grow the flow tree, which has
+ * no Circles, Erase or Tune - section 1 holds that, and the rest is driven on Gecko Hands, a lattice-planner type.
+ *
  * The SUPPORTS card's three-way switch - Auto, Assisted, Custom - on the real page
  * (app-supports-card.js), headless Chromium at 1280 x 800, real mouse and keys.
  * The piece is support:beacons' tilted box (40 x 30 x 10, underside at 30 deg, 120
@@ -33,8 +37,11 @@
  *      is made again with the member's id in `excluded`, the member is not in the
  *      new build, one Undo puts the old build back.
  *   6  SURVIVE, FORGET. Tips, toggles, circles and erasures outlive a second
- *      GENERATE (the same members come back); REMOVE ALL forgets them (one Undo
- *      puts them back); CLEAR PLATE forgets them.
+ *      build (the same members come back) and the Print card's own way of taking
+ *      supports off (the Supports tick off, then Slice: one Undo step). The card's
+ *      reset forgets them (one Undo puts them back) - REMOVE ALL has no button on
+ *      the Print card, so it is called by name; CLEAR PLATE is a fresh start: the
+ *      piece goes, and they with it.
  *   7  THE MARKERS own the pointer: they draw over everything, a press on one does
  *      not select or move the piece, and a press on bare plate with no tool on
  *      orbits.
@@ -57,13 +64,14 @@
 import { chromium } from 'playwright';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT } from './cth-test/browser-lib.mjs';
+import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT, openPrintSection } from './cth-test/browser-lib.mjs';
 
 const check = mkCheck();
 const SHOTS = join(ROOT, 'tools', 'supports-custom-out');
 const SHOTS_TUNE = join(ROOT, 'tools', 'supports-custom-card-out');
 const ONLY_TUNE = process.argv.includes('--only=tune');
 const W = 1280, H = 800;
+const LATTICE = 'gecko-hand';     // a type the lattice planner builds: it keeps Circles, Erase and Tune (the Tree type is the flow tree's)
 
 function box(lo, hi) {
   const v = [[lo[0], lo[1], lo[2]], [hi[0], lo[1], lo[2]], [hi[0], hi[1], lo[2]], [lo[0], hi[1], lo[2]],
@@ -145,7 +153,7 @@ async function main() {
   const members = () => page.evaluate(() => window.NSO_SUPPORTS_CARD.members());
   const sups = () => page.evaluate(() => state.models.filter((m) => m.nsoSupport && state.placed.some((p) => p.sourceId === m.id)).map((m) => m.id).sort((a, b) => a - b));
   const NONE = { tips: 0, off: 0, zones: 0, erased: 0 };
-  const feedOf = () => page.evaluate(() => { const f = state.models.find((m) => !m.nsoSupport).nsoSupportFeed; return f ? { tips: f.tips.length, off: f.off.length, zones: f.zones.length, erased: f.erased.length } : { tips: 0, off: 0, zones: 0, erased: 0 }; });
+  const feedOf = () => page.evaluate(() => { const piece = state.models.find((m) => !m.nsoSupport), f = piece && piece.nsoSupportFeed; return f ? { tips: f.tips.length, off: f.off.length, zones: f.zones.length, erased: f.erased.length } : { tips: 0, off: 0, zones: 0, erased: 0 }; });
   const line = () => page.evaluate(() => document.getElementById('sup-count').textContent);
   const shot = async (file) => { await frames(page); await page.screenshot({ path: join(SHOTS, file) }); console.log('       ' + file); };
   const click = async (sel) => { await page.click(sel); await frames(page); };
@@ -161,7 +169,19 @@ async function main() {
     check(label + ' is one Undo step', await depth(), d0 + 1);
     return r;
   };
+  /* THE VIEW GLIDES ON after an orbit (OrbitControls damping, app-core.js): some 235 frames here, and a camera set by hand (look) is carried on
+     by what is left of it. Anything that reads a screen point off the plate or the piece, or holds that the view did NOT move, waits for the
+     camera to stand still first - five frames running. (It waited 40 round trips, which the glide outlasted: the circles check's old flake.) */
+  const rest = () => page.evaluate(() => new Promise((done) => {
+    const at = () => state.camera.position.toArray().concat(state.controls.target.toArray()).map((v) => v.toFixed(5)).join();
+    let last = at(), still = 0, n = 0;
+    (function tick() { requestAnimationFrame(() => { const now = at(); still = now === last ? still + 1 : 0; last = now; if (still >= 5 || ++n > 900) done(still >= 5); else tick(); }); })();
+  }));
   const undo = async () => { await click('#btn-undo'); await frames(page); };
+  /* THE CARD'S RESET has no button on the Print card (docs/PRINT-CARD.md "Gone: Generate, None, Remove": REMOVE ALL was #btn-sup-none). The
+     card still has it (removeAll: the piece's supports off and its tips, toggles, circles and erasures forgotten, one Undo step) and this
+     check still holds what it does, called by name; what the page itself offers - Supports unticked, then Slice - is held in section 6. */
+  const resetPiece = async () => { await page.evaluate(() => window.NSO_SUPPORTS_CARD.removeAll()); await frames(page); };
 
   /** Look at world point `at` (Z up) from direction `d`, then slide the view so `at` sits at screen x `sx`. */
   async function look(at, d, dist, sx = 820) {
@@ -179,6 +199,7 @@ async function main() {
       }
     }, [at, d, dist, sx]);
     await frames(page);
+    await rest();
   }
   const bounds = await page.evaluate(() => { const b = new THREE.Box3().setFromObject(state.placed[0].mesh); return { lo: [b.min.x, -b.max.z, b.min.y], hi: [b.max.x, -b.min.z, b.max.y] }; });
   const cx = (bounds.lo[0] + bounds.hi[0]) / 2, cy = (bounds.lo[1] + bounds.hi[1]) / 2;
@@ -226,6 +247,7 @@ async function main() {
     const after = await page.evaluate(() => ({ q: state.camera.quaternion.toArray(), t: state.controls.target.toArray() }));
     const turned = Math.max(...after.q.map((v, i) => Math.abs(v - before.q[i])));
     check(label, turned > 1e-3, expectOrbit);
+    await rest();
     return turned;
   };
 
@@ -234,7 +256,9 @@ async function main() {
     console.log('\n--- 9. tune (Custom) ---');
     page = await freshPage();                      // every helper above reads `page`: they follow it
     await page.evaluate(() => { document.getElementById('menu-supports').open = true; });
+    await openPrintSection(page);
     await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().beacons.length > 0, null, { timeout: 30000 });
+    await page.selectOption('#sup-style', LATTICE);      // Tune is the lattice planner's: not shown under the Tree type (docs/PRINT-CARD.md 3)
     await frames(page);
     const shotT = async (file) => { await frames(page); await page.screenshot({ path: join(SHOTS_TUNE, file) }); console.log('       tools/supports-custom-card-out/' + file); };
     const IDS = { trunkTipMm: 'sup-knob-tip', trunkAngleDeg: 'sup-knob-growth', leanDeg: 'sup-knob-lean', nodeMm: 'sup-knob-node' };
@@ -290,14 +314,16 @@ async function main() {
     const sA = (await sent()).slice(s0), pA = (await plans()).slice(p0);
     check('GENERATE with all four at default: the feed carries no knobs, and the plan echoes none', [sA.length > 0, sA.every((x) => x.feed && x.feed.mode === 'custom' && !('knobs' in x.feed)), pA.length > 0 && pA.every((x) => x.knobs === null)], [true, true, true]);
     const dB = await dom();
-    check('...the build stands, not stale: readout not dimmed, REGENERATE not outlined, the section says nothing', [dB.go, dB.readoutStale, dB.goStale, dB.cardStale, dB.note, (await T()).builtWith, (await T()).stale], ['Regenerate', false, false, '0', '', '', false]);
+    /* THE BUTTON IS SLICE on the Print card, built or not (it was REGENERATE), and it is never outlined there (app-supports-card.js: is-stale only off
+       the Print card): a stale build is said by the readout, dimmed and worded, and by the card's own flag. Those are what is held below. */
+    check('...the build stands, not stale: readout not dimmed, the card not flagged, SLICE not outlined, the section says nothing', [dB.go, dB.readoutStale, dB.goStale, dB.cardStale, dB.note, (await T()).builtWith, (await T()).stale], ['Slice', false, false, '0', '', '', false]);
     const builtA = await sups(), dep0 = await depth(), sN0 = await sentN();
 
     // -- typing marks the build stale; nothing rebuilds
     await type('trunkTipMm', 3);
     const dC = await dom(), tC = await T();
-    check('a field changed from its default marks the build stale: readout dimmed and worded, REGENERATE outlined, the card flagged, "1 changed" on the heading, Defaults on',
-      [dC.readoutStale, dC.readout.includes('out of date'), dC.goStale, dC.cardStale, dC.count, dC.defaults.off, tC.stale], [true, true, true, '1', '1 changed', false, true]);
+    check('a field changed from its default marks the build stale: readout dimmed and worded, the card flagged (SLICE itself is not outlined on the Print card), "1 changed" on the heading, Defaults on',
+      [dC.readoutStale, dC.readout.includes('out of date'), dC.goStale, dC.cardStale, dC.count, dC.defaults.off, tC.stale], [true, true, false, '1', '1 changed', false, true]);
     check('...the note under the fields says so', dC.note, 'Changed since the last build. Regenerate to build with it.');
     await type('leanDeg', 20);
     await new Promise((r) => setTimeout(r, 600));
@@ -324,7 +350,7 @@ async function main() {
     await click('#sup-tune-defaults');
     const dE = await dom(), tE = await T();
     check('DEFAULTS puts all four back and shows them', [dE.fields, dE.count, dE.defaults.off, tE.given], [DEF, '', true, null]);
-    check('...and rebuilds nothing, is not an Undo step - but the standing build was made with Tune, so it is stale until REGENERATE', [await sentN(), await depth(), dE.readoutStale, dE.goStale, tE.stale], [sN1, dep1, true, true, true]);
+    check('...and rebuilds nothing, is not an Undo step - but the standing build was made with Tune, so it is stale until the next Slice (readout dimmed, card flagged)', [await sentN(), await depth(), dE.readoutStale, dE.cardStale, dE.goStale, tE.stale], [sN1, dep1, true, '1', false, true]);
     const s2 = await sentN(), p2 = (await plans()).length;
     await click('#btn-sup-all'); await idle(); await frames(page);
     check('REGENERATE at the defaults sends no knobs again and the plan echoes none; not stale', [(await sent()).slice(s2).every((x) => !('knobs' in x.feed)), (await plans()).slice(p2).every((x) => x.knobs === null), (await T()).stale], [true, true, false]);
@@ -357,7 +383,7 @@ async function main() {
     await click('#sup-mode-custom');
     const dF = await dom();
     check('back in Custom the section is back as it was left (open), with trunk top 3 still in it', [dF.section, dF.open, dF.fields, dF.count], [true, true, ['3', '5.5', '30', '5'], '1 changed']);
-    check('...and the build standing (Assisted\'s) is stale against it', [dF.readoutStale, dF.goStale], [true, true]);
+    check('...and the build standing (Assisted\'s) is stale against it (readout dimmed, card flagged)', [dF.readoutStale, dF.cardStale, dF.goStale], [true, '1', false]);
 
     // -- Undo, Escape, REMOVE ALL
     const s4 = await sentN();
@@ -382,7 +408,7 @@ async function main() {
     await page.evaluate(() => window.NSO_SUPPORTS_CARD.setPlanner(null));
     await type('nodeMm', 5);
     const depR = await depth();
-    await click('#btn-sup-none'); await frames(page);
+    await resetPiece(); await frames(page);
     const tR = await T();
     check('REMOVE ALL: one Undo step, the fields stay, nothing stands so nothing is stale', [await depth(), tR.values.trunkTipMm, tR.builtWith, tR.stale, (await dom()).readoutStale], [depR + 1, 3, null, false, false]);
     await undo();
@@ -400,6 +426,8 @@ async function main() {
   }
 
   await page.evaluate(() => { document.getElementById('menu-supports').open = true; });
+
+  await openPrintSection(page);
   await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().beacons.length > 0, null, { timeout: 30000 });
   await frames(page);
 
@@ -421,14 +449,20 @@ async function main() {
   const u0 = await ui();
   check('the card opens on Auto: the three-way switch is there, no tools row', [u0.mode, u0.modesShown, u0.toolsShown], ['auto', [true, true, true], false]);
   check('...Auto is the card as it was: the areas outlined, no points, the old hint, the old readout',
-    [u0.outline, u0.points, u0.hint, await line()], [true, false, AUTO_HINT, '1 hanging area at 35° on box']);
+    [u0.outline, u0.points, u0.hint, await line()], [true, false, AUTO_HINT, '1 hanging area at 30° on box']);
   await click('#btn-sup-all'); await idle();
   const autoBuilt = await sent();
   check('...GENERATE in Auto posts no feed at all (today\'s planner call)', [autoBuilt.length > 0, autoBuilt.every((s) => s.feed === null)], [true, true]);
   check('...the Erase tool does not exist to use in Auto: the tools row is hidden', (await ui()).toolsShown, false);
-  await click('#btn-sup-none'); await frames(page);
+  await resetPiece(); await frames(page);
   const dAuto = await depth();
   await click('#sup-mode-assisted');
+  /* ONE PLANNER FOR THE TREE (docs/PRINT-CARD.md 3): under the Tree type, the card's default, Assisted and Custom grow the flow tree Auto does -
+     it lands where it can and has no members, so there are no Circles, no Erase and no Tune. The lattice planner's types keep them: the rest of
+     this check is driven on Gecko Hands (LATTICE). */
+  const ut = await ui();
+  check('Assisted under the Tree type (the flow tree): the points are drawn, and there is no tools row', [ut.mode, await page.evaluate(() => document.getElementById('sup-style').value), ut.points, ut.toolsShown], ['assisted', 'tree', true, false]);
+  await page.selectOption('#sup-style', LATTICE); await frames(page);
   const ua = await ui();
   check('Assisted: the tools row shows - Tips on, Circles off, Erase off (nothing built)', [ua.mode, ua.toolsShown, ua.tool, ua.erase], ['assisted', true, 'tips', false]);
   check('...the areas are no longer outlined: the points are drawn, one per spot', [ua.outline, ua.points, (await M()).points], [false, true, 120]);
@@ -437,7 +471,8 @@ async function main() {
   await click('#sup-mode-custom');
   const uc = await ui();
   check('Custom: no spots show - the card says "No tips yet", no points are drawn', [uc.mode, uc.points, (await M()).points, await line()], ['custom', false, 0, 'No tips yet on box']);
-  check('...GENERATE is off with no tip', await page.evaluate(() => document.getElementById('btn-sup-all').disabled), true);
+  /* it was "GENERATE is off with no tip"; the Print card's one button is Slice, on whenever a piece is on the plate - with nothing to build it slices the plate as it is */
+  check('...with no tip there is nothing to build, and Slice stays on (it slices the plate as it is)', await page.evaluate(() => [document.getElementById('btn-sup-all').textContent, document.getElementById('btn-sup-all').disabled]), ['Slice', false]);
   await shot('custom.png');
   await click('#sup-mode-auto');
   const ub = await ui();
@@ -455,9 +490,9 @@ async function main() {
   await oneStep('a click on a point turns that spot off', async () => clickAt(at2));
   const v2b = await V();
   check('...it is off (grey), the readout counts it, and the others are still on', [v2b.beacons.find((b) => b.key === spot.key).off, v2b.beacons.filter((b) => b.off).length, await line()],
-    [true, 1, '119 spots at 35° on box · 1 off']);
+    [true, 1, '119 spots at 30° on box · 1 off']);
   await oneStep('a second click turns it back on', async () => clickAt(at2));
-  check('...nothing is off any more', [(await V()).beacons.filter((b) => b.off).length, await line()], [0, '120 spots at 35° on box']);
+  check('...nothing is off any more', [(await V()).beacons.filter((b) => b.off).length, await line()], [0, '120 spots at 30° on box']);
   await undo();
   check('Undo takes the last toggle back (off again)', (await V()).beacons.filter((b) => b.off).length, 1);
   await undo(); await undo();
@@ -479,7 +514,7 @@ async function main() {
   // =======================================================================
   console.log('\n--- 3. circles ---');
   // =======================================================================
-  await click('#btn-sup-none');                                         // REMOVE ALL forgets the toggle too (section 6 holds it)
+  await resetPiece();                                         // REMOVE ALL forgets the toggle too (section 6 holds it)
   await plateView();
   await orbitTest('with no tool on, a left-drag on bare plate orbits', true);
   await plateView();
@@ -487,11 +522,7 @@ async function main() {
   check('Circles starts: the button is on, the hint says how to draw and how to stop, the cursor is a crosshair',
     [(await ui()).tool, (await ui()).hint.startsWith('Drawing circles'), await page.evaluate(() => state.renderer.domElement.style.cursor)], ['circles', true, 'crosshair']);
   const dz = await depth();
-  for (let i = 0; i < 40; i++) {                                         // let the view's own easing (damping) come to rest first
-    const c0 = await page.evaluate(() => state.camera.position.toArray()); await frames(page);
-    const c1 = await page.evaluate(() => state.camera.position.toArray());
-    if (c0.every((v, k) => Math.abs(v - c1[k]) < 1e-9)) break;
-  }
+  await rest();                                                          // the view's own easing (damping) comes to rest first
   const camBefore = await page.evaluate(() => state.camera.position.toArray());
   const a3 = await plateXY(cx + 4, cy), b3 = await plateXY(cx + 4 + 14, cy);
   await drag(a3, b3);
@@ -543,7 +574,7 @@ async function main() {
   // =======================================================================
   console.log('\n--- 4. tips (Custom) ---');
   // =======================================================================
-  await click('#btn-sup-none');
+  await resetPiece();
   await click('#sup-mode-custom');
   await sideView();
   const pts = await undersidePoints(3);
@@ -577,7 +608,7 @@ async function main() {
   check('...the supports hold those three tips and nothing else', built4, [...ids].sort());
   check('...Built: 1 support', (await line()).startsWith('Built: 1 support'), true);
   await shot('custom-built.png');
-  await click('#btn-sup-none');
+  await resetPiece();
   await click('#sup-mode-assisted');
   await sideView();
   const sh = await undersidePoints(1);
@@ -662,19 +693,34 @@ async function main() {
   check('...and the same members come back', (await members()).map((x) => x.id).sort(), m1);
   await click('#sup-mode-assisted'); await click('#sup-mode-custom');
   check('...a trip to another mode and back keeps them', await feedOf(), f1);
+  /* what the Print card itself offers for taking supports off: the Supports tick off, then Slice (plateTakeOff). It is not the reset: the
+     supports go, in one Undo step, and the tips, the circle and the erasure stay for the next build. */
+  const settled = () => page.waitForFunction(() => !window.NSO_SUPPORTS_CARD.busy() && !window.NSO_SUPPORTS_CARD.sliceBusy() && !window.NSO_Print.card.state().busy, null, { timeout: 120000 });
+  await settled();
+  const dOff = await depth(), supOff = (await sups()).length;
+  await page.uncheck('#sup-on'); await click('#btn-sup-all'); await settled(); await frames(page);
+  check('Supports unticked, then Slice: the supports come off in one Undo step, and the tips, the circle and the erasure are kept', [supOff > 0, (await sups()).length, await feedOf(), await depth()], [true, 0, f1, dOff + 1]);
+  await undo();
+  await page.check('#sup-on'); await frames(page);
+  check('...Undo stands them up again', [(await sups()).length, await feedOf()], [supOff, f1]);
   const dr = await depth();
-  await click('#btn-sup-none');
+  await resetPiece();
   check('REMOVE ALL (the card\'s reset) forgets them, in one Undo step', [await feedOf(), await depth()], [NONE, dr + 1]);
   await undo();
   check('...and Undo puts them back', await feedOf(), f1);
   await click('#btn-clear-plate'); await frames(page);
-  check('CLEAR PLATE forgets them (the piece stays in the list)', [await feedOf(), await page.evaluate(() => state.models.filter((m) => !m.nsoSupport).length), await page.evaluate(() => state.placed.length)], [NONE, 1, 0]);
+  /* it was "(the piece stays in the list)": with one plate in play Clear plate is a fresh start now (app-core.js clearPlateOnly) - the piece
+     leaves the list too, and the card is told to forget (forgetAll): no host, no marker left drawn */
+  check('CLEAR PLATE is a fresh start: the piece, its supports and its tips, circle and erasure all go; the card has no piece and draws no marker',
+    [await feedOf(), await page.evaluate(() => state.models.length), await page.evaluate(() => state.placed.length), (await V()).host == null, await page.evaluate(() => ['supportsCardPoints', 'supportsCardZones'].some((n) => !!state.scene.getObjectByName(n)))],
+    [NONE, 0, 0, true, false]);
 
   // =======================================================================
   console.log('\n--- 7. the markers own the pointer ---');
   // =======================================================================
   const page2 = await freshPage();
   await page2.evaluate(() => { document.getElementById('menu-supports').open = true; });
+  await openPrintSection(page2);
   await page2.waitForFunction(() => window.NSO_SUPPORTS_CARD.view().beacons.length > 0, null, { timeout: 30000 });
   await page2.click('#sup-mode-assisted');
   await page2.waitForFunction(() => window.NSO_SUPPORTS_CARD.markers().points === 120);
