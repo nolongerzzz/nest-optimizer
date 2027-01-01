@@ -52,11 +52,41 @@ check('mixed: large stars and small in the gaps', (r.counts.L || 0) >= 9 && (r.c
 const g4 = N.measureGaps(r.placements, { L, s: S }, plate, 0.05);
 check('mixed: gap kept', g4.minGap >= 0.95 && g4.outsideCells === 0, 'min ' + g4.minGap.toFixed(3));
 
+// round pieces: no heading to choose, so the circle packer - held to the best counts known (circles in a square)
+const ring = (R, q, n = 96) => { const t = []; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, b = (i + 1) / n * 2 * Math.PI, p = (d, c) => [d * Math.cos(c), d * Math.sin(c)];
+  t.push(...p(q, a), ...p(R, a), ...p(R, b), ...p(q, a), ...p(R, b), ...p(q, b)); } return Float32Array.from(t); };
+const T40 = ring(20, 15);
+const round = (label, want, o, extra) => {
+  const q = N.nest(Object.assign({ plate, margin: 0.5, gap: 1, shapes: [{ key: 't', tris: T40 }], items: [{ id: 0, shape: 't' }], fill: ['t'], budgetMs: 1200 }, o));
+  const m = N.measureGaps(q.placements.concat(extra || []), Object.assign({ t: T40 }, o.more), plate, 0.1);
+  const e = o.margin != null ? o.margin : 0.5, far = Math.max(...q.placements.map(p => Math.max(Math.abs(p.x), Math.abs(p.z)) + 20));
+  // (the gauge reads a diagonal gap up to a cell short: 0.1 mm)
+  check('round: ' + label, q.placements.length >= want && m.minGap >= 0.89 && far <= 90 - e + 1e-6 && q.placements.some(p => p.id === 0), q.placements.length + ' (at least ' + want + '), min gap ' + m.minGap.toFixed(2));
+  return q;
+};
+round('40 mm tubes, 30 mm edge: 8 (the rows alone hold 6)', 8, { margin: 30 });
+round('40 mm tubes, whole A1 Mini bed', 18, {});
+const corner = Float32Array.from([-90, 62, -72, 62, -72, 90, -90, 62, -72, 90, -90, 90]);
+round('round a no-print corner', 16, { blockers: [corner], more: { c: corner } }, [{ shape: 'c', x: 0, z: 0, rotY: 0 }]);
+round('round a locked tube', 15, { blockers: [T40] }, [{ shape: 't', x: 0, z: 0, rotY: 0 }]);
+check('a star and a square are not round', !N.roundOf(S) && !N.roundOf(Float32Array.from([0, 0, 9, 0, 9, 9, 0, 0, 9, 9, 0, 9])) && !!N.roundOf(T40));
+
 // items only (fill off): every one placed, none added
 r = N.nest({ plate, margin: 0.5, gap: 1, shapes: [{ key: 's', tris: S }], items: Array.from({ length: 30 }, (_, i) => ({ id: i, shape: 's' })), budgetMs: 800 });
 check('nest only: 30 asked, 30 placed, none added', r.placements.length === 30 && r.unplaced.length === 0);
 r = N.nest({ plate, margin: 0.5, gap: 1, shapes: [{ key: 's', tris: S }], items: Array.from({ length: 60 }, (_, i) => ({ id: i, shape: 's' })), budgetMs: 800 });
 check('nest only: too many -> the rest reported unplaced', r.unplaced.length > 0 && r.placements.length + r.unplaced.length === 60, r.placements.length + ' placed');
+
+// room to spare: the group in the middle of the bed, not in the corner it was packed from
+const sq = Float32Array.from([-10, -10, 10, -10, 10, 10, -10, -10, 10, 10, -10, 10]);
+const few = (n, blockers) => N.nest({ plate, margin: 30, gap: 1, shapes: [{ key: 'q', tris: sq }], items: Array.from({ length: n }, (_, i) => ({ id: i, shape: 'q' })), blockers, budgetMs: 300 });
+const span = (r, k) => { const v = r.placements.map(p => p[k]); return [Math.min(...v), Math.max(...v)]; };
+r = few(1);
+check('one piece: the middle of the bed', Math.abs(r.placements[0].x) < 1e-6 && Math.abs(r.placements[0].z) < 1e-6);
+r = few(3);
+check('three pieces: centred as one, gaps kept', ['x', 'z'].every(k => { const [a, b] = span(r, k); return Math.abs(a + b) < 1e-3; }) && N.measureGaps(r.placements, { q: sq }, plate, 0.05).minGap >= 0.95);
+r = few(1, [sq]);
+check('with a locked piece in the middle it stays clear of it', Math.max(Math.abs(r.placements[0].x), Math.abs(r.placements[0].z)) >= 21);
 
 console.log(fails ? fails + ' FAILED' : 'all passed');
 process.exit(fails ? 1 : 0);

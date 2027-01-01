@@ -500,6 +500,155 @@
     return a.extent < b.extent;
   }
 
+  // ------------------------------------------------------------------ round pieces
+  /* A round piece (a tube, a disc, a cylinder; its opening does not matter) looks the same at every heading, so
+     the starts above - which differ by heading - all find one plate. What is left to choose is only where the
+     centres go: circles of one size in a rectangle. Rows at every stagger first, then one circle more than the
+     best plate holds, pushed apart from many beginnings until nothing overlaps. Exact, not on the grid. */
+
+  /* { x, z, r } when the footprint's outside is a circle (within 1.5% of its radius), else null. */
+  function roundOf(tris) {
+    var x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, i;
+    for (i = 0; i < tris.length; i += 2) {
+      if (tris[i] < x0) x0 = tris[i]; if (tris[i] > x1) x1 = tris[i];
+      if (tris[i + 1] < z0) z0 = tris[i + 1]; if (tris[i + 1] > z1) z1 = tris[i + 1];
+    }
+    var cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, r = 0, B = 180, far = new Float64Array(B);
+    if (!(x1 > x0) || Math.abs((x1 - x0) - (z1 - z0)) > 0.015 * (x1 - x0)) return null;
+    // the outside by bearing: edges sampled finely, so a coarse-faceted rim is read along its flats too
+    for (i = 0; i + 5 < tris.length; i += 6) {
+      for (var e = 0; e < 3; e++) {
+        var ax = tris[i + e * 2] - cx, az = tris[i + e * 2 + 1] - cz, f = (e + 1) % 3;
+        var bx = tris[i + f * 2] - cx, bz = tris[i + f * 2 + 1] - cz;
+        var n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / ((x1 - x0) * 0.012)));
+        for (var k = 0; k <= n; k++) {
+          var px = ax + (bx - ax) * k / n, pz = az + (bz - az) * k / n, d = Math.hypot(px, pz);
+          if (d > r) r = d;
+          var b = Math.min(B - 1, Math.floor((Math.atan2(pz, px) / TAU + 0.5) * B));
+          if (d > far[b]) far[b] = d;
+        }
+      }
+    }
+    for (i = 0; i < B; i++) if (far[i] < 0.985 * r) return null;
+    return { x: cx, z: cz, r: r };
+  }
+
+  /* An axis-aligned box (a printer's no-print corner), or null. */
+  function boxOf(tris) {
+    var x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, a = 0, i;
+    for (i = 0; i < tris.length; i += 2) {
+      x0 = Math.min(x0, tris[i]); x1 = Math.max(x1, tris[i]); z0 = Math.min(z0, tris[i + 1]); z1 = Math.max(z1, tris[i + 1]);
+    }
+    if (tris.length !== 12) return null;
+    for (i = 0; i < 12; i += 6) a += Math.abs((tris[i + 2] - tris[i]) * (tris[i + 5] - tris[i + 1]) - (tris[i + 3] - tris[i + 1]) * (tris[i + 4] - tris[i])) / 2;
+    return Math.abs(a - (x1 - x0) * (z1 - z0)) < 1e-3 ? { x0: x0, x1: x1, z0: z0, z1: z1 } : null;
+  }
+
+  /* Centres `D` apart inside W x H (0..W, 0..H), clear of `walls` ({ x, z, d } or { x0, x1, z0, z1, d }: a centre stays d away). */
+  function circlePacker(W, H, D, walls, rnd) {
+    var TOL = 0.01;                       // what the caller's spare in D covers
+    function wallPush(w, x, z) {          // [overlap, direction out]
+      var qx = w.x0 != null ? Math.max(w.x0, Math.min(w.x1, x)) : w.x, qz = w.x0 != null ? Math.max(w.z0, Math.min(w.z1, z)) : w.z;
+      var dx = x - qx, dz = z - qz, d = Math.hypot(dx, dz);
+      if (d < 1e-9) {                     // inside the box: out by its nearest side
+        var l = x - w.x0, r = w.x1 - x, b = z - w.z0, t = w.z1 - z, m = Math.min(l, r, b, t);
+        return w.x0 == null ? [w.d, 1, 0] : [w.d + m, m === l ? -1 : m === r ? 1 : 0, m === l || m === r ? 0 : m === b ? -1 : 1];
+      }
+      return [w.d - d, dx / d, dz / d];
+    }
+    function free(x, z) { return walls.every(function (w) { return wallPush(w, x, z)[0] <= TOL; }); }
+    /* rows `dy` apart, every other one shifted half a pitch: for a count of rows, as far apart as the height lets them be */
+    function rows(w, h) {
+      var out = [], most = Math.floor(h / (D * Math.sqrt(3) / 2) + 1e-9) + 1;
+      for (var n = 1; n <= most; n++) {
+        var dy = n > 1 ? Math.min(D, h / (n - 1)) : 0, p = n > 1 ? Math.max(D, 2 * Math.sqrt(Math.max(0, D * D - dy * dy))) : D;
+        var c = [];
+        for (var r = 0; r < n; r++) for (var x = r % 2 ? p / 2 : 0; x <= w + 1e-9; x += p) c.push([x, r * dy]);
+        out.push(c);
+      }
+      for (var sq = [], a = 0; a <= w + 1e-9; a += D) for (var b = 0; b <= h + 1e-9; b += D) sq.push([a, b]);
+      out.push(sq);
+      return out;
+    }
+    function lattices() {
+      var all = rows(W, H).concat(rows(H, W).map(function (c) { return c.map(function (q) { return [q[1], q[0]]; }); })), best = [];
+      all.forEach(function (c) {
+        // the free corner is not always the same one: each row set as it is, and mirrored
+        (walls.length ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]]).forEach(function (m) {
+          var k = c.map(function (q) { return [m[0] ? W - q[0] : q[0], m[1] ? H - q[1] : q[1]]; }).filter(function (q) { return free(q[0], q[1]); });
+          if (k.length > best.length) best = k;
+        });
+      });
+      return best;
+    }
+    /* Push `c` apart (gradient of the squared overlaps, momentum); the centres when nothing is closer than TOL allows, else null. */
+    function relax(c, until) {
+      var n = c.length, x = new Float64Array(2 * n), v = new Float64Array(2 * n), g = new Float64Array(2 * n), i, j;
+      for (i = 0; i < n; i++) { x[2 * i] = c[i][0]; x[2 * i + 1] = c[i][1]; }
+      var last = Infinity;
+      for (var it = 0; it < 3000; it++) {
+        g.fill(0);
+        var worst = 0;
+        for (i = 0; i < n; i++) {
+          var xi = x[2 * i], zi = x[2 * i + 1];
+          for (j = i + 1; j < n; j++) {
+            var dx = xi - x[2 * j], dz = zi - x[2 * j + 1];
+            if (dx >= D || dx <= -D || dz >= D || dz <= -D) continue;
+            var d2 = dx * dx + dz * dz;
+            if (d2 >= D * D) continue;
+            var d = Math.sqrt(d2) || 1e-6, o = D - d;
+            if (o > worst) worst = o;
+            dx *= o / d; dz *= o / d;
+            g[2 * i] += dx; g[2 * i + 1] += dz; g[2 * j] -= dx; g[2 * j + 1] -= dz;
+          }
+          for (j = 0; j < walls.length; j++) {
+            var w = wallPush(walls[j], xi, zi);
+            if (w[0] <= 0) continue;
+            if (w[0] > worst) worst = w[0];
+            g[2 * i] += 2 * w[0] * w[1]; g[2 * i + 1] += 2 * w[0] * w[2];
+          }
+        }
+        if (worst <= TOL) return centres();
+        if (it % 250 === 249) {           // settled with an overlap: this beginning does not lead there
+          if (worst > last * 0.98 || now() > until) return null;
+          last = worst;
+        }
+        for (i = 0; i < 2 * n; i++) {
+          v[i] = 0.85 * v[i] + 0.25 * g[i];
+          x[i] += v[i];
+          var hi = i % 2 ? H : W;         // the bed's edge is a wall, not a push
+          if (x[i] < 0) { x[i] = 0; v[i] = 0; } else if (x[i] > hi) { x[i] = hi; v[i] = 0; }
+        }
+      }
+      return null;
+      function centres() { var out = []; for (var q = 0; q < n; q++) out.push([x[2 * q], x[2 * q + 1]]); return out; }
+    }
+    var now = typeof performance !== 'undefined' ? function () { return performance.now(); } : Date.now;
+    /* One more than `from` holds: from it with one squeezed in, or from a scatter. Most scatters are SYMMETRIC (the same under
+       a half turn of the bed, or a quarter turn of a square one), since so many of the tightest layouts are: measured with 8 in a
+       square a little over their best, none of 17,000 plain scatters got there and 28% of the quarter-turn ones did. */
+    function oneMore(from, until) {
+      var n = from.length + 1, kind = rnd(), c = [], mx = W / 2, mz = H / 2;
+      if (kind < 0.15 && from.length) {
+        var s = D * (rnd() < 0.5 ? 0.15 : 0.5);
+        c = from.map(function (q) { return [q[0] + (rnd() - 0.5) * s, q[1] + (rnd() - 0.5) * s]; });
+        c.push([rnd() * W, rnd() * H]);
+      } else if (kind < 0.8) {
+        var turn = kind < 0.45 && Math.abs(W - H) < 1e-6 ? 4 : 2;
+        while (c.length + turn <= n) {
+          var x = rnd() * W - mx, z = rnd() * H - mz;
+          c.push([mx + x, mz + z], [mx - x, mz - z]);
+          if (turn === 4) c.push([mx - z, mz + x], [mx + z, mz - x]);
+        }
+        if (c.length === n - 1) c.push([mx, mz]);
+      }
+      while (c.length < n) c.push([rnd() * W, rnd() * H]);
+      c.forEach(function (q) { q[0] = Math.max(0, Math.min(W, q[0])); q[1] = Math.max(0, Math.min(H, q[1])); });
+      return relax(c, until);
+    }
+    return { lattices: lattices, oneMore: oneMore };
+  }
+
   // ------------------------------------------------------------------ the job
   function create(opts) {
     var plate = opts.plate, res = Math.max(0.05, Math.min(0.5, opts.res || 0.1));
@@ -604,15 +753,64 @@
     plans.push({ step: 4, phase: 2, rule: 'top', k: 0.05 });
     if (opts.plans) plans = opts.plans;
     var seed = 12345;
-    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    /* mulberry32: the same run every time, and no short cycle (a plain multiply overflows a double and fell into one) */
+    function rnd() {
+      seed = (seed + 0x6D2B79F5) | 0;
+      var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    }
 
     var ctx = { base: base, shapes: shapes, res: res, gx0: gx0, gz0: gz0 };
     var job = { done: false, starts: 0, best: null, log: [] };
     var t0 = now();
     var planIdx = 0;
 
+    /* One round shape on the plate, and nothing in the way but round pieces and boxes: the circle packer. */
+    var circles = null;
+    (function () {
+      var keys = Object.keys(shapes);
+      if (keys.length !== 1) return;
+      var src = (opts.shapes || []).filter(function (q) { return q.key === keys[0]; })[0], R = roundOf(src.tris), walls = [];
+      if (!R) return;
+      var SPARE = 0.03, x0 = -plate.w / 2 + margin + R.r, z0 = -plate.d / 2 + margin + R.r;
+      var W = plate.w - 2 * (margin + R.r), H = plate.d - 2 * (margin + R.r);
+      if (W < 0 || H < 0) return;
+      var ok = (opts.blockers || []).every(function (t) {
+        var c = roundOf(t), b = c ? null : boxOf(t), d = R.r + gap + SPARE;
+        if (c) walls.push({ x: c.x - x0, z: c.z - z0, d: c.r + d });
+        else if (b) walls.push({ x0: b.x0 - x0, x1: b.x1 - x0, z0: b.z0 - z0, z1: b.z1 - z0, d: d });
+        return !!(c || b);
+      });
+      if (ok) circles = { key: keys[0], R: R, x0: x0, z0: z0, best: null, pack: circlePacker(W, H, 2 * R.r + gap + SPARE, walls, rnd) };
+    })();
+
+    function circleStep() {
+      var C = circles, until = now() + 120, most = fill.length ? Infinity : items.length, tries = 0;
+      if (!C.best) { C.best = C.pack.lattices(); tries++; }
+      var had = job.best ? job.best.placed.length : 0;
+      if (C.best.length < had) C.best = job.best.placed.map(function (p) { return [p.x + C.R.x - C.x0, p.z + C.R.z - C.z0]; });
+      while (C.best.length < most && now() < until) {
+        var more = C.pack.oneMore(C.best, until);
+        tries++;
+        if (more) C.best = more;
+      }
+      job.starts += tries;
+      // front to back, so what is asked for (and less than the bed holds) stands together
+      var at = C.best.slice().sort(function (a, b) { return a[1] - b[1] || a[0] - b[0]; }).slice(0, most), area = shapes[C.key].area;
+      var r = { placed: at.map(function (q, i) {
+        return { id: i < items.length ? items[i].id : null, shape: C.key, x: q[0] + C.x0 - C.R.x, z: q[1] + C.z0 - C.R.z, rotY: 0 };
+      }), unplaced: items.slice(at.length).map(function (it) { return it.id; }), covered: at.length * area, extent: Infinity, plan: { circles: true } };
+      if (better(r, job.best)) job.best = r;
+    }
+
     job.step = function () {
       if (job.done) return;
+      if (circles && job.best) {
+        circleStep();
+        if (now() - t0 >= budget || (!fill.length && !job.best.unplaced.length)) job.done = true;
+        return;
+      }
       var pl = planIdx < plans.length ? plans[planIdx] : {
         step: [3, 4, 5, 6][Math.floor(rnd() * 4)], phase: rnd() * 3, rule: ['centre', 'top', 'bottom'][Math.floor(rnd() * 3)],
         k: [0, 0, 0.02, 0.05][Math.floor(rnd() * 4)], shuffle: true,
@@ -654,12 +852,42 @@
                best: job.best ? job.best.placed.length : 0 };
     };
 
+    /* The finished group to the middle of the bed: the packing rule works out from one corner, and a plate with room to spare
+       was left bunched there. All of it moves as one, so every gap stands. It keeps off a no-print corner (one way only, when
+       the other would reach it), and stays put round locked pieces, which it was packed against. */
+    function centred(list) {
+      var boxes = [], i;
+      if (!list.length) return list;
+      for (i = 0; i < (opts.blockers || []).length; i++) { var bx = boxOf(opts.blockers[i]); if (!bx) return list; boxes.push(bx); }
+      var tris = {};
+      (opts.shapes || []).forEach(function (q) { tris[q.key] = q.tris; });
+      var at = list.map(function (p) {
+        var t = tris[p.shape], c = Math.cos(p.rotY), s = Math.sin(p.rotY), b = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+        for (var k = 0; k < t.length; k += 2) {
+          var x = t[k] * c + t[k + 1] * s + p.x, z = -t[k] * s + t[k + 1] * c + p.z;
+          if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x; if (z < b.z0) b.z0 = z; if (z > b.z1) b.z1 = z;
+        }
+        return b;
+      });
+      var ends = at.reduce(function (a, b) { return { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) }; });
+      var dx = -(ends.x0 + ends.x1) / 2, dz = -(ends.z0 + ends.z1) / 2;
+      var go = [[dx, dz], [dx, 0], [0, dz]].filter(function (d) {
+        return at.every(function (b) {
+          return boxes.every(function (w) {
+            return b.x1 + d[0] + gap <= w.x0 || b.x0 + d[0] - gap >= w.x1 || b.z1 + d[1] + gap <= w.z0 || b.z0 + d[1] - gap >= w.z1;
+          });
+        });
+      })[0];
+      if (go) list.forEach(function (p) { p.x += go[0]; p.z += go[1]; });
+      return list;
+    }
+
     job.result = function () {
       var b = job.best || { placed: [], unplaced: items.map(function (it) { return it.id; }), covered: 0 };
       var counts = {};
       b.placed.forEach(function (p) { counts[p.shape] = (counts[p.shape] || 0) + 1; });
       return {
-        placements: b.placed.map(function (p) {
+        placements: centred(b.placed.map(function (p) {
           var key = p.id != null && memberOf[p.id] != null ? memberOf[p.id] : p.shape;
           var c = canon[key];
           if (!c || c.rep === key) return { id: p.id, shape: key, x: p.x, z: p.z, rotY: p.rotY };
@@ -669,7 +897,7 @@
           var b2 = p.rotY - c.delta;
           var M = rot(c.gx, c.gz, b2);
           return { id: p.id, shape: key, x: p.x + C[0] - M[0], z: p.z + C[1] - M[1], rotY: b2 };
-        }),
+        })),
         unplaced: b.unplaced.concat(lost),
         counts: counts,
         fill: b.covered / (plate.w * plate.d),
@@ -740,7 +968,7 @@
     return { minGap: minGap === Infinity ? null : Math.max(0, Math.sqrt(minGap) - res), pair: worst, outsideCells: outside };
   }
 
-  var api = { create: create, nest: nest, silhouette: silhouette, turnSymmetry: turnSymmetry, measureGaps: measureGaps,
+  var api = { create: create, nest: nest, silhouette: silhouette, turnSymmetry: turnSymmetry, measureGaps: measureGaps, roundOf: roundOf,
               _heading: heading, _Grid: Grid, _collide: collide };
   root.NSO_Nest = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
