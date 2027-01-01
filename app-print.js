@@ -2940,7 +2940,8 @@
 
   /** Export and Preview exist only for a slice of the plate as it stands. */
   function syncActions() {
-    var ok = !S.busy && isFresh();
+    var fresh = isFresh(), ok = !S.busy && fresh;
+    S.shownFresh = fresh;                                  /* what the buttons were last set by: the card's look (bind) compares */
     ['btn-slice-export', 'btn-slice-saveas', 'btn-slice-send', 'btn-slice-preview'].forEach(function (id) { var b = $(id); if (b) b.disabled = !ok || (id === 'btn-slice-send' && S.sending); });
   }
 
@@ -3771,6 +3772,10 @@
     /* ...and a printer changed by anything but a hand on that picker (a file opened that brings its plate, a plate switched, an Undo): the line
        said "A1 mini" under a Printer row that said P1S. The open card looks twice a second and follows. */
     setInterval(function () { if (menu && menu.open && !S.busy && plateId() !== S.shownPlate) refresh(); }, 500);
+    /* ...and a slice gone stale under the open card by anything that opens no menu on the way (a file dropped on the page, a piece dragged, an
+       Undo): Export, Save as and Send stayed lit over a slice of another plate, and the readout went on describing it, until the card was shut
+       and opened again. (A press on Export was refused all along - freshFile - so no stale file ever left.) The same look, twice a second. */
+    setInterval(function () { if (menu && menu.open && !S.busy && S.result && S.result.ok && isFresh() !== S.shownFresh) refresh(); }, 500);
     setInterval(checkProject, 500);       /* a Studio project put on the plate (or taken off it), card open or shut */
     bind('slice-fil-add', function () {
       var cur = readFilRows();
