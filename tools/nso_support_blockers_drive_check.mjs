@@ -2,7 +2,8 @@
 /**
  * nest-optimizer / tools / nso_support_blockers_drive_check.mjs   (npm run support:blockers-drive)
  *
- * SUPPORTS BLOCKERS (app-support-blockers.js, docs/SUPPORT-BLOCKERS.md) and SLICE AND PREVIEW (the Supports card's last button),
+ * SUPPORTS BLOCKERS (app-support-blockers.js, docs/SUPPORT-BLOCKERS.md) and PREVIEW (the Print card's button; it was the Supports card's
+ * "Slice and Preview"), in the Print card's Supports section (opened first: every section opens closed),
  * driven in headless Chromium at 1280 x 800 with real clicks, drags and keys on the page. The piece is a bridge: a 60 x 30 slab
  * on two 8 mm legs, its flat underside at 18 mm. (support:blockers holds what the card does with the boxes, in Node.)
  *
@@ -19,10 +20,12 @@
  *      box (the sheet and the trunks keep out of it). A box moved off it gives the spots back.
  *   7  DELETE, CLEAR, UNDO. Delete (the key, with a box picked, and the button) takes the box and not the piece; Clear takes all; Undo
  *      puts each back. A click on nothing puts the pick away.
- *   8  SLICE AND PREVIEW. The button at the bottom of the card slices the plate (the Slice card's slice: its stage line on the card's
+ *   8  PREVIEW. A piece dropped on the plate after a Slice makes that slice stale: Export goes off and the readout says so. Preview
+ *      then slices the plate first (the Slice card's slice: its stage line on the card's
  *      own) and opens the slice in G-scope on the Slice side; the Slice card is as it was (its four controls, its readout holding
  *      the same slice, Export enabled); the supports card is put away. A plate with nothing on it is refused in words.
- *   9  G-SCOPE'S EXPORT after Slice and Preview. The Export button is live; its card has "This slice - whole plate" (Export .gcode.3mf, Export
+ *   9  G-SCOPE'S EXPORT after Preview. G-scope opens in preview mode (the Preview card, no corner Export); All G-scope tools brings
+ *      the full toolset back, and there the Export button is live; its card has "This slice - whole plate" (Export .gcode.3mf, Export
  *      .3mf) and, with something selected, "This slice - selected" (Selected .gcode.3mf, Selected .3mf). Real downloads, taken apart: the plate's
  *      .gcode.3mf is the file G-scope shows, its .3mf holds every object (the part, its support, a second piece); a selection of the second piece
  *      alone is a .3mf of that one object and a .gcode.3mf sliced again without the support.
@@ -130,11 +133,14 @@ async function main() {
     const t = (id) => document.getElementById(id);
     return t('sup-blocker-add').textContent === 'Supports Blocker' && t('sup-blocker-delete').disabled && t('sup-blocker-clear').disabled && !t('sup-blocker-add').disabled;
   }));
-  check('...and Slice and Preview is its last button', await page.evaluate(() => {
-    const card = document.getElementById('supports-card'), btns = [...card.querySelectorAll('button')].filter((b) => !b.hidden);
-    return btns[btns.length - 1].id === 'btn-sup-slice' && btns[btns.length - 1].textContent === 'Slice and Preview';
-  }));
-  check('the card is open on the piece: one area, nothing blocked', (await line()) === '1 hanging area at 35° on bridge', await line());
+  /* it was the Supports card's last button, "Slice and Preview"; on the Print card it is Preview, between Slice and Export above the sections (docs/PRINT-CARD.md 1) */
+  const trio = await page.evaluate(() => {
+    const card = document.getElementById('supports-card'), on = (b) => { const r = b.getBoundingClientRect(); return !b.hidden && r.width > 0 && r.height > 0; };
+    return [...card.querySelectorAll('button')].filter((b) => ['btn-sup-all', 'btn-sup-slice', 'btn-slice-export'].includes(b.id)).map((b) => [b.id, b.textContent.trim(), on(b)]);
+  });
+  check('...and Preview is the card\'s button for the slice in G-scope: on show between Slice and Export',
+    JSON.stringify(trio) === JSON.stringify([['btn-sup-all', 'Slice', true], ['btn-sup-slice', 'Preview', true], ['btn-slice-export', 'Export', true]]), JSON.stringify(trio));
+  check('the card is open on the piece: one area, nothing blocked', (await line()) === '1 hanging area at 30° on bridge', await line());
   const d0 = await depth();
   await page.click('#sup-blocker-add');
   await frames(page);
@@ -269,7 +275,7 @@ async function main() {
   const added = await page.evaluate(([x0, x1, z, y0, y1]) => window.NSO_SUPPORT_BLOCKERS.add({ at: [(x0 + x1) / 2, (y0 + y1) / 2, z], size: [x1 - x0, y1 - y0, 6] }), [X[0], X[1], mid2, bounds.lo[1] - 5, bounds.hi[1] + 5]);
   await frames(page); await frames(page);
   const blockedN = await page.evaluate(() => window.NSO_SUPPORTS_CARD.view().beacons.length);
-  check('the spots inside are not on the card; the line says how many are blocked', blockedN < base && (await line()) === '1 hanging area at 35° on bridge · ' + (base - blockedN) + ' spots blocked', (await line()) + ' / ' + base + ' -> ' + blockedN);
+  check('the spots inside are not on the card; the line says how many are blocked', blockedN < base && (await line()) === '1 hanging area at 30° on bridge · ' + (base - blockedN) + ' spots blocked', (await line()) + ' / ' + base + ' -> ' + blockedN);
   await shot('06-box-across.png');
   await page.click('#btn-sup-all');
   await idle();
@@ -314,7 +320,14 @@ async function main() {
   check('the Delete button does the same', (await B()).length === n0 - 1);
   await page.evaluate(() => undoLast());
   await page.evaluate((id) => window.NSO_SUPPORT_BLOCKERS.select(id), (await B())[0].id);
-  const quiet = await page.evaluate(() => { const r = state.renderer.domElement.getBoundingClientRect(); return { x: r.right - 50, y: r.top + r.height * 0.4 }; });
+  /* bare view: a point the canvas itself is under (the Plate panel hangs over the view's right edge now, where this clicked before - a click
+     there is the panel's, not the view's), clear of the piece and the boxes */
+  const quiet = await page.evaluate(() => {
+    const cv = state.renderer.domElement, r = cv.getBoundingClientRect();
+    for (const fx of [0.55, 0.65, 0.45, 0.75]) { const x = r.left + r.width * fx, y = r.top + r.height * 0.14; if (document.elementFromPoint(x, y) === cv) return { x, y }; }
+    return null;
+  });
+  check('a point of bare view is free to click (nothing of the page over it)', !!quiet);
   await page.mouse.click(quiet.x, quiet.y);       // a click on bare view, away from the piece and the boxes
   await frames(page);
   check('a click on nothing puts the pick away (Delete is off)', (await VIEW()).picked === null && (await page.evaluate(() => document.getElementById('sup-blocker-delete').disabled)));
@@ -331,8 +344,10 @@ async function main() {
   await page.evaluate((fs) => handleFiles(fs.map(([n, a]) => new File([new Uint8Array(a)], n))), [['cube.stl', CUBE]]);
   await page.waitForFunction(() => state.placed.filter((p) => !state.models.find((m) => m.id === p.sourceId).nsoSupport).length === 2, null, { timeout: 30000 });
   const cubeAt = await page.evaluate(() => { const p = state.placed.find((q) => state.models.find((m) => m.id === q.sourceId).name === 'cube'); const b = new THREE.Box3().setFromObject(p.mesh); return { x: (b.min.x + b.max.x) / 2, y: -(b.min.z + b.max.z) / 2, z: (b.min.y + b.max.y) / 2 }; });
-  const sliceUi = await page.evaluate(() => ({ go: document.getElementById('btn-slice-go').textContent, exp: document.getElementById('btn-slice-export').disabled, prev: document.getElementById('btn-sup-slice').textContent }));
-  check('before: the slice Generate made is the plate\'s no more (a cube came after it): Export is off, Preview will slice first', sliceUi.exp && sliceUi.prev === 'Preview' && sliceUi.go === 'Slice');
+  /* the open card looks at the plate twice a second (app-print.js): a piece that came by a drop, with no menu opened on the way, is seen then */
+  await page.waitForFunction(() => document.getElementById('btn-slice-export').disabled, null, { timeout: 3000 }).catch(() => {});
+  const sliceUi = await page.evaluate(() => ({ go: document.getElementById('btn-sup-all').textContent, exp: document.getElementById('btn-slice-export').disabled, prev: document.getElementById('btn-sup-slice').textContent, read: document.getElementById('slice-readout').textContent }));
+  check('before: the slice Generate made is the plate\'s no more (a cube came after it): Export is off, the readout says the plate changed, Preview will slice first', sliceUi.exp && sliceUi.prev === 'Preview' && sliceUi.go === 'Slice' && /^The plate changed since this slice/.test(sliceUi.read), JSON.stringify(sliceUi));
   await page.click('#btn-sup-slice');
   await page.waitForFunction(() => window.NSO_SUPPORTS_CARD.sliceBusy(), null, { timeout: 5000 });
   await frames(page);
@@ -350,7 +365,7 @@ async function main() {
     side: window.NSO_MICROSCOPE.cardSide(), card: document.getElementById('menu-supports').open,
     exp: document.getElementById('btn-slice-export').disabled,
     readout: document.getElementById('slice-readout').textContent, cancel: document.getElementById('btn-slice-cancel').hidden,
-    buttons: ['btn-slice-go', 'btn-slice-cancel', 'btn-slice-export', 'btn-sup-slice'].map((i) => !!document.getElementById(i)),
+    buttons: ['btn-sup-all', 'btn-slice-cancel', 'btn-slice-export', 'btn-sup-slice'].map((i) => !!document.getElementById(i)),
     pieces: state.placed.length
   }));
   check('G-scope opened on the Slice side with the slice loaded', after.side === 'slice', JSON.stringify(after));
@@ -361,6 +376,16 @@ async function main() {
 
   /* ---------------------------------------------------------------- 9 */
   console.log('\n--- 9 G-scope export');
+  /* Preview opens G-scope in its preview mode (docs/GSCOPE.md 17, 2026-12-17): the Preview card, and no corner Export. The Export card this
+     section drives is the full toolset's, one click away: All G-scope tools. */
+  const pv = await page.evaluate(() => { const on = (id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return !e.hidden && r.width > 0 && r.height > 0; };
+    return { mode: window.NSO_MICROSCOPE.previewMode(), card: on('ms-preview-card'), exportBtn: on('ms-pv-export'), back: on('ms-pv-back'), corner: on('ms-nav-export') }; });
+  check('Preview opened G-scope in preview mode: the Preview card (Export .gcode.3mf, Back to Print card), no corner Export',
+    pv.mode === true && pv.card && pv.exportBtn && pv.back && !pv.corner, JSON.stringify(pv));
+  await page.click('#ms-pv-tools');
+  await frames(page);
+  check('All G-scope tools leaves preview mode where it stands: G-scope still open on the slice, the full toolset back',
+    await page.evaluate(() => window.NSO_MICROSCOPE.previewMode() === false && window.NSO_MICROSCOPE.isOpen() && window.NSO_MICROSCOPE.cardSide() === 'slice'));
   const exp0 = await page.evaluate(() => { const b = document.getElementById('ms-nav-export'); return { off: b.disabled }; });
   check('the Export button is live on the slice', exp0.off === false, JSON.stringify(exp0));
   await page.click('#ms-nav-export');
@@ -378,7 +403,9 @@ async function main() {
     const zip = NSO3MFRead.openZip(new Uint8Array(bytes)), names = zip.names();
     const out = { sliced: NSO_MICROSCOPE.isSliced(new Uint8Array(bytes)), objects: 0, ids: [], support: false };
     const model = names.find((n) => /3dmodel\.model$/i.test(n));
-    if (model) { const t = new TextDecoder().decode(await zip.read(model)); out.objects = (t.match(/<object /g) || []).length; out.names = [...t.matchAll(/<object [^>]*name="([^"]*)"/g)].map((m) => m[1]); }
+    /* an object of the plate is a build <item>: the project is written Studio's way, each item an object that holds its mesh object as a
+       <component> (so <object> tags come two to a piece). Counted: the items, each a different object, and the meshes under them. */
+    if (model) { const t = new TextDecoder().decode(await zip.read(model)); out.objects = new Set([...t.matchAll(/<item [^>]*objectid="(\d+)"/g)].map((m) => m[1])).size; out.meshes = (t.match(/<mesh>/g) || []).length; out.names = [...t.matchAll(/<object [^>]*name="([^"]*)"/g)].map((m) => m[1]); }
     const g = names.find((n) => /plate_\d+\.gcode$/i.test(n));
     if (g) { const t = new TextDecoder().decode(await zip.read(g)); out.ids = [...new Set([...t.matchAll(/OBJECT_ID:\s*(\d+)/g)].map((m) => m[1]))]; out.support = /; FEATURE: Support/.test(t); }
     return out;
@@ -388,7 +415,7 @@ async function main() {
   check('Export .gcode.3mf downloads the slice as made: a .gcode.3mf with the three objects and the support', /\.gcode\.3mf$/.test(whole.name) && wi.sliced && wi.ids.length === 3 && wi.support, whole.name + ' ' + JSON.stringify(wi));
   const w3 = await save('#ms-btn-plate-3mf');
   const w3i = await inspect(w3.bytes);
-  check('Export .3mf downloads the plate as a project: a .3mf, not sliced, one object each for the bridge, its support, the cube', /\.3mf$/.test(w3.name) && !/gcode/.test(w3.name) && !w3i.sliced && w3i.objects === 3, w3.name + ' ' + JSON.stringify(w3i));
+  check('Export .3mf downloads the plate as a project: a .3mf, not sliced, one object each for the bridge, its support, the cube', /\.3mf$/.test(w3.name) && !/gcode/.test(w3.name) && !w3i.sliced && w3i.objects === 3 && w3i.meshes === 3, w3.name + ' ' + JSON.stringify(w3i));
   // select the cube: a capture box round it
   await page.evaluate(([c]) => { NSO_MICROSCOPE.clearBoxes(); NSO_MICROSCOPE.addBoxAt(90 + c.x, 90 + c.y, c.z, 5, 5); }, [cubeAt]);
   await frames(page); await frames(page);
@@ -398,12 +425,13 @@ async function main() {
   await shot('09-export-card.png');
   const s3 = await save('#ms-btn-sel-3mf');
   const s3i = await inspect(s3.bytes);
-  check('Selected .3mf is the cube alone: one object', !s3i.sliced && s3i.objects === 1, s3.name + ' ' + JSON.stringify(s3i));
+  check('Selected .3mf is the cube alone: one object', !s3i.sliced && s3i.objects === 1 && s3i.meshes === 1, s3.name + ' ' + JSON.stringify(s3i));
   const sg = await save('#ms-btn-sel-gcode3mf');
   const sgi = await inspect(sg.bytes);
   check('Selected .gcode.3mf is the cube sliced again alone: one object, no support', /\.gcode\.3mf$/.test(sg.name) && sgi.sliced && sgi.ids.length <= 1 && !sgi.support, sg.name + ' ' + JSON.stringify(sgi));
   const stillWhole = await save('#ms-btn-plate-3mf');
-  check('the whole plate is still the whole plate afterwards', (await inspect(stillWhole.bytes)).objects === 3);
+  const swi = await inspect(stillWhole.bytes);
+  check('the whole plate is still the whole plate afterwards', swi.objects === 3 && swi.meshes === 3, JSON.stringify(swi));
 
   /* ---------------------------------------------------------------- the plate with nothing on it */
   const empty = await browser.newPage({ viewport: { width: W, height: H } });
