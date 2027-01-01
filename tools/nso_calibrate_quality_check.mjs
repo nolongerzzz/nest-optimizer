@@ -15,7 +15,7 @@ const VERBOSE = process.argv.includes('--verbose');
 
 /* every extruding move of the body: where, the height the head is really at, the layer's own height (its comment), the Z offset said last */
 function read(g) {
-  const out = [], marks = []; let x = 0, y = 0, z = 0, zn = 0, ft = '', body = false, off = null, m, minTravel = Infinity, f = 0;
+  const out = [], marks = [], travels = []; let x = 0, y = 0, z = 0, zn = 0, ft = '', body = false, off = null, m, minTravel = Infinity, f = 0;
   const lines = g.split('\n'); let head = [], tail = [], inTail = false;
   for (const l of lines) {
     if (l.includes('MACHINE_END_GCODE_START')) inTail = true;
@@ -31,10 +31,11 @@ function read(g) {
     if (F) f = +F[1];
     const nx = X ? +X[1] : x, ny = Y ? +Y[1] : y;
     if (E && +E[1] > 0 && (X || Y)) out.push({ x0: x, y0: y, x: nx, y: ny, z, zn, ft, off, e: +E[1], f });
-    else if ((X || Y) && out.length) minTravel = Math.min(minTravel, z - out[out.length - 1].z);      /* (a travel, against the line laid last) */
+    if (!(E && +E[1] > 0) && (X || Y)) travels.push({ x0: x, y0: y, x: nx, y: ny, z, after: out.length });
+    if (E && +E[1] > 0 && (X || Y)) { /* laid */ } else if ((X || Y) && out.length) minTravel = Math.min(minTravel, z - out[out.length - 1].z);      /* (a travel, against the line laid last) */
     x = nx; y = ny;
   }
-  return { moves: out, marks, head: head.join('\n'), tail: tail.join('\n'), minTravel };
+  return { moves: out, marks, travels, head: head.join('\n'), tail: tail.join('\n'), minTravel };
 }
 
 const served = await serveRoot();
@@ -169,6 +170,47 @@ console.log('-- the bridge flow frames');
   check('a frame ticked and locked: the Bridge flow row holds 1.3', (await page.evaluate(() => document.getElementById('slice-set-bridge-flow').value)) === '1.3' && /bridge flow 1\.3/.test(await page.evaluate(() => document.getElementById('cal-bridgeflow-done').textContent)),
     await page.evaluate(() => document.getElementById('slice-set-bridge-flow').value + ' | ' + document.getElementById('cal-bridgeflow-done').textContent));
   await page.click('#cal-bridgeflow-unlock'); await page.waitForTimeout(300);
+}
+console.log('-- the cooling tiles, a tile at a time');
+{
+  const r = await put('fan');
+  const g = await slice('fan');
+  if (!r || !r.ok || !g) check('the cooling tiles go on and slice', false, JSON.stringify(r) + ' ' + await page.evaluate(() => document.getElementById('slice-readout').textContent));
+  else {
+    /* which tile a line is on: the tiles' places, front row first, left to right */
+    const ms = g.moves.filter((m) => m.zn > 0), cx = (m) => (m.x + m.x0) / 2, cy = (m) => (m.y + m.y0) / 2;
+    /* (boxes grown from the lines, 8 mm reach - the tiles stand 30 mm apart - and merged where they meet) */
+    let bx = []; ms.forEach((m) => { const X = cx(m), Y = cy(m), b = bx.find((q) => X > q[0] - 8 && X < q[2] + 8 && Y > q[1] - 8 && Y < q[3] + 8);
+      if (b) { b[0] = Math.min(b[0], X); b[1] = Math.min(b[1], Y); b[2] = Math.max(b[2], X); b[3] = Math.max(b[3], Y); } else bx.push([X, Y, X, Y]); });
+    for (let again = true; again;) { again = false; for (let i = 0; i < bx.length && !again; i++) for (let j = i + 1; j < bx.length; j++) { const a = bx[i], b = bx[j];
+      if (a[0] < b[2] + 8 && b[0] < a[2] + 8 && a[1] < b[3] + 8 && b[1] < a[3] + 8) { bx[i] = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; bx.splice(j, 1); again = true; break; } } }
+    const cells = bx.map((b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, b]);
+    cells.sort((a, b) => Math.abs(a[1] - b[1]) > 20 ? a[1] - b[1] : a[0] - b[0]);
+    const tileOf = (m) => cells.findIndex((c) => cx(m) > c[2][0] - 1 && cx(m) < c[2][2] + 1 && cy(m) > c[2][1] - 1 && cy(m) < c[2][3] + 1);
+    /* the print as runs: (tile, layer height) in the order laid */
+    const runs = []; ms.forEach((m, i) => { const t = tileOf(m), last = runs[runs.length - 1]; if (!last || last.t !== t || Math.abs(last.z - m.zn) > 1e-6) runs.push({ t, z: m.zn, i0: i }); });
+    const zs = [...new Set(ms.map((m) => +m.zn.toFixed(3)))].sort((a, b) => a - b), N = zs.length, T = cells.length;
+    const lay = (z) => zs.indexOf(+z.toFixed(3)) + 1;
+    const once = {}; runs.forEach((q) => { const k = q.t + ':' + lay(q.z); once[k] = (once[k] || 0) + 1; });
+    /* what stands when each run is laid: no tile more than 18 layers over the one printing, none taller behind it */
+    const top = new Array(T).fill(0); let worst = 0, behind = 0, visits = [];
+    runs.forEach((q) => { const L = lay(q.z); for (let t = 0; t < T; t++) { if (t === q.t) continue; const over = top[t] - L;   /* (how far it stands over the layer being laid) */ if (over > worst) worst = over; if (over > 0 && cells[t][1] > cells[q.t][1] + 20) behind++; }
+      top[q.t] = Math.max(top[q.t], L); const v = visits[visits.length - 1]; if (L > 2) { if (v && v.t === q.t) v.to = L; else visits.push({ t: q.t, from: L, to: L }); } });
+    /* every crossing to a lower tile: up clear of the one left, across at that height, then down */
+    let low = 0, drops = 0;
+    /* (the travels between the last line of one run and the first of the next, by their place in the file's laid moves) */
+    const all = g.moves, pos = new Map(ms.map((m) => [m, all.indexOf(m)]));
+    for (let k = 1; k < runs.length; k++) { const a = runs[k - 1], b = runs[k]; if (a.t === b.t || b.z >= a.z - 1e-6) continue; drops++;
+      const at = pos.get(ms[b.i0]); g.travels.filter((t) => t.after === at && Math.hypot(t.x - t.x0, t.y - t.y0) > 2).forEach((t) => { if (t.z < a.z + 0.35) low++; }); }
+    if (VERBOSE) { const sp = {}; ms.filter((m) => /Sparse/i.test(m.ft) && Math.hypot(m.x - m.x0, m.y - m.y0) > 5).forEach((m) => { const k = lay(m.zn) + ':' + m.f; sp[k] = (sp[k] || 0) + 1; }); console.log('   sparse layer:F ' + JSON.stringify(sp)); }
+    if (VERBOSE) console.log('   readout: ' + await page.evaluate(() => document.getElementById('slice-readout').textContent.slice(0, 300)));
+    if (VERBOSE) console.log('   ' + JSON.stringify({ T, N, cells: cells.map((c) => [Math.round(c[0]), Math.round(c[1])]), visits: visits.map((v) => v.t + ':' + v.from + '-' + v.to).join(' '), worst, behind, drops, low }));
+    check('the cooling tiles: ' + T + ' tiles of ' + N + ' layers, every layer of every tile laid once; the first two layers a layer at a time, then a tile at a time - the front row first, left to right, 18 layers a visit, then the rest the same way',
+      T >= 4 && N === 27 && Object.keys(once).length === T * N && Object.values(once).every((v) => v === 1) &&
+        JSON.stringify(visits.map((v) => [v.t, v.from, v.to])) === JSON.stringify([].concat(...[[3, 20], [21, 27]].map(([f, t]) => cells.map((c, i) => [i, f, t])))), JSON.stringify([T, N, Object.keys(once).length, visits.map((v) => v.t + ':' + v.from + '-' + v.to).join(' ')]));
+    check('...no tile ever stands more than 17 layers over the layer being laid, and never a taller one behind it (the hotend\'s back); every crossing down to a lower tile is made ' + drops + ' times clear above the tile left',
+      worst === 17 && behind === 0 && drops >= T && low === 0, JSON.stringify({ worst, behind, drops, low }));
+  }
 }
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(passed + ' passed, ' + failed + ' failed');

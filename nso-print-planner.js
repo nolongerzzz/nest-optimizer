@@ -2558,6 +2558,54 @@
    *   bridgeTempFrom  a layer number (the first is 1): from it to the top every layer prints at bridgeTemp
    * @returns {{ok, reason, gcode, layers, stats, settings, labels}}
    */
+  /**
+   * A PART AT A TIME, SO MANY LAYERS A VISIT (opts.visitLayers; the owner, 2027-01-01, Calibrate's cooling tiles: "each piece should get
+   * it's full sparse print layers before switching to the next one" ... "these things could probably print one tile at a time, as long as
+   * the order is front of plate rows to back. It's the back end of the hotend that had the step back marking around layer 10 ... Everything
+   * else was 20 layers safe on the mini, so we marked 18 for the cascade cap"). The slice's layers re-cut into visits: the first `keep`
+   * layers as they are (every part, a layer at a time: the first layers and their fan), then the rest `cap` layers at a go - the front
+   * row's parts first, left to right, each printing its `cap` layers before the head goes to the next; then the next `cap` the same way.
+   * No part ever stands more than `cap` layers over the one being printed, and the taller ones are in front of the head or beside it,
+   * never behind. Each visit's layer is a layer of its own in the file (plane.visitFrom: the height the head comes down from).
+   * Returns res itself when there is nothing to re-cut (one part, supports, or no layers past `keep`).
+   */
+  function visitRuns(res, cap, keep) {
+    cap = Math.max(1, Math.min(18, Math.round(cap))); keep = Math.max(1, Math.round(keep) || 1);
+    var objs = res.objects, has = function (ob, pi) { var L = ob.layers[pi]; return !!(L && L.paths && L.paths.length); };
+    var parts = [];
+    objs.forEach(function (ob, oi) { if (ob.role === 'support') parts = null; else if (parts && ob.role !== 'brim' && ob.layers.some(function (L) { return L && L.paths && L.paths.length; })) parts.push(oi); });
+    if (!parts || parts.length < 2) return res;
+    var printing = [];
+    for (var pi = 0; pi < res.planes.length; pi++) if (objs.some(function (ob) { return has(ob, pi); })) printing.push(pi);
+    if (printing.length <= keep) return res;
+    /* front rows first, each left to right: a part's place is the middle of its first layer */
+    var mid = {}, boxes = [];
+    parts.forEach(function (oi) {
+      var L = objs[oi].layers.filter(function (q) { return q && q.paths && q.paths.length; })[0], x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      L.paths.forEach(function (p) { p.pts.forEach(function (q) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }); });
+      mid[oi] = [(x0 + x1) / 2, (y0 + y1) / 2]; boxes.push([x0 - 0.3, y0 - 0.3, x1 + 0.3, y1 + 0.3]);
+    });
+    var order = parts.slice().sort(function (a, b) { return Math.abs(mid[a][1] - mid[b][1]) > 5 ? mid[a][1] - mid[b][1] : mid[a][0] - mid[b][0]; });
+    var planes = [], layers = objs.map(function () { return []; });
+    var add = function (pi, only, from) {
+      var pl = Object.assign({}, res.planes[pi]);
+      if (from > pl.printZ) pl.visitFrom = from;
+      planes.push(pl);
+      objs.forEach(function (ob, oi) { layers[oi].push(only == null || only === oi ? ob.layers[pi] : null); });
+    };
+    printing.slice(0, keep).forEach(function (pi) { add(pi, null, 0); });
+    var rest = printing.slice(keep), zNow = res.planes[printing[keep - 1]].printZ;
+    for (var c = 0; c < rest.length; c += cap) {
+      var chunk = rest.slice(c, c + cap);
+      order.forEach(function (oi) {
+        chunk.forEach(function (pi) { if (!has(objs[oi], pi)) return; add(pi, oi, zNow); zNow = res.planes[pi].printZ; });
+      });
+      /* (what is no part's own on these layers - a brim - after them) */
+      chunk.forEach(function (pi) { objs.forEach(function (ob, oi) { if (order.indexOf(oi) < 0 && has(ob, pi)) { add(pi, oi, zNow); zNow = res.planes[pi].printZ; } }); });
+    }
+    return Object.assign({}, res, { planes: planes, objects: objs.map(function (ob, oi) { return Object.assign({}, ob, { layers: layers[oi] }); }), visits: { cap: cap, keep: keep, order: order, boxes: boxes } });
+  }
+
   function plan(res, opts) {
     opts = opts || {};
     if (!res || !res.ok) return { ok: false, reason: 'nothing to plan: ' + (res && res.reason || 'no slice') };
@@ -2714,6 +2762,8 @@
       return { ok: false, reason: 'the print (' + all.x.toFixed(1) + ',' + all.y.toFixed(1) + ' to ' + (all.x + all.w).toFixed(1) +
         ',' + (all.y + all.h).toFixed(1) + ') reaches past the ' + Pr.printer + '\'s ' + bed.x + ' x ' + bed.y + ' mm bed' };
     }
+    /* a part at a time (visitRuns): one filament, no tower, no vase */
+    if (opts.visitLayers > 0 && !opts.vase && !res.objects.some(function (ob) { return ob.slot > 0 || (ob.layers || []).some(function (L) { return L && (L.slot > 0 || (L.paths || []).some(function (p) { return p.slot > 0; })); }); })) res = visitRuns(res, opts.visitLayers, Math.max(1, S.fan.closeFirst || 1));
     // the layers that print, in order
     var printing = [];
     for (var pi = 0; pi < res.planes.length; pi++) {
@@ -3359,6 +3409,10 @@
       var lastLayer = pj === printing.length - 1;
       layerNo = pj + 1;
       var items = layerItems(res, li, S);
+      /* A VISIT THAT STARTS LOWER THAN THE LAST ENDED (visitRuns): the part just printed stands over this layer - the head lifts clear of
+         it, crosses, and comes down at this part (st.builtZ, as over what a wave built above); forgotten once it is there */
+      var visitWas = null;
+      if (pl.visitFrom > pl.printZ + 1e-6) { visitWas = st.builtZ || 0; st.builtZ = Math.max(visitWas, pl.visitFrom); }
       scaleSpeeds(items, first);
       /* a LAYER EDIT's speed (nso_layer_edits speedPct, G-scope's Layer edit, 2026-12-19: "slow that layer down so it doesn't yank the wave up
          again"): every line of the layer at this share of its speed, before the cooling slowdown */
@@ -3639,6 +3693,8 @@
         var dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), N = 400, ids = {}, bxs = [], best = null, run0 = -1;
         if (!(len > 0)) return null;
         items.forEach(function (q) { if (!ids[q.obj]) { ids[q.obj] = 1; bxs.push(objBox(q.obj)); } });
+        /* (a part at a time, visitRuns: the layer holds one part - the stop is off every part of the plate, the one just left too) */
+        if (res.visits) bxs = bxs.concat(res.visits.boxes);
         var clear = function (u) { var x = a[0] + dx * u, y = a[1] + dy * u; return !bxs.some(function (bx) { return x >= bx[0] && x <= bx[2] && y >= bx[1] && y <= bx[3]; }); };
         for (var i = 0; i <= N; i++) {
           var ok = clear(i / N);
@@ -3675,6 +3731,7 @@
       if (hookAt === -1) emitHook(li, z);
 
       items.forEach(function (it, k) {
+        if (k === 1 && visitWas != null) { st.builtZ = visitWas; visitWas = null; }      /* (the head is at this part now) */
         var t = it.travel, glided = false, npDown = false;
         var pt = it.pts[0];
         if (ZS) {
@@ -3759,6 +3816,13 @@
               spiral(zUp, false);
               fanAhead(it, t.from, pt, zUp);
               put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' Z' + fx(zUp) + ' F' + fmt(S.speed.travel * 60, 0));
+              put('G1 Z' + fx(z));
+            } else if (st.builtZ > z + 1e-6) {
+              /* (no hop at the layer change, and plastic standing over this layer: up clear of it, across, then down - never down along the travel) */
+              var zClear = st.builtZ + Math.max(R.hop, 0.4);
+              put('G1 Z' + fx(zClear) + ' F' + fmt(S.speed.travel * 60, 0));
+              fanAhead(it, t.from, pt, zClear);
+              put('G1 X' + gx(pt[0]) + ' Y' + gy(pt[1]) + ' F' + fmt(S.speed.travel * 60, 0));
               put('G1 Z' + fx(z));
             } else {
               fanAhead(it, t.from, pt, null);
@@ -3977,6 +4041,7 @@
         }
       });
       rec.features = Object.keys(featuresSeen);
+      if (visitWas != null) { st.builtZ = visitWas; visitWas = null; }
       rec.lineTo = W.lines.length;
       startPos = endPos;
     }

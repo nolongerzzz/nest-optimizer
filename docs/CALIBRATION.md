@@ -1252,3 +1252,27 @@ bambu docs. Maybe keep .5 as the floor, and bump the cap up to 1.75 3. 5mm heigh
 
 Checked in `npm run print:calibrate-quality`: each frame's bridge lines over its opening carry its own flow's plastic (0.8 ... 1.6 of the
 1.0 frame's to three places), every one at F600; Lock puts the ticked value in the row.
+
+## Cooling tiles, a tile at a time (2027-01-01)
+
+The owner: *"I'd like to reorder the cooling test, so it stays on each piece longer. It's currently printing a single layer of sparse,
+which goes down really fast, and jumping to the next piece ... the fan doesn't stay on the piece for long enough before jumping ... each
+piece should get it's full sparse print layers before switching to the next one."* Then: *"these things could probably print one tile at
+a time, as long as the order is front of plate rows to back. It's the back end of the hotend that had the step back marking around layer
+10 if I recall. Everything else was 20 layers safe on the mini, so we marked 18 for the cascade cap."*
+
+- **The order** (`nso-print-planner.js` `visitRuns`, `opts.visitLayers`): the first layers (the filament's fan-off layers) a layer at a
+  time across the plate as before; from there a tile at a time, 18 layers a visit (`COOL.visit`), the front row first and left to right
+  in each row; then the next 18 the same way. No tile stands more than 17 layers over the layer being laid, and never a taller one behind
+  the nozzle.
+- **Who asks**: each tile's `printOver.visitLayers` (`PART_KEYS`) -> `visitLayersOf` - only when every part on the plate asks, and the
+  plate has no supports, one filament, no vase.
+- **In the file** each visit's layer is a layer of its own (a 27-layer plate of four tiles: 2 + 4 x 25 = 102 layers; heights go up and
+  come back down). Going to a lower tile the head lifts clear of the one it leaves, crosses, then comes down (`plane.visitFrom`,
+  `st.builtZ`).
+- **The fan** changes on the way to the next tile, with the stop off the tiles as before - now once a visit, not once a layer.
+- **The slowdown**: a layer is one tile now, so the filament's minimum layer time slows a tile's layers where four tiles to a layer did
+  not (PLA Basic, A1 mini: sparse infill about 90 mm/s).
+
+Checked in `npm run print:calibrate-quality` (order, every layer laid once, heights, the crossings) and `tools/nso_calibrate_test.js`
+(fans and stops).

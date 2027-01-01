@@ -807,7 +807,7 @@
      repeat. I'm thinking that alone will be the most telling for cooling you can get"). A tile a fan: a solid group at the bottom, then
      `sparse` layers of the card's own infill and `solid` solid layers, `repeats` times - the last group its top. Each solid group's first
      layer lies on the sparse infill and prints as a bridge (nso_slicer.js solidEveryLayers). As many tiles as the bed takes at the Gap. */
-  var COOL = { sparse: 5, solid: 3, repeats: 3, gap: 30 };
+  var COOL = { sparse: 5, solid: 3, repeats: 3, gap: 30, visit: 18 };
   /** One retraction set (RETCONE[shape]) about its own middle: a 1 mm base, the cones on it, a tab in front with `text`. { soup, w, d } */
   function coneSet(shape, text, style) {
     var S = RETCONE[shape] || RETCONE.cones, H = CONESET.h, at = [], out = [];
@@ -939,7 +939,9 @@
       pieces: fans.map(function (f, k) {
         var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, n - r * perRow);
         return { name: 'Cooling tile ' + f + ' % fan', soup: tagged(S, S, H, String(f), 0.6, 0.4, ctx.tagStyle),
-                 printOver: { partFan: f, solidEvery: sp, solidRun: so, botLayers: so, botThick: 0, topLayers: so, topThick: 0 },
+                 /* ...and A TILE AT A TIME, 18 layers a visit, the front row first (the owner, 2027-01-01: a layer of sparse went down so fast
+                    the fan never stayed on a tile; "the order is front of plate rows to back ... we marked 18 for the cascade cap") */
+                 printOver: { partFan: f, solidEvery: sp, solidRun: so, botLayers: so, botThick: 0, topLayers: so, topThick: 0, visitLayers: COOL.visit },
                  at: [(c - (cols - 1) / 2) * (S + G), ((rows - 1) / 2 - r) * (D + G)] };
       }),
       /* (from the third layer, the first two at the first layers fan - as the tiles have had it since 2026-12-10) */
@@ -947,7 +949,7 @@
       bands: fans.map(function (v) { return { label: v + ' % fan', value: v }; }),
       words: n + ' tile' + (n === 1 ? '' : 's') + ', 25 mm square and ' + H + ' mm tall (' + layers + ' layers), ' + G + ' mm apart, each at its own part fan from the third layer up: ' + fans.join(', ') +
         ' %. Inside each: ' + so + ' solid layer' + (so === 1 ? '' : 's') + ', then ' + sp + ' of the card\'s sparse infill and ' + so + ' solid, ' + rp + ' time' + (rp === 1 ? '' : 's') +
-        ' - every solid group starts as a bridge over the infill. The fan changes on the way between tiles, with a short stop off them for it to get there. Each tab says its fan.' +
+        ' - every solid group starts as a bridge over the infill. After the first layers the tiles print one at a time, the front row first, each ' + Math.min(COOL.visit, layers) + ' layers before the head goes to the next' + (layers - 2 > COOL.visit ? ', then the rest the same way' : '') + ': the fan stays on one tile. The fan changes on the way between tiles, with a short stop off them for it to get there. Each tab says its fan.' +
         (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' % - no room at this Gap. Raise Step, lower Gap, or print them as a second plate.' : '')
     };
   }
