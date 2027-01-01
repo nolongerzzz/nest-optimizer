@@ -634,7 +634,9 @@
    * nozzle's diameter (Studio's 0.4 x 0.4, thick_internal_bridges) unless the profile turns that off. bridge_flow scales either. NSO laid
    * every bridge as the round strand: 1.6 times the plastic of Studio's over a gap, and for a filament held to a volumetric limit a slower one.
    */
-  function beadOf(S, feature, width, h, free) {
+  function beadOf(S, feature, width, h, free, ownBridgeFlow) {
+    /* (a part's own bridge flow: Calibrate's bridge flow frames, opts.objectBridgeFlow) */
+    if (feature === 'Bridge' && ownBridgeFlow > 0) S = Object.assign({}, S, { filament: Object.assign({}, S.filament, { bridgeFlow: ownBridgeFlow }) });
     /* ironing: a line the spacing wide, its plastic ironing_flow of the layer height over that width (Studio's) */
     if (feature === 'Ironing') return { w: width, h: h, area: S.ironFlow * h * width };
     if (feature === 'Bridge') {
@@ -1101,7 +1103,7 @@
           var full = pathLength(pts);
           if (full > 4 * S.retract.seamGapMm) { loop = pts; pts = trimEnd(pts, S.retract.seamGapMm); }
         }
-        var bead = beadOf(S, p.feature, p.width, L.h || plane.h, !!p.free);
+        var bead = beadOf(S, p.feature, p.width, L.h || plane.h, !!p.free, S.objBridgeFlow ? S.objBridgeFlow[oi] : null);
         /* a free strand of a given size (the slicer's path.strandArea: a separator's feet) */
         if (p.strandArea > 0) bead = { w: bead.w, h: bead.h, area: p.strandArea };
         var fs = featureSpeed(S, p.feature, first);
@@ -2634,6 +2636,8 @@
     var objRetract = Array.isArray(opts.objectRetract) ? opts.objectRetract.map(function (v) { return v == null || !isFinite(+v) || +v < 0 ? null : Math.min(10, +v); }) : null;
     if (objRetract && !objRetract.some(function (v) { return v != null; })) objRetract = null;
     var objRetractNow = null, objRetractBase = null;
+    /* objectBridgeFlow [per object, null: the plate's]: a part's own bridge flow (the owner, 2027-01-01, Calibrate's bridge flow frames) */
+    S.objBridgeFlow = Array.isArray(opts.objectBridgeFlow) && opts.objectBridgeFlow.some(function (v) { return v > 0; }) ? opts.objectBridgeFlow.map(function (v) { return v > 0 && isFinite(+v) ? Math.max(0.3, Math.min(2, +v)) : null; }) : null;
     /* Z OFFSET (the Print card's Z offset row, and a part's own: the owner, 2026-12-31 - "a set of discs each with their own z offset ... I
        wasn't sure if it could be done or needed to be a g-code command for the whole plate"): every Z the print's body moves to is written
        this much higher (+) or lower (-), mm - opts.zOffset the plate's, opts.objectZOffset [mm per object, null: the plate's] a part's own.

@@ -1233,3 +1233,22 @@ angled as opposed to just straight to the piece"*, then *"Straighten the lines."
 nso_slicer.js): a part's bridge over its supports along X, the support's top layer square to it, a quarter turn a layer down. The three
 support tests set it (`rows.ifaceAngle`, put back after the test as every test row); the card's own default is still 3.6° (Studio 2.9).
 Checked in `print:calibrate-supports`: the shelf's first layer's bridge lines 0.00 degrees off X on all three tests, the distances as before.
+
+## Bridge flow (2027-01-01)
+
+The owner, the support tests' undersides rough and ropey beside a wave: *"What do you think about building a bridge flow test? Thinking 9
+square perimiters with 40mm openings. Each piece steps .1 increments in bridge flow. Looking for the most uniform joined lines on the
+underside."* Then: *"1. We can do 30x30's 2. Looking like we're going to need to go above 1 for the results I'm seeing on other tests and
+bambu docs. Maybe keep .5 as the floor, and bump the cap up to 1.75 3. 5mm height is good. 4. Speed 10mm/s"*.
+
+- **The test** (`bridgeflow`, Overhangs, above Waves): frames 36 mm square - 3 mm walls 5 mm tall round a 30 mm opening, a 1 mm roof
+  bridged across it, the value raised on top (`bridgeFrame`, `BRIDGEF`). 0.8 to 1.6 by 0.1 to begin with (nine, what an A1 mini holds);
+  Start, Step and Stop free, held to 0.5 ... 1.75. No supports.
+- **Each frame its own bridge flow**: `printOver.bridgeFlow` (`PART_KEYS`) -> `objectBridgeFlowOf` -> the planner's `opts.objectBridgeFlow`
+  (`beadOf`'s `ownBridgeFlow`): that part's Bridge lines alone.
+- **10 mm/s**: the test puts the Bridge speed row to 10 for its print (`rows.bridgeSpeed`), put back after as every test row. Lock writes
+  the flow alone, to the Bridge flow row.
+- **The Bridge flow row** now takes 0.5 to 1.75 (was to 1.5).
+
+Checked in `npm run print:calibrate-quality`: each frame's bridge lines over its opening carry its own flow's plastic (0.8 ... 1.6 of the
+1.0 frame's to three places), every one at F600; Lock puts the ticked value in the row.

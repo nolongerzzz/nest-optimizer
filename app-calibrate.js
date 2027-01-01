@@ -1041,7 +1041,7 @@
    */
   /* NO TALLER THAN 20 LEVELS (the owner's P1S, 2026-12-24: strips to 24 levels, 4.8 mm - "the front face of the toolhead popped off right where
      this print ended, and it auto paused. So we definitely found a physical limit"): past it the toolhead's own body arrives */
-  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Z offset disc|Shrinkage piece|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome)|Support test)\b/;
+  var TEST_PIECE = /^(First layer (flow )?test|Top surface flow test|Temperature tower|Max flow bar|Max flow ring|Max flow track|Max flow horseshoe|PA tower|Flow ratio test|Cooling box|Cooling steps|Cooling tile|Retraction pins|Retraction (cones|needles|cluster)|Temperature cluster|Clarity block|PA line|First layers fan tile|Elephant foot block|Z offset disc|Shrinkage piece|Bridge flow frame|Bed temperature pad|Wave band|Wave stair|Step-back|Nonplanar dome|Torture test|Outer wall speed|Inner wall speed|Small perimeters|Fuzzy skin|Walls and infill block|Ironing (card|tile|dome)|Support test)\b/;
   var STEP_MAX_LEVELS = 20;
   /* ...AND THE CASCADE CLIMBS NO MORE THAN 10 LAYERS AT A TIME (the same print: the back of the toolhead marks from 10 levels, the left from 12;
      the owner: "cap the cascade at 10"): the floors and the Cascade Layers after them - or, in phases, a phase (nso_slicer.js WAVE_BUILD_MAX_CLIMB) */
@@ -1423,6 +1423,16 @@
     prismZ(poly, 0, h, out);
     box(-ZDISC.tabW / 2, -R - ZDISC.tab, 0, ZDISC.tabW / 2, -R + 3, h, out);            /* the tab at the front, into the disc's edge */
     faceTagFlat(text, 0, -R - ZDISC.tab / 2 + 0.5, h, h + 0.4, TAG.px, ZDISC.tabW - 2, out);
+    return out;
+  }
+  /* the bridge flow test's frame (the owner, 2027-01-01): a square of walls round an opening, a roof bridged over it, the value on top */
+  var BRIDGEF = { open: 30, wall: 3, h: 5, roof: 1, gap: 6, speed: 10 };
+  function bridgeFrame(text) {
+    var C = BRIDGEF, x = C.open / 2, X = x + C.wall, out = [];
+    box(-X, -X, 0, -x, X, C.h, out); box(x, -X, 0, X, X, C.h, out);           /* the left and right walls */
+    box(-x, -X, 0, x, -x, C.h, out); box(-x, x, 0, x, X, C.h, out);           /* the front and back walls */
+    box(-X, -X, C.h, X, X, C.h + C.roof, out);                                /* the roof */
+    faceTagFlat(text, 0, 0, C.h + C.roof, C.h + C.roof + 0.4, TAG.px, 14, out);
     return out;
   }
   var SHRINK = { len: 40, wid: 20, h: 10, pillar: 10, base: 1, band: 2 };
@@ -2408,6 +2418,40 @@
       resultWords: function (r) { return 'shrinkage ' + r.shrink + ' %'; }
     },
     /*
+     * BRIDGE FLOW (the owner, 2027-01-01, the support tests' undersides rough and ropey beside a wave: "What do you think about building a
+     * bridge flow test? Thinking 9 square perimiters with 40mm openings. Each piece steps .1 increments in bridge flow. Looking for the most
+     * uniform joined lines on the underside" ... "We can do 30x30's ... keep .5 as the floor, and bump the cap up to 1.75 ... 5mm height
+     * is good ... Speed 10mm/s"): frames with a 30 mm square opening and a roof bridged over it, each at its own bridge flow
+     * (printOver.bridgeFlow: nso-print-planner.js objectBridgeFlow), every bridge at BRIDGEF.speed.
+     */
+    {
+      id: 'bridgeflow', title: 'Bridge flow',
+      fixes: 'Frames with a ' + BRIDGEF.open + ' mm square opening and a roof bridged across it, each at its own bridge flow and tagged with it: the flow whose bridge lines lie even and joined on the underside.',
+      params: function () { return { start: 0.8, step: 0.1, bands: 9 }; },
+      plan: function (ctx, p) {
+        var n = clamp(Math.round(p.bands), 1, 40), vals = [], C = BRIDGEF, S = C.open + 2 * C.wall, G = C.gap, room = num(ctx.bedMm, 180) - 30;
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, 0.5, 1.75), 2); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, 0.5, 1.75), 2); });
+        var fit = Math.max(1, Math.floor((room + G) / (S + G))), cut = vals.slice(fit * fit); vals = vals.slice(0, fit * fit);
+        var m = vals.length, rows = Math.ceil(m / fit), perRow = Math.ceil(m / rows);
+        return {
+          pieces: vals.map(function (v, k) {
+            var r = Math.floor(k / perRow), c = k % perRow, cols = Math.min(perRow, m - r * perRow);
+            return { name: 'Bridge flow frame ' + v, soup: bridgeFrame(String(v)), printOver: { bridgeFlow: v }, at: [(c - (cols - 1) / 2) * (S + G), ((rows - 1) / 2 - r) * (S + G)] };
+          }),
+          rows: Object.assign({}, TEST_ROWS, { bridgeSpeed: C.speed }),
+          bands: vals.map(function (v) { return { label: String(v), value: v }; }),
+          words: m + ' frame' + (m === 1 ? '' : 's') + ', each ' + S + ' mm square with ' + C.wall + ' mm walls ' + C.h + ' mm tall round a ' + C.open + ' mm opening, and a ' + C.roof + ' mm roof bridged across it, its value raised on top. Each bridges at its own flow: ' +
+            vals.join(', ') + '. Every bridge is laid at ' + C.speed + ' mm/s (the Bridge speed row, put back after the test). No supports.' +
+            (cut.length ? ' Not on the plate: ' + cut.join(', ') + ' - no room. Raise Step, or print them as a second plate.' : '')
+        };
+      },
+      read: 'Turn each frame over and look at the roof\'s underside in raking light. Too little: thin strands with gaps between them, some sagging or broken. Too much: fat, rough ropes that pile on each other, droop and blob at the walls. Pick the frame whose lines lie straight, even and just joined side by side across the whole opening.',
+      unit: '', step: 0.05,
+      result: function (ctx, v) { return { bridgeFlow: round(clamp(v, 0.5, 1.75), 2) }; },
+      resultWords: function (r) { return 'bridge flow ' + r.bridgeFlow; }
+    },
+    /*
      * BED TEMPERATURE (the owner, 2026-12-08: "Single layer print for now is good. Looking to see how it effects the first layer adherence as
      * well as quality. Have some cold plates coming soon"): ONE VALUE A PRINT - the bed is the plate's, not a tile's. A single-layer pad at
      * the Bed row's value; each print is kept, and the ones printed are the choices to tick.
@@ -2963,7 +3007,7 @@
   var RECORD_ROWS = { nozzleTemp: 'slice-set-nozzle-temp', firstTemp: 'slice-set-first-temp', bedTemp: 'slice-set-bed-temp', firstFlow: 'slice-set-first-flow', topFlow: 'slice-set-top-flow', maxFlow: 'slice-set-max-flow', flowRatio: 'slice-set-flow-ratio',
                       pa: 'slice-set-pa', fanMax: 'slice-set-fan-max', retractLen: 'slice-set-retract-len',
                       firstFan: 'slice-set-first-fan', fanOff: 'slice-set-fan-off', efComp: 'slice-set-ef-comp',
-                      zOffset: 'slice-set-z-offset', shrink: 'slice-set-shrink',
+                      zOffset: 'slice-set-z-offset', shrink: 'slice-set-shrink', bridgeFlow: 'slice-set-bridge-flow',
                       supTopZ: 'slice-set-sup-topz', supBottomZ: 'slice-set-sup-bottomz', supXy: 'slice-set-sup-xy',
                       smallPerimSpeed: 'slice-set-small-perim-speed', smallPerimR: 'slice-set-small-perim-r',
                       /* the Waves test's winner: this filament's wave settings */
@@ -3004,6 +3048,7 @@
     if (rec.firstFan != null) p.push('first layers fan ' + rec.firstFan + ' %');
     if (rec.efComp != null) p.push('elephant foot ' + rec.efComp + ' mm');
     if (rec.zOffset != null) p.push('Z offset ' + (rec.zOffset > 0 ? '+' : '') + rec.zOffset + ' mm');
+    if (rec.bridgeFlow != null) p.push('bridge flow ' + rec.bridgeFlow);
     if (rec.shrink != null) p.push('shrinkage ' + rec.shrink + ' %');
     if (rec.supTopZ != null) p.push('support top Z ' + rec.supTopZ + ' mm');
     if (rec.supBottomZ != null) p.push('support bottom Z ' + rec.supBottomZ + ' mm');
@@ -3383,7 +3428,7 @@
     el.dispatchEvent(new Event('input', { bubbles: true }));
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  var ROW_OF = { ifaceAngle: 'slice-set-iface-angle', shrink: 'slice-set-shrink', supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
+  var ROW_OF = { bridgeSpeed: 'slice-set-bridge-speed', ifaceAngle: 'slice-set-iface-angle', shrink: 'slice-set-shrink', supStyle: 'sup-style', supRest: 'sup-rest', supIndep: 'slice-set-sup-indep', supExactGap: 'slice-set-sup-exact', supZOverXy: 'slice-set-sup-zover',
                  nozzleTemp: 'slice-set-nozzle-temp', tempStep: 'slice-set-temp-step', tempBand: 'slice-set-temp-band', flowTest: 'slice-set-flow-test',
                  paTest: 'slice-set-pa-test', fanTest: 'slice-set-fan-test', outerSpeedTest: 'slice-set-outer-speed-test', innerSpeedTest: 'slice-set-inner-speed-test',
                  /* the retraction tests' bands (the owner, 2026-12-10: never wired - the pillars printed at one length, the filament's, in every band) */

@@ -83,7 +83,7 @@ async function main() {
     const pla = ctxFor('profile'), petg = ctxFor('elegoo-petg');
     const T = id => CAL.test(id);
     check('the tests after the short ones: max flow, pressure advance, the outer and inner wall speeds, small perimeters, the fuzzy skin wall, the walls and infill grid, cooling, retraction, the three support distances, then first layers fan, elephant foot, bed, waves, the wave stair, the step-back limit, the nonplanar domes, the two ironing cards, clarity and the torture tests',
-      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,suptop,supbot,supxy,firstfan,efoot,zoff,shrink,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
+      CAL.TESTS.map(t => t.id).join(',') === 'maxflow,pa,wallout,wallin,smallperim,fuzzy,wallfill,fan,retract,suptop,supbot,supxy,firstfan,efoot,zoff,shrink,bridgeflow,bed,waves,stair,wavestep,npdome,ironflat,ironcurve,clarity,torture', CAL.TESTS.map(t => t.id).join(','));
     /* WALL SPEEDS (the owner, 2026-12-16): from half the row's speed up to the most the wall reaches - the printer, the max flow over the bead,
        on the square the wall's acceleration along a side */
     {
@@ -1490,6 +1490,16 @@ async function main() {
         check('the shrinkage test: one piece 40 x 20 x 10 mm - two 10 mm pillars 20 mm apart, a 1 mm strip along the bottom, a 2 mm band across the top, open between; printed at Shrinkage 100 with waves on; nothing to tick, Lock from its readings gives the Shrinkage row',
           sp.pieces.length === 1 && JSON.stringify(es) === '[[-20,20],[-10,10],[0,10]]' && inWin === 0 && sp.rows.shrink === 100 && sp.rows.waveOverhangs === true && sp.rows.waveBridges === true && sp.bands.length === 0 &&
             typeof sh.measure === 'function' && JSON.stringify(sh.result(c, 99.5)) === '{"shrink":99.5}' && sh.resultWords({ shrink: 99.5 }) === 'shrinkage 99.5 %', JSON.stringify([es, inWin, sp.rows]));
+      }
+      /* THE BRIDGE FLOW FRAMES (the owner, 2027-01-01: "We can do 30x30's ... keep .5 as the floor, and bump the cap up to 1.75 ... 5mm height is good ... Speed 10mm/s") */
+      {
+        const bt = CAL.test('bridgeflow'), c = ctxFor('profile'), bp = bt.plan(c, bt.params(c)), so = bp.pieces[0].soup, wide = bt.plan(c, { start: 0.3, step: 0.5, bands: 4 });
+        const ext = [0, 1, 2].map(k => { const v = so.filter((q, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; });
+        let inOpen = 0; for (let t = 0; t < so.length; t += 9) { const X = [so[t], so[t + 3], so[t + 6]], Y = [so[t + 1], so[t + 4], so[t + 7]], Z = [so[t + 2], so[t + 5], so[t + 8]]; if (X.every(x => Math.abs(x) < 14.99) && Y.every(y => Math.abs(y) < 14.99) && Z.every(z => z < 4.99)) inOpen++; }
+        check('the bridge flow test: nine frames 36 mm square, 3 mm walls 5 mm tall round a 30 mm opening (nothing in it), a 1 mm roof with the value on top; 0.8 to 1.6 by 0.1, each its own bridge flow; held to 0.5 ... 1.75; the Bridge speed row at 10; Lock gives the Bridge flow row',
+          bp.pieces.length === 9 && bp.pieces.map(q => q.printOver.bridgeFlow).join() === '0.8,0.9,1,1.1,1.2,1.3,1.4,1.5,1.6' && JSON.stringify(ext) === '[[-18,18],[-18,18],[0,6.4]]' && inOpen === 0 &&
+            wide.pieces.map(q => q.printOver.bridgeFlow).join() === '0.5,0.8,1.3,1.75' && bp.rows.bridgeSpeed === 10 && !bp.supports && JSON.stringify(bt.result(c, 1.3)) === '{"bridgeFlow":1.3}' && bt.resultWords({ bridgeFlow: 1.3 }) === 'bridge flow 1.3',
+          JSON.stringify([bp.pieces.map(q => q.printOver), ext, inOpen, wide.pieces.map(q => q.printOver.bridgeFlow), bp.rows]));
       }
       /* the bottom distance's piece (the owner, 2026-12-31: "Bottom Z just needs a little trimming of the excess fat") */
       const sb = pls[1].pieces[0].soup, bx = sb.filter((v, i) => i % 3 === 0), by = sb.filter((v, i) => i % 3 === 1);

@@ -15,7 +15,7 @@ const VERBOSE = process.argv.includes('--verbose');
 
 /* every extruding move of the body: where, the height the head is really at, the layer's own height (its comment), the Z offset said last */
 function read(g) {
-  const out = [], marks = []; let x = 0, y = 0, z = 0, zn = 0, ft = '', body = false, off = null, m, minTravel = Infinity;
+  const out = [], marks = []; let x = 0, y = 0, z = 0, zn = 0, ft = '', body = false, off = null, m, minTravel = Infinity, f = 0;
   const lines = g.split('\n'); let head = [], tail = [], inTail = false;
   for (const l of lines) {
     if (l.includes('MACHINE_END_GCODE_START')) inTail = true;
@@ -26,10 +26,11 @@ function read(g) {
     if ((m = /^; NSO Z offset: ([-+\d.]+) mm/.exec(l))) { off = +m[1]; marks.push(off); }
     if (l.startsWith('; FEATURE:')) ft = l.slice(11);
     if (!body || !/^G[0123] /.test(l)) continue;
-    const code = l.split(';')[0], X = /X([-\d.]+)/.exec(code), Y = /Y([-\d.]+)/.exec(code), Z = /Z([-\d.]+)/.exec(code), E = / E(-?[\d.]+)/.exec(code);
+    const code = l.split(';')[0], X = /X([-\d.]+)/.exec(code), Y = /Y([-\d.]+)/.exec(code), Z = /Z([-\d.]+)/.exec(code), E = / E(-?[\d.]+)/.exec(code), F = / F([\d.]+)/.exec(code);
     if (Z) z = +Z[1];
+    if (F) f = +F[1];
     const nx = X ? +X[1] : x, ny = Y ? +Y[1] : y;
-    if (E && +E[1] > 0 && (X || Y)) out.push({ x0: x, y0: y, x: nx, y: ny, z, zn, ft, off });
+    if (E && +E[1] > 0 && (X || Y)) out.push({ x0: x, y0: y, x: nx, y: ny, z, zn, ft, off, e: +E[1], f });
     else if ((X || Y) && out.length) minTravel = Math.min(minTravel, z - out[out.length - 1].z);      /* (a travel, against the line laid last) */
     x = nx; y = ny;
   }
@@ -141,6 +142,33 @@ console.log('-- the shrinkage piece');
   check('Lock: the Shrinkage row holds 99.5, and the test says so', [await page.evaluate(() => document.getElementById('slice-set-shrink').value), /shrinkage 99\.5 %/.test(await page.evaluate(() => document.getElementById('cal-shrink-done').textContent))].join() === '99.5,true',
     await page.evaluate(() => document.getElementById('slice-set-shrink').value + ' | ' + document.getElementById('cal-shrink-done').textContent));
   await page.click('#cal-shrink-unlock'); await page.waitForTimeout(300);
+}
+console.log('-- the bridge flow frames');
+{
+  const r = await put('bridgeflow');
+  const pcs = await page.evaluate(() => window.state.models.filter((m) => /^Bridge flow frame/.test(m.name)).map((m) => ({ name: m.name, over: m.nsoPrintOver || null })));
+  const vals = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6];
+  const rows = await page.evaluate(() => [document.getElementById('slice-set-bridge-speed').value, document.getElementById('sup-on').checked, document.getElementById('slice-set-bridge-flow').max]);
+  check('the bridge flow test on an A1 mini plate: nine frames, 0.8 to 1.6 by 0.1, each with its own bridge flow; the Bridge speed row at 10 mm/s for it, supports off; the Bridge flow row takes up to 1.75',
+    !!r && r.ok && pcs.length === 9 && pcs.every((p, i) => p.over && Math.abs(p.over.bridgeFlow - vals[i]) < 1e-9) && JSON.stringify(rows) === JSON.stringify(['10', false, '1.75']), JSON.stringify([r, pcs, rows]));
+  const g = await slice('bridgeflow');
+  if (!g) check('the frames slice', false, await page.evaluate(() => document.getElementById('slice-readout').textContent));
+  else {
+    /* the roof's first layer (5.2 mm): each frame's bridge lines over its opening - plastic per mm, and the speed */
+    const br = g.moves.filter((m) => m.ft === 'Bridge' && Math.abs(m.zn - 5.2) < 0.01 && Math.hypot(m.x - m.x0, m.y - m.y0) > 10);
+    const xs = [...new Set(br.map((m) => Math.round((m.x + m.x0) / 2 / 42)))].sort((a, b) => a - b), ys = [...new Set(br.map((m) => Math.round((m.y + m.y0) / 2 / 42)))].sort((a, b) => b - a);
+    const cell = {}; br.forEach((m) => { const k = ys.indexOf(Math.round((m.y + m.y0) / 2 / 42)) * 3 + xs.indexOf(Math.round((m.x + m.x0) / 2 / 42)); (cell[k] = cell[k] || []).push(m); });
+    const per = Object.keys(cell).map(Number).sort((a, b) => a - b).map((k) => { const ms = cell[k], len = ms.reduce((a, m) => a + Math.hypot(m.x - m.x0, m.y - m.y0), 0); return { n: ms.length, epm: ms.reduce((a, m) => a + m.e, 0) / len, f: [...new Set(ms.map((m) => m.f))] }; });
+    const base = per[2] ? per[2].epm : 1, ratio = per.map((q) => +(q.epm / base).toFixed(3));
+    if (VERBOSE) console.log('   ' + JSON.stringify([xs, ys, per, ratio]));
+    check('in the G-code: nine roofs bridged over their 30 mm openings, each frame\'s bridge lines with its own flow\'s plastic (' + ratio.join(', ') + ' of the 1.0 frame\'s), every one at 10 mm/s (F600)',
+      per.length === 9 && per.every((q) => q.n >= 20 && q.f.length === 1 && q.f[0] === 600) && ratio.every((v, i) => Math.abs(v - vals[i]) < 0.006), JSON.stringify([per, ratio]));
+  }
+  await page.evaluate(() => { const b = [...document.querySelectorAll('#cal-bridgeflow-pick input')].find((e) => e.value === '1.3'); b.checked = true; b.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.click('#cal-bridgeflow-lock'); await page.waitForTimeout(600);
+  check('a frame ticked and locked: the Bridge flow row holds 1.3', (await page.evaluate(() => document.getElementById('slice-set-bridge-flow').value)) === '1.3' && /bridge flow 1\.3/.test(await page.evaluate(() => document.getElementById('cal-bridgeflow-done').textContent)),
+    await page.evaluate(() => document.getElementById('slice-set-bridge-flow').value + ' | ' + document.getElementById('cal-bridgeflow-done').textContent));
+  await page.click('#cal-bridgeflow-unlock'); await page.waitForTimeout(300);
 }
 check('no page errors', errs.length === 0, errs.join(' | '));
 console.log(passed + ' passed, ' + failed + ' failed');
