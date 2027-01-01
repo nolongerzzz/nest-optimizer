@@ -1469,8 +1469,8 @@ async function main() {
           floorIn === 0 && mouth === 0 && pls[2].rows.supRest === false && /a wall on three sides/.test(pls[2].words), JSON.stringify([zs, floorIn, mouth]));
       /* the top distance's piece (the owner, 2026-12-31: "This is all we need for the top Z test. A little too much plastic") */
       const st = pls[0].pieces[0].soup, tz = [...new Set(st.filter((v, i) => i % 3 === 2).map(v => +v.toFixed(3)))].sort((a, b) => a - b), tx = st.filter((v, i) => i % 3 === 0);
-      check('...the top Z test\'s piece: no slab - the wall and the shelf on the plate, the underside 10 mm up, 20 mm wide, the value on top; its support on the plate',
-        tz[0] === 0 && !tz.includes(2) && tz.includes(10) && tz.includes(12) && tz[tz.length - 1] === 12.4 && Math.min(...tx) === -10 && Math.max(...tx) === 10 && pls[0].rows.supRest === false && /standing on the plate/.test(pls[0].words), JSON.stringify(tz));
+      check('...the top Z test\'s piece: no slab - the wall and the shelf on the plate, the underside 10 mm up, 10 mm wide (the owner, 2027-01-01: "10mm could probably work instead of 20"), the value on top; its support on the plate',
+        tz[0] === 0 && !tz.includes(2) && tz.includes(10) && tz.includes(12) && tz[tz.length - 1] === 12.4 && Math.min(...tx) === -5 && Math.max(...tx) === 5 && /10 x 15 mm/.test(pls[0].words) && pls[0].rows.supRest === false && /standing on the plate/.test(pls[0].words), JSON.stringify(tz));
       /* THE Z OFFSET DISCS AND THE SHRINKAGE PIECE (the owner, 2026-12-31) */
       {
         const zt = CAL.test('zoff'), c = ctxFor('profile'), zp = zt.plan(c, zt.params(c)), big = zt.plan(Object.assign({}, c, { bedMm: 256 }), { start: -0.1, step: 0.01, bands: 21 });

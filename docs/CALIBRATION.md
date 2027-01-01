@@ -1220,3 +1220,9 @@ over its walls and 10 tall, its band's first layer waves; the row at 99 grows it
 starts to 1 with a single uptick."* The Start, Step and Stop boxes were `step="any"`, which a browser's arrows take as 1. Each test's boxes
 now carry its own `step` (set when the card starts): the support tests 0.05 mm, elephant foot and Z offset 0.01, temperatures 5. Any value
 can still be typed.
+
+**The top Z piece half as wide (2027-01-01).** The owner, the plate at 1 h 11 on the A1 mini in PETG: *"takes kind of long to print.
+thinking the test can be chopped down a bit further.. Enough to hold the labels. 10mm could probably work instead of 20."* The top Z
+piece is 10 mm wide (`SUPC.wTop`; the bottom Z piece and the XY pocket keep 20), its value on top without the leading 0 (.15 is 0.15 mm)
+so it still reads at about 8 x 4.4 mm. Seven pieces on the default profile: 43 min and 8.5 g, from 1 h 00 and 15.5 g.
+Its shelf's underside is laid as the slicer lays any underside over supports: Bridge lines and overhang walls (nso_slicer.js).
