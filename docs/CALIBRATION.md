@@ -1215,3 +1215,8 @@ it in the Shrinkage row. The two boxes are readings, not the piece's boxes: typi
 Checked by `npm run print:calibrate-quality` (tools/nso_calibrate_quality_check.mjs): in the real page, every line of each disc at its
 layer's height plus the offset on its tab; the row at 0.05 moves a whole print and leaves the start and end blocks alone; the piece 40 x 20
 over its walls and 10 tall, its band's first layer waves; the row at 99 grows it to 40.40 x 20.20; the boxes and Lock.
+
+**The arrows step by the test's own step (2027-01-01).** The owner: *"when clicking up on the start input boxes, it jumps from .1 where it
+starts to 1 with a single uptick."* The Start, Step and Stop boxes were `step="any"`, which a browser's arrows take as 1. Each test's boxes
+now carry its own `step` (set when the card starts): the support tests 0.05 mm, elephant foot and Z offset 0.01, temperatures 5. Any value
+can still be typed.

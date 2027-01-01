@@ -782,6 +782,12 @@ async function main() {
   check('"Strings and blobs": the spikes, then Retraction', [await val('cal-torture-shape'), await page.evaluate(() => [...document.querySelectorAll('.cal-test.is-suggested')].map((e) => e.id).sort())],
     ['strings', ['cal-test-qtemp', 'cal-test-retract', 'cal-test-torture']]);
 
+  {
+    await page.evaluate(() => { document.getElementById('cal-sec-overhangs').open = true; });
+    const up = async (id) => { await page.evaluate((i) => { const e = document.getElementById(i); delete e.dataset.touched; }, id); const was = await val(id); await page.focus('#' + id); await page.keyboard.press('ArrowUp'); const now = await val(id); await page.keyboard.press('ArrowDown'); await page.dispatchEvent('#' + id, 'change'); await page.evaluate((i) => { delete document.getElementById(i).dataset.touched; }, id); return [was, now]; };
+    check('a test\'s arrows step by its own step, not by 1 (the owner, 2027-01-01: "it jumps from .1 where it starts to 1 with a single uptick"): the bottom Z test\'s Start 0.1 to 0.15, elephant foot\'s 0 to 0.01, the temperature\'s by 5',
+      [await up('cal-supbot-start'), await up('cal-efoot-start'), (await up('cal-qtemp-start')).map(Number).reduce((a, b) => b - a)], [['0.1', '0.15'], ['0', '0.01'], 5]);
+  }
   console.log('-- Slice becomes Preview (the owner, 2026-12-31: "the card would stay exactly where it was left upon preview and return")');
   {
     await page.evaluate(() => { document.getElementById('cal-sec-flow').open = true; });

@@ -4223,6 +4223,9 @@
       /* (the Waves test's floor boxes follow Floor layers - before the fields' own listener reads them) */
       if (t.id === 'waves') document.addEventListener('change', function (ev) { var id = ev.target && ev.target.id || ''; if (/^cal-waves-(tie|build|buildBack)$/.test(id)) waveFloorLeadBoxes(true); if (/^(cal-waves-|slice-set-)/.test(id)) waveCardNote(); });
       if (t.id === 'waves' && $('cal-waves-floors')) ['input', 'change'].forEach(function (ev) { $('cal-waves-floors').addEventListener(ev, function () { waveFloorBoxes(true); }); });
+      /* THE ARROWS STEP BY THE TEST'S OWN STEP (the owner, 2027-01-01: "when clicking up on the start input boxes, it jumps from .1 where it
+         starts to 1 with a single uptick"): the boxes were step="any", which a browser's arrows take as 1. Typing any value still works */
+      if (t.step > 0) ['start', 'step', 'stop'].forEach(function (k) { var se = $('cal-' + t.id + '-' + k); if (se && se.type === 'number') se.step = String(t.step); });
       ['start', 'step', 'stop'].concat((t.fields || []).map(function (f) { return f.k; }), t.extra || [], t.sel || []).forEach(function (k) {
         var el = $('cal-' + t.id + '-' + k);
         if (el) el.addEventListener('change', function () {
