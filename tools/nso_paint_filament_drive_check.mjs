@@ -90,7 +90,7 @@ const sl = await page.evaluate(async () => {
 });
 check('the P1S slice changes to filament 2 for the ribs\' tops and back, its header listing both', [sl.ok, sl.toolOne, sl.filament, sl.changes > 0], [true, true, '1,2', true], JSON.stringify(sl));
 
-/* the A1 mini says why it cannot yet */
+/* the A1 mini: one filament on the card is refused in words, two slice */
 await page.selectOption('#print-printer', 'a1mini'); await page.waitForTimeout(1500);
 await page.waitForFunction(() => window.NSO_Print.card.state().template, null, { timeout: 30000 });
 const miniFirst = await page.evaluate(() => window.nsoCardFilaments().length);
@@ -103,8 +103,13 @@ await page.click('#slice-fil-add'); await page.waitForTimeout(200);
 await page.click('#btn-sup-all');
 await page.waitForFunction(() => window.NSO_Print.card.state().busy, null, { timeout: 10000 }).catch(() => {});
 await page.waitForFunction(() => !window.NSO_Print.card.state().busy, null, { timeout: 120000 });
-const mini = await page.evaluate(() => document.getElementById('slice-readout').textContent);
-check('the A1 mini refuses the change, saying so', /A1 mini/.test(mini) && /not written yet/.test(mini), true, mini);
+const mini = await page.evaluate(async () => {
+  const b = window.NSO_Print.card.fileBytes && window.NSO_Print.card.fileBytes();
+  if (!b) return { ok: false, text: document.getElementById('slice-readout').textContent };
+  const g = new TextDecoder().decode(await window.NSO3MFRead.openZip(b).read('Metadata/plate_1.gcode'));
+  return { ok: true, changes: (g.match(/^M620 S1A$/mg) || []).length, filament: (g.match(/^; filament: (.*)$/m) || [])[1] };
+});
+check('the A1 mini slices it too, changing to filament 2 and back (its change block matched to Studio\'s, 2026-12-31)', [mini.ok, mini.filament, mini.changes > 0], [true, '1,2', true], JSON.stringify(mini));
 
 /* the Studio project: the painted triangles carry paint_color, the second filament listed */
 const proj = await page.evaluate(async () => {

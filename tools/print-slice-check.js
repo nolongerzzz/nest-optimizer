@@ -2260,7 +2260,9 @@ async function main() {
     check('...the same card with both parts in filament 1: no change, one filament in the file', none.ok && !none.stats.changes && !none.stats.tower, none.reason);
     const a1mc = await PRINT.build(PRINT.pieceObjects([{ name: 'red', soup: cubeAt(-25, -5), sourceId: 81 }, { name: 'black', soup: cubeAt(5, 25), sourceId: 82, slot: 1 }], a1.bed), { config: tpl, printer: a1 },
       { settings: Object.assign({}, PRINT.settingsFromConfig(tpl), { extraFil: [{ filament: 'profile', colour: '#000000' }] }) });
-    check('...on the A1 mini: refused, saying its AMS lite change is not matched to Studio\'s yet', !a1mc.ok && /A1 mini/.test(a1mc.reason), a1mc.reason);
+    let a1G = ''; if (a1mc.ok) a1G = L.text(await L.R.openZip(a1mc.bytes).read('Metadata/plate_1.gcode'));
+    check('...on the A1 mini too (its change block matched to Studio\'s in 5d-2): ' + (a1mc.ok ? a1mc.stats.changes + ' changes, a prime tower, "; filament: 1,2"' : a1mc.reason),
+      a1mc.ok && a1mc.stats.changes > 10 && !!a1mc.stats.tower && /^; filament: 1,2$/m.test(a1G) && /^M620 S1A$/m.test(a1G) && /^M109 S\d+$/m.test(a1G) && !/^M109 S\[/m.test(a1G), a1mc.reason);
   }
 
   {
@@ -2504,6 +2506,89 @@ async function main() {
     const towerXs = gM.split('\n').filter(l => /^G1  X/.test(l)).map(l => +/X([\d.]+)/.exec(l)[1]), tb = rM.ok && rM.stats.tower ? rM.stats.tower.box : null;
     check('...a tower spot the pieces cover is not used: the tower goes to the clear spot nearest it (its box with the brim ' + (tb ? tb.map(v => v.toFixed(1)).join(', ') : '-') + ', the pyramid 125.8-155.7 x 111.5-141.4)',
       rM.ok && towerXs.length > 100 && rM.stats.tower.moved && (tb[2] < 125.7 || tb[0] > 155.8 || tb[3] < 111.4 || tb[1] > 141.5) && Math.hypot(tb[0] - 130, tb[1] - 110) < 40, rM.reason);
+    global.nsoProjects = was;
+  }
+
+  // ===========================================================================
+  section('5d-2. Multi-colour on the A1 mini: the owner\'s 4-colour pyramid (AMS 2 Pro on the hub), against Studio\'s two slices of it, 2026-12-31');
+  // ===========================================================================
+  {
+    const R3 = require(path.join(ROOT, 'nso-3mf-read.js')), PP = require(path.join(ROOT, 'nso_paint.js'));
+    const file = 'Test_Pyramid_4_Colors_A1mini.3mf';
+    /* the pyramid of 5c, its top band (unpainted there) in filament 4: the four bands of the owner's 4-colour project */
+    const rd = await R3.parse3MF(new Uint8Array(fs.readFileSync(path.join(ROOT, 'fixtures/multicolor/pyramid-3colors.3mf'))), { name: file });
+    const o = rd.objects[0];
+    const mn = [Infinity, Infinity], mx = [-Infinity, -Infinity];
+    for (let i = 0; i < o.positions.length; i += 3) for (let k = 0; k < 2; k++) { mn[k] = Math.min(mn[k], o.positions[i + k]); mx[k] = Math.max(mx[k], o.positions[i + k]); }
+    const piecesAt = () => {
+      const soup = Float32Array.from(o.positions);       /* where Studio has it: its plate info's box, centre 122.97344, 40.2403 */
+      for (let i = 0; i < soup.length; i += 3) { soup[i] += 122.97344 - a1.bed.x / 2 - (mn[0] + mx[0]) / 2; soup[i + 1] += 40.2403 - a1.bed.y / 2 - (mn[1] + mx[1]) / 2; }
+      return [{ name: 'Test Pyramid.stl', file, soup, sourceId: 1, paint: PP.make(o.paint.codes, o.paint.flip, new Array(o.paint.codes.length).fill(4), o.paint.colours) }];
+    };
+    const was = global.nsoProjects;
+    const run = async (rel, towerAt) => {
+      const st = await L.bambuSlice(rel);
+      if (towerAt) { st.config.wipe_tower_x = [towerAt[0]]; st.config.wipe_tower_y = [towerAt[1]]; }
+      const pieces = piecesAt();
+      global.nsoProjects = { [file]: { config: st.config, objects: [] } };
+      const assets = PRINT.withProjectFilaments({ config: tpl, printer: a1 }, pieces);
+      const r = assets.error ? { ok: false, reason: assets.error } : await PRINT.build(PRINT.pieceObjects(pieces, a1.bed), assets, { settings: Object.assign(PRINT.settingsFromConfig(tpl), { timelapse: true }) });
+      return { st, assets, r, g: r.ok ? L.text(await L.R.openZip(r.bytes).read('Metadata/plate_1.gcode')) : '' };
+    };
+    const changesOf = lines => { const out = []; let zz = null; lines.forEach(l => { const m = /^; Z_HEIGHT: (.*)$/.exec(l); if (m) zz = +m[1]; const c = /^M620 S(\d)A$/.exec(l); if (c) out.push(zz + ':' + c[1]); }); return out.join(' '); };
+    {
+      const { st, assets, r, g } = await run('fixtures/multicolor/pyramid-4colors-a1mini-notower.slim.gcode.3mf');
+      check('the project\'s four filaments over the A1 mini template: colours and the purge table', !assets.error && JSON.stringify(assets.config.filament_colour) === JSON.stringify(['#000000', '#00FF40', '#FFFFFF', '#FF8000']) &&
+        assets.config.flush_volumes_matrix.join(',') === '0,599,608,590,157,0,495,278,128,294,0,295,155,344,505,0', JSON.stringify(assets.error || assets.config.filament_colour));
+      check('...and slices (it was refused: the change block read nozzle_diameter, outer_wall_volumetric_speed and flush_temperatures[next_extruder])', r.ok, r.reason);
+      if (r.ok) {
+        const gl = g.split('\n'), sl = st.gcode.split('\n');
+        check('three changes where Studio\'s are: slot 3 at 8.6, slot 2 at 15.4, slot 4 at 21.6', changesOf(gl) === '8.6:2 15.4:1 21.6:3' && changesOf(sl) === changesOf(gl), changesOf(gl) + ' | ' + changesOf(sl));
+        /* each change from the rest of its retraction to the object after it; less what is NSO's own on every plate - the spiral's radius
+           and its height (NSO's wipe climbs to the new layer first), the part fan's value, the line width's comment (NSO names it with every
+           feature; Studio only when it differs from the last) */
+        const regions = lines => {
+          const out = [];
+          lines.forEach((l, i) => {
+            if (!/^M620 S\dA$/.test(l)) return;
+            let a = i; while (a > i - 80 && !lines[a].startsWith('; WIPE_END')) a--;
+            let b = i; while (b < i + 400 && !lines[b].startsWith('; OBJECT_ID')) b++;
+            let c = b; while (c < b + 12 && !/^G1 F[\d.]+$/.test(lines[c])) c++;      /* to the first path's speed */
+            out.push(lines.slice(a, c + 1).filter(x => !/^(M73 [PR]|G3 Z|; OBJECT_ID|; layer num|M106 S|; LINE_WIDTH)/.test(x)).map(x => x.replace(/^(G1 X)[\d.]+ Y[\d.]+( F42000)$/, '$1<object>$2')));
+          });
+          return out;
+        };
+        const A = regions(sl), B = regions(gl);
+        const offs = A.map((x, k) => { const y = B[k] || []; const at = x.findIndex((l, j) => l !== y[j]); return at < 0 && x.length === y.length ? -1 : at; });
+        check('...each written as Studio wrote it, line for line (' + A.map(x => x.length).join(', ') + ' lines): the rest of the retraction with no F (1800 is in force), the filament end, ' +
+          'the travel\'s acceleration and the lift BEFORE the block (a bed-slinger\'s layer change does not lift), the A1 mini\'s block with M109 S240 from flush_temperatures, ' +
+          'the fans, the nozzle, the filament start, then the travel with no acceleration line, down, and the 2 mm back',
+          A.length === 3 && offs.every(x => x === -1), JSON.stringify(offs.map((at, k) => at < 0 ? null : [at, A[k][at], (B[k] || [])[at]])));
+        check('...M109 S240 in each, no template name left unrendered', (g.match(/^M109 S240$/mg) || []).length >= 3 && !/\[[a-z_]+\[?[a-z_]*\]?\]/.test(B.map(x => x.join('\n')).join('\n')));
+      }
+    }
+    {
+      /* (the project keeps the tower's place to 4 decimals - 79.9735, 72.1815; Studio's own moves have it finer) */
+      const { st, r, g } = await run('fixtures/multicolor/pyramid-4colors-a1mini-tower.slim.gcode.3mf', ['79.97346', '72.18145']);
+      check('with the project\'s prime tower on, the A1 mini prints one (it changed without one before, saying so)', r.ok && !!r.stats.tower && !r.stats.towerNote, r.reason || JSON.stringify(r.stats && r.stats.towerNote));
+      if (r.ok) {
+        const byLayer = t => { const out = {}; let zz = null; t.split('\n').forEach(l => { const m = /^; Z_HEIGHT: (.*)$/.exec(l); if (m) { zz = m[1]; out[zz] = []; } if (zz != null) out[zz].push(l); }); return out; };
+        const towerOf = ls => {
+          let a = -1; ls.forEach((l, i) => { if (l.startsWith('; SKIPPABLE_END')) a = i; });
+          const b = ls.findIndex((l, i) => i > a && l.startsWith('; OBJECT_ID'));
+          return ls.slice(a + 1, b < 0 ? ls.length : b).map(l => l.replace(/^G1 Z\d*\.\d{3}$/, 'G1 Z<lift>')).filter(l => !/^(G3 |; OBJECT_ID|M106 S|G1 F[\d.]+$|G1 X[\d.]+ Y[\d.]+ E|M73 [PR])/.test(l));
+        };
+        const A = byLayer(st.gcode), B = byLayer(g);
+        const towerLayers = oo => Object.keys(oo).filter(zz => oo[zz].includes('; FEATURE: Prime tower'));
+        check('the tower stands on the layers Studio\'s does: 108, to the last change (21.6)', towerLayers(A).join(' ') === towerLayers(B).join(' ') && towerLayers(B).length === 108 && towerLayers(B).pop() === '21.6', towerLayers(B).length + '');
+        const diffs = towerLayers(A).map(zz => { const x = towerOf(A[zz]), y = towerOf(B[zz] || []), at = x.findIndex((l, j) => l !== y[j]); return at < 0 && x.length === y.length ? null : [zz, at, x[at], y[at]]; }).filter(Boolean);
+        check('...every one of them Studio\'s line for line from the photo to the object (' + ['0.2', '0.6', '8.6', '15.2'].map(zz => towerOf(A[zz]).length).join(', ') + ' lines on 0.2, 0.6, 8.6, 15.2): ' +
+          'on a tower\'s layers the photo is at the layer change, as on a core-XY; the lift named again after it (G1 Z15.400) and the travel with its F; ' +
+          'the wipe\'s and the lift\'s accelerations on leaving (6000, 10000); the way round the tower from where the block left the nozzle (X0 Y90)',
+          diffs.length === 0, JSON.stringify(diffs.slice(0, 3)));
+        check('...the changes where Studio\'s are, with the tower', changesOf(g.split('\n')) === changesOf(st.gcode.split('\n')), changesOf(g.split('\n')));
+      }
+    }
     global.nsoProjects = was;
   }
 
