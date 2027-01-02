@@ -2432,8 +2432,8 @@
       params: function () { return { start: 0.8, step: 0.1, bands: 9 }; },
       plan: function (ctx, p) {
         var n = clamp(Math.round(p.bands), 1, 40), vals = [], C = BRIDGEF, S = C.open + 2 * C.wall, G = C.gap, room = num(ctx.bedMm, 180) - 30;
-        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, 0.5, 1.75), 2); if (vals.indexOf(v) < 0) vals.push(v); }
-        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, 0.5, 1.75), 2); });
+        for (var k = 0; k < n; k++) { var v = round(clamp(p.start + k * p.step, 0.5, 2), 2); if (vals.indexOf(v) < 0) vals.push(v); }
+        if (p.values && p.values.length) vals = p.values.map(function (v) { return round(clamp(v, 0.5, 2), 2); });
         var fit = Math.max(1, Math.floor((room + G) / (S + G))), cut = vals.slice(fit * fit); vals = vals.slice(0, fit * fit);
         var m = vals.length, rows = Math.ceil(m / fit), perRow = Math.ceil(m / rows);
         return {
@@ -2450,7 +2450,7 @@
       },
       read: 'Turn each frame over and look at the roof\'s underside in raking light. Too little: thin strands with gaps between them, some sagging or broken. Too much: fat, rough ropes that pile on each other, droop and blob at the walls. Pick the frame whose lines lie straight, even and just joined side by side across the whole opening.',
       unit: '', step: 0.05,
-      result: function (ctx, v) { return { bridgeFlow: round(clamp(v, 0.5, 1.75), 2) }; },
+      result: function (ctx, v) { return { bridgeFlow: round(clamp(v, 0.5, 2), 2) }; },
       resultWords: function (r) { return 'bridge flow ' + r.bridgeFlow; }
     },
     /*

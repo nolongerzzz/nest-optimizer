@@ -150,8 +150,8 @@ console.log('-- the bridge flow frames');
   const pcs = await page.evaluate(() => window.state.models.filter((m) => /^Bridge flow frame/.test(m.name)).map((m) => ({ name: m.name, over: m.nsoPrintOver || null })));
   const vals = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6];
   const rows = await page.evaluate(() => [document.getElementById('slice-set-bridge-speed').value, document.getElementById('sup-on').checked, document.getElementById('slice-set-bridge-flow').max]);
-  check('the bridge flow test on an A1 mini plate: nine frames, 0.8 to 1.6 by 0.1, each with its own bridge flow; the Bridge speed row at 10 mm/s for it, supports off; the Bridge flow row takes up to 1.75',
-    !!r && r.ok && pcs.length === 9 && pcs.every((p, i) => p.over && Math.abs(p.over.bridgeFlow - vals[i]) < 1e-9) && JSON.stringify(rows) === JSON.stringify(['10', false, '1.75']), JSON.stringify([r, pcs, rows]));
+  check('the bridge flow test on an A1 mini plate: nine frames, 0.8 to 1.6 by 0.1, each with its own bridge flow; the Bridge speed row at 10 mm/s for it, supports off; the Bridge flow row takes up to 2',
+    !!r && r.ok && pcs.length === 9 && pcs.every((p, i) => p.over && Math.abs(p.over.bridgeFlow - vals[i]) < 1e-9) && JSON.stringify(rows) === JSON.stringify(['10', false, '2']), JSON.stringify([r, pcs, rows]));
   const g = await slice('bridgeflow');
   if (!g) check('the frames slice', false, await page.evaluate(() => document.getElementById('slice-readout').textContent));
   else {

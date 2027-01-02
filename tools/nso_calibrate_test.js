@@ -1496,12 +1496,12 @@ async function main() {
       }
       /* THE BRIDGE FLOW FRAMES (the owner, 2027-01-01: "We can do 30x30's ... keep .5 as the floor, and bump the cap up to 1.75 ... 5mm height is good ... Speed 10mm/s") */
       {
-        const bt = CAL.test('bridgeflow'), c = ctxFor('profile'), bp = bt.plan(c, bt.params(c)), so = bp.pieces[0].soup, wide = bt.plan(c, { start: 0.3, step: 0.5, bands: 4 });
+        const bt = CAL.test('bridgeflow'), c = ctxFor('profile'), bp = bt.plan(c, bt.params(c)), so = bp.pieces[0].soup, wide = bt.plan(c, { start: 0.3, step: 0.5, bands: 4 }), top = bt.plan(c, { start: 1.9, step: 0.1, bands: 3 });
         const ext = [0, 1, 2].map(k => { const v = so.filter((q, i) => i % 3 === k); return [Math.min(...v), Math.max(...v)]; });
         let inOpen = 0; for (let t = 0; t < so.length; t += 9) { const X = [so[t], so[t + 3], so[t + 6]], Y = [so[t + 1], so[t + 4], so[t + 7]], Z = [so[t + 2], so[t + 5], so[t + 8]]; if (X.every(x => Math.abs(x) < 14.99) && Y.every(y => Math.abs(y) < 14.99) && Z.every(z => z < 4.99)) inOpen++; }
-        check('the bridge flow test: nine frames 36 mm square, 3 mm walls 5 mm tall round a 30 mm opening (nothing in it), a 1 mm roof with the value on top; 0.8 to 1.6 by 0.1, each its own bridge flow; held to 0.5 ... 1.75; the Bridge speed row at 10; Lock gives the Bridge flow row',
+        check('the bridge flow test: nine frames 36 mm square, 3 mm walls 5 mm tall round a 30 mm opening (nothing in it), a 1 mm roof with the value on top; 0.8 to 1.6 by 0.1, each its own bridge flow; held to 0.5 ... 2; the Bridge speed row at 10; Lock gives the Bridge flow row',
           bp.pieces.length === 9 && bp.pieces.map(q => q.printOver.bridgeFlow).join() === '0.8,0.9,1,1.1,1.2,1.3,1.4,1.5,1.6' && JSON.stringify(ext) === '[[-18,18],[-18,18],[0,6.4]]' && inOpen === 0 &&
-            wide.pieces.map(q => q.printOver.bridgeFlow).join() === '0.5,0.8,1.3,1.75' && bp.rows.bridgeSpeed === 10 && !bp.supports && JSON.stringify(bt.result(c, 1.3)) === '{"bridgeFlow":1.3}' && bt.resultWords({ bridgeFlow: 1.3 }) === 'bridge flow 1.3',
+            wide.pieces.map(q => q.printOver.bridgeFlow).join() === '0.5,0.8,1.3,1.8' && top.pieces.map(q => q.printOver.bridgeFlow).join() === '1.9,2' && bp.rows.bridgeSpeed === 10 && !bp.supports && JSON.stringify(bt.result(c, 1.3)) === '{"bridgeFlow":1.3}' && bt.resultWords({ bridgeFlow: 1.3 }) === 'bridge flow 1.3',
           JSON.stringify([bp.pieces.map(q => q.printOver), ext, inOpen, wide.pieces.map(q => q.printOver.bridgeFlow), bp.rows]));
       }
       /* the bottom distance's piece (the owner, 2026-12-31: "Bottom Z just needs a little trimming of the excess fat") */

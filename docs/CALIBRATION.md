@@ -1276,3 +1276,5 @@ a time, as long as the order is front of plate rows to back. It's the back end o
 
 Checked in `npm run print:calibrate-quality` (order, every layer laid once, heights, the crossings) and `tools/nso_calibrate_test.js`
 (fans and stops).
+
+**2027-01-02, the cap to 2**: the owner's PLA frames, *"1.7 was the first good bridge flow test on pla.. might need to extend the limit up a touch to cover the high end"* - the Bridge flow row and the test's values now run 0.5 to 2 (were to 1.75).
