@@ -3556,6 +3556,19 @@ select:focus, input:focus {
 .ms-mv .ms-mv-looks { margin-top: 6px; flex-wrap: wrap; }
 .ms-mv-sep { width: 1px; align-self: stretch; margin: 3px 2px; background: var(--border); }
 .ms-mv #ms-play-follow[aria-pressed="false"] ~ #ms-play-wide, .ms-mv #ms-play-follow[aria-pressed="false"] ~ #ms-play-close { background: var(--panel); border-color: var(--border); }
+.ms-scrub-hold { position: relative; flex: 1 1 auto; min-width: 80px; margin: 0 4px; display: flex; align-items: center; }
+.ms-mv .ms-scrub-hold .ms-play-scrub { width: 100%; margin: 0; }
+.ms-scrub-marks { position: absolute; inset: 0; pointer-events: none; }
+.ms-scrub-marks i { position: absolute; top: 50%; width: 2px; height: 14px; margin: -7px 0 0 -1px; background: #ef4444; border-radius: 1px; }
+.ms-clear { margin-top: 6px; font-size: 11px; }
+.ms-clear[hidden] { display: none; }
+.ms-clear-row { display: flex; gap: 8px; align-items: center; }
+.ms-clear-row button { padding: 2px 8px; }
+.ms-clear-sum { font-size: 12px; }
+.ms-clear-sum.good::before { content: "\2713  "; color: #3ecf8e; }
+.ms-clear-sum.bad::before { content: "\25B2  "; color: #ef4444; }
+.ms-clear-env { color: var(--muted); font-size: 10px; margin-top: 2px; }
+#ms-clear-cv { display: block; width: 100%; height: 130px; margin-top: 6px; background: rgba(0,0,0,0.35); border: 1px solid var(--border); border-radius: 4px; }
 .ms-mv-foot { display: flex; gap: 10px; align-items: flex-start; }
 .ms-mv-foot > p { flex: 1 1 0; min-width: 0; }
 .ms-height { flex: 0 0 200px; margin-top: 6px; }
@@ -3994,6 +4007,10 @@ button.ms-legend-btn:disabled { opacity: 0.4; cursor: default; }
 .ms-zr-stops { position: absolute; left: 14px; top: 0; bottom: 0; width: 22px; }
 .ms-zr-stops[hidden] { display: none; }
 /* the print's own setting changes: a flag to the left of the track, its value on it (app-microscope.js syncZEvents) */
+.ms-zr-clear { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
+.ms-zr-clear[hidden] { display: none; }
+.ms-zr-clear button { position: absolute; left: 50%; width: 18px; height: 5px; margin: 0 0 -2.5px -9px; padding: 0; border: 0; border-radius: 2px; background: #ef4444; cursor: pointer; pointer-events: auto; }
+.ms-zr-clear button:hover, .ms-zr-clear button:focus-visible { outline: 1px solid #fff; }
 .ms-zr-events { position: absolute; right: 100%; top: 0; bottom: 0; width: 0; margin-right: 18px; }
 .ms-zr-events[hidden] { display: none; }
 .ms-zr-event {

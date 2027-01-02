@@ -206,6 +206,8 @@
     "gscope:select": {"weight":94050,"note":""},
     "gscope:show-geom": {"weight":500,"note":"estimate: node only, six lines"},
     "gscope:play-show": {"weight":30000,"note":"estimate: about 15 s locally, one Studio slice in Chromium"},
+    "gscope:clearance": {"weight":10000,"note":"estimate: about 4 s locally, four sliced plates and three fixtures, node only"},
+    "gscope:play-clear": {"weight":25000,"note":"estimate: about 10 s locally, five sliced plates"},
     "gscope:play-height": {"weight":20000,"note":"estimate: about 7 s locally, two sliced plates"},
     "gscope:play-follow": {"weight":45000,"note":"estimate: about 25 s locally, the same slice"},
     "gscope:measure": {"weight":2000,"note":"estimate: node only, the moves of one small fixture"},

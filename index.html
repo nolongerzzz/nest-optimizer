@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=fcfb2083" />
+  <link rel="stylesheet" href="styles.css?v=90e7bd50" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -5238,8 +5238,11 @@
                 <button id="ms-play-run" type="button" aria-pressed="false"
                         title="Play the top layer from where the bar is (from its start if the bar is at the end)">Play</button>
                 <button id="ms-play-next" type="button" title="Forward one step - a move, a travel, a retraction, a wipe" aria-label="Forward one step">&#9654;</button>
+                <span class="ms-scrub-hold">
                 <input id="ms-play-scrub" class="ms-play-scrub" type="range" min="0" max="0" step="1" value="0"
                        aria-label="Along the top layer" title="Along the top layer: the layer drawn up to here, the nozzle where it is">
+                  <span id="ms-scrub-marks" class="ms-scrub-marks" aria-hidden="true"></span>
+                </span>
                 <select id="ms-play-span" aria-label="What the bar plays" title="The top layer; the selection - the slider's layers, bottom to top; or the whole print from its first layer to its last">
                   <option value="layer" selected>Layer</option>
                   <option value="range">Selection</option>
@@ -5274,6 +5277,14 @@
                 <span class="ms-mv-sep" aria-hidden="true"></span>
                 <button id="ms-play-height" type="button" aria-pressed="false"
                         title="The nozzle's height over the time the bar spans, and the printer's climb cap">Height</button>
+                <button id="ms-play-clear" type="button" aria-pressed="false"
+                        title="Does anything on the toolhead touch what already stands? Every move, in the order the file prints, against the printer's measured toolhead">Clearance</button>
+              </div>
+              <div id="ms-clear" class="ms-clear" hidden>
+                <div class="ms-clear-row"><b id="ms-clear-sum" class="ms-clear-sum" role="status">&mdash;</b>
+                  <button id="ms-clear-next" type="button" hidden title="To the next hit: its layer, the bar at its worst moment">Next hit</button></div>
+                <div id="ms-clear-env" class="ms-clear-env"></div>
+                <div id="ms-clear-view" hidden><canvas id="ms-clear-cv" role="img" aria-label="Side view of the overlap"></canvas><div id="ms-clear-cap" class="ms-clear-env"></div></div>
               </div>
               <div class="ms-mv-foot">
                 <p class="ms-note" id="ms-play-read">&mdash;</p>
@@ -5873,6 +5884,8 @@
           <div id="ms-zr-stops" class="ms-zr-stops" hidden></div>
           <!-- the print's own setting changes (a calibration test's bands, Studio's custom per-layer G-code): a flag at each, in words -->
           <div id="ms-zr-events" class="ms-zr-events" hidden></div>
+          <!-- the layers the clearance check found a hit on (drawClear) -->
+          <div id="ms-zr-clear" class="ms-zr-clear" hidden></div>
           <div id="ms-zr-hi" class="ms-zr-handle ms-zr-handle-hi" role="slider" tabindex="0"
                aria-label="Upper Z bound" aria-valuemin="0"></div>
           <div id="ms-zr-lo" class="ms-zr-handle ms-zr-handle-lo" role="slider" tabindex="0"
@@ -6181,8 +6194,9 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
+  <script src="nso_clearance.js?v=2dbfe5e5"></script>
   <script src="nso_gscope_show.js?v=2b7173cf"></script>
-  <script src="app-microscope.js?v=b6ab1506"></script>
+  <script src="app-microscope.js?v=9b286b28"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

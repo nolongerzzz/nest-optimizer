@@ -26,7 +26,7 @@ function tallCal() {
   m.filename = f; m.paths = module.paths; m._compile(src.replace(cap, 'var STEP_MAX_LEVELS = 30;'), f);
   return m.exports;
 }
-function stairs(printer, top) { const t = (top > 20 ? tallCal() : CAL).test('wavestep'), cx = CTX[printer]; return t.plan(cx, Object.assign({}, t.params(cx), { start: 2, step: 2, stop: top })); }
+function stairs(printer, top) { const t = (top > 20 ? tallCal() : CAL).test('wavestep'), cx = CTX[printer]; const values = []; for (let v = 2; v <= top; v += 2) values.push(v); return t.plan(cx, Object.assign({}, t.params(cx), { values })); }
 function waves(printer, over) { const t = CAL.test('waves'), cx = CTX[printer]; return t.plan(cx, Object.assign({}, t.params(cx), { reach: 30, width: 14, above: 8, build: 1, buildLayers: 36 }, over)); }
 /* the cooling tiles: a tile at a time, 18 layers a visit */
 function tiles(printer, gap) { const t = CAL.test('fan'), cx = CTX[printer]; return t.plan(cx, Object.assign({}, t.params(cx), { start: 0, step: 50, stop: 100 }, gap ? { gap } : {})); }

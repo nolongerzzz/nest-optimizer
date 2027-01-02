@@ -6820,9 +6820,187 @@ var NSO_MICROSCOPE = (function () {
     return heightOn;
   }
 
+  // --- CLEARANCE (docs/GSCOPE.md item 21) ----------------------------------------------
+  //
+  // Does anything on the toolhead touch what already stands? nso_clearance.js walks the file in the order it prints, against
+  // the printer's envelope; here it is run a few milliseconds at a time once a slice opens, and shown: a summary line, red
+  // marks on the scrubber and the layer slider, the move and the overlap in the readout, Play stopping there once, and a
+  // side view. Off by default; the choice is kept for this browser, so every slice opened after says how it stands.
+
+  var clearOn = (function () { try { return localStorage.getItem('nso.gscope.clearance') === '1'; } catch (e) { return false; } })();
+  var clearKept = new WeakMap(), CLEAR_SLICE_MS = 12;
+
+  /** The check of the document shown: begun if it has none. { env, state: 'none' | 'running' | 'done', hits, run, seen, byLayer }. */
+  function clearOf() {
+    if (!clearOn || !doc || doc.kind !== 'toolpath' || !doc.parsed || !window.NSO_Clearance) return null;
+    var k = clearKept.get(doc);
+    if (k && k.n === doc.segments.length) return k;
+    var model = String((doc.parsed.config || {}).printer_model || ''), env = window.NSO_Clearance.envelopeFor(model), d = doc;
+    k = { n: doc.segments.length, model: model.replace(/^Bambu Lab /, ''), env: env, state: env && env.ready ? 'running' : 'none', hits: [], run: null, seen: new Set(), key: '', at: [] };
+    clearKept.set(doc, k);
+    if (k.state !== 'running') return k;
+    k.run = window.NSO_Clearance.start(doc.parsed, env);
+    var go = function () {
+      if (clearKept.get(d) !== k || !clearOn) { if (clearKept.get(d) === k) clearKept.delete(d); return; }      // switched off or the file changed: begun again when asked
+      if (!k.run.run(CLEAR_SLICE_MS)) { if (doc === d) clearSay(k); setTimeout(go, 0); return; }
+      var r = k.run.result(); k.run = null; k.state = 'done'; k.hits = r.hits; k.tested = r.tested;
+      /* Play stops at a hit that says something new: the first of its part in a layer, and any deeper than those before it */
+      var deep = {};
+      k.hits.forEach(function (h) {
+        h.zi = d.segments[h.next] ? d.segments[h.next].zi : 0;
+        var q = h.part + h.zi; h.stop = !(h.over <= (deep[q] || 0) + 0.05); if (h.stop) deep[q] = h.over;
+      });
+      if (doc === d) syncBar();
+    };
+    setTimeout(go, 0);
+    return k;
+  }
+
+  /** The hits with their place in Play's time: [{ h, zi, t, a, b }] (worst, first, last; seconds into the layer), by layer. Kept per view. */
+  function clearTimes(k) {
+    var key = playSpanKey() + subKey();
+    if (k.key === key) return k.at;
+    var tls = {}, out = [];
+    function tlOf(zi) { return tls[zi] || (tls[zi] = (function () { var l = layerDrawn(zi), m = new Map(); if (l.length) playTimeline(l).items.forEach(function (it) { m.set(it.seg ? it.seg.mv : it.m, it); }); return { of: m, T: l.length ? playTimeline(l).T : 0 }; })()); }
+    function find(s) { var zi = doc.segments[s.next].zi, me = s.mv || s.m, tries = [zi, zi - 1, zi + 1]; for (var i = 0; i < 3; i++) if (tries[i] >= 0 && tries[i] < zr.n) { var it = tlOf(tries[i]).of.get(me); if (it) return { zi: tries[i], it: it }; } return null; }
+    k.hits.forEach(function (h) {
+      var w = find({ next: h.next, mv: h.m ? null : doc.parsed.moves[h.next], m: h.m }), a = find(h.from), b = find(h.to);
+      if (!w) return;                                          // not in view: isolated, cleared, another level alone
+      var end = tlOf(w.zi).T * (1 - 1e-6), t = Math.max(1e-6, Math.min(end, w.it.t0 + w.it.dur * Math.max(1e-3, h.t)));
+      out.push({ h: h, zi: w.zi, t: t, a: a && a.zi === w.zi ? Math.min(t, a.it.t0) : t, b: b && b.zi === w.zi ? Math.max(t, b.it.t0 + b.it.dur) : t });
+    });
+    out.sort(function (p, q) { return p.zi - q.zi || p.t - q.t; });
+    k.key = key; k.at = out;
+    return out;
+  }
+  /** The hit the bar stands in, or null. */
+  function clearHere() {
+    var k = clearOn && doc ? clearKept.get(doc) : null;
+    if (!k || k.state !== 'done' || !k.hits.length || !zr || !(zr.part < 1)) return null;
+    var best = null;
+    clearTimes(k).forEach(function (q) { if (q.zi === zr.hi && playT >= q.a - 1e-6 && playT <= q.b + 1e-6 && (!best || Math.abs(q.t - playT) < Math.abs(best.t - playT))) best = q; });
+    return best;
+  }
+  function hitWords(h) {
+    return (h.kind === 'print' ? h.feature : PLAY_KIND_NAME[h.kind]) + (h.line ? ', line ' + h.line : '') + ': ' + h.part + ' overlaps what stands by ' + h.over.toFixed(2) + ' mm' +
+      (h.part !== 'the nozzle' && h.over <= window.NSO_Clearance.ALLOWANCE ? ' (inside the ' + window.NSO_Clearance.ALLOWANCE + ' mm allowance)' : '');
+  }
+
+  /** The first stop Play has not made yet between two times of the span (seconds), or null. */
+  function clearStop(from, to) {
+    var k = clearOn && doc ? clearKept.get(doc) : null;
+    if (!k || k.state !== 'done' || !k.hits.length) return null;
+    var pt = playSpan !== 'layer' ? printTimes() : null, b = spanBounds(), hit = null, at = Infinity;
+    clearTimes(k).forEach(function (q) {
+      if (!q.h.stop || k.seen.has(q.h)) return;
+      if (pt ? q.zi < b[0] || q.zi > b[1] : q.zi !== zr.hi) return;
+      var t = pt ? pt.cum[q.zi] - pt.cum[b[0]] + q.t : q.t;
+      if (t > from && t <= to && t < at) { hit = q; at = t; }
+    });
+    return hit ? { q: hit, t: at, k: k } : null;
+  }
+  /** To a hit: its layer on top, the bar at its worst moment. */
+  function clearGo(q) {
+    var pt = playSpan !== 'layer' ? printTimes() : null, b = spanBounds();
+    if (playRunning) playRunSet(false);
+    if (pt && q.zi >= b[0] && q.zi <= b[1]) printSeek(pt.cum[q.zi] - pt.cum[b[0]] + q.t);
+    else { setZRange(Math.min(zr.lo, q.zi), q.zi); playSeekTime(q.t); }
+  }
+  /** The next hit worth a stop after where the bar is; past the last, the first. */
+  function clearNext() {
+    var k = clearOf(), now = zr && zr.part < 1 ? playT : Infinity;
+    if (!k || k.state !== 'done') return null;
+    var L = clearTimes(k).filter(function (q) { return q.h.stop; });
+    if (!L.length) return null;
+    var q = L.filter(function (p) { return p.zi > zr.hi || (p.zi === zr.hi && p.t > now + 1e-5); })[0] || L[0];
+    clearGo(q);
+    return q.h;
+  }
+
+  function clearSay(k) {
+    var el = $('ms-clear-sum'), env = $('ms-clear-env'), nx = $('ms-clear-next');
+    if (!el) return;
+    var worst = k.hits.reduce(function (m, h) { return !m || h.over > m.over ? h : m; }, null), n = k.hits.length;
+    el.textContent = k.state === 'running' ? 'Clearance: checking, ' + Math.floor(k.run.progress() * 100) + ' %'
+      : k.state === 'none' ? 'Clearance: not available' : !n ? 'Clearance: passed'
+      : 'Clearance: ' + n + ' hit' + (n === 1 ? '' : 's') + ', the worst ' + worst.over.toFixed(2) + ' mm (' + worst.part + ')' +
+        (k.hits.every(function (h) { return h.part !== 'the nozzle' && h.over <= window.NSO_Clearance.ALLOWANCE; }) ? ', all inside the ' + window.NSO_Clearance.ALLOWANCE + ' mm allowance' : '');
+    el.className = 'ms-clear-sum' + (k.state === 'done' ? n ? ' bad' : ' good' : '');
+    env.textContent = k.state === 'none' ? (k.env ? k.env.name + ': ' + k.env.missing + '.' : k.model ? 'No toolhead measured for ' + k.model + '.' : 'The file names no printer.')
+      : 'Toolhead: ' + k.env.name + ', approximate - ' + k.env.note + '.';
+    nx.hidden = !(k.state === 'done' && n);
+  }
+
+  function drawClear() {
+    var box = $('ms-clear'), k = clearOf(), here = null, sm = $('ms-scrub-marks'), zm = $('ms-zr-clear');
+    if (!box) return;
+    box.hidden = !k;
+    if (k) { clearSay(k); here = clearHere(); }
+    var L = k && k.state === 'done' && zr ? clearTimes(k) : [];
+    // the scrubber: a mark each, one a half per cent of its length at most
+    var pt = playSpan !== 'layer' ? printTimes() : null, b = spanBounds(), tot = pt ? spanTotal() : playMoves.length ? playTimeline(playMoves).T : 0, at = {};
+    L.forEach(function (q) { if (pt ? q.zi >= b[0] && q.zi <= b[1] : q.zi === zr.hi) at[Math.round((pt ? pt.cum[q.zi] - pt.cum[b[0]] + q.t : q.t) / (tot || 1) * 200)] = 1; });
+    marks(sm, Object.keys(at), function (v) { var e = document.createElement('i'); e.style.left = 'calc(8px + (100% - 16px) * ' + v / 200 + ')'; return e; });
+    // the layer slider: a button a layer
+    var zs = {}; L.forEach(function (q) { var z = zs[q.zi] || (zs[q.zi] = { n: 0, w: q.h }); z.n++; if (q.h.over > z.w.over) z.w = q.h; });
+    marks(zm, Object.keys(zs), function (zi) {
+      var e = document.createElement('button'), z = zs[zi];
+      e.type = 'button'; e.dataset.zi = zi; e.style.bottom = (zr.n > 1 ? zi / (zr.n - 1) * 100 : 0) + '%';
+      e.title = 'Layer ' + (+zi + 1) + ': ' + z.n + ' clearance hit' + (z.n === 1 ? '' : 's') + ', the worst ' + z.w.over.toFixed(2) + ' mm (' + z.w.part + ')\nClick: to the first of them';
+      e.setAttribute('aria-label', e.title); return e;
+    });
+    var cv = $('ms-clear-view');
+    cv.hidden = !(here && here.h.view);
+    if (!cv.hidden) drawSection(here.h);
+  }
+  function marks(host, list, make) {
+    if (!host) return;
+    var sig = list.join(',');
+    if (host.dataset.sig === sig) return;
+    host.dataset.sig = sig; host.textContent = '';
+    list.forEach(function (v) { host.appendChild(make(v)); });
+    host.hidden = !list.length;
+  }
+
+  /** The side view of a hit: what stands (tan), the toolhead over it (grey), where they overlap (red), cut through the worst of it. */
+  function drawSection(h) {
+    var cv = $('ms-clear-cv'), cap = $('ms-clear-cap'), S = h.view, w = cv.clientWidth || 400, H = cv.clientHeight || 130, dpr = window.devicePixelRatio || 1, n = S.tops.length, i;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(H * dpr); }
+    var g = cv.getContext('2d'), u0 = Math.max(S.from, Math.min(0, S.hit) - 7), u1 = Math.min(S.from + (n - 1) * S.step, Math.max(0, S.hit) + 7), kh = Math.round((S.hit - S.from) / S.step);
+    var z0 = S.z - 1.2, z1 = Math.max(h.on.z, S.z + (isFinite(S.under[kh]) ? S.under[kh] : 0)) + 1.6, sx = w / (u1 - u0), sz = (H - 4) / (z1 - z0);
+    var X = function (u) { return (u - u0) * sx; }, Y = function (z) { return H - 2 - (z - z0) * sz; };
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, H);
+    for (i = 0; i < n; i++) {
+      var u = S.from + i * S.step, x = X(u - S.step / 2), ww = sx * S.step + 0.6, top = S.tops[i], un = S.z + S.under[i];
+      if (x + ww < 0 || x > w) continue;
+      if (isFinite(un) && un < z1) { g.fillStyle = '#6b7280'; g.fillRect(x, 0, ww, Y(un)); }
+      if (top > z0) { g.fillStyle = '#b89b74'; g.fillRect(x, Y(top), ww, H); }
+      if (isFinite(un) && top > un + 0.02) { g.fillStyle = '#ef4444'; g.fillRect(x, Y(top), ww, Math.max(2, (top - un) * sz)); }
+    }
+    // the nozzle itself, in outline where the cut is beside it
+    g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1; g.setLineDash(Math.abs(S.off) > 1 ? [3, 3] : []); g.beginPath();
+    g.moveTo(X(-1.4), Y(S.z + 2)); g.lineTo(X(-0.5), Y(S.z)); g.lineTo(X(0.5), Y(S.z)); g.lineTo(X(1.4), Y(S.z + 2)); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = '#ffffff'; g.beginPath(); g.arc(X(S.hit), Y((h.on.z + Math.max(S.z, h.on.z - h.over)) / 2), 7, 0, 7); g.stroke();
+    g.font = '10px system-ui, sans-serif'; g.fillStyle = '#e5e7eb'; g.textBaseline = 'bottom';
+    g.textAlign = 'left'; g.fillText(S.along === 'y' ? 'front' : 'left', 4, H - 3); g.textAlign = 'right'; g.fillText(S.along === 'y' ? 'back' : 'right', w - 4, H - 3);
+    cap.textContent = 'Side view through the overlap: what stands (tan), the toolhead (grey), ' + h.over.toFixed(2) + ' mm of overlap (red), ' + Math.abs(S.hit).toFixed(1) + ' mm ' +
+      (S.along === 'y' ? S.hit >= 0 ? 'behind' : 'ahead of' : S.hit >= 0 ? 'to the right of' : 'to the left of') + ' the nozzle (outline). Heights drawn ' + (sz / sx).toFixed(1) + '\u00d7.';
+  }
+
+  function setClearance(on) {
+    on = !!on;
+    if (on === clearOn) return clearOn;
+    var was = clearOn;
+    pushStep(function () { if (clearOn === was) return false; setClearance(was); return true; });
+    clearOn = on;
+    try { localStorage.setItem('nso.gscope.clearance', on ? '1' : '0'); } catch (e) {}
+    syncBar(); syncLooks();
+    return clearOn;
+  }
+
   /** The bar's second row: what each button says. */
   function syncLooks() {
-    [['ms-play-show', showLook], ['ms-play-follow', followOn], ['ms-play-wide', followAt === 'wide'], ['ms-play-close', followAt === 'close'], ['ms-play-height', heightOn]].forEach(function (q) {
+    [['ms-play-show', showLook], ['ms-play-follow', followOn], ['ms-play-wide', followAt === 'wide'], ['ms-play-close', followAt === 'close'], ['ms-play-height', heightOn], ['ms-play-clear', clearOn]].forEach(function (q) {
       var b = $(q[0]);
       if (b) b.setAttribute('aria-pressed', String(q[1]));
     });
@@ -6906,7 +7084,8 @@ var NSO_MICROSCOPE = (function () {
     else if (it.kind === 'zmove') what = (it.z1 > it.z0 ? 'Z hop up ' : 'Z down ') + Math.abs(it.z1 - it.z0).toFixed(2) + ' mm to Z ' + it.z1.toFixed(2) + line;
     else if (it.kind === 'jump') what = 'Jump ' + it.len.toFixed(1) + ' mm (the moves between are not in view: isolated, cleared or at another Z)';
     else what = 'Travel' + at + ', ' + it.len.toFixed(1) + ' mm at ' + mms.toFixed(0) + ' mm/s' + (scrubHead && scrubHead.userData.retracted ? ', retracted' : '') + line;
-    el.textContent = head + '\n' + what;
+    var hit = clearHere();
+    el.textContent = head + '\n' + what + (hit ? '\nClearance - ' + hitWords(hit.h) : '');
   }
 
   // --- WHOLE PRINT (the owner, 2026-12-17: "a FULL Play mode, so I can watch the entire print from start to finish") ---
@@ -7047,6 +7226,9 @@ var NSO_MICROSCOPE = (function () {
     if (!playLast) { playLast = ts; return; }
     var dt = Math.min(0.25, (ts - playLast) / 1000);     // a stalled tab does not leap
     playLast = ts;
+    /* a clearance hit on the way: there, and no further - once */
+    var was = playSpan !== 'layer' ? printNow() : playT, stop = clearStop(was, was + dt * playRate());
+    if (stop) { stop.k.seen.add(stop.q.h); clearGo(stop.q); playRunSet(false); return; }
     if (playSpan !== 'layer') {
       var pt = printTimes(), g = printSeek(printNow() + dt * playRate());
       if (!pt || g >= spanTotal() - 1e-9) playRunSet(false);
@@ -7064,7 +7246,7 @@ var NSO_MICROSCOPE = (function () {
   function syncBar() {
     var box = $('ms-mv'), on = !!(doc && doc.kind === 'toolpath' && zr);
     if (box) box.hidden = !on;
-    if (!on) { if (playRunning) playRunSet(false); playKey = ''; playMoves = []; playT = 0; playPos = 0; return; }
+    if (!on) { marks($('ms-zr-clear'), []); if (playRunning) playRunSet(false); playKey = ''; playMoves = []; playT = 0; playPos = 0; return; }
     /* what the box says is what plays: a browser that keeps its forms over a reload showed Whole print while the bar was back on Layer
        (the owner, 2026-12-28: "whole print play, only plays the top layers") */
     var ss = $('ms-play-span');
@@ -7086,6 +7268,7 @@ var NSO_MICROSCOPE = (function () {
     }
     playReadout();
     drawHeight();
+    drawClear();
   }
   function syncPlay() { syncBar(); }
   /** Kept for the API: Play has no row to open since the bar (2026-12-17) - shut, the bar goes back to the whole layer. */
@@ -9371,6 +9554,14 @@ var NSO_MICROSCOPE = (function () {
       if (playSpan !== 'layer') printSeek(v); else playSeekTime(v);
     });
     bind('ms-play-show', 'click', function () { setShowLook(!showLook); });
+    bind('ms-play-clear', 'click', function () { setClearance(!clearOn); });
+    bind('ms-clear-next', 'click', function () { clearNext(); });
+    bind('ms-zr-clear', 'click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null, k = b && clearOf();
+      var q = k && k.state === 'done' ? clearTimes(k).filter(function (p) { return p.zi === +b.dataset.zi; })[0] : null;
+      if (q) clearGo(q);
+    });
+    syncLooks();
     bind('ms-play-height', 'click', function () { setHeightGraph(!heightOn); });
     var hcv = $('ms-height-cv');
     if (hcv && hcv.dataset.wired !== '1') {
@@ -9733,6 +9924,13 @@ var NSO_MICROSCOPE = (function () {
         sel: playSpan === 'range' ? spanBounds() : null };
     },
     setPlaySpan: setPlaySpan, printSeek: printSeek,
+    /** The clearance check: on / off; how it stands - the summary line, the printer, its hits (without their sections), the one the bar is at. */
+    setClearance: setClearance, clearNext: clearNext,
+    clearState: function () {
+      var k = clearOn && doc ? clearKept.get(doc) : null, here = clearHere();
+      var bare = function (h) { return { part: h.part, over: h.over, kind: h.kind, line: h.line, zi: h.zi, stop: h.stop, at: h.at, on: h.on }; };
+      return { on: clearOn, state: k ? k.state : null, printer: k && k.env ? k.env.name : null, summary: k ? $('ms-clear-sum').textContent : null, hits: k ? k.hits.map(bare) : [], here: here ? bare(here.h) : null };
+    },
     /** The height graph: open / shut; what it shows - Z and time now, the cap line's Z, the furthest the nozzle comes down here (layers). */
     setHeightGraph: setHeightGraph,
     heightState: function () { drawHeight(); return { on: heightOn, shown: heightKept && heightKept.shown || null }; },

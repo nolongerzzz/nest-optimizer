@@ -854,6 +854,54 @@ keeps it, `drawHeight()` draws it and the dot. API: `setHeightGraph(on)`, `heigh
 **Known limit.** Selection and Whole print play **layer by layer**, bottom to top. A file that prints a part at a time (the cooling
 tiles, `visitLayers`) goes back down for each part; Play does not, so neither does the graph.
 
+## 21. The clearance check (the owner, 2027-01-02)
+
+**What the user sees.** **Clearance**, on the bar's second row, off by default; the choice is kept for the browser, so once it is on
+every slice says how it stands when it opens: `Clearance: passed`, or `N hits, the worst 0.80 mm (the left duct)`. Under it, whose
+toolhead is used and that it is approximate. With hits:
+
+- a red mark on the scrubber at each, and on the layer slider at each layer with one (a click goes to the first of them);
+- at a hit the readout names the move, its G-code line, the part of the head and the overlap in mm;
+- **Play stops there, once** - at the first hit of a part of the head in a layer and at any deeper one after it, not at each of a
+  cascade's hundred alike. **Next hit** goes round the same ones;
+- a **side view** cut through the worst of it, along or across the bed, whichever way it lies from the nozzle: what stands (tan), the
+  toolhead (grey), the overlap (red).
+
+**What is checked.** Every move in the order the **file** prints - not layer by layer as Play shows it - travels, wipes and hops as
+well as extrusions, each against everything laid before it. So a part or a tile at a time (`visitLayers`), cascades and phased layers
+are checked as they print. A hit is a stretch of moves in a row that overlap, told by its worst.
+
+**The envelope** (`nso_clearance.js`, `A1_MINI`): the owner's measurements of 2027-01-01 and 02, good to 1 - 2 mm, each height less
+0.5 mm (`ALLOWANCE`). Heights over the nozzle's tip; the nozzle 17 mm from the front, 72 from the back:
+
+| Part | Where | Measured | Checked at |
+| --- | --- | --- | --- |
+| Nozzle under the sock | round the nozzle | 2 | 1.5 |
+| Sock | its flat underside, 9.2 mm wide (photo); its shoulder, 15 mm wide | 2; 4 | 1.5; 3.5 |
+| Side ducts | 8 to 27 mm out, to 15 mm behind (photo) | 4.5 | 4.0 |
+| Rear fan duct | full width, behind the nozzle to the back edge | 6 | 5.5 |
+| Front of the head | full width, ahead of the nozzle | **not measured** | 5.5 |
+| X rail | the whole bed's width, 27 to 53 mm behind (photo) | 30 | 29.5 |
+
+- The X rail is the limit on a finished part's height over the layer another part prints, where the rail passes over it; under the
+  head itself the ducts' limits hold.
+- **The sock's 15 mm is taken at its shoulder**, with the chamfer under it read off the owner's photo (the flat is 0.61 of the
+  shoulder's width). Taken as 15 mm at the very bottom it touches the Step-back stairs at 8 levels, and they were clean to 20.
+- **The nozzle's own tip** counts only from a layer and a quarter up (`NOZZLE_LAYERS`): a cascade lays each strip against one a layer
+  higher, and the tip brushes it on every climb.
+- **P1S:** a footprint only (51 x 76 mm). Its heights are not measured, so the check reads `not available`. Any other printer the same.
+
+**Validated** (`gscope:clearance`, Node; `gscope:play-look --only=clear`, real clicks): the Step-back stairs at 20 levels pass; carried
+on to 24 they are flagged from the 21st and never before it stands; the cooling tiles pass; ordinary slices pass; random moves agree with
+trying every cell. **Not validated:** a print that touched. The one the owner has is the P1S's (22 to 24 levels reached the body), and
+there is no P1S envelope to hold against it. A cascade in phases of 18 at the card's own 0.6 mm step back reads hits of 0.10 mm
+under the sock, all inside the 0.5 mm allowance: the sock's flat, a photo's number, decides it.
+
+**Limits.** What stands is a height map (0.25 mm cells): a gap under a bridge counts as solid. The head is a box in plan; its rounded
+back corners are not cut off. The nozzle parked, purging or ending the print is not the file's moves and is not checked. Play and its marks go by
+layer, so on a part-at-a-time print the 3D view at a hit shows other parts' later visits missing or early; the side view shows what
+really stood.
+
 ## Checks
 
 | check | what it holds |

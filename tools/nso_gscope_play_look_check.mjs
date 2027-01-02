@@ -177,6 +177,54 @@ if (group('height')) {
   await press('#ms-play-height'); ok('a second click shuts it', !(await ht()).on);
 }
 
+// --- Clearance ---------------------------------------------------------------------
+if (group('clear')) {
+  const cl = () => page.evaluate(() => NSO_MICROSCOPE.clearState());
+  const done = () => page.waitForFunction(() => { const s = NSO_MICROSCOPE.clearState(); return s.state === 'done' || s.state === 'none'; }, null, { timeout: 20000 });
+  const text = (id) => page.evaluate((i) => { const e = document.getElementById(i); return e.offsetParent ? e.textContent : null; }, id);
+  const marks = () => page.evaluate(() => ({ scrub: document.querySelectorAll('#ms-scrub-marks i').length, layer: [...document.querySelectorAll('#ms-zr-clear button')].map((b) => +b.dataset.zi) }));
+  const red = () => page.evaluate(() => { const c = document.getElementById('ms-clear-cv'); if (!c.offsetParent) return -1; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 239 && d[i + 1] === 68 && d[i + 2] === 68) n++; return n; });
+  await open(await plates.plate('stairs20-a1mini'));
+  ok('off by default: no line, no marks', !(await cl()).on && (await text('ms-clear-sum')) === null && !(await marks()).scrub);
+  await press('#ms-play-clear'); await done(); await settle();
+  let s = await cl();
+  ok('the Step-back stairs at the cap, 20 levels: passed', s.hits.length === 0 && (await text('ms-clear-sum')) === 'Clearance: passed', await text('ms-clear-sum'));
+  ok('...it says whose toolhead, and that it is approximate', /A1 mini, approximate/.test(await text('ms-clear-env')), await text('ms-clear-env'));
+  await open(await plates.plate('stairs24-a1mini')); await done(); await settle();
+  s = await cl(); let m = await marks();
+  ok('24 levels, opened with the check on: hits, in the summary', s.hits.length > 0 && (await text('ms-clear-sum')).startsWith('Clearance: ' + s.hits.length + ' hits'), await text('ms-clear-sum'));
+  ok('...a red mark on the scrubber and on the layer slider, on the layer they are in', m.scrub > 0 && m.layer.join() === [...new Set(s.hits.map((h) => h.zi))].join(), m);
+  await press('#ms-clear-next'); s = await cl();
+  const first = s.here, T = await page.evaluate(() => { const q = NSO_MICROSCOPE.playState(); return { t: q.t, T: q.T }; });
+  ok('Next hit goes there: the first, and not before the 21st level', first && first.on.z > 0.6 + 4.2 - 1e-6 && first.on.z < 0.6 + 4.2 + 1e-3, first && [first.part, first.over, first.on.z]);
+  const rd = await text('ms-play-read');
+  ok('...the readout names the move and the overlap in mm', rd.includes('Clearance - ') && rd.includes('line ' + first.line) && rd.includes(first.part) && rd.includes(first.over.toFixed(2) + ' mm'), rd.split('\n').pop());
+  ok('...a side view, with the overlap in red', (await red()) > 20, await red());
+  await page.screenshot({ path: join(OUT, 'clear-hit.png') });
+  const n = (await show()).nozzle; ok('...the nozzle stands at the hit', Math.hypot(n.x - first.at.x, n.y - first.at.y, n.z - first.at.z) < 0.3, [n, first.at]);
+  // Play, from a little before it
+  await page.evaluate((t) => { NSO_MICROSCOPE.playSeekTime(t); }, T.t - 1); await settle();          // (a pixel of the scrubber is 8 s here)
+   await page.selectOption('#ms-play-speed', '25');
+  const before = await page.evaluate(() => NSO_MICROSCOPE.playState().t);
+  await press('#ms-play-run'); await page.waitForFunction(() => !NSO_MICROSCOPE.playState().running, null, { timeout: 15000 }); await settle();
+  let p = await page.evaluate(() => NSO_MICROSCOPE.playState()); s = await cl();
+  ok('Play stops at it', before < T.t && Math.abs(p.t - T.t) < 1e-3 && s.here && s.here.line === first.line, [before, p.t, T.t]);
+  await press('#ms-play-run'); await page.waitForFunction((t) => NSO_MICROSCOPE.playState().t > t + 0.5 || !NSO_MICROSCOPE.playState().running, T.t, { timeout: 15000 });
+  p = await page.evaluate(() => { NSO_MICROSCOPE.playRun(false); return NSO_MICROSCOPE.playState(); });
+  ok('...once: pressed again it goes on', p.t > T.t + 0.4, [T.t, p.t]);
+  await page.evaluate(() => NSO_MICROSCOPE.setZRange(0, 0)); await settle();
+  const b = await page.locator('#ms-zr-clear button').first().boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await settle();
+  s = await cl(); ok('a click on the slider\'s mark goes to the first hit of that layer', s.here && s.here.zi === m.layer[0], s.here && s.here.zi);
+  await open(await plates.plate('phased-a1mini')); await done(); await settle(); s = await cl();
+  ok('a phased cascade: every hit it has is inside the 0.5 mm allowance, and Play has only the few that say something new', s.hits.every((h) => h.over <= 0.5) && s.hits.filter((h) => h.stop).length <= 6 && /all inside the 0.5 mm allowance$/.test(await text('ms-clear-sum')), [s.hits.length, s.hits.filter((h) => h.stop).length, s.summary]);
+  await open(await plates.plate('tiles-a1mini')); await done(); await settle();
+  ok('the cooling tiles, a tile at a time: passed', (await text('ms-clear-sum')) === 'Clearance: passed', await text('ms-clear-sum'));
+  await open(await plates.plate('stairs20-p1s')); await done(); await settle(); s = await cl();
+  ok('a P1S slice: not available, and why', s.state === 'none' && (await text('ms-clear-sum')) === 'Clearance: not available' && /P1S.*not been measured/.test(await text('ms-clear-env')) && !(await marks()).layer.length, await text('ms-clear-env'));
+  await page.screenshot({ path: join(OUT, 'clear-p1s.png') });
+  await press('#ms-play-clear'); ok('a second click: off, the line gone', !(await cl()).on && (await text('ms-clear-sum')) === null);
+}
+
 ok('no page errors', !errors.length, errors);
 await browser.close();
 served.srv.close();
