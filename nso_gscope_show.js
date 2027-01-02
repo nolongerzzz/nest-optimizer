@@ -126,5 +126,45 @@
       block: { x: 19, y: 17, z0: 7, z1: 16 } };
   }
 
-  return { buildBeads: buildBeads, strandStart: strandStart, nozzleShape: nozzleShape, SIDES: NP };
+  /**
+   * THE HEIGHT GRAPH's numbers: the nozzle's Z over a stretch of time, in `n` columns, and the climbs in it.
+   * A climb is printing that only goes up; it ends where the nozzle prints lower than it just did. What stands over the nozzle then is how
+   * far it came down - so the cap is measured from `down`, where the next climb starts, not from the layer's own height (two phases of a
+   * cascade overlap, each coming down to its own).
+   * add(items, at): a timeline's items (NSOGcodeLines.playTimeline), `at` seconds into the stretch. done() -> { lo, hi, first, last (Z a
+   * column; NaN where nothing falls), zMin, zMax, climbs: [{ t0, t1, base, top, down }], drop (the furthest it comes down, mm), total }.
+   */
+  function heightTrace(total, n) {
+    var lo = new Float32Array(n).fill(Infinity), hi = new Float32Array(n).fill(-Infinity), first = new Float32Array(n).fill(NaN), last = new Float32Array(n).fill(NaN);
+    var climbs = [], c = null, z = null, zMin = Infinity, zMax = -Infinity;
+    function put(k, v) { if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; if (first[k] !== first[k]) first[k] = v; last[k] = v; }
+    return {
+      add: function (items, at) {
+        items.forEach(function (it) {
+          var t0 = at + it.t0, t1 = t0 + it.dur, a = Math.max(0, Math.min(n - 1, Math.floor(t0 / total * n))), b = Math.max(a, Math.min(n - 1, Math.floor(t1 / total * n)));
+          put(a, it.z0);
+          for (var k = a + 1; k <= b; k++) put(k, it.z0 + (it.z1 - it.z0) * Math.max(0, Math.min(1, (k / n * total - t0) / (it.dur || 1))));
+          put(b, it.z1);
+          zMin = Math.min(zMin, it.z0, it.z1); zMax = Math.max(zMax, it.z0, it.z1);
+          if (it.kind !== 'print') return;
+          if (!c || it.z1 < z - 0.02) { if (c) c.down = it.z1; climbs.push(c = { t0: t0, t1: t1, base: it.z1, top: it.z1, down: null }); }
+          c.t1 = t1; if (it.z1 > c.top) c.top = it.z1;
+          z = it.z1;
+        });
+      },
+      done: function () {
+        var drop = 0;
+        climbs.forEach(function (q) { if (q.down == null) q.down = q.base; else drop = Math.max(drop, q.top - q.down); });
+        return { lo: lo, hi: hi, first: first, last: last, zMin: zMin, zMax: zMax, climbs: climbs, drop: drop, total: total };
+      }
+    };
+  }
+  /** The climb under way at time t (or the last one begun). */
+  function climbAt(tr, t) {
+    var a = 0, b = tr.climbs.length - 1;
+    while (a < b) { var m = (a + b + 1) >> 1; if (tr.climbs[m].t0 <= t + 1e-9) a = m; else b = m - 1; }
+    return tr.climbs[a] || null;
+  }
+
+  return { buildBeads: buildBeads, heightTrace: heightTrace, climbAt: climbAt, strandStart: strandStart, nozzleShape: nozzleShape, SIDES: NP };
 });

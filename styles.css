@@ -3556,6 +3556,13 @@ select:focus, input:focus {
 .ms-mv .ms-mv-looks { margin-top: 6px; flex-wrap: wrap; }
 .ms-mv-sep { width: 1px; align-self: stretch; margin: 3px 2px; background: var(--border); }
 .ms-mv #ms-play-follow[aria-pressed="false"] ~ #ms-play-wide, .ms-mv #ms-play-follow[aria-pressed="false"] ~ #ms-play-close { background: var(--panel); border-color: var(--border); }
+.ms-mv-foot { display: flex; gap: 10px; align-items: flex-start; }
+.ms-mv-foot > p { flex: 1 1 0; min-width: 0; }
+.ms-height { flex: 0 0 200px; margin-top: 6px; }
+.ms-height[hidden] { display: none; }
+.ms-height canvas { display: block; width: 200px; height: 72px; border-bottom: 1px solid var(--border); cursor: crosshair; }
+.ms-height-val { font-size: 13px; font-weight: 600; text-align: right; }
+.ms-height-note { font-size: 10px; color: var(--muted); text-align: right; margin-top: 3px; }
 .ms-mv .ms-lv { margin-top: 6px; flex-wrap: wrap; }
 .ms-mv .ms-lv[hidden] { display: none; }
 .ms-mv .ms-lv-read { font-size: 11px; color: var(--muted); flex: 1 1 140px; min-width: 0; }

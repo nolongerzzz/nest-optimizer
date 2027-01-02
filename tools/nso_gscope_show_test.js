@@ -22,4 +22,13 @@ check('every triangle faces the way its normals do', n > 100 && !out, [n, out]);
 check('the strand is the lines laid without a stop', [0, 1, 2, 4, 5].map((k) => S.strandStart(segs, k)).join() === '0,0,2,4,4');
 const a1 = S.nozzleShape('Bambu Lab A1 mini', 0.4), p1 = S.nozzleShape('Bambu Lab P1S', 0.6);
 check('the A1 mini\'s nozzle is the measured one, another printer\'s is not said to be', a1.measured && !p1.measured && p1.cone[1][0] > a1.cone[1][0]);
+// the height graph: two phases that overlap, 0.2 mm layers - up 3, down to 1, up 3; then the second from 4, down to 4; a hop is no climb
+{
+  const it = [], at = (kind, z0, z1) => it.push({ kind, z0, z1, t0: it.length, dur: 1 }), T = [];
+  [1, 2, 3, 1, 2, 3, 4, 5, 6, 4, 5].forEach((q, i, a) => { const z = q * 0.2; if (i) { const p = a[i - 1] * 0.2; at('zmove', p, p + 0.4); at('travel', p + 0.4, z); } at('print', z, z); });
+  const h = S.heightTrace(it.length, 62); h.add(it, 0); const r = h.done();
+  check('climbs end where the nozzle prints lower, and know what it comes down to', r.climbs.map((c) => [c.base, c.top, c.down].map((v) => Math.round(v / 0.2)).join('-')).join(' ') === '1-3-1 1-6-4 4-5-4', r.climbs);
+  check('the furthest it comes down is two layers, hops not counted; they are in the trace', Math.round(r.drop / 0.2) === 2 && Math.abs(r.zMax - 1.6) < 1e-6 && Math.abs(r.zMin - 0.2) < 1e-6);
+  check('the climb at a time', S.climbAt(r, 0).top < 0.61 && Math.abs(S.climbAt(r, 20).top - 1.2) < 1e-9 && S.climbAt(r, 1e9) === r.climbs[2]);
+}
 process.exit(bad ? 1 : 0);

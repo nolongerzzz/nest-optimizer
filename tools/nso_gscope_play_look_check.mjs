@@ -5,6 +5,7 @@
 import { chromium } from 'playwright';
 import { readFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import plates from './nso_gscope_play_plates.js';
 import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT } from './cth-test/browser-lib.mjs';
 
 const FILE = process.env.GSCOPE_FILE || join(ROOT, 'fixtures/supports/simple_overhang_p1s.gcode.3mf');
@@ -22,9 +23,12 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(`${served.base}/index.html`, { waitUntil: 'load' });
 await page.waitForFunction('window.state && window.state.ready && window.NSO_MICROSCOPE', null, { timeout: 30000 });
-const b64 = (await readFile(FILE)).toString('base64');
-await page.evaluate(async (b) => { await NSO_MICROSCOPE.openFile('slice.gcode.3mf', Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer); }, b64);
-await page.waitForFunction(() => NSO_MICROSCOPE.getDoc() && NSO_MICROSCOPE.getDoc().kind === 'toolpath');
+const open = async (file) => {
+  const b64 = (await readFile(file)).toString('base64');
+  await page.evaluate(async (b) => { await NSO_MICROSCOPE.openFile('slice.gcode.3mf', Uint8Array.from(atob(b), (c) => c.charCodeAt(0)).buffer); }, b64);
+  await page.waitForFunction(() => NSO_MICROSCOPE.getDoc() && NSO_MICROSCOPE.getDoc().kind === 'toolpath');
+};
+if (group('show') || group('follow')) await open(FILE);
 
 const settle = async () => { await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r))))); };
 /* a real click, at the middle of the button as it stands on screen, and only if the button is what is there */
@@ -137,6 +141,40 @@ if (group('follow')) {
   await press('#ms-btn-step-back'); await page.waitForTimeout(300);
   const c3 = await cam();
   ok('BACK gives the view back as it was before Follow', near(c2, c3) && !(await fol()).on, [c2, c3]);
+}
+
+// --- Height graph ------------------------------------------------------------------
+if (group('height')) {
+  const ht = () => page.evaluate(() => NSO_MICROSCOPE.heightState());
+  for (const [name, cap] of [['phased-a1mini', 18], ['phased-p1s', 10]]) {
+    await open(await plates.plate(name));
+    /* the layer the cascade is in, and what it climbs, read off the file */
+    const truth = await page.evaluate(() => { const D = NSO_MICROSCOPE.getDoc(); let zi = 0, up = 0; D.segments.forEach((s) => { const d = s.z - D.zLevels[s.zi]; if (d > up) { up = d; zi = s.zi; } });
+      const list = D.segments.filter((s) => s.zi === zi); let p = null, top = 0, drop = 0; list.forEach((s) => { if (p != null && s.z < p - 0.02) { drop = Math.max(drop, top - s.z); top = s.z; } else top = Math.max(top, s.z); p = s.z; });
+      let wave = 0, q0 = null, run = []; list.forEach((s) => { const q = Math.round((s.z - D.zLevels[zi]) / 0.2); if (q0 != null && q < q0) { if (q === 0 && Math.max(...run) > wave) wave = Math.max(...run); run = []; } run.push(q); q0 = q; });      // the climbs the nozzle comes back to the wave from
+      NSO_MICROSCOPE.setZRange(0, zi); return { zi, base: D.zLevels[zi], top: D.zLevels[zi] + up, drop: Math.round(drop / 0.2), wave }; }); await settle();
+    if (name === 'phased-a1mini') ok('the graph is off by default', !(await ht()).on && await page.evaluate(() => document.getElementById('ms-height').hidden));
+    if (!(await ht()).on) await press('#ms-play-height');
+    await scrub(0.45);
+    let s = await ht(), n = (await show()).nozzle;
+    ok(name + ': inside one layer it spans every level of the cascade', s.on && s.shown.zMin <= truth.base + 1e-6 && s.shown.zMax >= truth.top - 1e-6 && truth.top - truth.base > 5, [truth, s.shown.zMin, s.shown.zMax]);
+    ok('...the value is the nozzle\'s height', Math.abs(s.shown.z - n.z) < 1e-6 && await page.evaluate((z) => document.getElementById('ms-height-val').textContent === 'Z ' + z.toFixed(2) + ' mm', n.z), [s.shown.z, n.z]);
+    ok('...the cap is the printer\'s, ' + cap + ' layers, and the climbs over the wave run right up to it; the most it comes down is the file\'s', s.shown.cap === cap && s.shown.most === truth.drop && truth.wave === cap, [s.shown.cap, s.shown.most, truth]);
+    const lines = await page.evaluate((base) => { const M = NSO_MICROSCOPE, T = M.playState().T, out = {}; for (let i = 1; i < 60; i++) { M.playSeekTime(T * i / 60); const q = M.heightState().shown.line; out[Math.round((q - base) / 0.2)] = 1; } return Object.keys(out).map(Number); }, truth.base);
+    ok('...the cap line stands over what the nozzle comes down to: the wave, then the second phase\'s own floor', lines.includes(cap) && lines.some((q) => q >= 2 * cap), lines);
+    await scrub(0.45);
+    const box = await page.locator('#ms-height-cv').boundingBox(), bar = await page.locator('#ms-mv').boundingBox(), read = await page.locator('#ms-play-read').boundingBox();
+    ok('...it is at the lower right of the bar, beside the readout', box.x > read.x + read.width - 1 && box.x + box.width <= bar.x + bar.width + 1 && box.y > bar.y + 40, [box, bar]);
+    await page.mouse.move(box.x + 30, box.y + 30); await settle();
+    ok('...pointed at, it says the height there', / at \d/.test(await page.evaluate(() => document.getElementById('ms-height-val').textContent)));
+    await page.mouse.move(640, 600); await settle(); ok('...and left, the height now again', !/ at /.test(await page.evaluate(() => document.getElementById('ms-height-val').textContent)));
+    await page.screenshot({ path: join(OUT, 'height-' + name + '.png') });
+  }
+  await page.selectOption('#ms-play-span', 'print'); await settle(); await scrub(0.5);
+  const s = await ht(), D = await page.evaluate(() => NSO_MICROSCOPE.getDoc().zLevels.slice(-1)[0]);
+  ok('Whole print: bed to top', s.shown.zMin < 0.21 && s.shown.zMax >= D - 1e-6, [s.shown.zMin, s.shown.zMax, D]);
+  await page.selectOption('#ms-play-span', 'layer'); await settle();
+  await press('#ms-play-height'); ok('a second click shuts it', !(await ht()).on);
 }
 
 ok('no page errors', !errors.length, errors);

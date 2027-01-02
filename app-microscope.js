@@ -6735,9 +6735,94 @@ var NSO_MICROSCOPE = (function () {
   /** The camera was moved by something else: Follow is off, the view left as it is. */
   function followByHand() { if (followOn) { followOn = false; syncLooks(); } }
 
+  // --- THE HEIGHT GRAPH (docs/GSCOPE.md item 20) --------------------------------------
+  //
+  // Lower right of the toolpath bar, off by default: the nozzle's Z over the time the bar spans, a dot at now and its value.
+  // The dashed line is the printer's climb cap (the planner's waveMaxClimb) over the height the nozzle comes down to after
+  // the climb it is in. The trace is read once for what the bar spans; a frame only draws it and moves the dot.
+
+  var heightOn = false, heightKept = null, heightHover = null, HEIGHT_COLS = 400;
+
+  /** The climb cap of the printer the file is for: { layers, mm, model, known }, or null when the file names none. */
+  function climbCap() {
+    var c = doc && doc.parsed && doc.parsed.config || {}, P = window.NSOPrintPlanner, model = String(c.printer_model || '');
+    if (!model || !P || !P.engineOptions) return null;
+    var n = P.engineOptions(c).over.waveMaxClimb, h = parseFloat(c.layer_height) || 0.2;
+    return n > 0 ? { layers: n, mm: n * h, h: h, model: model.replace(/^Bambu Lab /, ''), known: /A1 mini|P1S/i.test(model) } : null;
+  }
+
+  function heightData() {
+    var b = spanBounds(), whole = playSpan !== 'layer', key = playSpanKey() + '/' + (whole ? b.join('-') : playKey) + '/' + featureSig() + subKey(), k = heightKept;
+    if (k && k.doc === doc && k.key === key) return k;
+    var total = whole ? spanTotal() : playMoves.length ? playTimeline(playMoves).T : 0, tr = null;
+    if (total > 0) {
+      var h = window.NSO_GscopeShow.heightTrace(total, HEIGHT_COLS);
+      if (!whole) h.add(playTimeline(playMoves).items, 0);
+      else {
+        var pt = printTimes(), by = window.NSOGcodeLines.motionsByAfter(doc.parsed);
+        for (var i = b[0]; i <= b[1]; i++) { var list = layerDrawn(i); if (list.length) h.add(window.NSOGcodeLines.playTimeline(list, by).items, pt.cum[i] - pt.cum[b[0]]); }
+      }
+      tr = h.done();
+    }
+    return (heightKept = { doc: doc, key: key, tr: tr, cap: climbCap() });
+  }
+
+  function heightNow() {
+    var tl = playMoves.length ? playTimeline(playMoves) : null;
+    if (!tl || !tl.items.length) return null;
+    var k = tlItemAt(tl, playT), it = tl.items[Math.max(0, k)], f = k < 0 ? 0 : it.dur > 0 ? Math.max(0, Math.min(1, (playT - it.t0) / it.dur)) : 1;
+    return { t: playSpan !== 'layer' ? printNow() : playT, z: it.z0 + (it.z1 - it.z0) * f };
+  }
+
+  function drawHeight() {
+    var box = $('ms-height'), cv = $('ms-height-cv');
+    if (!box || !cv) return;
+    var live = heightOn && !!doc && doc.kind === 'toolpath' && !!zr;
+    box.hidden = !live;
+    if (!live) { heightKept = null; return; }
+    var H = heightData(), tr = H.tr, now = heightNow(), val = $('ms-height-val'), note = $('ms-height-note');
+    if (!tr || !now) { val.textContent = '\u2014'; note.textContent = ''; cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); return; }
+    var c = window.NSO_GscopeShow.climbAt(tr, now.t), cap = H.cap, line = cap && c ? c.down + cap.mm : null;
+    var w = cv.clientWidth || 196, h = cv.clientHeight || 72, dpr = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    var g = cv.getContext('2d'), z0 = tr.zMin, z1 = Math.max(tr.zMax, line != null ? line : -Infinity), pad = 7, span = Math.max(0.4, z1 - z0);
+    var X = function (t) { return 5 + (w - 10) * Math.max(0, Math.min(1, t / tr.total)); }, Y = function (z) { return h - pad - (h - 2 * pad) * (z - z0) / span; };
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    if (line != null) {
+      g.strokeStyle = '#fab219'; g.lineWidth = 1; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(5, Y(line)); g.lineTo(w - 5, Y(line)); g.stroke(); g.setLineDash([]);
+    }
+    g.strokeStyle = '#3987e5'; g.lineWidth = 1.5; g.lineJoin = 'round'; g.beginPath();
+    for (var i = 0, n = tr.lo.length, on = false; i < n; i++) {
+      if (tr.first[i] !== tr.first[i]) continue;
+      var x = 5 + (w - 10) * (i + 0.5) / n;
+      if (on) g.lineTo(x, Y(tr.first[i])); else { g.moveTo(x, Y(tr.first[i])); on = true; }
+      if (tr.hi[i] - tr.lo[i] > 1e-4) { g.lineTo(x, Y(tr.lo[i])); g.lineTo(x, Y(tr.hi[i])); g.lineTo(x, Y(tr.last[i])); }
+    }
+    g.stroke();
+    if (heightHover != null) { g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(X(heightHover), 0); g.lineTo(X(heightHover), h); g.stroke(); }
+    g.beginPath(); g.arc(X(now.t), Y(now.z), 5, 0, 7); g.fillStyle = '#14181f'; g.fill();
+    g.beginPath(); g.arc(X(now.t), Y(now.z), 3.5, 0, 7); g.fillStyle = '#ffffff'; g.fill();
+    var most = cap ? Math.round(tr.drop / cap.h) : 0, text = 'Z ' + now.z.toFixed(2) + ' mm';
+    if (heightHover != null) { var q = Math.max(0, Math.min(tr.lo.length - 1, Math.floor(heightHover / tr.total * tr.lo.length))); if (tr.last[q] === tr.last[q]) text = 'Z ' + tr.last[q].toFixed(2) + ' mm at ' + (tr.total < 120 ? fmtSecs(heightHover) : fmtHms(heightHover)); }
+    val.textContent = text;
+    note.textContent = !cap ? 'No climb cap: the file names no printer'
+      : 'Cap ' + cap.layers + ' layers (' + (cap.known ? cap.model : 'the P1S\u2019s: none for ' + cap.model) + '); comes down ' + most + ' at most';
+    H.shown = { z: now.z, t: now.t, line: line, most: most, cap: cap ? cap.layers : null, zMin: tr.zMin, zMax: tr.zMax, climbs: tr.climbs.length };
+  }
+
+  function setHeightGraph(on) {
+    on = !!on;
+    if (on === heightOn) return heightOn;
+    var was = heightOn;
+    pushStep(function () { if (heightOn === was) return false; setHeightGraph(was); return true; });
+    heightOn = on;
+    drawHeight(); syncLooks();
+    return heightOn;
+  }
+
   /** The bar's second row: what each button says. */
   function syncLooks() {
-    [['ms-play-show', showLook], ['ms-play-follow', followOn], ['ms-play-wide', followAt === 'wide'], ['ms-play-close', followAt === 'close']].forEach(function (q) {
+    [['ms-play-show', showLook], ['ms-play-follow', followOn], ['ms-play-wide', followAt === 'wide'], ['ms-play-close', followAt === 'close'], ['ms-play-height', heightOn]].forEach(function (q) {
       var b = $(q[0]);
       if (b) b.setAttribute('aria-pressed', String(q[1]));
     });
@@ -7000,6 +7085,7 @@ var NSO_MICROSCOPE = (function () {
       if (Number(sc.value) !== v) sc.value = String(v);
     }
     playReadout();
+    drawHeight();
   }
   function syncPlay() { syncBar(); }
   /** Kept for the API: Play has no row to open since the bar (2026-12-17) - shut, the bar goes back to the whole layer. */
@@ -9285,6 +9371,16 @@ var NSO_MICROSCOPE = (function () {
       if (playSpan !== 'layer') printSeek(v); else playSeekTime(v);
     });
     bind('ms-play-show', 'click', function () { setShowLook(!showLook); });
+    bind('ms-play-height', 'click', function () { setHeightGraph(!heightOn); });
+    var hcv = $('ms-height-cv');
+    if (hcv && hcv.dataset.wired !== '1') {
+      hcv.dataset.wired = '1';
+      hcv.addEventListener('pointermove', function (e) {
+        var r = hcv.getBoundingClientRect(), H = heightKept;
+        heightHover = H && H.tr ? Math.max(0, Math.min(1, (e.clientX - r.left - 5) / Math.max(1, r.width - 10))) * H.tr.total : null; drawHeight();
+      });
+      hcv.addEventListener('pointerleave', function () { heightHover = null; drawHeight(); });
+    }
     bind('ms-play-follow', 'click', function () { setFollow(!followOn); });
     bind('ms-play-wide', 'click', function () { setFollow(true, 'wide'); });
     bind('ms-play-close', 'click', function () { setFollow(true, 'close'); });
@@ -9637,6 +9733,9 @@ var NSO_MICROSCOPE = (function () {
         sel: playSpan === 'range' ? spanBounds() : null };
     },
     setPlaySpan: setPlaySpan, printSeek: printSeek,
+    /** The height graph: open / shut; what it shows - Z and time now, the cap line's Z, the furthest the nozzle comes down here (layers). */
+    setHeightGraph: setHeightGraph,
+    heightState: function () { drawHeight(); return { on: heightOn, shown: heightKept && heightKept.shown || null }; },
     /** Follow: the camera keeps to the nozzle, from 'wide' or 'close'; where it is and where the nozzle stands in the frame (-1 to 1 each way). */
     setFollow: setFollow,
     followState: function () {

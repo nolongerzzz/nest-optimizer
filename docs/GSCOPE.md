@@ -834,6 +834,26 @@ slider's own step goes under Follow's. On a whole layer (no nozzle drawn) it loo
 `FOLLOW`. API: `setFollow(on, 'wide' | 'close')`, `followState()`. Checked in `gscope:play-look --only=follow`: the nozzle's place in
 every frame drawn while playing, a real wheel and a real right-drag letting go, BACK.
 
+## 20. The height graph (the owner, 2027-01-02)
+
+**What the user sees.** **Height**, on the bar's second row, off by default: at the lower right of the bar, the nozzle's Z over the time
+the bar spans (the layer, the selection, the whole print), a dot at now and the value in mm. Inside one layer it shows the levels - a
+wave, its ties and floors, a cascade's strips - and the hops. Pointed at, it reads the height there.
+
+**The dashed line is the printer's climb cap** (the planner's `waveMaxClimb`, read through `engineOptions`: 10 layers, 18 on the A1
+mini), standing over **the height the nozzle comes down to after the climb it is in**. That height, not the layer's own, is what the
+material would stand over: a cascade's second phase comes down to its own floor, and the line moves up with it. Under the graph: the
+cap, whose it is, and the most layers the nozzle comes down between one line and the next. With overlapping phases that can pass the
+cap, the two phases far apart on the plate: the graph knows heights, not places. A printer that has no cap of its own shows the
+P1S's, as the slicer uses it, and says so; a file that names no printer has no line.
+
+**How it is built.** `heightTrace` / `climbAt` in `nso_gscope_show.js` (pure, Node-checked); `heightData()` reads the span once and
+keeps it, `drawHeight()` draws it and the dot. API: `setHeightGraph(on)`, `heightState()`. Checked in `gscope:play-look
+--only=height` on Calibrate's wave band with a phased cascade, sliced for both printers (`tools/nso_gscope_play_plates.js`).
+
+**Known limit.** Selection and Whole print play **layer by layer**, bottom to top. A file that prints a part at a time (the cooling
+tiles, `visitLayers`) goes back down for each part; Play does not, so neither does the graph.
+
 ## Checks
 
 | check | what it holds |
