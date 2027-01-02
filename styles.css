@@ -3553,6 +3553,7 @@ select:focus, input:focus {
 .ms-mv-row select { width: auto; flex: 0 0 auto; }
 .ms-mv .ms-play-scrub { flex: 1 1 auto; min-width: 80px; margin: 0 4px; }
 #ms-play-read { white-space: pre-line; margin: 6px 0 0; font-size: 11px; }
+.ms-mv .ms-mv-looks { margin-top: 6px; flex-wrap: wrap; }
 .ms-mv .ms-lv { margin-top: 6px; flex-wrap: wrap; }
 .ms-mv .ms-lv[hidden] { display: none; }
 .ms-mv .ms-lv-read { font-size: 11px; color: var(--muted); flex: 1 1 140px; min-width: 0; }

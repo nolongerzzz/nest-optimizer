@@ -797,6 +797,29 @@ shows the previewed plate alone) is out of the scene with what it holds, not onl
 floor - a Plate 2 made earlier no longer floats beside the preview. Watch collapses to its
 bar in preview too, docked or dragged off.
 
+## 18. The Show look (the owner, 2027-01-02)
+
+**What the user sees.** **Show**, on the toolpath bar's second row, off by default. On, a slice is drawn the way a toolpath demo is:
+everything laid in one matte tan, rounded beads at their real width and height; the strand being laid now - the unbroken extrusion up
+to the nozzle - in cyan; no lines, no travels, no trail. On a travel nothing is being laid, so nothing is cyan. The Features list, an
+isolation, the slider and a click pick as they did; True width and Solid wait under it and are back as they were when it goes off. BACK
+undoes it.
+
+**The nozzle** stands where Play's marker stood, in both looks: a cone, the sock and a heater block. In the Show look bronze and grey. In
+the normal view the cone keeps the marker's colours (what the nozzle is doing) and the body is see-through, so it hides no line. Its
+shape is the owner's A1 mini measurements; no other printer is measured, so they are **drawn with the same body** and only the tip
+follows the file's nozzle diameter. It is a picture: the clearance check does not read it.
+
+**How it is built.** `nso_gscope_show.js` `buildBeads` (pure, Node-checked) makes ONE mesh of every line that can be shown, by layer and
+in print order, and says which triangles each line owns. `showBeads()` in `app-microscope.js` keeps it until the document, the
+isolation, the Features list or what is cleared changes; the slider and Play only move two draw ranges over it (`showSync`) and draw
+the one line the nozzle stands in. So a layer crossed costs less than in the normal view, where the beads are rebuilt. Materials are
+kept too: letting one go takes its compiled shader with it. API: `setShowLook(on)`, `showState()`. Checked in `gscope:show-geom`
+(Node) and `gscope:play-look` (real clicks; the cyan compared with the file's timeline at 39 places; the cost of a step against the
+normal view's).
+
+Not here: a plate that is not the active one changes look when it is next made active.
+
 ## Checks
 
 | check | what it holds |

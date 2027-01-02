@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=af5fe423" />
+  <link rel="stylesheet" href="styles.css?v=8f7e577a" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -5262,6 +5262,11 @@
                   <option value="2500">2500&times;</option>
                 </select>
               </div>
+              <!-- How the play is shown (docs/GSCOPE.md item 18 on): each a toggle, off until pressed. app-microscope.js (syncLooks). -->
+              <div class="ms-mv-row ms-mv-looks">
+                <button id="ms-play-show" type="button" aria-pressed="false"
+                        title="Show look: everything laid in one matte colour, rounded, the strand being laid now in cyan, no travels">Show</button>
+              </div>
               <p class="ms-note" id="ms-play-read">&mdash;</p>
               <!-- THE LEVELS INSIDE A LAYER (the owner, 2026-12-26: a wave and its floors "all in one glued stack ... they don't separate
                    in play, or during scrubbing the bar at all"): a layer that lays lines above itself - a wave's ties, its floors, a
@@ -6161,7 +6166,8 @@
        row each under the Flange row. Pure. docs/GSCOPE-FEATURES.md. -->
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
-  <script src="app-microscope.js?v=3211e3d8"></script>
+  <script src="nso_gscope_show.js?v=55135a84"></script>
+  <script src="app-microscope.js?v=470ed50a"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

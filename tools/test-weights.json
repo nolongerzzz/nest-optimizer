@@ -204,6 +204,8 @@
     "gscope:layer-edit": {"weight":60000,"note":"estimate (2026-12-19): ~25 s on the cloud box (five Print card slices of a box), x ~2 for a CI runner"},
     "gscope:layout": {"weight":40000,"note":"estimate (2026-12-17): 20 s on the cloud box (a Print card slice in it), x ~2 for a CI runner; the layout guard deferred from step 3"},
     "gscope:select": {"weight":94050,"note":""},
+    "gscope:show-geom": {"weight":500,"note":"estimate: node only, six lines"},
+    "gscope:play-look": {"weight":30000,"note":"estimate: about 10 s locally, one Studio slice in Chromium"},
     "gscope:measure": {"weight":2000,"note":"estimate: node only, the moves of one small fixture"},
     "gscope:shell": {"weight":16050,"note":""},
     "gscope:take": {"weight":51000,"note":""},

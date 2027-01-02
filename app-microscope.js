@@ -1071,7 +1071,7 @@ var NSO_MICROSCOPE = (function () {
   function redrawDoc(rebuild) {
     var v = view;
     applyClip();
-    if (v && (rebuild !== false || (hasBeads(doc) && v.takeSig !== featureSig()))) {
+    if (v && (rebuild !== false || (doc && doc.kind === 'toolpath' && !!v.overviewGroup.userData.show !== showLook) || (hasBeads(doc) && v.takeSig !== featureSig()))) {
       buildOverview();
       buildDetail_();
     }
@@ -2560,7 +2560,8 @@ var NSO_MICROSCOPE = (function () {
     controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     controls.screenSpacePanning = true;
 
-    scene.add(new THREE.AmbientLight(0xffffff, 1.0));
+    var ambient = new THREE.AmbientLight(0xffffff, 1.0);
+    scene.add(ambient);
     // The reference tool adds this only on Isolate, so its detail cylinders
     // "actually read as 3D". A mesh document needs it from the first frame or
     // it renders as a flat silhouette, so it is added once, up front.
@@ -2591,7 +2592,7 @@ var NSO_MICROSCOPE = (function () {
 
     view = {
       scene: scene, camera: camera, renderer: renderer, controls: controls,
-      host: host,
+      host: host, ambient: ambient, sun: dl,
       overviewGroup: overviewGroup, detailGroup: detailGroup, highlightGroup: highlightGroup, hoverGroup: hoverGroup,
       clip: clipPair(),
       overviewMeshes: {},
@@ -2645,7 +2646,7 @@ var NSO_MICROSCOPE = (function () {
     obj.traverse(function (n) {
       if (n.geometry && !n.geometry.userData.kept) n.geometry.dispose();     // a piece's is kept (pieceGeometry)
       if (n.material) {
-        (Array.isArray(n.material) ? n.material : [n.material]).forEach(function (m) { m.dispose(); });
+        (Array.isArray(n.material) ? n.material : [n.material]).forEach(function (m) { if (!m.userData.kept) m.dispose(); });      // (kept: the nozzle's, the show look's - a material let go takes its compiled shader with it)
       }
     });
   }
@@ -2654,7 +2655,7 @@ var NSO_MICROSCOPE = (function () {
     for (var i = g.children.length - 1; i >= 0; i--) {
       var c = g.children[i];
       g.remove(c);
-      disposeTree(c);
+      if (!c.userData.show) disposeTree(c);      // (the show look's beads are its own to let go: showDrop)
     }
   }
 
@@ -2702,12 +2703,15 @@ var NSO_MICROSCOPE = (function () {
           indexLines(mesh);
           v.overviewMeshes[key] = mesh;
           v.overviewGroup.add(mesh);
-          if (trueWidth && renderMode !== 'solid' && !isTravel) {
+          if (showLook) mesh.material.visible = false;               /* still picked, not drawn: the show look's beads are (showAttach) */
+          else if (trueWidth && renderMode !== 'solid' && !isTravel) {
             var rb = beadMesh(segs, col);
             if (rb) { rb.userData.feature = feature; v.overviewGroup.add(rb); }
           }
         });
       });
+      v.overviewGroup.userData.show = showLook;
+      if (showLook) { if (!isolated) showAttach(v.overviewGroup); return; }
       // Solid view: the same moves, swept. The line meshes stay in the scene
       // with their MATERIAL switched off - three.js still raycasts an object
       // whose material is invisible - so a line pick and a dropped box land
@@ -3327,8 +3331,9 @@ var NSO_MICROSCOPE = (function () {
       if (c.userData.bead || c.userData.scrub) c.visible = !rowOff(c.userData.feature) && !detail;
     });
     v.detailGroup.children.forEach(function (mesh) {
-      mesh.visible = !rowOff(mesh.userData.feature);
+      mesh.visible = mesh.userData.show || !rowOff(mesh.userData.feature);
     });
+    if (showLook) showSync();
   }
 
   /** Is this overview row switched off: a line type (slice) or a piece cleared from view (mesh)? */
@@ -3874,6 +3879,7 @@ var NSO_MICROSCOPE = (function () {
     if (doc.kind === 'toolpath') {
       var keys = Object.keys(doc.groups || {});
       var colourOf = function (f) { return colorForGroup(f, Math.max(0, keys.indexOf(f))); };
+      if (showLook) { showAttach(v.detailGroup); return; }
       var segs = currentSelection.filter(function (s) { return !CLEARED.has(s.id) && inMainRange(s); });
       if (renderMode === 'solid') {
         // A run the selection cuts is capped where the selection ends.
@@ -6464,11 +6470,11 @@ var NSO_MICROSCOPE = (function () {
       l.renderOrder = order; g.add(l);
       return l;
     }
-    if (pr.length) {
+    if (pr.length && !showLook) {
       var pl = lines(pr, new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true }), 999);
       pl.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(prCol), 3));
     }
-    if (MOVES_OFF) { tr = []; wp = []; pts = []; }          /* (the list's Moves, unchecked) */
+    if (MOVES_OFF || showLook) { tr = []; wp = []; pts = []; }          /* (the list's Moves, unchecked; the show look draws none) */
     lines(tr, new THREE.LineDashedMaterial({ color: 0x8a96a6, dashSize: 0.6, gapSize: 0.5, depthTest: false, transparent: true, opacity: 0.8 }), 998, true);
     lines(wp, new THREE.LineDashedMaterial({ color: 0xc07cff, dashSize: 0.3, gapSize: 0.2, depthTest: false, transparent: true, opacity: 0.95 }), 998, true);
     if (pts.length) {
@@ -6490,8 +6496,9 @@ var NSO_MICROSCOPE = (function () {
     }
     var col = PLAY_MARKER[kind] || PLAY_MARKER.print;
     if ((kind === 'travel' || kind === 'zmove' || kind === 'jump') && retracted) col = PLAY_MARKER.retract;
-    var marker = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), new THREE.MeshBasicMaterial({ color: col, depthTest: false }));
-    marker.position.set(hx - cx, hz + 0.5, -(hy - cy)); marker.renderOrder = 1000; g.add(marker);
+    var nb = nozzleBody(col);
+    nb.position.set(hx - cx, hz, -(hy - cy)); g.add(nb);
+    g.userData.at = { x: hx, y: hy, z: hz };
     g.userData.kind = kind; g.userData.retracted = retracted;
     return g;
   }
@@ -6525,7 +6532,8 @@ var NSO_MICROSCOPE = (function () {
     var t = scrubTop();
     if (!t || !view || !t.list.length) return;
     var keys = Object.keys(doc.groups || {}), grp = isolated ? view.detailGroup : view.overviewGroup;
-    colourGroups(t.list.slice(0, t.cut), function (f) { return colorForGroup(f, Math.max(0, keys.indexOf(f))); }).forEach(function (gr) {
+    if (showLook) showSync();
+    else colourGroups(t.list.slice(0, t.cut), function (f) { return colorForGroup(f, Math.max(0, keys.indexOf(f))); }).forEach(function (gr) {
       var feature = gr.feature, color = gr.colour, travel = feature === 'Travel', segs = gr.segs;
       var geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(segPositions(segs), 3));
@@ -6538,6 +6546,151 @@ var NSO_MICROSCOPE = (function () {
       }
     });
     if (!playOpen) { scrubHead = timelineGroup(playTimeline(t.list), t.t); view.scene.add(scrubHead); }
+  }
+
+  // --- THE SHOW LOOK (docs/GSCOPE.md item 18) ---------------------------------------
+  //
+  // A toggle on the toolpath bar, off by default: everything laid in one matte tan, rounded, the strand being laid now in
+  // cyan, no lines, travels or trail, and the nozzle. The beads are ONE mesh of the piece (nso_gscope_show.js), built when
+  // what can be shown changes (a file, an isolation, a line type) and never by the slider or Play: those move two draw
+  // ranges over it - laid, and being laid - and draw the one move the nozzle stands in. The lines stay in the scene with
+  // their material off, as in Solid, so a click picks what it did.
+
+  var showLook = false, showKept = null;
+  var SHOW_TAN = 0xb89b74, SHOW_CYAN = 0x12b0d0;
+
+  function showDrop() {
+    if (!showKept) return;
+    [showKept.mesh, showKept.tip].forEach(function (m) { if (m && m.parent) m.parent.remove(m); });
+    showKept.geo.dispose(); if (showKept.tip) showKept.tip.geometry.dispose();
+    showKept.mats.forEach(function (m) { m.dispose(); });
+    showKept = null;
+  }
+
+  /** The piece's beads as they can be shown now: kept until the document, the isolation, the Features list or what is cleared changes. */
+  function showBeads() {
+    var key = [featureSig(), CLEARED.size, subKey(), isolated ? currentSelection.length : -1].join('/'), k = showKept;
+    if (k && k.doc === doc && k.n === doc.segments.length && k.cleared === CLEARED && k.key === key && k.sel === (isolated ? currentSelection : null)) return k;
+    showDrop();
+    // by layer, in print order inside each: a layer range is one stretch of the mesh, and so is the part of a layer laid so far
+    var list = [], at = new Int32Array(doc.segments.length).fill(-1), layerAt = [];
+    for (var zi = 0; zi < doc.zLevels.length; zi++) {
+      layerAt.push(list.length);
+      layerDrawn(zi).forEach(function (s) { if (s.feature !== 'Travel' && !lineOff(s)) { at[s.id] = list.length; list.push(s); } });
+    }
+    layerAt.push(list.length);
+    var b = window.NSO_GscopeShow.buildBeads(list, doc.cx, doc.cy), geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(b.pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(b.nor, 4, true));
+    geo.setIndex(new THREE.BufferAttribute(b.idx, 1));
+    geo.computeBoundingSphere();
+    geo.userData.kept = true;
+    var mats = [SHOW_TAN, SHOW_CYAN].map(function (c) { return new THREE.MeshStandardMaterial({ color: c, metalness: 0, roughness: 0.9 }); });
+    mats.forEach(function (m) { m.userData.kept = true; });
+    mats[1].emissive.setHex(0x04333e);
+    var mesh = new THREE.Mesh(geo, mats);
+    mesh.userData.show = true; mesh.raycast = function () {};
+    showKept = { doc: doc, n: doc.segments.length, cleared: CLEARED, key: key, sel: isolated ? currentSelection : null,
+      list: list, at: at, layerAt: layerAt, start: b.start, end: b.end, total: b.idx.length, geo: geo, mats: mats, mesh: mesh, tip: null, laid: 0, strand: 0 };
+    return showKept;
+  }
+
+  function showAttach(grp) {
+    if (!doc || doc.kind !== 'toolpath') return;
+    grp.add(showBeads().mesh);
+    showSync();
+  }
+
+  /** The draw ranges, from the slider and the bar. */
+  function showSync() {
+    if (!showLook || !view || !doc || doc.kind !== 'toolpath' || !zr) return;
+    var k = showBeads(), grp = isolated ? view.detailGroup : view.overviewGroup;
+    if (k.mesh.parent !== grp) grp.add(k.mesh);
+    if (k.tip) { if (k.tip.parent) k.tip.parent.remove(k.tip); k.tip.geometry.dispose(); k.tip = null; }
+    function from(i) { return i < k.list.length ? k.start[i] : k.total; }
+    var a = k.layerAt[zr.lo], z = k.layerAt[zr.hi + 1], s0 = z, t = scrubTop();
+    if (t) {
+      z = k.layerAt[zr.hi];                                                  // the whole layers under it, then the lines laid of this one
+      for (var i = t.cut - 1; i >= 0; i--) if (k.at[t.list[i].id] >= 0) { z = k.at[t.list[i].id] + 1; break; }
+      s0 = z;
+      var tl = playTimeline(t.list), q = tlItemAt(tl, t.t), it = q >= 0 ? tl.items[q] : null;
+      if (it && it.kind === 'print' && k.at[it.seg.id] >= 0) {
+        var me = k.at[it.seg.id], first = Math.max(k.layerAt[zr.hi], window.NSO_GscopeShow.strandStart(k.list, me)), f = it.dur > 0 ? Math.max(0, Math.min(1, (t.t - it.t0) / it.dur)) : 1;
+        s0 = Math.min(z, first);
+        if (me >= z && f > 1e-6) {                                            // the line the nozzle stands in, drawn as far as it has got
+          var g = it.seg, pb = window.NSO_GscopeShow.buildBeads([{ x0: g.x0, y0: g.y0, x1: g.x0 + (g.x1 - g.x0) * f, y1: g.y0 + (g.y1 - g.y0) * f, z: g.z, mv: g.mv }], doc.cx, doc.cy);
+          var pg = new THREE.BufferGeometry();
+          pg.setAttribute('position', new THREE.BufferAttribute(pb.pos, 3));
+          pg.setAttribute('normal', new THREE.BufferAttribute(pb.nor, 4, true));
+          pg.setIndex(new THREE.BufferAttribute(pb.idx, 1));
+          k.tip = new THREE.Mesh(pg, k.mats[1]);
+          k.tip.userData.show = true; k.tip.raycast = function () {};
+          grp.add(k.tip);
+        }
+      }
+    }
+    k.geo.clearGroups();
+    var A = from(a), S = s0 > 0 && s0 === z ? k.end[z - 1] : from(s0), Z = z > 0 ? k.end[z - 1] : 0;
+    if (S > A) k.geo.addGroup(A, S - A, 0);
+    if (Z > S) k.geo.addGroup(S, Z - S, 1);
+    k.laid = Math.max(0, s0 - a); k.strand = z - s0 + (k.tip ? 1 : 0);
+  }
+
+  function setShowLook(on) {
+    on = !!on;
+    if (on === showLook) { syncLooks(); return showLook; }
+    var was = showLook;
+    pushStep(function () { if (showLook === was) return false; setShowLook(was); return true; });
+    showLook = on;
+    if (view) { view.ambient.intensity = on ? 0.42 : 1.0; view.sun.intensity = on ? 0.85 : 0.8; }
+    if (!on) showDrop();
+    if (doc && view) { if (isolated) buildDetail(); viewChanged(); }
+    syncLooks();
+    return showLook;
+  }
+
+  /** The bar's second row: what each button says. */
+  function syncLooks() {
+    var b = $('ms-play-show');
+    if (b) b.setAttribute('aria-pressed', String(showLook));
+  }
+
+  /**
+   * THE NOZZLE, where the marker stood: a cone under a sock and a heater block (NSO_GscopeShow.nozzleShape: the A1 mini's as the owner
+   * measured it, every other printer drawn alike; the tip the file's nozzle). In the show look it is bronze and grey; in the normal view
+   * the cone keeps the marker's colours - what the nozzle is doing - and the body is see-through, so it hides no line. Shapes kept.
+   */
+  var nozzleKept = null;
+  function nozzleBody(col) {
+    var c = doc.parsed && doc.parsed.config || {}, dia = parseFloat(cfgList(c.nozzle_diameter)[0]) || 0.4, key = (c.printer_model || '') + ':' + dia;
+    if (!nozzleKept || nozzleKept.key !== key) {
+      if (nozzleKept) { nozzleKept.geos.forEach(function (x) { x.dispose(); }); (nozzleKept.show || []).concat(nozzleKept.plain || []).forEach(function (m) { m.dispose(); }); }
+      var sh = window.NSO_GscopeShow.nozzleShape(c.printer_model, dia), pts = function (a) { return a.map(function (p) { return new THREE.Vector2(p[0], p[1]); }); };
+      var bx = new THREE.BoxGeometry(sh.block.x, sh.block.z1 - sh.block.z0, sh.block.y);
+      bx.translate(0, (sh.block.z0 + sh.block.z1) / 2, 0);
+      nozzleKept = { key: key, shape: sh, geos: [new THREE.LatheGeometry(pts(sh.cone), 40), new THREE.LatheGeometry(pts(sh.sock), 40), bx] };
+      nozzleKept.geos.forEach(function (x) { x.userData.kept = true; });
+    }
+    var mk = showLook ? 'show' : 'plain', mats = nozzleKept[mk];
+    if (!mats) {
+      mats = nozzleKept[mk] = nozzleKept.geos.map(function (geo, i) {
+        var m = i === 0 ? new THREE.MeshStandardMaterial({ color: 0xb07a3c, metalness: showLook ? 0.25 : 0, roughness: 0.5, side: THREE.DoubleSide, transparent: true })
+          : new THREE.MeshStandardMaterial({ color: i === 1 ? 0x4a4f57 : 0x7c828b, metalness: 0, roughness: 0.85, transparent: true, opacity: showLook ? 1 : 0.22, depthWrite: showLook });
+        if (showLook) m.emissive.setHex([0x5a3a18, 0x1c1f23, 0x1c1f23][i]);         /* lit from over it, its underside would be black */
+        m.userData.kept = true;
+        return m;
+      });
+    }
+    if (!showLook) { mats[0].color.setHex(col); mats[0].emissive.setHex(col).multiplyScalar(0.35); }
+    var g = new THREE.Group();
+    nozzleKept.geos.forEach(function (geo, i) {
+      var m = new THREE.Mesh(geo, mats[i]);
+      m.renderOrder = 1002 + i * 0.1;                       // over the trail; the cone first, so the see-through body lies over it
+      m.raycast = function () {};
+      g.add(m);
+    });
+    g.userData.nozzle = true;
+    return g;
   }
 
   /** 1:02:03 or 2:03 - a print's clock. */
@@ -7754,6 +7907,7 @@ var NSO_MICROSCOPE = (function () {
     if (playRunning) playRunSet(false);
     playClear(); scrubClear();
     playKey = ''; playMoves = []; scrubKept = null;
+    showDrop();
     doc = d;
     if (sizePlates()) placePlates();
     ensurePlates();
@@ -9040,6 +9194,7 @@ var NSO_MICROSCOPE = (function () {
       var v = Number($('ms-play-scrub').value) / 100;
       if (playSpan !== 'layer') printSeek(v); else playSeekTime(v);
     });
+    bind('ms-play-show', 'click', function () { setShowLook(!showLook); });
     bind('ms-play-span', 'change', function () { setPlaySpan($('ms-play-span').value); });
     wireShell();
     bind('ms-btn-back', 'click', unIsolate);                  // WHOLE PART: back out of any isolate
@@ -9389,6 +9544,13 @@ var NSO_MICROSCOPE = (function () {
         sel: playSpan === 'range' ? spanBounds() : null };
     },
     setPlaySpan: setPlaySpan, printSeek: printSeek,
+    /** The show look: on / off, and what it draws - lines laid (tan), lines in the strand being laid (cyan), the nozzle's place in the file's mm. */
+    setShowLook: setShowLook,
+    showState: function () {
+      var k = showLook ? showKept : null, h = scrubHead;
+      return { on: showLook, laid: k ? k.laid : 0, strand: k ? k.strand : 0, beads: k ? k.list.length : 0, groups: k ? k.geo.groups.map(function (g) { return [g.start, g.count, g.materialIndex]; }) : [],
+        nozzle: h && h.userData.at ? h.userData.at : null, shape: nozzleKept ? nozzleKept.shape : null };
+    },
     measureReport: measureReport, setMeasureOpen: setMeasureOpen, setMeasureLayers: setMeasureLayers, copyMeasure: copyMeasure,
     bandReason: function () { return bandReason(); },
     exportLabel: function () { return doc && currentSelection.length ? exportLabel() : null; },
