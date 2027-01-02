@@ -1041,6 +1041,7 @@ var NSO_MICROSCOPE = (function () {
     if (scrubHead && view) { view.scene.remove(scrubHead); disposeTree(scrubHead); scrubHead = null; }
     if (playRunning) playRunSet(false);
     playClear();
+    followByHand();
     stashPlate();
     ballsInScene(false);
     plateName = name;
@@ -3668,6 +3669,7 @@ var NSO_MICROSCOPE = (function () {
     e.stopPropagation();
     if (!e.deltaY) return;
     var step = Math.pow(0.95, c.zoomSpeed);
+    followByHand();
     var anchor = wheelAnchor(e.clientX, e.clientY) || c.target.clone();
     c.dispatchEvent({ type: 'start' });
     dollyAbout(v.camera, c, anchor, e.deltaY < 0 ? step : 1 / step, c.minDistance, c.maxDistance);
@@ -3853,6 +3855,16 @@ var NSO_MICROSCOPE = (function () {
         catch (err) { console.error('[g-scope] click hook', err); }
       }
     });
+
+    // Follow lets go of the camera once a press OrbitControls has taken moves it (a click that stays put does not)
+    var held = false, from = null;
+    v.controls.addEventListener('start', function () { held = true; from = null; });
+    v.controls.addEventListener('end', function () { held = false; });
+    window.addEventListener('pointermove', function (e) {
+      if (!held || !followOn) return;
+      if (!from) from = v.mouseDownPos || [e.clientX, e.clientY];
+      if (Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 3) followByHand();
+    }, true);
 
     // Hover: an outline of what a click would take.
     window.addEventListener('pointermove', onHoverMove);
@@ -4136,6 +4148,7 @@ var NSO_MICROSCOPE = (function () {
   function animate(gen) {
     if (!view || !view.running || gen !== loop) return;
     requestAnimationFrame(function () { animate(gen); });
+    followCam();
     var moved = view.controls.update() !== false;
     followClip();
     // The corner dot follows the camera round to the near corner, and every
@@ -5439,7 +5452,12 @@ var NSO_MICROSCOPE = (function () {
   var stepStacks = { lens: [], take: [] }, replaying = false;
   function pushStep(undo, kind) {
     if (replaying || typeof undo !== 'function') return;
-    var st = stepStacks[plateName] || (stepStacks[plateName] = []);
+    var st = stepStacks[plateName] || (stepStacks[plateName] = []), top = st[st.length - 1];
+    /* Follow's step stays on top of the slider's, so BACK gives the view back first though Play has moved the slider since (item 19) */
+    if (kind === 'range' && top && top.kind === 'follow') {
+      if (!(st.length > 1 && st[st.length - 2].kind === 'range')) st.splice(st.length - 1, 0, { undo: undo, kind: kind });
+      return;
+    }
     if (kind && st.length && st[st.length - 1].kind === kind) return;      // a drag of the slider is one step
     st.push({ undo: undo, kind: kind || null });
     syncBack();
@@ -6649,10 +6667,80 @@ var NSO_MICROSCOPE = (function () {
     return showLook;
   }
 
+  // --- FOLLOW: the camera keeps to the nozzle (docs/GSCOPE.md item 19) ----------------
+  //
+  // On, the camera looks at the nozzle from one of two distances and goes with it, playing or scrubbing. It eases after
+  // the nozzle and never lets it get further from the middle than FOLLOW_SLACK of the view. An orbit, a pan, a zoom or a
+  // framing by hand turns it off where it stands. BACK gives the view back as it was before Follow.
+
+  var followOn = false, followAt = 'wide', followT = 0, followSince = 0;
+  var FOLLOW = { wide: { dist: 62, up: 30 }, close: { dist: 9, up: 15 } };     // mm from the tip, degrees over the layer
+  var FOLLOW_SLACK = 0.35, FOLLOW_EASE_S = 0.18;
+
+  /** Where the nozzle is, in view space: the head drawn, or - on a whole layer - where the layer ends. */
+  function followPoint() {
+    if (!doc || doc.kind !== 'toolpath' || !zr) return null;
+    var h = scrubHead && scrubHead.userData.at;
+    if (!h) {
+      var tl = playMoves.length ? playTimeline(playMoves) : null, it = tl && tl.items[tl.items.length - 1];
+      if (!it) return null;
+      h = { x: it.x1, y: it.y1, z: it.z1 };
+    }
+    return toThree(h.x - doc.cx, h.y - doc.cy, h.z);
+  }
+
+  /** Every frame, before the controls' own update. */
+  function followCam() {
+    if (!followOn) return;
+    var p = followPoint(), c = view.controls, cam = view.camera, F = FOLLOW[followAt], now = performance.now();
+    if (!p) return;
+    var dt = Math.min(0.25, Math.max(0, (now - followT) / 1000)), k = 1 - Math.exp(-dt / FOLLOW_EASE_S);
+    followT = now;
+    var off = cam.position.clone().sub(c.target), flat = Math.hypot(off.x, off.z), up = F.up * Math.PI / 180;
+    if (flat < 1e-9) { off.x = 0; off.z = 1; flat = 1; }
+    // the side it looks from is the one it had; the height and the distance are the view's own
+    var want = new THREE.Vector3(off.x / flat * Math.cos(up) * F.dist, Math.sin(up) * F.dist, off.z / flat * Math.cos(up) * F.dist);
+    var to = c.target.clone().lerp(p, k), lag = to.distanceTo(p), most = FOLLOW_SLACK * F.dist * Math.tan(cam.fov * Math.PI / 360);
+    if (now - followSince > 900 && lag > most) to.lerp(p, 1 - most / lag);
+    off.lerp(want, k);
+    if (to.distanceTo(c.target) < 1e-5 && off.distanceTo(cam.position.clone().sub(c.target)) < 1e-5) return;
+    c.target.copy(to);
+    cam.position.copy(to).add(off);
+    drawDirty = true;
+  }
+
+  function setFollow(on, at) {
+    if (at === 'wide' || at === 'close') followAt = at;
+    on = !!on && !!view && !!followPoint();
+    if (on && !followOn) {
+      var cam = view.camera.position.clone(), tgt = view.controls.target.clone();
+      pushStep(function () {
+        if (!view) return false;
+        followOn = false;
+        view.controls.enableDamping = false; view.controls.update(); view.controls.enableDamping = true;
+        view.controls.target.copy(tgt); view.camera.position.copy(cam); view.controls.update();
+        followClip(); drawDirty = true; syncLooks();
+        return true;
+      }, 'follow' + (++followT0));
+      stepStacks[plateName][stepStacks[plateName].length - 1].kind = 'follow';       // (never folded into the one before: each has a view of its own)
+      // what a drag is still easing out is spent first, as a framing does
+      view.controls.enableDamping = false; view.controls.update(); view.controls.enableDamping = true;
+    }
+    if (on) { followT = followSince = performance.now(); drawDirty = true; }
+    followOn = on;
+    syncLooks();
+    return followOn;
+  }
+  var followT0 = 0;
+  /** The camera was moved by something else: Follow is off, the view left as it is. */
+  function followByHand() { if (followOn) { followOn = false; syncLooks(); } }
+
   /** The bar's second row: what each button says. */
   function syncLooks() {
-    var b = $('ms-play-show');
-    if (b) b.setAttribute('aria-pressed', String(showLook));
+    [['ms-play-show', showLook], ['ms-play-follow', followOn], ['ms-play-wide', followAt === 'wide'], ['ms-play-close', followAt === 'close']].forEach(function (q) {
+      var b = $(q[0]);
+      if (b) b.setAttribute('aria-pressed', String(q[1]));
+    });
   }
 
   /**
@@ -7818,6 +7906,7 @@ var NSO_MICROSCOPE = (function () {
   function frameBox(box, dir) {
     var v = view;
     if (!box || box.isEmpty()) return;
+    followByHand();                       // the camera is put somewhere else: Follow lets go of it
     var size = new THREE.Vector3(), centre = new THREE.Vector3();
     box.getSize(size); box.getCenter(centre);
     var span = Math.max(size.x, size.y, size.z) || 20;
@@ -7880,6 +7969,7 @@ var NSO_MICROSCOPE = (function () {
     drawDirty = true;
     var v = view;
     if (!box || box.isEmpty()) return;
+    followByHand();                       // the camera is put somewhere else: Follow lets go of it
     var size = new THREE.Vector3(), centre = new THREE.Vector3();
     box.getSize(size); box.getCenter(centre);
     var radius = (size.length() / 2) || 10;
@@ -9195,6 +9285,9 @@ var NSO_MICROSCOPE = (function () {
       if (playSpan !== 'layer') printSeek(v); else playSeekTime(v);
     });
     bind('ms-play-show', 'click', function () { setShowLook(!showLook); });
+    bind('ms-play-follow', 'click', function () { setFollow(!followOn); });
+    bind('ms-play-wide', 'click', function () { setFollow(true, 'wide'); });
+    bind('ms-play-close', 'click', function () { setFollow(true, 'close'); });
     bind('ms-play-span', 'change', function () { setPlaySpan($('ms-play-span').value); });
     wireShell();
     bind('ms-btn-back', 'click', unIsolate);                  // WHOLE PART: back out of any isolate
@@ -9544,6 +9637,14 @@ var NSO_MICROSCOPE = (function () {
         sel: playSpan === 'range' ? spanBounds() : null };
     },
     setPlaySpan: setPlaySpan, printSeek: printSeek,
+    /** Follow: the camera keeps to the nozzle, from 'wide' or 'close'; where it is and where the nozzle stands in the frame (-1 to 1 each way). */
+    setFollow: setFollow,
+    followState: function () {
+      var p = view && followPoint(), q = null;
+      if (p) { view.camera.updateMatrixWorld(); q = p.clone().project(view.camera); }
+      return { on: followOn, at: followAt, screen: q ? [q.x, q.y] : null, dist: p ? view.camera.position.distanceTo(p) : null,
+        up: p ? Math.asin((view.camera.position.y - p.y) / view.camera.position.distanceTo(p)) * 180 / Math.PI : null };
+    },
     /** The show look: on / off, and what it draws - lines laid (tan), lines in the strand being laid (cyan), the nozzle's place in the file's mm. */
     setShowLook: setShowLook,
     showState: function () {

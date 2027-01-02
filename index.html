@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nest Optimizer – Smart Plate Packing for 3D Printing</title>
-  <link rel="stylesheet" href="styles.css?v=8f7e577a" />
+  <link rel="stylesheet" href="styles.css?v=03077451" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/loaders/STLLoader.js"></script>
@@ -5266,6 +5266,11 @@
               <div class="ms-mv-row ms-mv-looks">
                 <button id="ms-play-show" type="button" aria-pressed="false"
                         title="Show look: everything laid in one matte colour, rounded, the strand being laid now in cyan, no travels">Show</button>
+                <span class="ms-mv-sep" aria-hidden="true"></span>
+                <button id="ms-play-follow" type="button" aria-pressed="false"
+                        title="Follow: the camera keeps the nozzle in view, playing or scrubbing. Turning, panning or zooming the view yourself lets go; BACK gives the view back">Follow</button>
+                <button id="ms-play-wide" type="button" aria-pressed="true" title="Follow from a distance">Wide</button>
+                <button id="ms-play-close" type="button" aria-pressed="false" title="Follow from a few mm off the tip, low over the layer">Close</button>
               </div>
               <p class="ms-note" id="ms-play-read">&mdash;</p>
               <!-- THE LEVELS INSIDE A LAYER (the owner, 2026-12-26: a wave and its floors "all in one glued stack ... they don't separate
@@ -6167,7 +6172,7 @@
   <script src="nso_face_features.js?v=53ee4b23"></script>
   <script src="nso_gscope_measure.js?v=c5595269"></script>
   <script src="nso_gscope_show.js?v=55135a84"></script>
-  <script src="app-microscope.js?v=470ed50a"></script>
+  <script src="app-microscope.js?v=344f7c1b"></script>
   <!-- Detach / Reattach (Cut menu): cap a detected flange's hull on its own
        wall, lift the flange out as a piece, seat it elsewhere with Attach's
        seat. After nso_flange.js, app-crop.js, nso_assemble.js, app-assemble.js

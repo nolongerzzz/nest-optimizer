@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* G-scope's Play, how it is shown (docs/GSCOPE.md item 18 on), in headless Chromium, with real pointer clicks. npm run gscope:play-look
+   --only=show,follow,...: those groups alone (each starts from its own view), to run side by side.
    Opens a Studio slice and drives the toolpath bar's second row. Any page error fails it. Shots: tools/gscope-play-out/. */
 import { chromium } from 'playwright';
 import { readFile, mkdir } from 'node:fs/promises';
@@ -9,6 +10,8 @@ import { serveRoot, routeCdn, mkCheck, launchOpts, ROOT } from './cth-test/brows
 const FILE = process.env.GSCOPE_FILE || join(ROOT, 'fixtures/supports/simple_overhang_p1s.gcode.3mf');
 const OUT = join(ROOT, 'tools/gscope-play-out');
 await mkdir(OUT, { recursive: true });
+const ONLY = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+const group = (n) => !ONLY.length || ONLY.includes(n);
 const check = mkCheck();
 const ok = (name, cond, detail) => check(name + (detail == null ? '' : ' - ' + (typeof detail === 'string' ? detail : JSON.stringify(detail))), !!cond, true);
 const served = await serveRoot();
@@ -42,7 +45,7 @@ const drawn = () => page.evaluate(() => {
   o.colours = [...new Set(o.colours)].sort(); return o; });
 
 // --- Show look ---------------------------------------------------------------------
-{
+if (group('show')) {
   const mid = await page.evaluate(() => { const n = NSO_MICROSCOPE.zRange().steps; NSO_MICROSCOPE.setZRange(0, Math.floor(n / 2)); return Math.floor(n / 2); }); await settle();
   const before = await drawn();
   ok('Show is off by default: lines and true-width beads as ever', !(await pressed('#ms-play-show')) && !(await show()).on && before.lines > 0 && before.beads > 0 && !before.show, before);
@@ -90,6 +93,50 @@ const drawn = () => page.evaluate(() => {
   ok('a second click: the inspection view back as it was', !(await pressed('#ms-play-show')) && d.lines > 0 && d.beads > 0 && !d.show, d);
   await press('#ms-btn-step-back'); ok('BACK undoes it', (await show()).on);
   await press('#ms-play-show');
+}
+
+// --- Follow ------------------------------------------------------------------------
+if (group('follow')) {
+  const cam = () => page.evaluate(() => { const v = NSO_MICROSCOPE._view(), r = (q) => q.toArray().map((x) => +x.toFixed(3)); return { p: r(v.camera.position), t: r(v.controls.target) }; });
+  const fol = () => page.evaluate(() => NSO_MICROSCOPE.followState());
+  const near = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  await page.evaluate(() => { NSO_MICROSCOPE.playRun(false); NSO_MICROSCOPE.setZRange(0, 20); NSO_MICROSCOPE.clearSteps(); }); await scrub(0.2);
+  await page.waitForTimeout(300);
+  const c0 = await cam();
+  ok('Follow is off by default, and the camera stays put while scrubbing', !(await fol()).on && (await scrub(0.5), near(c0, await cam())));
+  await press('#ms-play-follow'); await page.waitForTimeout(1400);
+  let f = await fol();
+  ok('a click on Follow: Wide, the nozzle in the middle', f.on && f.at === 'wide' && Math.abs(f.dist - 62) < 1 && Math.hypot(...f.screen) < 0.02, f);
+  await press('#ms-play-close'); await page.waitForTimeout(1500);
+  f = await fol();
+  ok('Close: a few mm from the tip, low over the layer', f.on && f.at === 'close' && f.dist < 10 && f.dist > 3 && f.up > 5 && f.up < 25 && Math.hypot(...f.screen) < 0.02, f);
+  let worst = 0; for (const x of [0.05, 0.9, 0.3, 0.7, 0.15]) { await scrub(x); const q = (await fol()).screen; worst = Math.max(worst, Math.abs(q[0]), Math.abs(q[1])); }
+  ok('scrubbed about, the nozzle never leaves the frame', worst < 0.6, +worst.toFixed(3));
+  await scrub(0.02); await page.selectOption('#ms-play-speed', '2'); await press('#ms-play-run');
+  const played = await page.evaluate(() => new Promise((done) => {          // every frame as it is drawn, for a second
+    const M = NSO_MICROSCOPE, r = M._view().renderer, was = r.render, out = { frames: 0, worst: 0 }, t0 = performance.now();
+    r.render = function (s, cam) { if (M.playState().running) { const q = M.followState().screen; out.frames++; out.worst = Math.max(out.worst, Math.abs(q[0]), Math.abs(q[1])); } was.call(r, s, cam);
+      if (performance.now() - t0 > 1000) { r.render = was; done(out); } };
+  }));
+  ok('...nor in any frame drawn while playing', played.frames > 3 && played.worst < 0.6, played);
+  await page.evaluate(() => NSO_MICROSCOPE.playRun(false)); await scrub(0.5); await page.waitForTimeout(900);
+  await press('#ms-play-show'); await page.waitForTimeout(200); await page.screenshot({ path: join(OUT, 'close.png') }); await press('#ms-play-show');
+  const floor = await page.evaluate(() => { const c = NSO_MICROSCOPE._view().renderer.domElement.getBoundingClientRect(); return [c.x + c.width * 0.6, c.y + c.height * 0.85]; });
+  await page.mouse.move(floor[0], floor[1]); await page.mouse.wheel(0, 120); await settle();
+  ok('a zoom by hand lets go', !(await fol()).on && !(await pressed('#ms-play-follow')));
+  const c1 = await cam(); await scrub(0.1); await page.waitForTimeout(200);
+  ok('...and the camera is the hand\'s again', near(c1, await cam()));
+  await page.evaluate(() => { NSO_MICROSCOPE.frame(); NSO_MICROSCOPE.clearSteps(); }); await page.waitForTimeout(400);
+  const c2 = await cam();
+  await press('#ms-play-wide'); ok('Wide alone turns Follow on', (await fol()).on && (await fol()).at === 'wide'); await page.waitForTimeout(1000);
+  await page.mouse.click(700, 830); await settle(); ok('a click on the floor that stays put does not let go', (await fol()).on);
+  await scrub(0.6);                                           // (the slider's own step goes under Follow's)
+  await page.mouse.move(700, 800); await page.mouse.down({ button: 'right' }); await page.mouse.move(740, 790, { steps: 4 }); await page.mouse.up({ button: 'right' }); await settle();
+  ok('a pan by hand lets go', !(await fol()).on);
+  await page.waitForTimeout(500);
+  await press('#ms-btn-step-back'); await page.waitForTimeout(300);
+  const c3 = await cam();
+  ok('BACK gives the view back as it was before Follow', near(c2, c3) && !(await fol()).on, [c2, c3]);
 }
 
 ok('no page errors', !errors.length, errors);

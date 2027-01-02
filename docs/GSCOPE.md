@@ -820,6 +820,20 @@ normal view's).
 
 Not here: a plate that is not the active one changes look when it is next made active.
 
+## 19. Follow: the camera keeps to the nozzle (the owner, 2027-01-02)
+
+**What the user sees.** **Follow · Wide · Close** beside Show, off by default. On, the nozzle stays in the middle of the view while
+playing or scrubbing. **Wide** is 62 mm off, looking down 30 degrees; **Close** 9 mm off the tip, 15 degrees over the layer. Wide or
+Close alone turns it on. The side it looks from is the one the camera had. An orbit, a pan, a zoom, the framing button or an isolation
+turns it off and leaves the camera where it is; a click that stays put on bare floor does not (a click on a piece isolates it, which
+frames it, as ever). **BACK gives the view back** as it was before Follow - first, even when Play has moved the slider since: the
+slider's own step goes under Follow's. On a whole layer (no nozzle drawn) it looks at the layer's end.
+
+**How it is built.** `followCam()` in `app-microscope.js`, every frame before the controls' update: it eases after the nozzle
+(`FOLLOW_EASE_S`) and never lets it further from the middle than `FOLLOW_SLACK` of the half view, whatever the speed. Distances in
+`FOLLOW`. API: `setFollow(on, 'wide' | 'close')`, `followState()`. Checked in `gscope:play-look --only=follow`: the nozzle's place in
+every frame drawn while playing, a real wheel and a real right-drag letting go, BACK.
+
 ## Checks
 
 | check | what it holds |
